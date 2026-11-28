@@ -1,4 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { WalletService } from 'ordpool-sdk';
@@ -29,6 +30,8 @@ describe('WalletConnect — empty-state (§7.2)', () => {
       imports: [WalletConnect],
       providers: [
         provideHttpClient(),
+        // Every request goes to the testing backend; afterEach fails on any.
+        provideHttpClientTesting(),
         provideRouter([]),
         { provide: WalletService, useValue: new WalletServiceStub() },
         {
@@ -47,6 +50,7 @@ describe('WalletConnect — empty-state (§7.2)', () => {
   });
 
   afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
     delete (window as unknown as Record<string, unknown>)['unisat'];
   });
 
@@ -79,12 +83,18 @@ describe('WalletConnect — empty-state (§7.2)', () => {
 describe('WalletConnect — connect button (round-5)', () => {
   let fixture: ComponentFixture<WalletConnect>;
 
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
   beforeEach(() => {
     delete (window as unknown as Record<string, unknown>)['unisat'];
     TestBed.configureTestingModule({
       imports: [WalletConnect],
       providers: [
         provideHttpClient(),
+        // Every request goes to the testing backend; afterEach fails on any.
+        provideHttpClientTesting(),
         provideRouter([]),
         { provide: WalletService, useValue: new WalletServiceStub() },
         {
