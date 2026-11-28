@@ -152,11 +152,12 @@ test('capture cat21.space mint funding-state screenshots', async () => {
   console.log('[screenshots] case2-notice captured');
 
   // ── CASE 4: EXPERT — the funding picker, recommended coin labelled + assets named ──
-  // The picker opens by default when the selected coin carries assets; expand it
-  // only if its rows are not already visible, so the toggle never closes it.
+  // On asset-notice the coin list stays closed (the notice names the coin);
+  // open it only if its rows are not already visible, so the toggle never
+  // closes it.
   const anyRow = page.locator('[data-testid^="utxo-row-"]').first();
   if (!(await anyRow.isVisible())) {
-    await page.getByText('Choose a different funding source', { exact: false }).click();
+    await page.getByTestId('mint-expert-summary').click();
   }
   await anyRow.scrollIntoViewIfNeeded();
   await shot(page, 'case4-expert-picker');
