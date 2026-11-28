@@ -287,3 +287,10 @@ a.btn {
     overflow-y: auto;
   }
 }
+
+// An identifier shortened in the middle (`ShortenString`, the full value in
+// its title) reads as one token, so it never breaks across lines, even inside
+// panels that set `word-break: break-all` for full addresses.
+.short-id {
+  white-space: nowrap;
+}

@@ -385,7 +385,7 @@
           @if (resolvedFundingUtxo(); as funding) {
             <div class="make-offer-summary-row">
               <span class="lbl">Funding UTXO</span>
-              <code class="val" data-testid="make-offer-summary-funding" [title]="funding.txid + ':' + funding.vout">{{ funding.txid | shortenString }}:{{ funding.vout }}</code>
+              <code class="short-id val" data-testid="make-offer-summary-funding" [title]="funding.txid + ':' + funding.vout">{{ funding.txid | shortenString }}:{{ funding.vout }}</code>
             </div>
           }
           <div class="make-offer-summary-row">

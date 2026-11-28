@@ -32,7 +32,7 @@
             @if (d.row === selectedRow()) { ✓ } @else { Pick }
           </button>
         }
-        <code class="utxo-id" [title]="d.row.utxo.txid + ':' + d.row.utxo.vout">{{ d.row.utxo.txid | shortenString }}:{{ d.row.utxo.vout }}</code>
+        <code class="short-id utxo-id" [title]="d.row.utxo.txid + ':' + d.row.utxo.vout">{{ d.row.utxo.txid | shortenString }}:{{ d.row.utxo.vout }}</code>
         <span class="utxo-val">{{ d.row.utxo.value | number }} sat</span>
         @if (d.isRecommended) {
           <span class="utxo-recommended" data-testid="utxo-recommended"
@@ -91,7 +91,7 @@
         @if (d.row.scan.kind === 'scanned-with-assets') {
           <div class="utxo-assets-detail">
             @for (id of d.row.scan.content.inscriptionIds; track id) {
-              <a class="utxo-asset-tag" [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener" [title]="id">{{ id | shortenString: 13 }}</a>
+              <a class="short-id utxo-asset-tag" [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener" [title]="id">{{ id | shortenString: 13 }}</a>
             }
             @for (entry of runeEntries(d.row.scan.content); track entry[0]) {
               @if (runeEtchingHref(entry[0]); as href) {

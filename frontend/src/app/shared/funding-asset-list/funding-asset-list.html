@@ -4,7 +4,7 @@
     <strong>Inscription{{ a.inscriptionIds.length === 1 ? '' : 's' }}:</strong>&ngsp;
     @for (id of a.inscriptionIds; track id) {
       <a [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener"
-         [title]="id" [attr.data-testid]="testidPrefix() + '-inscription'">{{ id | shortenString }}</a>
+         [title]="id" [attr.data-testid]="testidPrefix() + '-inscription'" class="short-id">{{ id | shortenString }}</a>
       @if (!$last) { , }
     }
   </p>

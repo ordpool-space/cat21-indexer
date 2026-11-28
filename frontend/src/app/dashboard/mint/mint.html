@@ -116,7 +116,7 @@
         <div class="mint-summary norton-shadow">
           <div class="mint-summary-row">
             <span class="lbl">Source</span>
-            <code class="val" [title]="sel.utxo.txid + ':' + sel.utxo.vout">{{ sel.utxo.txid | shortenString }}:{{ sel.utxo.vout }}</code>
+            <code class="short-id val" [title]="sel.utxo.txid + ':' + sel.utxo.vout">{{ sel.utxo.txid | shortenString }}:{{ sel.utxo.vout }}</code>
           </div>
           <div class="mint-summary-row">
             <span class="lbl">Available</span>
@@ -168,7 +168,7 @@
             <p>
               <strong>Inscription{{ sel.scan.content.inscriptionIds.length === 1 ? '' : 's' }}:</strong>
               @for (id of sel.scan.content.inscriptionIds; track id) {
-                <a [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener" [title]="id">{{ id | shortenString }}</a>
+                <a [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener" [title]="id" class="short-id">{{ id | shortenString }}</a>
                 @if (!$last) { , }
               }
             </p>
@@ -284,7 +284,7 @@
       </p>
       @if (successTxId(); as txid) {
         <p class="mint-success-link">
-          <a [href]="txLinkBase + txid" target="_blank" rel="noopener" [title]="txid">
+          <a [href]="txLinkBase + txid" target="_blank" rel="noopener" [title]="txid" class="short-id">
             ↗ {{ txid | shortenString }}
           </a>
         </p>

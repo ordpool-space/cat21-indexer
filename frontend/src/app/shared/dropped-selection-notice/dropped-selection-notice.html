@@ -1,11 +1,11 @@
 @switch (dropped().reason) {
   @case ('gone') {
-    <span data-testid="dropped-selection-text">The coin you picked, <code [title]="dropped().txid + ':' + dropped().vout">{{ dropped().txid | shortenString }}:{{ dropped().vout }}</code>, is no longer available. Pick another coin below.</span>
+    <span data-testid="dropped-selection-text">The coin you picked, <code [title]="dropped().txid + ':' + dropped().vout" class="short-id">{{ dropped().txid | shortenString }}:{{ dropped().vout }}</code>, is no longer available. Pick another coin below.</span>
   }
   @case ('below-requirement') {
-    <span data-testid="dropped-selection-text">The coin you picked, <code [title]="dropped().txid + ':' + dropped().vout">{{ dropped().txid | shortenString }}:{{ dropped().vout }}</code>, no longer covers this transaction at {{ rateText() }}. Lower the fee rate, or pick another coin below.</span>
+    <span data-testid="dropped-selection-text">The coin you picked, <code [title]="dropped().txid + ':' + dropped().vout" class="short-id">{{ dropped().txid | shortenString }}:{{ dropped().vout }}</code>, no longer covers this transaction at {{ rateText() }}. Lower the fee rate, or pick another coin below.</span>
   }
   @case ('contents-changed') {
-    <span data-testid="dropped-selection-text">The coin you picked, <code [title]="dropped().txid + ':' + dropped().vout">{{ dropped().txid | shortenString }}:{{ dropped().vout }}</code>, now carries assets that were not shown when you picked it. Review what it holds below, then pick it again or pick another coin.</span>
+    <span data-testid="dropped-selection-text">The coin you picked, <code [title]="dropped().txid + ':' + dropped().vout" class="short-id">{{ dropped().txid | shortenString }}:{{ dropped().vout }}</code>, now carries assets that were not shown when you picked it. Review what it holds below, then pick it again or pick another coin.</span>
   }
 }

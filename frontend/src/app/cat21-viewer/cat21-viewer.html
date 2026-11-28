@@ -81,7 +81,7 @@
                 <td><b ngbTooltip="The first cat owner (Address that received the first output of the mint transaction)">i</b>First Owner&nbsp;</td>
                 <td>
                   @if (cat.mintedBy) {
-                    <a [routerLink]="['/address', cat.mintedBy]" [title]="cat.mintedBy" class="text-white">» {{ cat.mintedBy | shortenString }}</a>
+                    <a [routerLink]="['/address', cat.mintedBy]" [title]="cat.mintedBy" class="short-id text-white">» {{ cat.mintedBy | shortenString }}</a>
                   } @else {
                     This cat is free!
                   }
@@ -93,7 +93,7 @@
                   @switch (currentOwnerState()) {
                     @case ('loading') { }
                     @case ('address') {
-                      <a [routerLink]="['/address', currentOwner()]" [title]="currentOwner()" class="text-white">» {{ currentOwner() | shortenString }}</a>
+                      <a [routerLink]="['/address', currentOwner()]" [title]="currentOwner()" class="short-id text-white">» {{ currentOwner() | shortenString }}</a>
                     }
                     @case ('free') { This cat is free! }
                     @case ('error') { unavailable }
@@ -102,7 +102,7 @@
               </tr>
               <tr>
                 <td><b ngbTooltip="The transaction hash where the CAT-21 ordinal was minted">i</b>Mint Txn</td>
-                <td><a href="{{ env.ordpoolExplorer }}/tx/{{ cat.txHash }}" target="_blank" rel="noopener" [title]="cat.txHash" class="text-white">» {{ cat.txHash | shortenString }}</a></td>
+                <td><a href="{{ env.ordpoolExplorer }}/tx/{{ cat.txHash }}" target="_blank" rel="noopener" [title]="cat.txHash" class="short-id text-white">» {{ cat.txHash | shortenString }}</a></td>
               </tr>
               @if (showMintPrice()) {
                 <!-- Genesis cat shows only its lore Price (21 BTC) above; the

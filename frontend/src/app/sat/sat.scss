@@ -13,12 +13,6 @@
   }
 }
 
-// A shortened identifier reads as one token; it never breaks across lines.
-[data-testid='sat-satpoint'],
-[data-testid='sat-owner-link'] {
-  white-space: nowrap;
-}
-
 // The label column keeps a gap to its value without padding on the outer edge.
 [data-testid='sat-metadata'] td:first-child {
   padding-left: 0;
