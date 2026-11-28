@@ -439,7 +439,9 @@ export class Mint {
   readonly utxoError = computed(() => this.state() === 'error' && !this.mintAttempted() ? this.errorMessage() : null);
 
   /** Was a mint-time error from the orchestrator. */
-  readonly mintError = computed(() => this.state() === 'error' && this.mintAttempted() ? this.errorMessage() : null);
+  // The failure in one plain sentence (SDK `describeTxFailure`), never the
+  // raw text a node or wallet answered; that stays in `errorMessage`.
+  readonly mintError = computed(() => this.state() === 'error' && this.mintAttempted() ? this.snap().userMessage : null);
 
   private mintAttempted = signal(false);
 

@@ -45,7 +45,7 @@ import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
-import { bestFitOutpointOf, spentCoinVsize } from '../../../shared/funding-outpoints';
+import { bestFitOutpointOf } from '../../../shared/funding-outpoints';
 
 interface MakeOfferDraft {
   catNumberInput: string;
@@ -175,7 +175,8 @@ export class MakeOffer {
   });
 
   readonly state = computed(() => this.snap().state);
-  readonly errorMessage = computed(() => this.snap().errorMessage);
+  /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
+  readonly userMessage = computed(() => this.snap().userMessage);
 
   /** Sticky "the coin you picked is gone, confirm again" message on an FSCE
    *  refusal; held here (not the snapshot) because the handler re-reads. */
@@ -328,14 +329,14 @@ export class MakeOffer {
    * The cost line: the buyer funds the price, the sats the cat sits on (they
    * go to the seller with the price, as ord's offers do) and the fee.
    */
-  readonly offerCost = computed<{ totalSats: number; vsize: number | null; rows: CostRow[] } | null>(() => {
+  readonly offerCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
     const sim = this.simulation();
     const price = this.priceSats();
     const target = this.targetCat();
     if (!sim || price === null || !target) return null;
     return {
       totalSats: price + target.value + sim.feeSats,
-      vsize: spentCoinVsize(this.feeByOutpoint(), this.resolvedFundingUtxo()),
+      vsize: sim.vsize,
       rows: [
         { label: 'Your price', sats: price },
         { label: "The cat's own sats, to the seller", sats: target.value },

@@ -51,6 +51,12 @@ export interface FundingFetch {
   readonly unexpected: string[];
   /** Raw tx hex of every `POST <mempool>/api/tx`, in order. */
   readonly broadcasts: string[];
+  /**
+   * Answer every later `POST <mempool>/api/tx` with HTTP 400 and `body`, as
+   * electrs passes on a node's reject reason (the tx is still recorded in
+   * `broadcasts`).
+   */
+  refuseBroadcast(body: string): void;
   restore(): void;
 }
 
@@ -71,6 +77,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   const calls: string[] = [];
   const unexpected: string[] = [];
   const broadcasts: string[] = [];
+  let refusal: string | null = null;
 
   function answer(url: string): unknown {
     if (url === `${config.mempoolApiUrl}/api/v1/fees/recommended`) {
@@ -103,6 +110,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     if (init?.method === 'POST' && url === `${config.mempoolApiUrl}/api/tx`) {
       const txHex = String(init.body);
       broadcasts.push(txHex);
+      if (refusal !== null) return reply(400, refusal);
       return reply(200, btc.Transaction.fromRaw(hex.decode(txHex), { allowUnknownOutputs: true }).id);
     }
     const body = answer(url);
@@ -126,6 +134,9 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     calls,
     unexpected,
     broadcasts,
+    refuseBroadcast: (body) => {
+      refusal = body;
+    },
     restore: () => {
       g.fetch = original;
     },

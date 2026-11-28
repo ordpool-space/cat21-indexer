@@ -37,7 +37,7 @@ import { rxResourceFixed } from '../../shared/rx-resource-fixed';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
-import { bestFitOutpointOf, spentCoinVsize } from '../../shared/funding-outpoints';
+import { bestFitOutpointOf } from '../../shared/funding-outpoints';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
@@ -127,7 +127,8 @@ export class Transfer {
   /** Connected wallet from WalletService (pushed into the orchestrator via setWallet). */
   readonly connectedWallet = toSignal(this.walletService.connectedWallet$, { initialValue: null });
   readonly state = computed(() => this.snap().state);
-  readonly errorMessage = computed(() => this.snap().errorMessage);
+  /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
+  readonly userMessage = computed(() => this.snap().userMessage);
   readonly successTxId = computed(() => this.snap().successTxId);
   readonly feeRate = computed(() => this.snap().feeRate);
 
@@ -258,12 +259,12 @@ export class Transfer {
   }
 
   /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
-  readonly transferCost = computed<{ totalSats: number; vsize: number | null; rows: CostRow[] } | null>(() => {
+  readonly transferCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
     const sim = this.simulation();
     if (!sim) return null;
     return {
       totalSats: sim.feeSats,
-      vsize: spentCoinVsize(this.feeByOutpoint(), this.resolvedFundingUtxo()),
+      vsize: sim.vsize,
       rows: [
         { label: 'Network fee', sats: sim.feeSats },
         { label: 'Change back to you', sats: sim.changeSats },

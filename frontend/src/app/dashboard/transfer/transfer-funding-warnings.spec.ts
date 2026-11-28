@@ -341,3 +341,30 @@ describe('Transfer: the asset notice proceeds to a transfer funded by the notice
     expect(io!.unexpected).toEqual([]);
   });
 });
+
+describe('Transfer: a node refusal is one plain sentence above the button', () => {
+
+  it('electrs passes on Core v30.2 "min relay fee not met": the page shows the SDK sentence, never the raw text', async () => {
+    const coin = fundingCoin(30_000, 0x7c);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'asset-notice');
+    await t.until(() => !t.cta().disabled, 'an enabled CTA');
+    // The body electrs answers for sendrawtransaction when Core refuses on
+    // fee (SDK tx-failure-message.ts cites this shape).
+    const raw = 'sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met, 100 < 141"}';
+    io!.refuseBroadcast(raw);
+
+    t.cta().click();
+    await t.until(() => t.q('transfer-error') !== null, 'the error line');
+
+    expect(io!.broadcasts).toHaveLength(1);
+    expect(t.q('transfer-error')?.textContent?.trim()).toBe(
+      'The fee rate is below what Bitcoin nodes accept right now. Nothing was sent. Raise the fee rate and try again.',
+    );
+    expect(t.el.textContent).not.toContain('min relay fee not met');
+    expect(t.q('transfer-success')).toBeNull();
+    expect(io!.unexpected).toEqual([]);
+  });
+});

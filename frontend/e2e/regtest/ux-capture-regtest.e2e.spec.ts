@@ -191,6 +191,11 @@ async function settleChain(): Promise<void> {
 }
 
 /** Refuse the next POST /api/tx on `page` with a 400, as a node rejecting the transaction would. */
+/** The SDK's `describeTxFailure` sentences the error lines show. */
+const FEE_REFUSAL_SENTENCE =
+  'The fee rate is below what Bitcoin nodes accept right now. Nothing was sent. Raise the fee rate and try again.';
+const WALLET_DECLINED_SENTENCE = 'The signature was declined in the wallet. Nothing was sent.';
+
 async function refuseBroadcast(page: Page): Promise<void> {
   await page.route('**/api/tx', async (route) => {
     if (route.request().method() === 'POST') {
@@ -198,7 +203,9 @@ async function refuseBroadcast(page: Page): Promise<void> {
         status: 400,
         contentType: 'text/plain',
         headers: { 'access-control-allow-origin': '*' },
-        body: 'refused by the ux-capture lane',
+        // What electrs answers when Core v30.2 refuses on fee; the page turns
+        // it into the SDK's plain sentence (FEE_REFUSAL_SENTENCE).
+        body: 'sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met, 100 < 141"}',
       });
       return;
     }
@@ -519,7 +526,7 @@ test('mint: sign denied, broadcast refused, success', async () => {
   await denyWithCat21Wallet(denied, deniedCta);
   await expect(denied.getByTestId('mint-error')).toBeVisible();
   // The wallet's own words, not a stringified object.
-  await expect(denied.getByTestId('mint-error')).toHaveText('User rejected signing PSBT request');
+  await expect(denied.getByTestId('mint-error')).toHaveText(WALLET_DECLINED_SENTENCE);
   await capture(denied, 'mint-error-sign-denied', { focus: denied.getByTestId('mint-error') });
   await denied.close();
 
@@ -530,7 +537,7 @@ test('mint: sign denied, broadcast refused, success', async () => {
   const refusedCta = refused.getByTestId('mint-btn');
   await expect(refusedCta).toBeEnabled();
   await signWithCat21Wallet(refused, refusedCta);
-  await expect(refused.getByTestId('mint-error')).toBeVisible();
+  await expect(refused.getByTestId('mint-error')).toHaveText(FEE_REFUSAL_SENTENCE);
   await capture(refused, 'mint-error-broadcast', { focus: refused.getByTestId('mint-error') });
   await refused.close();
 
@@ -557,7 +564,7 @@ test('transfer: broadcast refused, success', async () => {
   const refusedCta = refused.getByTestId('transfer-cta');
   await expect(refusedCta).toBeEnabled();
   await signWithCat21Wallet(refused, refusedCta);
-  await expect(refused.getByTestId('transfer-error')).toBeVisible();
+  await expect(refused.getByTestId('transfer-error')).toHaveText(FEE_REFUSAL_SENTENCE);
   await capture(refused, 'transfer-error-broadcast', { focus: refused.getByTestId('transfer-error') });
   await refused.close();
 
@@ -578,7 +585,7 @@ test('make-offer: sign denied, offer built', async () => {
   await denyWithCat21Wallet(denied, deniedCta);
   await expect(denied.getByTestId('make-offer-error')).toBeVisible();
   // The wallet's own words, not a stringified object.
-  await expect(denied.getByTestId('make-offer-error')).toHaveText('User rejected signing PSBT request');
+  await expect(denied.getByTestId('make-offer-error')).toHaveText(WALLET_DECLINED_SENTENCE);
   await capture(denied, 'make-offer-error-sign-denied', { focus: denied.getByTestId('make-offer-error') });
   await denied.close();
 

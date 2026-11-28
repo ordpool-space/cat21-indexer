@@ -269,7 +269,25 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       await settle();
 
       expect(component.state()).toBe('error');
-      expect(component.mintError()).toBe('sign refused');
+      // The page shows the SDK's sentence; the raw text stays in errorMessage.
+      expect(component.mintError()).toBe('Something went wrong and the transaction was not sent. Try again, and report it if it keeps happening.');
+      expect(component.errorMessage()).toBe('sign refused');
+      expect(component.utxoError()).toBeNull();
+    });
+
+    it('C3: a node refusal (electrs passing on Core v30.2 "min relay fee not met") reads as one plain sentence', async () => {
+      provider = installFakeCat21Provider();
+      await ready([{ u: coin(50_000), scan: { kind: 'scanned-clean' } }]);
+      ports.broadcast.mockRejectedValueOnce(
+        new Error('sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met, 100 < 141"}'),
+      );
+
+      await component.mint();
+      await settle();
+
+      expect(component.mintError()).toBe(
+        'The fee rate is below what Bitcoin nodes accept right now. Nothing was sent. Raise the fee rate and try again.',
+      );
       expect(component.utxoError()).toBeNull();
     });
   });
@@ -618,12 +636,12 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
 
     it('K1: mint() calls orchestrator.mint and flips mintAttempted on first attempt', async () => {
       const mintSpy = jest.spyOn(orch, 'mint');
-      provider!.rejectWith(new Error('cancelled'));
+      provider!.rejectWith(new Error('User canceled'));
       await component.mint();
       await settle();
       expect(mintSpy).toHaveBeenCalledTimes(1);
       // the error is routed to mintError, not utxoError
-      expect(component.mintError()).toBe('cancelled');
+      expect(component.mintError()).toBe('The signature was declined in the wallet. Nothing was sent.');
       expect(component.utxoError()).toBeNull();
     });
 
@@ -637,7 +655,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       provider!.rejectWith(new Error('boom'));
       await component.mint();
       await settle();
-      expect(component.mintError()).toBe('boom');
+      expect(component.mintError()).toBe('Something went wrong and the transaction was not sent. Try again, and report it if it keeps happening.');
 
       component.mintAnother();
       await settle();
