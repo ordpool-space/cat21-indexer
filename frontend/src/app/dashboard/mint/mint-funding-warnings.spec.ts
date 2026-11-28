@@ -173,6 +173,9 @@ describe('Mint: the expert-required warning names its cause', () => {
     await m.connect(oneAddressTestWallet(), 'expert-required');
     expect(m.q(`utxo-row-${coin.txid}-${coin.vout}`)).not.toBeNull();
     expect(m.star()).toBeNull();
+    // The SDK's best fit is named for the deliberate choice, in place.
+    const bestFit = m.q(`utxo-row-${coin.txid}-${coin.vout}`)?.querySelector('[data-testid="utxo-best-fit"]') ?? null;
+    expect(text(bestFit)).toBe('Best fit, not picked');
   });
 
   it('unnamed-assets (separate-address wallet, bare has-assets verdict): its own warning, never a notice', async () => {

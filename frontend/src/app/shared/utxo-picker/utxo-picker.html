@@ -29,6 +29,9 @@
           @if (d.isRecommended) {
             <span class="coin-recommended utxo-recommended" data-testid="utxo-recommended"
                   title="The smallest coin that covers, clean whenever a clean coin covers.">Recommended</span>
+          } @else if (d.isBestFit) {
+            <span class="coin-recommended" data-testid="utxo-best-fit"
+                  title="The smallest coin that covers. It carries assets, so it is not picked for you.">Best fit, not picked</span>
           }
         </label>
 

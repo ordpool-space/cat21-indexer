@@ -53,6 +53,7 @@ export type FundingFeeState = CandidateFeeState;
 export interface UtxoDisplayRow {
   row: UtxoPickerRow;
   isRecommended: boolean;
+  isBestFit: boolean;
   confirmed: boolean;
   fee: { state: FundingFeeState; money: string; overpaySats: number } | null;
 }
@@ -121,6 +122,12 @@ export class UtxoPicker {
    * coin is the one it refuses to spend.
    */
   readonly recommendedOutpoint = input<string | null>(null);
+
+  /**
+   * The SDK's best-fit coin when it refuses to spend it (`expert-required`):
+   * marked "Best fit, not picked", never as recommended.
+   */
+  readonly bestFitOutpoint = input<string | null>(null);
 
   /**
    * The action's funding requirement in sats. Coins below it cannot fund the
@@ -211,7 +218,7 @@ export class UtxoPicker {
           overpaySats: state === 'overpay' ? (feeRow.absorbedSubDustSats ?? 0) : 0,
         };
       }
-      return { row, isRecommended: key === rec, confirmed: row.utxo.status.confirmed, fee };
+      return { row, isRecommended: key === rec, isBestFit: key === this.bestFitOutpoint(), confirmed: row.utxo.status.confirmed, fee };
     });
   });
 

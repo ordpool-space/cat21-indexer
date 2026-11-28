@@ -310,6 +310,18 @@ export class Mint {
   });
 
   /**
+   * On `expert-required` the SDK still names its best-fit coin, the one it
+   * refuses to spend. The card says so ("Best fit, not picked", HQ
+   * FORM-CONCEPT.md "The coin list"): a hint for the deliberate choice that
+   * does not make it, never the recommendation's star.
+   */
+  readonly bestFitOutpoint = computed<string | null>(() => {
+    const rec = this.fundingRecommendation();
+    if (rec?.status !== 'expert-required') return null;
+    return rec.recommended ? outpointKey(rec.recommended) : null;
+  });
+
+  /**
    * The mint proceeds when a fee rate is set, the orchestrator is idle, and the
    * SDK's verdict on the coin it would spend is `ready` or `asset-notice`.
    */
