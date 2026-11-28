@@ -70,6 +70,8 @@ export interface FakeSignRequest {
   method: string;
   signAtIndex: number[];
   network: unknown;
+  /** The PSBT the wallet was asked to sign, as hex: what the person approves. */
+  hex: string;
 }
 
 /**
@@ -104,7 +106,7 @@ export function installFakeCat21Provider() {
     request: jest.fn(async (method: string, params?: unknown) => {
       const p = params as { hex: string; signAtIndex: number | number[]; network: unknown };
       const indexes = Array.isArray(p.signAtIndex) ? p.signAtIndex : [p.signAtIndex];
-      requests.push({ method, signAtIndex: indexes, network: p.network });
+      requests.push({ method, signAtIndex: indexes, network: p.network, hex: p.hex });
       if (rejection !== null) {
         const err = rejection;
         rejection = null;

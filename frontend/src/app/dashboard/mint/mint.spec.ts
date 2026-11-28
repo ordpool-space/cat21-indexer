@@ -18,6 +18,8 @@ import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { hex } from '@scure/base';
+import * as btc from '@scure/btc-signer';
 
 import {
   AUTO_SCAN_MAX_VALUE_SAT,
@@ -690,6 +692,19 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       await settle();
       expect(component.utxoError()).toBe('The coins in your wallet could not be loaded. Check your connection and reload the page.');
       expect(component.mintError()).toBeNull();
+    });
+
+    it('K5 (seam): the fee in the PSBT handed to the wallet is the Network fee the cost line shows', async () => {
+      // The page shows the preview row's fee; the SDK signs that same row's
+      // fee (one measurement). The PSBT carries each input's witnessUtxo, so
+      // its fee is read from the bytes the wallet signs.
+      const shown = component.mintCost()!.rows.find((r) => r.label === 'Network fee')!.sats;
+      await component.mint();
+      await settle();
+
+      const psbt = btc.Transaction.fromPSBT(hex.decode(provider!.requests[0]!.hex), { allowUnknownOutputs: true });
+      expect(Number(psbt.fee)).toBe(shown);
+      expect(component.state()).toBe('success');
     });
 
     it('K4: mint() has the wallet sign the funding input and broadcasts the transaction', async () => {
