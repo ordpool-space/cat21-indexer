@@ -57,12 +57,12 @@
       } @else {
         <select
           id="accept-offer-cat"
-          [value]="selectedInscriptionId() ?? ''"
+          [value]="catPickValue()"
           (change)="onCatPick($any($event.target).value)"
           data-testid="accept-offer-cat-picker">
           <option value="">Choose a cat</option>
           @for (h of myHoldings(); track h.inscriptionId) {
-            <option [value]="h.inscriptionId">Cat #{{ h.catNumber }}</option>
+            <option [value]="h.inscriptionId" [selected]="h.inscriptionId === catPickValue()">Cat #{{ h.catNumber }}</option>
           }
         </select>
         @if (selectedHolding(); as h) {

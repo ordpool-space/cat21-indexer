@@ -428,6 +428,8 @@ describe('AcceptOffer — A14: the URL cat outpoint is trusted only when the sel
 
     expect(component.urlCatHolding()).toEqual(CAT_HOLDING);
     expect(orchestrator.getSnapshot().expectedCatUtxo).toEqual({ txid: CAT.txid, vout: CAT.vout });
+    // The list shows the cat in use, not "Choose a cat".
+    expect(component.catPickValue()).toBe(CAT_HOLDING.inscriptionId);
   });
 
   it('URL outpoint is NOT a holding → urlCatHolding is null, the expected cat is never set from the link', async () => {

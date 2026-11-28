@@ -171,6 +171,14 @@ export class AcceptOffer implements OnInit {
   );
 
   /**
+   * The cat the list shows as chosen: the seller's own pick, else the cat
+   * from the buyer's link once it resolves to a holding (the same precedence
+   * as the expected cat below), so the list never reads "Choose a cat" while
+   * a cat is in use.
+   */
+  readonly catPickValue = computed(() => this.selectedInscriptionId() ?? this.urlCatHolding()?.inscriptionId ?? '');
+
+  /**
    * Cat outpoint the URL-shareable accept link supplied. When the
    * buyer's reply link is `/dashboard/trade/accept?offer=…&catTxid=…&catVout=…`,
    * the seller doesn't have to pick — the outpoint is already known
