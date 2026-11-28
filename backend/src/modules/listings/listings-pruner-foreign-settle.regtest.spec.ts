@@ -166,7 +166,7 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
       catTxid: mintTxid,
       catVout: 0,
       ordinalsAddress: catAddr,
-      signedAt: Date.now(),
+      signedAt: Math.floor(Date.now() / 1000), // unix seconds, as ListingsService.create assigns it
       signature: '',
     });
   }, 300_000);
