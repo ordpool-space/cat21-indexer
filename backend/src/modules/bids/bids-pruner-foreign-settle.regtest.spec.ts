@@ -6,6 +6,7 @@ import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
+import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidsPruner } from './bids.pruner';
@@ -31,8 +32,8 @@ import { BidsService } from './bids.service';
  * A cat sold by a FOREIGN settle (not our SDK/wallet, so NOT `nLockTime=21`)
  * leaves the bid's outpoint spent. cat21-ord answers `spent:true` there, the
  * SDK's `getCatsAtOutput` maps that to `null`, the pruner reads it as
- * seller-side stale, and the bid is dropped — no more dead bids in the public
- * feed after a sale.
+ * seller-side stale, and the bid leaves the public feed. It is archived as
+ * `spent` with the settle tx, because the move is not the bid's PSBT.
  *
  * The foreign settle is a plain bitcoind raw transfer with `locktime=0`
  * (`createrawtransaction` writes the locktime verbatim). For the pruner's
@@ -114,6 +115,7 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
   let drizzle: DrizzleService;
   let ordClient: OrdClientService;
   let pruner: BidsPruner;
+  let electrsClient: ElectrsClientService;
 
   // The seeded cat and its FIRST (bid) outpoint.
   let catNumber: number;
@@ -127,7 +129,7 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
     drizzle = new DrizzleService(configStub(DATABASE_URL));
     await drizzle.onModuleInit(); // applies migrations, incl. the bids table
     ordClient = new OrdClientService(configStub(ORD_API_URL));
-    const electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
+    electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
     const bidsService = new BidsService(drizzle, ordClient, electrsClient);
     pruner = new BidsPruner(drizzle, ordClient, electrsClient, bidsService);
 
@@ -173,6 +175,9 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
       await drizzle.db
         .delete(bids)
         .where(and(eq(bids.catTxid, mintTxid), eq(bids.catVout, 0)));
+      await drizzle.db
+        .delete(bidsArchive)
+        .where(and(eq(bidsArchive.catTxid, mintTxid), eq(bidsArchive.catVout, 0)));
     }
     await drizzle?.onModuleDestroy();
   });
@@ -224,7 +229,12 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
     // --- Effect 2: the bids pruner closes the stale bid ---
     // getCatsAtOutput on the spent outpoint now returns null (cat21-ord answers
     // spent:true, the SDK maps it), so the pruner reads seller-side stale and
-    // drops the bid.
+    // closes the bid. electrs must have indexed the block too, so the archive
+    // gets its height.
+    await poll(async () => {
+      const io = await electrsClient.getTxIo(moveTxid);
+      return typeof io === 'object' && io.confirmation ? io : null;
+    }, `electrs to report ${moveTxid} confirmed`);
     await pruner.runPrune();
 
     const after = await drizzle.db
@@ -232,5 +242,17 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
       .from(bids)
       .where(and(eq(bids.catTxid, mintTxid), eq(bids.catVout, 0)));
     expect(after).toHaveLength(0);
+
+    // --- Effect 3: the closed bid is archived as `spent` with the settle tx ---
+    // The placeholder PSBT is not the move, so no sale and no price.
+    const archived = await drizzle.db
+      .select()
+      .from(bidsArchive)
+      .where(and(eq(bidsArchive.catTxid, mintTxid), eq(bidsArchive.catVout, 0)));
+    expect(archived).toHaveLength(1);
+    expect(archived[0]).toMatchObject({ closeReason: 'spent', settleTxid: moveTxid, saleSats: null, bidSats: 50_000 });
+    expect(archived[0].settleBlockHeight).toBe(
+      bcliJson<{ height: number }>('getblock', bcliJson<{ blockhash: string }>('getrawtransaction', moveTxid, 'true').blockhash).height,
+    );
   }, 300_000);
 });

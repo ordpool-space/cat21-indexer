@@ -55,7 +55,7 @@ describe('ListingsController — error responses carry Cache-Control: no-store o
       ],
       controllers: [ListingsController],
       providers: [
-        { provide: ListingsService, useValue: { create: mockCreate, findByCatNumber: jest.fn(), findPaginated: jest.fn(), deleteByCatNumber: jest.fn(), deleteByCatNumberIfOwnedBy: jest.fn() } },
+        { provide: ListingsService, useValue: { create: mockCreate, findByCatNumber: jest.fn(), findPaginated: jest.fn(), archiveByCatNumber: jest.fn(), cancelByCatNumberIfOwnedBy: jest.fn() } },
       ],
     })
       // This spec covers the CACHE-CONTROL wire behavior across error

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, SQL } from 'drizzle-orm';
 import { validateCat21BuyOfferPsbt, verifyOfferInputSignatures } from 'ordpool-sdk/cat21-validation';
 
 import { catsArraysEqual } from '../shared/array-utils';
@@ -14,6 +14,13 @@ import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { throwCatNotFound, throwOrdLookupFailed } from '../shared/marketplace-errors';
 import { paginationOffset } from '../shared/pagination';
 import { bids } from '../shared/drizzle/schema/bids';
+import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
+import {
+  CANCELLED,
+  closureColumnValues,
+  OrderbookClosure,
+  SUPERSEDED,
+} from '../shared/drizzle/schema/orderbook-closure';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidDto, PaginatedBidsDto } from './dto/bid.dto';
@@ -262,32 +269,53 @@ export class BidsService {
       });
     }
 
-    // (8) Upsert.
+    // (8) Archive the bid this re-bid replaces, then upsert. One bid per
+    //     (UTXO, buyer): a re-bid at a new price replaces the old row, and
+    //     the replaced bid stays in `bids_archive` as `superseded`.
     const catsSorted = [...new Set(dto.cats)].sort((a, b) => a - b);
-    await this.drizzle.db
-      .insert(bids)
-      .values({
-        network: dto.network,
-        catTxid: dto.catTxid,
-        catVout: dto.catVout,
-        catsOnUtxo: catsSorted,
-        headlineCatNumber: dto.headlineCatNumber,
-        bidSats: dto.bidSats,
-        buyerOrdinalsAddress: dto.buyerOrdinalsAddress,
-        buyerPaymentAddress: dto.buyerPaymentAddress,
-        sellerPaymentAddress: dto.sellerPaymentAddress,
-        psbtBase64: dto.psbtBase64,
-      })
-      .onDuplicateKeyUpdate({
-        set: {
+    await this.drizzle.db.transaction(async (tx) => {
+      const replaced = await tx
+        .select()
+        .from(bids)
+        .where(
+          and(
+            ...this.outpointPredicates(dto.network, dto.catTxid, dto.catVout),
+            eq(bids.buyerOrdinalsAddress, dto.buyerOrdinalsAddress),
+          ),
+        )
+        .for('update');
+      if (replaced.length > 0) {
+        await tx.insert(bidsArchive).values(replaced.map((r) => toBidArchiveRow(r, SUPERSEDED)));
+      }
+      await tx
+        .insert(bids)
+        .values({
+          network: dto.network,
+          catTxid: dto.catTxid,
+          catVout: dto.catVout,
           catsOnUtxo: catsSorted,
           headlineCatNumber: dto.headlineCatNumber,
           bidSats: dto.bidSats,
+          buyerOrdinalsAddress: dto.buyerOrdinalsAddress,
           buyerPaymentAddress: dto.buyerPaymentAddress,
           sellerPaymentAddress: dto.sellerPaymentAddress,
           psbtBase64: dto.psbtBase64,
-        },
-      });
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            catsOnUtxo: catsSorted,
+            headlineCatNumber: dto.headlineCatNumber,
+            bidSats: dto.bidSats,
+            buyerPaymentAddress: dto.buyerPaymentAddress,
+            sellerPaymentAddress: dto.sellerPaymentAddress,
+            psbtBase64: dto.psbtBase64,
+            // A re-bid opens a new version of the bid; `createdAt` is when
+            // this version entered the book (the replaced one is archived
+            // with its own opening time).
+            createdAt: new Date(),
+          },
+        });
+    });
 
     // Read-back — MySQL doesn't surface the row on ON DUPLICATE KEY UPDATE.
     const persisted = await this.findByOutpointAndBuyer(
@@ -378,26 +406,68 @@ export class BidsService {
   }
 
   /**
-   * Delete by (network, cat_txid, cat_vout, buyer). Used by an
-   * eventual buyer-side cancel flow AND by the pruner when a bid
-   * is stale (cat moved OR buyer inputs spent elsewhere).
+   * Buyer cancel: close the bid keyed by (network, cat_txid, cat_vout,
+   * buyer) and archive it as `cancelled`. Returns whether a bid was closed.
    */
-  async deleteByOutpointAndBuyer(
+  async cancelByOutpointAndBuyer(
     network: string,
     catTxid: string,
     catVout: number,
     buyerOrdinalsAddress: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    return this.archiveWhere(
+      and(
+        ...this.outpointPredicates(network, catTxid, catVout),
+        eq(bids.buyerOrdinalsAddress, buyerOrdinalsAddress),
+      ),
+      CANCELLED,
+    );
+  }
+
+  /**
+   * Pruner close: archive the bid with `closure` iff it is still the row the
+   * pruner read (same id AND same PSBT). A re-bid by the same buyer mid-run
+   * keeps the id but replaces the PSBT, so the WHERE no longer matches and
+   * the fresh bid stays open instead of being closed with a reason that was
+   * read for its predecessor. Returns whether a bid was closed.
+   */
+  async archiveIfUnchanged(id: string, psbtBase64: string, closure: OrderbookClosure): Promise<boolean> {
+    return this.archiveWhere(and(eq(bids.id, id), eq(bids.psbtBase64, psbtBase64)), closure);
+  }
+
+  /**
+   * Move every row matching `where` from `bids` to `bids_archive` in one
+   * transaction: lock the rows, copy them with `closure`, then remove them
+   * from the open book. Every path that closes a bid goes through here or
+   * through the superseding upsert in `create`, so no bid leaves the open
+   * book without an archive row.
+   */
+  private async archiveWhere(where: SQL | undefined, closure: OrderbookClosure): Promise<boolean> {
+    return this.drizzle.db.transaction(async (tx) => {
+      const rows = await tx.select().from(bids).where(where).for('update');
+      if (rows.length === 0) return false;
+      await tx.insert(bidsArchive).values(rows.map((r) => toBidArchiveRow(r, closure)));
+      await tx.delete(bids).where(inArray(bids.id, rows.map((r) => r.id)));
+      return true;
+    });
+  }
+
+  /** Settle txids archived in `bids_archive` without a confirming block yet (`SettleConfirmationStore`). */
+  async unconfirmedSettleTxids(limit: number): Promise<string[]> {
+    const rows = await this.drizzle.db
+      .selectDistinct({ txid: bidsArchive.settleTxid })
+      .from(bidsArchive)
+      .where(and(isNotNull(bidsArchive.settleTxid), isNull(bidsArchive.settleBlockHeight)))
+      .limit(limit);
+    return rows.flatMap((r) => (r.txid === null ? [] : [r.txid]));
+  }
+
+  /** Record the block that confirmed `txid` on every `bids_archive` row naming it. */
+  async recordSettleBlock(txid: string, block: { height: number; time: number }): Promise<void> {
     await this.drizzle.db
-      .delete(bids)
-      .where(
-        and(
-          eq(bids.network, network),
-          eq(bids.catTxid, catTxid),
-          eq(bids.catVout, catVout),
-          eq(bids.buyerOrdinalsAddress, buyerOrdinalsAddress),
-        ),
-      );
+      .update(bidsArchive)
+      .set({ settleBlockHeight: block.height, settleBlockTime: block.time })
+      .where(and(eq(bidsArchive.settleTxid, txid), isNull(bidsArchive.settleBlockHeight)));
   }
 
   /**
@@ -419,4 +489,18 @@ export class BidsService {
       createdAt: row.createdAt.toISOString(),
     };
   }
+}
+
+/**
+ * A `bids` row plus how it closed, as a `bids_archive` row. The row's version
+ * opened at `createdAt`, which every re-bid resets.
+ */
+function toBidArchiveRow(row: typeof bids.$inferSelect, closure: OrderbookClosure): typeof bidsArchive.$inferInsert {
+  const { id, ...rest } = row;
+  return {
+    ...rest,
+    bidId: id,
+    openedAt: row.createdAt,
+    ...closureColumnValues(closure),
+  };
 }

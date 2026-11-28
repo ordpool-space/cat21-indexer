@@ -15,34 +15,12 @@ import { jsonColumn } from './json-column';
 const jsonNumberArray = jsonColumn<number[]>();
 
 /**
- * The buyer-side orderbook. A row IS a half-signed PSBT the buyer
- * posted publicly — the seller (whoever owns the cat UTXO right
- * now) signs input 0 and broadcasts. The PSBT's own SIGHASH_ALL
- * signatures on inputs 1..N are the buyer's authorisation, so no
- * BIP-322 wrapping layer is needed.
- *
- * Uniqueness: `(network, cat_txid, cat_vout, buyer_ordinals_address)`
- *   — one bid per (UTXO, buyer). A buyer re-bidding at a new price
- *   replaces their previous row via onDuplicateKeyUpdate. Different
- *   buyers coexist on the same UTXO; that's the FOMO channel where
- *   competing bids drive the price up.
- *
- * Buyer identity = the ordinals address the cat will land at
- * (`buyer_ordinals_address`, from PSBT output 0). Two "different"
- * PSBTs that route the cat to the same ordinals address ARE the
- * same buyer for the uniqueness gate.
- *
- * Pruner (X.3): drops rows when the seller's cat UTXO has moved
- * (PSBT input 0 stale) OR the buyer's funding UTXOs have been
- * spent elsewhere (PSBT inputs 1..N stale). Same delete-by-id-
- * guarded-by-signed-time pattern as the listings pruner (avoids
- * killing a freshly-upserted row).
+ * The columns of a bid between its id and `created_at`, shared by `bids` and
+ * `bids_archive` so an archived row keeps exactly the shape it had in the
+ * open book.
  */
-export const bids = mysqlTable(
-  'bids',
-  {
-    id: varchar('id', { length: 36 }).primaryKey().$defaultFn(() => randomUUID()),
-
+export function bidColumns() {
+  return {
     // Bitcoin network the bid targets. Load-bearing for the same
     // anti-replay reason listings carry it.
     network: varchar('network', { length: 16 }).notNull(),
@@ -83,7 +61,41 @@ export const bids = mysqlTable(
     // varchar) — a multi-input buyer PSBT with witness data can
     // exceed 4 KB.
     psbtBase64: text('psbt_base64').notNull(),
+  };
+}
 
+/**
+ * The buyer-side orderbook. A row IS a half-signed PSBT the buyer
+ * posted publicly — the seller (whoever owns the cat UTXO right
+ * now) signs input 0 and broadcasts. The PSBT's own SIGHASH_ALL
+ * signatures on inputs 1..N are the buyer's authorisation, so no
+ * BIP-322 wrapping layer is needed.
+ *
+ * Uniqueness: `(network, cat_txid, cat_vout, buyer_ordinals_address)`
+ *   — one bid per (UTXO, buyer). A buyer re-bidding at a new price
+ *   replaces their previous row via onDuplicateKeyUpdate. Different
+ *   buyers coexist on the same UTXO; that's the FOMO channel where
+ *   competing bids drive the price up.
+ *
+ * Buyer identity = the ordinals address the cat will land at
+ * (`buyer_ordinals_address`, from PSBT output 0). Two "different"
+ * PSBTs that route the cat to the same ordinals address ARE the
+ * same buyer for the uniqueness gate.
+ *
+ * Pruner (X.3): drops rows when the seller's cat UTXO has moved
+ * (PSBT input 0 stale) OR the buyer's funding UTXOs have been
+ * spent elsewhere (PSBT inputs 1..N stale). Same delete-by-id-
+ * guarded-by-signed-time pattern as the listings pruner (avoids
+ * killing a freshly-upserted row).
+ */
+export const bids = mysqlTable(
+  'bids',
+  {
+    id: varchar('id', { length: 36 }).primaryKey().$defaultFn(() => randomUUID()),
+    ...bidColumns(),
+    // When this version of the bid entered the book. A re-bid resets it
+    // (`BidsService.create`), and the replaced version is archived with its
+    // own opening time.
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 })
       .notNull()
       .$defaultFn(() => new Date()),

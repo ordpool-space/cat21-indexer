@@ -50,7 +50,7 @@ export class BidDto {
   })
   psbtBase64!: string;
 
-  @ApiProperty({ description: 'ISO-8601 UTC timestamp when the bid was posted.', example: '2026-07-22T10:15:30.123Z' })
+  @ApiProperty({ description: 'ISO-8601 UTC timestamp when the bid was posted; a re-bid by the same buyer on the same UTXO resets it.', example: '2026-07-22T10:15:30.123Z' })
   createdAt!: string;
 }
 

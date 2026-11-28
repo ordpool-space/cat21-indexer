@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, SQL } from 'drizzle-orm';
 
 import { catsArraysEqual } from '../shared/array-utils';
 import {
@@ -10,6 +10,13 @@ import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { throwCatNotFound, throwOrdLookupFailed } from '../shared/marketplace-errors';
 import { paginationOffset } from '../shared/pagination';
 import { listings } from '../shared/drizzle/schema/listings';
+import { listingsArchive } from '../shared/drizzle/schema/orderbook-archive';
+import {
+  CANCELLED,
+  closureColumnValues,
+  OrderbookClosure,
+  SUPERSEDED,
+} from '../shared/drizzle/schema/orderbook-closure';
 import { OrdClientService } from '../sync/ord-client.service';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { ListingDto, PaginatedListingsDto } from './dto/listing.dto';
@@ -144,8 +151,10 @@ export class ListingsService {
       });
     }
 
-    // (5) Upsert. UTXO uniqueness — a re-listing at a new price
-    //     replaces the old row atomically. Server-assigns `signedAt`
+    // (5) Archive the row this re-listing replaces, then upsert. UTXO
+    //     uniqueness: a re-listing at a new price replaces the old row
+    //     atomically, and the replaced price stays in `listings_archive`
+    //     as `superseded`. Server-assigns `signedAt`
     //     (used by the pruner's id+signedAt race-safe delete) and
     //     stores an empty `signature` — the column is a legacy field
     //     from the pre-session-token per-listing BIP-322 era and no
@@ -164,33 +173,51 @@ export class ListingsService {
       signedAt: insertedSignedAt,
       signature: '',
     };
-    await this.drizzle.db
-      .insert(listings)
-      .values({
-        catNumber: row.catNumber,
-        catsOnUtxo: row.cats,
-        headlineCatNumber: row.catNumber,
-        network: row.network,
-        askSats: row.askSats,
-        payTo: row.payTo,
-        catTxid: row.catTxid,
-        catVout: row.catVout,
-        ordinalsAddress: row.ordinalsAddress,
-        signedAt: row.signedAt,
-        signature: row.signature,
-      })
-      .onDuplicateKeyUpdate({
-        set: {
+    await this.drizzle.db.transaction(async (tx) => {
+      const replaced = await tx
+        .select()
+        .from(listings)
+        .where(
+          and(
+            eq(listings.network, dto.network),
+            eq(listings.catTxid, dto.catTxid),
+            eq(listings.catVout, dto.catVout),
+          ),
+        )
+        .for('update');
+      if (replaced.length > 0) {
+        await tx
+          .insert(listingsArchive)
+          .values(replaced.map((r) => toListingArchiveRow(r, SUPERSEDED)));
+      }
+      await tx
+        .insert(listings)
+        .values({
           catNumber: row.catNumber,
           catsOnUtxo: row.cats,
           headlineCatNumber: row.catNumber,
+          network: row.network,
           askSats: row.askSats,
           payTo: row.payTo,
+          catTxid: row.catTxid,
+          catVout: row.catVout,
           ordinalsAddress: row.ordinalsAddress,
           signedAt: row.signedAt,
           signature: row.signature,
-        },
-      });
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            catNumber: row.catNumber,
+            catsOnUtxo: row.cats,
+            headlineCatNumber: row.catNumber,
+            askSats: row.askSats,
+            payTo: row.payTo,
+            ordinalsAddress: row.ordinalsAddress,
+            signedAt: row.signedAt,
+            signature: row.signature,
+          },
+        });
+    });
 
     // Read back — MySQL/mysql2 doesn't return the inserted row on
     // ON DUPLICATE KEY UPDATE, and we need `id` + `createdAt` for the
@@ -273,23 +300,22 @@ export class ListingsService {
   }
 
   /**
-   * Remove a listing by cat number (server-side; no signature
-   * required). Used by an eventual seller-side cancel flow. The
-   * pruner uses `deleteByIdIfUnchanged` instead to avoid the
-   * read-then-delete race that would kill a freshly-upserted row.
+   * Close a listing by cat number (server-side; no signature required) and
+   * archive it with `closure`. The pruner uses `archiveByIdIfUnchanged`
+   * instead to avoid the read-then-close race that would close a
+   * freshly-upserted row.
    */
-  async deleteByCatNumber(catNumber: number): Promise<void> {
-    await this.drizzle.db.delete(listings).where(eq(listings.catNumber, catNumber));
+  async archiveByCatNumber(catNumber: number, closure: OrderbookClosure): Promise<boolean> {
+    return this.archiveWhere(eq(listings.catNumber, catNumber), closure);
   }
 
   /**
-   * Ownership-scoped delete used by the public DELETE route: only
-   * deletes the row iff its `ordinalsAddress` matches the caller's
-   * session-verified address. Returns `true` if a row was deleted,
-   * `false` if no matching row existed (already deleted, wrong
-   * address, or wrong cat).
+   * Ownership-scoped cancel used by the public DELETE route: archives the
+   * row as `cancelled` iff its `ordinalsAddress` matches the caller's
+   * session-verified address. Returns `true` if a row was closed, `false`
+   * if no matching row existed (already closed, wrong address, or wrong cat).
    */
-  async deleteByCatNumberIfOwnedBy(catNumber: number, ordinalsAddress: string): Promise<boolean> {
+  async cancelByCatNumberIfOwnedBy(catNumber: number, ordinalsAddress: string): Promise<boolean> {
     const [existing] = await this.drizzle.db
       .select({ id: listings.id, ordinalsAddress: listings.ordinalsAddress })
       .from(listings)
@@ -297,22 +323,57 @@ export class ListingsService {
       .limit(1);
     if (!existing) return false;
     if (existing.ordinalsAddress !== ordinalsAddress) return false;
-    await this.drizzle.db.delete(listings).where(eq(listings.id, existing.id));
-    return true;
+    return this.archiveWhere(
+      and(eq(listings.id, existing.id), eq(listings.ordinalsAddress, ordinalsAddress)),
+      CANCELLED,
+    );
   }
 
   /**
-   * Remove a listing by its server-assigned id + expected signedAt.
-   * Used exclusively by the pruner: guarantees the row we delete is
-   * the one we read (the pruner captured `id` at snapshot time). If
-   * a seller re-lists between the pruner's snapshot and the delete,
-   * `onDuplicateKeyUpdate` swaps `signedAt`; the delete's WHERE now
-   * doesn't match, so the fresh row survives.
+   * Close a listing by its server-assigned id + expected signedAt and archive
+   * it with `closure`. Used exclusively by the pruner: guarantees the row it
+   * closes is the one it read (the pruner captured `id` at snapshot time). If
+   * a seller re-lists between the pruner's snapshot and this call,
+   * `onDuplicateKeyUpdate` swaps `signedAt`; the WHERE no longer matches, so
+   * the fresh row stays open. Returns whether a row was closed.
    */
-  async deleteByIdIfUnchanged(id: string, signedAt: number): Promise<void> {
+  async archiveByIdIfUnchanged(id: string, signedAt: number, closure: OrderbookClosure): Promise<boolean> {
+    return this.archiveWhere(and(eq(listings.id, id), eq(listings.signedAt, signedAt)), closure);
+  }
+
+  /**
+   * Move every row matching `where` from `listings` to `listings_archive` in
+   * one transaction: lock the rows, copy them with `closure`, then remove
+   * them from the open book. Every path that closes a listing goes through
+   * here or through the superseding upsert in `create`, so no listing leaves
+   * the open book without an archive row.
+   */
+  private async archiveWhere(where: SQL | undefined, closure: OrderbookClosure): Promise<boolean> {
+    return this.drizzle.db.transaction(async (tx) => {
+      const rows = await tx.select().from(listings).where(where).for('update');
+      if (rows.length === 0) return false;
+      await tx.insert(listingsArchive).values(rows.map((r) => toListingArchiveRow(r, closure)));
+      await tx.delete(listings).where(inArray(listings.id, rows.map((r) => r.id)));
+      return true;
+    });
+  }
+
+  /** Settle txids archived in `listings_archive` without a confirming block yet (`SettleConfirmationStore`). */
+  async unconfirmedSettleTxids(limit: number): Promise<string[]> {
+    const rows = await this.drizzle.db
+      .selectDistinct({ txid: listingsArchive.settleTxid })
+      .from(listingsArchive)
+      .where(and(isNotNull(listingsArchive.settleTxid), isNull(listingsArchive.settleBlockHeight)))
+      .limit(limit);
+    return rows.flatMap((r) => (r.txid === null ? [] : [r.txid]));
+  }
+
+  /** Record the block that confirmed `txid` on every `listings_archive` row naming it. */
+  async recordSettleBlock(txid: string, block: { height: number; time: number }): Promise<void> {
     await this.drizzle.db
-      .delete(listings)
-      .where(and(eq(listings.id, id), eq(listings.signedAt, signedAt)));
+      .update(listingsArchive)
+      .set({ settleBlockHeight: block.height, settleBlockTime: block.time })
+      .where(and(eq(listingsArchive.settleTxid, txid), isNull(listingsArchive.settleBlockHeight)));
   }
 
   /**
@@ -335,4 +396,21 @@ export class ListingsService {
       createdAt: row.createdAt.toISOString(),
     };
   }
+}
+
+/**
+ * A `listings` row plus how it closed, as a `listings_archive` row. The row's
+ * version opened at `signedAt`, which every re-listing resets.
+ */
+function toListingArchiveRow(
+  row: typeof listings.$inferSelect,
+  closure: OrderbookClosure,
+): typeof listingsArchive.$inferInsert {
+  const { id, ...rest } = row;
+  return {
+    ...rest,
+    listingId: id,
+    openedAt: new Date(row.signedAt * 1000),
+    ...closureColumnValues(closure),
+  };
 }

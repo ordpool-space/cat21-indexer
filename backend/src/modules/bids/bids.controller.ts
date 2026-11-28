@@ -154,10 +154,11 @@ export class BidsController {
   @ApiSessionHeaders()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Delete a bid (buyer cancels)',
+    summary: 'Withdraw a bid (buyer cancels)',
     description:
       'Removes the bid uniquely identified by (catTxid, catVout, ' +
-      'buyer_ordinals_address). Requires the session-token headers ' +
+      'buyer_ordinals_address) from the open orderbook; the bid is kept in ' +
+      'the orderbook archive as `cancelled`. Requires the session-token headers ' +
       '(X-Cat21-Session-Address / -Valid-Until / -Signature) proving ' +
       'control of `?buyer=`. The pruner uses BidsService directly and ' +
       'is unaffected by this route\'s auth.',
@@ -165,7 +166,7 @@ export class BidsController {
   @ApiParam({ name: 'catTxid', description: 'Cat UTXO txid.' })
   @ApiParam({ name: 'catVout', example: 0 })
   @ApiQuery({ name: 'buyer', type: String, description: 'Buyer ordinals address (unique-key second half). Must match the session address.' })
-  @ApiNoContentResponse({ description: 'Deleted (or already absent).' })
+  @ApiNoContentResponse({ description: 'Withdrawn (or already absent).' })
   async delete(
     @Param('catTxid') catTxid: string,
     @Param('catVout', ParseIntPipe) catVout: number,
@@ -179,7 +180,7 @@ export class BidsController {
         detail: 'Session token proves control of a different address than ?buyer=.',
       });
     }
-    await this.bids.deleteByOutpointAndBuyer(this.bids.network, catTxid, catVout, buyerOrdinalsAddress);
+    await this.bids.cancelByOutpointAndBuyer(this.bids.network, catTxid, catVout, buyerOrdinalsAddress);
     reply.header('Cache-Control', NO_STORE);
   }
 }

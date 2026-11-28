@@ -6,6 +6,8 @@ import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { listings } from '../shared/drizzle/schema/listings';
+import { listingsArchive } from '../shared/drizzle/schema/orderbook-archive';
+import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { ListingsPruner } from './listings.pruner';
 import { ListingsService } from './listings.service';
@@ -30,7 +32,9 @@ import { ListingsService } from './listings.service';
  * `nLockTime=21` — is processed by the indexer and the orderbook as a valid
  * move, with no locktime assertion anywhere:
  *   1. the cat lands at the buyer (cat21-ord tracks it by sat, locktime-blind),
- *   2. the listings pruner closes the seller's order (its outpoint drifted).
+ *   2. the listings pruner closes the seller's order (its outpoint drifted) and
+ *      archives it as `spent`: the settle tx and its block are recorded, and no
+ *      price, because a plain transfer does not pay the listing's `payTo`.
  *
  * The foreign settle here is a plain bitcoind raw transfer with `locktime=0`
  * (`createrawtransaction` writes the locktime verbatim; `fundrawtransaction`
@@ -104,6 +108,7 @@ async function poll<T>(fn: () => Promise<T | null>, label: string, tries = 90, d
 }
 
 const ORD_API_URL = process.env.ORD_API_URL ?? stackUrl('ord');
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${stackPort('mariadb')}/cat21`;
 
 function configStub(value: string): ConfigService {
@@ -114,6 +119,7 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
   let drizzle: DrizzleService;
   let ordClient: OrdClientService;
   let pruner: ListingsPruner;
+  let electrsClient: ElectrsClientService;
 
   // The seeded cat and its FIRST (listed) outpoint.
   let catNumber: number;
@@ -127,7 +133,8 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
     await drizzle.onModuleInit(); // applies migrations, incl. the listings table
     ordClient = new OrdClientService(configStub(ORD_API_URL));
     const listingsService = new ListingsService(drizzle, ordClient);
-    pruner = new ListingsPruner(drizzle, ordClient, listingsService);
+    electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
+    pruner = new ListingsPruner(drizzle, ordClient, listingsService, electrsClient);
 
     // --- Seed a bitcoind-owned cat (so bitcoind can later spend it) ---
     // A locktime=21 mint, built with createrawtransaction so the locktime is
@@ -169,6 +176,9 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
       await drizzle.db
         .delete(listings)
         .where(and(eq(listings.catTxid, mintTxid), eq(listings.catVout, 0)));
+      await drizzle.db
+        .delete(listingsArchive)
+        .where(and(eq(listingsArchive.catTxid, mintTxid), eq(listingsArchive.catVout, 0)));
     }
     await drizzle?.onModuleDestroy();
   });
@@ -217,6 +227,12 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
     expect(moved.vout).toBe(0);
     expect(moved.ordinalsAddress).toBe(buyerAddr);
 
+    // electrs must have indexed the block too, so the archive gets its height.
+    await poll(async () => {
+      const io = await electrsClient.getTxIo(moveTxid);
+      return typeof io === 'object' && io.confirmation ? io : null;
+    }, `electrs to report ${moveTxid} confirmed`);
+
     // --- Effect 2: the listings pruner closes the seller's order ---
     await pruner.runPrune();
 
@@ -225,5 +241,24 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
       .from(listings)
       .where(and(eq(listings.catTxid, mintTxid), eq(listings.catVout, 0)));
     expect(after).toHaveLength(0);
+
+    // --- Effect 3: the closed order is archived, not lost ---
+    const settleBlock = bcliJson<{ height: number; time: number }>(
+      'getblock', bcliJson<{ blockhash: string }>('getrawtransaction', moveTxid, 'true').blockhash,
+    );
+    const archived = await drizzle.db
+      .select()
+      .from(listingsArchive)
+      .where(and(eq(listingsArchive.catTxid, mintTxid), eq(listingsArchive.catVout, 0)));
+    expect(archived).toHaveLength(1);
+    expect(archived[0]).toMatchObject({
+      catNumber,
+      askSats: 50_000,
+      closeReason: 'spent',
+      settleTxid: moveTxid,
+      saleSats: null,
+      settleBlockHeight: settleBlock.height,
+      settleBlockTime: settleBlock.time,
+    });
   }, 300_000);
 });

@@ -14,34 +14,12 @@ import { jsonColumn } from './json-column';
 const jsonNumberArray = jsonColumn<number[]>();
 
 /**
- * The "cat orderbook" — public sell listings. Each row is a seller-
- * signed intent-to-sell for a specific cat UTXO at a specific price.
- *
- * v3 identity model (2026-07-22): the load-bearing identifier is
- * (cat_txid, cat_vout) — the UTXO — plus the FULL set of cats
- * riding on it (cats_on_utxo). A PSBT spends the whole UTXO, not
- * an individual sat; a listing that pretended to sell one cat while
- * hiding a bundle-mate would leak the bundle-mate to the buyer for
- * free.
- *
- * Anti-fraud gate: every row's `signature` is a BIP-322 signature by
- * the seller's ordinals wallet over the canonical listing message
- * (ordpool-sdk `buildListingMessage` v3, which includes the sorted
- * `cats=` line). The signature commits to every column via the
- * message, so external clients can re-verify the row offline from
- * columns alone.
- *
- * Unique per UTXO: at most one active listing per
- * `(network, cat_txid, cat_vout)` — a seller re-listing at a new
- * price overwrites their previous row via onDuplicateKeyUpdate.
- * The pruner deletes by primary key `id` guarded by `signed_at` to
- * avoid killing a freshly-upserted row (see the pruner).
+ * The columns of a listing between its id and `created_at`, shared by
+ * `listings` and `listings_archive` so an archived row keeps exactly the
+ * shape it had in the open book.
  */
-export const listings = mysqlTable(
-  'listings',
-  {
-    id: varchar('id', { length: 36 }).primaryKey().$defaultFn(() => randomUUID()),
-
+export function listingColumns() {
+  return {
     // ---- Signed fields — the BIP-322 signature commits to these ----
     // Order matches ordpool-sdk `buildListingMessage`'s field order (v3).
 
@@ -86,7 +64,38 @@ export const listings = mysqlTable(
     // roughly 90 chars base64; leave headroom for future wallet variants
     // or upgraded signature schemes.
     signature: varchar('signature', { length: 512 }).notNull(),
+  };
+}
 
+/**
+ * The "cat orderbook" — public sell listings. Each row is a seller-
+ * signed intent-to-sell for a specific cat UTXO at a specific price.
+ *
+ * v3 identity model (2026-07-22): the load-bearing identifier is
+ * (cat_txid, cat_vout) — the UTXO — plus the FULL set of cats
+ * riding on it (cats_on_utxo). A PSBT spends the whole UTXO, not
+ * an individual sat; a listing that pretended to sell one cat while
+ * hiding a bundle-mate would leak the bundle-mate to the buyer for
+ * free.
+ *
+ * Anti-fraud gate: every row's `signature` is a BIP-322 signature by
+ * the seller's ordinals wallet over the canonical listing message
+ * (ordpool-sdk `buildListingMessage` v3, which includes the sorted
+ * `cats=` line). The signature commits to every column via the
+ * message, so external clients can re-verify the row offline from
+ * columns alone.
+ *
+ * Unique per UTXO: at most one active listing per
+ * `(network, cat_txid, cat_vout)` — a seller re-listing at a new
+ * price overwrites their previous row via onDuplicateKeyUpdate.
+ * The pruner deletes by primary key `id` guarded by `signed_at` to
+ * avoid killing a freshly-upserted row (see the pruner).
+ */
+export const listings = mysqlTable(
+  'listings',
+  {
+    id: varchar('id', { length: 36 }).primaryKey().$defaultFn(() => randomUUID()),
+    ...listingColumns(),
     // ---- Server-side ----
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 })
       .notNull()

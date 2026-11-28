@@ -2,9 +2,13 @@
  * @test-kind unit
  * Real:   ListingsPruner
  * Faked:  Drizzle db -> select().from() returning hand-written rows
- *         OrdClientService, ListingsService -> jest.fn() (hand-written)
- * Proves: a listing is dropped when its cat left the signed outpoint and kept on an ord failure
+ *         OrdClientService, ListingsService, ElectrsClientService -> jest.fn() (hand-written; the
+ *         TxIo shape is the one getTxIo reduces the captured test/fixtures/esplora answers to)
+ * Proves: a listing is archived when its cat left the signed outpoint, as `sold` with price and block
+ *         for a sale to its payTo, `spent` for any other spend, `unknown` when electrs still reports
+ *         the outpoint unspent; it stays open on an ord failure or an electrs blip
  */
+import type { TxIo } from '../sync/electrs-client.service';
 import { ListingsPruner } from './listings.pruner';
 
 const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
@@ -26,6 +30,41 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const SPEND_TXID = 'dd'.repeat(32);
+const CAT_VALUE = 2_500;
+
+/** A spend of the listed outpoint: ord-offer-shaped and paying `payTo` when `sale`, a plain move otherwise. */
+function spendOf(r: { catTxid: string; catVout: number; payTo: string }, sale: boolean, price = 30_000): TxIo {
+  return {
+    txid: SPEND_TXID,
+    vin: [{ txid: r.catTxid, vout: r.catVout, prevoutValue: CAT_VALUE }],
+    vout: sale
+      ? [
+          { scriptpubkey: '5120' + '11'.repeat(32), address: 'bc1p-buyer', value: CAT_VALUE },
+          { scriptpubkey: '0014' + '22'.repeat(20), address: r.payTo, value: price + CAT_VALUE },
+        ]
+      : [{ scriptpubkey: '5120' + '11'.repeat(32), address: 'bc1p-elsewhere', value: CAT_VALUE }],
+    confirmation: { blockHeight: 900_001, blockTime: 1_795_000_000 },
+  };
+}
+
+/** electrs answering every outpoint with `spending`, and `getTxIo` with `io`. */
+function electrsWith(spending: unknown, io?: TxIo | 'unknown') {
+  return {
+    getSpendingTx: jest.fn().mockResolvedValue(spending),
+    getTxIo: jest.fn().mockResolvedValue(io),
+  };
+}
+
+/** ListingsService with an empty pending-settle queue and a recording archive. */
+function listingsSvc() {
+  return {
+    archiveByIdIfUnchanged: jest.fn().mockResolvedValue(true),
+    unconfirmedSettleTxids: jest.fn().mockResolvedValue([]),
+    recordSettleBlock: jest.fn(),
+  };
+}
+
 function drizzleWithRows(rows: unknown[]) {
   return {
     db: {
@@ -39,84 +78,128 @@ describe('ListingsPruner.runPrune', () => {
   it('is a no-op when the table is empty', async () => {
     const drizzle = drizzleWithRows([]);
     const ord = { getCatCurrentLocation: jest.fn() };
-    const listings = { deleteByIdIfUnchanged: jest.fn() };
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never);
+    const listings = listingsSvc();
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
     await pruner.runPrune();
     expect(ord.getCatCurrentLocation).not.toHaveBeenCalled();
-    expect(listings.deleteByIdIfUnchanged).not.toHaveBeenCalled();
+    expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
   });
 
-  it('keeps a listing whose current outpoint matches', async () => {
+  it('keeps a listing whose current outpoint matches, without asking electrs', async () => {
     const drizzle = drizzleWithRows([row()]);
     const ord = {
       getCatCurrentLocation: jest.fn().mockResolvedValue({ txid: REAL_TXID, vout: 0, ordinalsAddress: ORD_ADDR }),
     };
-    const listings = { deleteByIdIfUnchanged: jest.fn() };
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never);
+    const listings = listingsSvc();
+    const electrs = electrsWith('unknown');
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
     await pruner.runPrune();
-    expect(listings.deleteByIdIfUnchanged).not.toHaveBeenCalled();
+    expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
+    expect(electrs.getSpendingTx).not.toHaveBeenCalled();
   });
 
-  it('drops a listing whose txid has drifted (cat has moved), guarded by id + signedAt', async () => {
+  it('archives a sold listing (cat moved by a sale to payTo) with settle txid, price and block, guarded by id + signedAt', async () => {
     const r = row({ id: 'uuid-1', signedAt: 111 });
     const drizzle = drizzleWithRows([r]);
     const ord = {
       getCatCurrentLocation: jest.fn().mockResolvedValue({ txid: OTHER_TXID, vout: 0, ordinalsAddress: ORD_ADDR }),
     };
-    const listings = { deleteByIdIfUnchanged: jest.fn().mockResolvedValue(undefined) };
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never);
+    const listings = listingsSvc();
+    const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(r, true, 30_000));
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
     await pruner.runPrune();
-    expect(listings.deleteByIdIfUnchanged).toHaveBeenCalledWith('uuid-1', 111);
+    expect(electrs.getSpendingTx).toHaveBeenCalledWith(REAL_TXID, 0);
+    expect(listings.archiveByIdIfUnchanged).toHaveBeenCalledWith('uuid-1', 111, {
+      reason: 'sold',
+      settleTxid: SPEND_TXID,
+      saleSats: 30_000,
+      settleBlock: { height: 900_001, time: 1_795_000_000 },
+    });
   });
 
-  it('drops a listing whose vout has drifted, guarded by id + signedAt', async () => {
+  it('archives a listing whose vout drifted by a non-sale spend as `spent`, with the spend but no price', async () => {
     const r = row({ id: 'uuid-2', signedAt: 222 });
     const drizzle = drizzleWithRows([r]);
     const ord = {
       getCatCurrentLocation: jest.fn().mockResolvedValue({ txid: REAL_TXID, vout: 3, ordinalsAddress: ORD_ADDR }),
     };
-    const listings = { deleteByIdIfUnchanged: jest.fn().mockResolvedValue(undefined) };
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never);
+    const listings = listingsSvc();
+    const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(r, false));
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
     await pruner.runPrune();
-    expect(listings.deleteByIdIfUnchanged).toHaveBeenCalledWith('uuid-2', 222);
+    expect(listings.archiveByIdIfUnchanged).toHaveBeenCalledWith('uuid-2', 222, {
+      reason: 'spent',
+      settleTxid: SPEND_TXID,
+      saleSats: null,
+      settleBlock: { height: 900_001, time: 1_795_000_000 },
+    });
   });
 
-  it('drops a listing when the cat is now free / unknown to ord (ord returns null)', async () => {
+  it('archives as `unknown` when ord has no location for the cat but electrs reports the outpoint unspent', async () => {
     const r = row({ id: 'uuid-3', signedAt: 333 });
     const drizzle = drizzleWithRows([r]);
     const ord = { getCatCurrentLocation: jest.fn().mockResolvedValue(null) };
-    const listings = { deleteByIdIfUnchanged: jest.fn().mockResolvedValue(undefined) };
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never);
+    const listings = listingsSvc();
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith({ spent: false }) as never);
     await pruner.runPrune();
-    expect(listings.deleteByIdIfUnchanged).toHaveBeenCalledWith('uuid-3', 333);
+    expect(listings.archiveByIdIfUnchanged).toHaveBeenCalledWith('uuid-3', 333, {
+      reason: 'unknown',
+      settleTxid: null,
+      saleSats: null,
+      settleBlock: null,
+    });
   });
 
-  it('does NOT drop a listing when ord errors (transient — retry next tick)', async () => {
+  it('leaves a moved listing open when electrs cannot say how the outpoint was spent (retry next tick)', async () => {
+    const drizzle = drizzleWithRows([row()]);
+    const ord = {
+      getCatCurrentLocation: jest.fn().mockResolvedValue({ txid: OTHER_TXID, vout: 0, ordinalsAddress: ORD_ADDR }),
+    };
+    const listings = listingsSvc();
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
+    await pruner.runPrune();
+    expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
+  });
+
+  it('does NOT close a listing when ord errors (transient — retry next tick)', async () => {
     const drizzle = drizzleWithRows([row()]);
     const ord = { getCatCurrentLocation: jest.fn().mockRejectedValue(new Error('ord flake')) };
-    const listings = { deleteByIdIfUnchanged: jest.fn() };
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never);
+    const listings = listingsSvc();
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
     await pruner.runPrune();
-    expect(listings.deleteByIdIfUnchanged).not.toHaveBeenCalled();
+    expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
   });
 
   it('processes multiple listings independently — ord flake on one does not abort the rest', async () => {
+    const c = row({ id: 'uuid-c', catNumber: 3, signedAt: 3_333, catTxid: 'cc'.repeat(32) });
     const drizzle = drizzleWithRows([
       row({ id: 'uuid-a', catNumber: 1, signedAt: 1_111, catTxid: 'aa'.repeat(32) }),
       row({ id: 'uuid-b', catNumber: 2, signedAt: 2_222, catTxid: 'bb'.repeat(32) }),
-      row({ id: 'uuid-c', catNumber: 3, signedAt: 3_333, catTxid: 'cc'.repeat(32) }),
+      c,
     ]);
     const ord = {
       getCatCurrentLocation: jest.fn()
         .mockResolvedValueOnce({ txid: 'aa'.repeat(32), vout: 0, ordinalsAddress: ORD_ADDR }) // keep
         .mockRejectedValueOnce(new Error('flake'))                                              // skip
-        .mockResolvedValueOnce({ txid: OTHER_TXID, vout: 0, ordinalsAddress: ORD_ADDR }),      // drop
+        .mockResolvedValueOnce({ txid: OTHER_TXID, vout: 0, ordinalsAddress: ORD_ADDR }),      // close
     };
-    const listings = { deleteByIdIfUnchanged: jest.fn().mockResolvedValue(undefined) };
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never);
+    const listings = listingsSvc();
+    const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(c, false));
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
     await pruner.runPrune();
-    expect(listings.deleteByIdIfUnchanged).toHaveBeenCalledTimes(1);
-    expect(listings.deleteByIdIfUnchanged).toHaveBeenCalledWith('uuid-c', 3_333);
+    expect(listings.archiveByIdIfUnchanged.mock.calls).toEqual([
+      ['uuid-c', 3_333, { reason: 'spent', settleTxid: SPEND_TXID, saleSats: null, settleBlock: { height: 900_001, time: 1_795_000_000 } }],
+    ]);
+  });
+
+  it('records the block of an archived settle tx that has confirmed since, before checking the open book', async () => {
+    const drizzle = drizzleWithRows([]);
+    const listings = listingsSvc();
+    listings.unconfirmedSettleTxids.mockResolvedValue([SPEND_TXID]);
+    const electrs = electrsWith('unknown', spendOf(row(), true));
+    const pruner = new ListingsPruner(drizzle as never, { getCatCurrentLocation: jest.fn() } as never, listings as never, electrs as never);
+    await pruner.runPrune();
+    expect(listings.recordSettleBlock).toHaveBeenCalledWith(SPEND_TXID, { height: 900_001, time: 1_795_000_000 });
   });
 
   it('is re-entrancy safe — a second runPrune call while the first is still active is a no-op', async () => {
@@ -129,12 +212,14 @@ describe('ListingsPruner.runPrune', () => {
       .mockReturnValueOnce(Promise.resolve([])); // would-be second (should never fire)
     const drizzle = { db: { select: jest.fn().mockReturnValue({ from: fromMock }) } };
     const ord = { getCatCurrentLocation: jest.fn() };
-    const listings = { deleteByIdIfUnchanged: jest.fn() };
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never);
+    const listings = listingsSvc();
+    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
 
     const inflight = pruner.runPrune();
     // Second tick fires while `inflight` is still running; guard should skip.
     await pruner.runPrune();
+    // The pending-settle pass runs before the select; let the first run reach it.
+    await new Promise((r) => setImmediate(r));
     expect(fromMock).toHaveBeenCalledTimes(1);
 
     releaseFirst([]);

@@ -4,10 +4,16 @@
  * Faked:  Drizzle db -> chainable jest.fn() query builder (hand-written)
  *         OrdClientService -> jest.fn() (hand-written)
  *         Date.now -> jest.spyOn to a fixed second
- * Proves: create checks the session address, network, headline cat and on-chain outpoint before it upserts; reads, paging bounds and the ownership-scoped deletes
+ * Proves: create checks the session address, network, headline cat and on-chain outpoint before it upserts and archives the listing it replaces; reads, paging bounds; every close (withdraw, pruner, by cat) archives before it deletes
  */
 import { BadRequestException } from '@nestjs/common';
 
+import { SQL } from 'drizzle-orm';
+import { MySqlDialect } from 'drizzle-orm/mysql-core';
+
+import { listings } from '../shared/drizzle/schema/listings';
+import { listingsArchive } from '../shared/drizzle/schema/orderbook-archive';
+import { CANCELLED } from '../shared/drizzle/schema/orderbook-closure';
 import { ListingsService } from './listings.service';
 
 // ---------------------------------------------------------------------------
@@ -79,8 +85,13 @@ function createDrizzleMock(overrides: Record<string, jest.Mock> = {}) {
     values: jest.fn().mockReturnThis(),
     onDuplicateKeyUpdate: jest.fn().mockResolvedValue(undefined),
     delete: jest.fn().mockReturnThis(),
+    // `SELECT … FOR UPDATE` inside a transaction: the rows locked for archiving.
+    for: jest.fn().mockResolvedValue([]),
     ...overrides,
   };
+  // The transaction callback receives the same chain, so one mock records
+  // statements issued inside and outside the transaction alike.
+  chain.transaction = jest.fn((cb: (tx: unknown) => unknown) => cb(chain));
   return { db: chain };
 }
 
@@ -293,6 +304,34 @@ describe('ListingsService.create — happy path + upsert', () => {
     expect(drizzle.db.onDuplicateKeyUpdate).toHaveBeenCalled();
   });
 
+  it('archives the listing a re-listing replaces as `superseded`, opened at its signedAt, before the upsert', async () => {
+    const replaced = persistedRow({ id: 'uuid-old', askSats: 18_000, signedAt: NOW_S - 600 });
+    const values = jest.fn().mockReturnThis();
+    const drizzle = createDrizzleMock({
+      for: jest.fn().mockResolvedValue([replaced]),
+      values,
+      limit: jest.fn().mockResolvedValue([persistedRow()]),
+    });
+    const service = new ListingsService(drizzle as never, createOrdMock() as never);
+
+    await service.create(validDto(), ORD_ADDR);
+
+    expect(drizzle.db.insert.mock.calls.map(([table]) => table)).toEqual([listingsArchive, listings]);
+    const { id: _replacedId, ...replacedColumns } = replaced;
+    expect(values.mock.calls[0][0]).toEqual([
+      {
+        ...replacedColumns,
+        listingId: 'uuid-old',
+        openedAt: new Date((NOW_S - 600) * 1000),
+        closeReason: 'superseded',
+        settleTxid: null,
+        saleSats: null,
+        settleBlockHeight: null,
+        settleBlockTime: null,
+      },
+    ]);
+  });
+
   it('read-back DTO carries the multi-cat bundle exactly as persisted (v3 UI needs the full array)', async () => {
     const ord = createOrdMock({ catsAtOutput: [0, 42, 100] });
     const drizzle = createDrizzleMock({
@@ -372,17 +411,43 @@ describe('ListingsService.findPaginated — bounds', () => {
   });
 });
 
-describe('ListingsService.deleteByCatNumber', () => {
-
-  it('runs the delete query with the catNumber', async () => {
-    const where = jest.fn().mockResolvedValue(undefined);
+describe('ListingsService.archiveByCatNumber', () => {
+  it('moves the cat\'s listing into the archive with the given closure and removes it from the open book', async () => {
+    const open = persistedRow({ id: 'row-7' });
+    const values = jest.fn().mockReturnThis();
+    const deleteWhere = jest.fn().mockResolvedValue(undefined);
     const drizzle = createDrizzleMock({
-      delete: jest.fn().mockReturnValue({ where }),
+      for: jest.fn().mockResolvedValue([open]),
+      values,
+      delete: jest.fn().mockReturnValue({ where: deleteWhere }),
     });
     const service = new ListingsService(drizzle as never, createOrdMock() as never);
-    await service.deleteByCatNumber(42);
-    expect(drizzle.db.delete).toHaveBeenCalled();
-    expect(where).toHaveBeenCalled();
+    const closure = { reason: 'spent' as const, settleTxid: OTHER_TXID, saleSats: null, settleBlock: { height: 900_000, time: 1_795_000_000 } };
+
+    expect(await service.archiveByCatNumber(42, closure)).toBe(true);
+
+    expect(drizzle.db.insert).toHaveBeenCalledWith(listingsArchive);
+    expect(values.mock.calls[0][0]).toEqual([
+      expect.objectContaining({
+        listingId: 'row-7',
+        closeReason: 'spent',
+        settleTxid: OTHER_TXID,
+        saleSats: null,
+        settleBlockHeight: 900_000,
+        settleBlockTime: 1_795_000_000,
+      }),
+    ]);
+    expect(drizzle.db.delete).toHaveBeenCalledWith(listings);
+    const { params } = new MySqlDialect().sqlToQuery(deleteWhere.mock.calls[0][0] as SQL);
+    expect(params).toEqual(['row-7']);
+  });
+
+  it('archives and deletes nothing when no listing matches', async () => {
+    const drizzle = createDrizzleMock();
+    const service = new ListingsService(drizzle as never, createOrdMock() as never);
+    expect(await service.archiveByCatNumber(42, CANCELLED)).toBe(false);
+    expect(drizzle.db.insert).not.toHaveBeenCalled();
+    expect(drizzle.db.delete).not.toHaveBeenCalled();
   });
 });
 
@@ -415,44 +480,66 @@ describe('ListingsService.findPaginated — happy path', () => {
   });
 });
 
-describe('ListingsService.deleteByCatNumberIfOwnedBy (ownership-scoped delete)', () => {
-  it('returns false and does NOT delete when no row exists for the cat', async () => {
+describe('ListingsService.cancelByCatNumberIfOwnedBy (ownership-scoped withdraw)', () => {
+  it('returns false and archives nothing when no row exists for the cat', async () => {
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([]) });
     const service = new ListingsService(drizzle as never, createOrdMock() as never);
-    expect(await service.deleteByCatNumberIfOwnedBy(42, ORD_ADDR)).toBe(false);
-    expect(drizzle.db.delete).not.toHaveBeenCalled();
+    expect(await service.cancelByCatNumberIfOwnedBy(42, ORD_ADDR)).toBe(false);
+    expect(drizzle.db.transaction).not.toHaveBeenCalled();
   });
 
-  it('returns false and does NOT delete when the row is owned by a different address', async () => {
+  it('returns false and archives nothing when the row is owned by a different address', async () => {
     const drizzle = createDrizzleMock({
       limit: jest.fn().mockResolvedValue([{ id: 'row-x', ordinalsAddress: 'bc1p-a-different-owner' }]),
     });
     const service = new ListingsService(drizzle as never, createOrdMock() as never);
-    expect(await service.deleteByCatNumberIfOwnedBy(42, ORD_ADDR)).toBe(false);
-    // the security guarantee: a valid session for the wrong address deletes nothing
+    expect(await service.cancelByCatNumberIfOwnedBy(42, ORD_ADDR)).toBe(false);
+    // the security guarantee: a valid session for the wrong address closes nothing
+    expect(drizzle.db.transaction).not.toHaveBeenCalled();
     expect(drizzle.db.delete).not.toHaveBeenCalled();
   });
 
-  it('deletes by the row id and returns true when the caller owns the listing', async () => {
-    const where = jest.fn().mockResolvedValue(undefined);
+  it('archives the owner\'s listing as `cancelled`, locked by row id AND owner, and returns true', async () => {
+    const lockWhere = jest.fn().mockReturnThis();
+    const values = jest.fn().mockReturnThis();
     const drizzle = createDrizzleMock({
       limit: jest.fn().mockResolvedValue([{ id: 'row-1', ordinalsAddress: ORD_ADDR }]),
-      delete: jest.fn().mockReturnValue({ where }),
+      for: jest.fn().mockResolvedValue([persistedRow({ id: 'row-1' })]),
+      values,
+      delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
     });
+    drizzle.db.where = lockWhere;
     const service = new ListingsService(drizzle as never, createOrdMock() as never);
-    expect(await service.deleteByCatNumberIfOwnedBy(42, ORD_ADDR)).toBe(true);
-    expect(drizzle.db.delete).toHaveBeenCalled();
-    expect(where).toHaveBeenCalled();
+
+    expect(await service.cancelByCatNumberIfOwnedBy(42, ORD_ADDR)).toBe(true);
+
+    // The lock is scoped by BOTH the id and the session owner, so a row that
+    // changed hands between the read and the lock is not withdrawn.
+    const lockParams = lockWhere.mock.calls.map(([w]) => new MySqlDialect().sqlToQuery(w as SQL).params);
+    expect(lockParams).toContainEqual(['row-1', ORD_ADDR]);
+    expect(values.mock.calls[0][0]).toEqual([expect.objectContaining({ listingId: 'row-1', closeReason: 'cancelled' })]);
+    expect(drizzle.db.delete).toHaveBeenCalledWith(listings);
   });
 });
 
-describe('ListingsService.deleteByIdIfUnchanged (pruner delete)', () => {
-  it('runs the delete gated on both id AND signedAt', async () => {
-    const where = jest.fn().mockResolvedValue(undefined);
-    const drizzle = createDrizzleMock({ delete: jest.fn().mockReturnValue({ where }) });
+describe('ListingsService.archiveByIdIfUnchanged (pruner close)', () => {
+  it('locks the row by both id AND signedAt before archiving it', async () => {
+    const lockWhere = jest.fn().mockReturnThis();
+    const drizzle = createDrizzleMock({
+      for: jest.fn().mockResolvedValue([persistedRow({ id: 'row-1' })]),
+      delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+    });
+    drizzle.db.where = lockWhere;
     const service = new ListingsService(drizzle as never, createOrdMock() as never);
-    await service.deleteByIdIfUnchanged('row-1', NOW_S);
-    expect(drizzle.db.delete).toHaveBeenCalled();
-    expect(where).toHaveBeenCalled();
+    expect(await service.archiveByIdIfUnchanged('row-1', NOW_S, CANCELLED)).toBe(true);
+    const { params } = new MySqlDialect().sqlToQuery(lockWhere.mock.calls[0][0] as SQL);
+    expect(params).toEqual(['row-1', NOW_S]);
+  });
+
+  it('closes nothing when the row was re-listed since the snapshot (signedAt moved)', async () => {
+    const drizzle = createDrizzleMock();
+    const service = new ListingsService(drizzle as never, createOrdMock() as never);
+    expect(await service.archiveByIdIfUnchanged('row-1', NOW_S, CANCELLED)).toBe(false);
+    expect(drizzle.db.delete).not.toHaveBeenCalled();
   });
 });

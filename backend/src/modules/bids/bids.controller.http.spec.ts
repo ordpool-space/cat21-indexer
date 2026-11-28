@@ -57,7 +57,7 @@ describe('BidsController — error responses carry Cache-Control: no-store over 
             create: mockCreate,
             findByOutpoint: jest.fn(),
             findPaginated: jest.fn(),
-            deleteByOutpointAndBuyer: jest.fn(),
+            cancelByOutpointAndBuyer: jest.fn(),
           },
         },
       ],

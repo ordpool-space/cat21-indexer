@@ -3,6 +3,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { listings } from '../shared/drizzle/schema/listings';
+import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
+import { confirmArchivedSettles, listingSaleSats, readCatUtxoSpend, settleClosure } from '../shared/orderbook-settle';
+import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { ListingsService } from './listings.service';
 
@@ -10,31 +13,34 @@ import { ListingsService } from './listings.service';
  * Prune stale listings hourly.
  *
  * A listing is "stale" when the cat's current on-chain outpoint no
- * longer matches the one the seller signed against — the cat has
- * moved (sold to someone else, transferred, mint spent). The
- * seller's original intent no longer applies to the cat's current
- * UTXO, so we drop the row.
+ * longer matches the one the seller signed against: the cat has
+ * moved (sold, transferred, mint spent), or ord has no current
+ * location for it (sat sent to OP_RETURN, miner fee, etc.). The
+ * seller's intent no longer applies, so the row leaves the open book.
  *
- * Also drops listings where the cat is now "free" (unspendable —
- * sat sent to OP_RETURN, miner fee, etc.). ord returns null for the
- * current location in that case.
+ * Nothing is deleted. The row moves to `listings_archive` with how it
+ * ended, read from electrs: `sold` with `settleTxid` and `saleSats`
+ * when the spending tx is a sale to this listing's `payTo`, `spent`
+ * with `settleTxid` for any other spend. When electrs cannot answer,
+ * the row stays open until the next run rather than being archived
+ * with a reason nobody read.
  *
- * ## Safe against seller-mid-cycle re-list (race fix, 2026-07-19)
+ * ## Safe against a seller re-listing mid-run
  *
- * Naive version deleted by `catNumber`, so a seller re-listing at a
- * new outpoint DURING the pruner's per-row loop would race:
+ * A seller can re-list at a new outpoint DURING the pruner's per-row
+ * loop:
  *   1. Pruner reads all rows into memory with outpoint X.
  *   2. Cat moves on-chain to outpoint Y.
- *   3. Pruner calls ord — gets Y.
- *   4. Meanwhile seller re-lists (upsert overwrites row with outpoint Y).
+ *   3. Pruner calls ord and gets Y.
+ *   4. Meanwhile the seller re-lists (upsert overwrites the row with Y).
  *   5. Pruner sees "row.catTxid (X) ≠ current (Y)" from its stale
- *      snapshot, deletes by cat_number → kills the seller's fresh row.
+ *      snapshot; closing by cat_number would close the fresh row.
  *
- * The fix: pruner captures each row's `id` + `signedAt` at snapshot
- * time and deletes via `deleteByIdIfUnchanged(id, signedAt)` — a
+ * So the pruner captures each row's `id` + `signedAt` at snapshot
+ * time and closes via `archiveByIdIfUnchanged(id, signedAt, …)`, a
  * WHERE id=? AND signed_at=? clause. A concurrent upsert bumps
- * signedAt, so the delete's WHERE no longer matches and the fresh
- * row survives.
+ * signedAt, so the WHERE no longer matches and the fresh row stays
+ * open.
  *
  * ## Re-entrancy guard
  *
@@ -53,6 +59,7 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
     private readonly drizzle: DrizzleService,
     private readonly ordClient: OrdClientService,
     private readonly listingsService: ListingsService,
+    private readonly electrsClient: ElectrsClientService,
   ) {}
 
   /* jscpd:ignore-start -- the boot-timer / teardown / re-entrancy-guard / @Cron
@@ -98,6 +105,8 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
 
   private async runPruneInner(): Promise<void> {
     const started = Date.now();
+    const confirmed = await confirmArchivedSettles(this.listingsService, this.electrsClient);
+    if (confirmed > 0) this.logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
     const allListings = await this.drizzle.db.select().from(listings);
     if (allListings.length === 0) {
       this.logger.debug('Prune: nothing to check');
@@ -106,6 +115,7 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
     let checked = 0;
     let dropped = 0;
     let ordErrors = 0;
+    let electrsDeferred = 0;
     for (const row of allListings) {
       checked++;
       let current;
@@ -119,40 +129,56 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
         );
         continue;
       }
-      // Cat has moved to an unspendable output OR ord doesn't know it
-      // anymore — either way the sell intent is void.
-      if (!current) {
-        await this.dropIfUnchanged(row, 'no current location on ord');
-        dropped++;
+      // The cat still sits on the signed outpoint: the listing stays open.
+      if (current && current.txid === row.catTxid && current.vout === row.catVout) continue;
+
+      // The cat left the outpoint (moved, or ord has no current location for
+      // it): the sell intent is void. Read how the outpoint was spent before
+      // closing, so the archive records a sale with its price.
+      const closure = await this.closureFor(row);
+      if (closure === 'defer') {
+        electrsDeferred++;
         continue;
       }
-      // Cat outpoint has changed since the listing was signed.
-      if (current.txid !== row.catTxid || current.vout !== row.catVout) {
-        await this.dropIfUnchanged(
-          row,
-          `outpoint drifted ${row.catTxid}:${row.catVout} → ${current.txid}:${current.vout}`,
-        );
-        dropped++;
-      }
+      const where = current ? `${current.txid}:${current.vout}` : 'no current location on ord';
+      await this.archiveIfUnchanged(row, closure, `cat left ${row.catTxid}:${row.catVout} (${where})`);
+      dropped++;
     }
     this.logger.log(
-      `Prune: checked=${checked} dropped=${dropped} ordErrors=${ordErrors} in ${Date.now() - started}ms`,
+      `Prune: checked=${checked} dropped=${dropped} ordErrors=${ordErrors} ` +
+        `electrsDeferred=${electrsDeferred} in ${Date.now() - started}ms`,
     );
   }
 
   /**
-   * Delete guarded by `id + signedAt` (see class docstring for the
-   * race). If the row was re-listed since our snapshot, the WHERE
-   * doesn't match and the delete affects 0 rows — the fresh row
-   * survives; we log the intended cause regardless because the
-   * mysql2 driver doesn't surface affectedRows through Drizzle's
-   * delete builder in a stable way.
+   * How a listing whose cat left its outpoint ended. `sold` with the price
+   * when the spending tx has the shape of a sale to this listing's `payTo`
+   * (`listingSaleSats`), `spent` with the spending txid for any other spend,
+   * `unknown` when electrs still reports the outpoint unspent, and `'defer'`
+   * when electrs cannot answer this run.
    */
-  private async dropIfUnchanged(
+  private async closureFor(row: typeof listings.$inferSelect): Promise<OrderbookClosure | 'defer'> {
+    const read = await readCatUtxoSpend(this.electrsClient, row.catTxid, row.catVout);
+    if (read === 'defer') return 'defer';
+    if (read.kind === 'unspent') return closureWithoutSettle('unknown');
+    return settleClosure(read.spend, listingSaleSats(row, read.spend));
+  }
+
+  /**
+   * Archive guarded by `id + signedAt` (see class docstring for the race).
+   * If the row was re-listed since our snapshot, the WHERE doesn't match and
+   * nothing is closed: the fresh row stays open.
+   */
+  private async archiveIfUnchanged(
     row: typeof listings.$inferSelect,
-    reason: string,
+    closure: OrderbookClosure,
+    detail: string,
   ): Promise<void> {
-    await this.listingsService.deleteByIdIfUnchanged(row.id, row.signedAt);
-    this.logger.log(`Prune: dropped cat #${row.catNumber} — ${reason}`);
+    const closed = await this.listingsService.archiveByIdIfUnchanged(row.id, row.signedAt, closure);
+    if (closed) {
+      this.logger.log(`Prune: closed cat #${row.catNumber} as ${closure.reason} — ${detail}`);
+    } else {
+      this.logger.log(`Prune: cat #${row.catNumber} was re-listed since the snapshot, left open`);
+    }
   }
 }

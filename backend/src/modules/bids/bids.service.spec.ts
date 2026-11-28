@@ -5,8 +5,8 @@
  * Faked:  Drizzle db -> chainable jest.fn() query builder (hand-written)
  *         OrdClientService.getCatsAtOutput, ElectrsClientService -> jest.fn() (hand-written)
  * Proves: create runs the cheap pre-checks before parsing, gates the PSBT shape, hands every DTO field to the SDK
- *         validator and surfaces its reason as psbt-<reason>, consults electrs and ord, and upserts; the reads and
- *         deletes filter by outpoint and buyer
+ *         validator and surfaces its reason as psbt-<reason>, consults electrs and ord, and upserts after archiving the
+ *         bid it replaces; the reads filter by outpoint and buyer; every close archives before it deletes
  */
 import { BadRequestException } from '@nestjs/common';
 import * as btc from '@scure/btc-signer';
@@ -23,6 +23,8 @@ import {
 import type { SQL } from 'drizzle-orm';
 import { MySqlDialect } from 'drizzle-orm/mysql-core';
 import { bids } from '../shared/drizzle/schema/bids';
+import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
+import { CANCELLED } from '../shared/drizzle/schema/orderbook-closure';
 import { BidsService } from './bids.service';
 
 // ---------------------------------------------------------------------------
@@ -107,8 +109,13 @@ function createDrizzleMock(overrides: Record<string, jest.Mock> = {}) {
     values: jest.fn().mockReturnThis(),
     onDuplicateKeyUpdate: jest.fn().mockResolvedValue(undefined),
     delete: jest.fn().mockReturnThis(),
+    // `SELECT … FOR UPDATE` inside a transaction: the rows locked for archiving.
+    for: jest.fn().mockResolvedValue([]),
     ...overrides,
   };
+  // The transaction callback receives the same chain, so one mock records
+  // statements issued inside and outside the transaction alike.
+  chain.transaction = jest.fn((cb: (tx: unknown) => unknown) => cb(chain));
   return { db: chain };
 }
 
@@ -422,6 +429,35 @@ describe('BidsService.create — happy path + upsert', () => {
     expect(drizzle.db.onDuplicateKeyUpdate).toHaveBeenCalled();
   });
 
+  it('archives the bid a re-bid replaces as `superseded`, opened at its createdAt, and opens the new version now', async () => {
+    const openedAt = new Date('2026-11-01T10:00:00.000Z');
+    const replaced = persistedRow({ id: 'bid-old', bidSats: BID_SATS - 1_000, createdAt: openedAt });
+    const drizzle = createDrizzleMock({
+      for: jest.fn().mockResolvedValue([replaced]),
+      limit: jest.fn().mockResolvedValue([persistedRow()]),
+    });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
+
+    await service.create(validDto());
+
+    expect(drizzle.db.insert.mock.calls.map(([table]) => table)).toEqual([bidsArchive, bids]);
+    const { id: _replacedId, ...replacedColumns } = replaced;
+    expect(drizzle.db.values.mock.calls[0][0]).toEqual([
+      {
+        ...replacedColumns,
+        bidId: 'bid-old',
+        openedAt,
+        closeReason: 'superseded',
+        settleTxid: null,
+        saleSats: null,
+        settleBlockHeight: null,
+        settleBlockTime: null,
+      },
+    ]);
+    const update = drizzle.db.onDuplicateKeyUpdate.mock.calls[0][0] as { set: { createdAt: Date } };
+    expect(update.set.createdAt.getTime()).toBeGreaterThan(openedAt.getTime());
+  });
+
   it('accepts a cat that sits on a non-zero output, validating against that outpoint', async () => {
     const ord = createOrdMock();
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow({ catVout: 1 })]) });
@@ -495,28 +531,70 @@ describe('BidsService.findPaginated — bounds', () => {
   });
 });
 
-describe('BidsService.deleteByOutpointAndBuyer', () => {
+describe('BidsService.cancelByOutpointAndBuyer', () => {
 
-  it('deletes from bids filtering on ALL FOUR unique-key fields, buyer included', async () => {
+  it('locks the bid filtering on ALL FOUR unique-key fields, buyer included, and archives it as `cancelled`', async () => {
     let capturedWhere: SQL | undefined;
-    const where = jest.fn((cond: SQL) => {
-      capturedWhere = cond;
-      return Promise.resolve(undefined);
-    });
     const drizzle = createDrizzleMock({
-      delete: jest.fn().mockReturnValue({ where }),
+      for: jest.fn().mockResolvedValue([persistedRow({ id: 'bid-1' })]),
+      delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+    });
+    drizzle.db.where = jest.fn((cond: SQL) => {
+      capturedWhere = cond;
+      return drizzle.db;
     });
     const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
-    await service.deleteByOutpointAndBuyer('mainnet', REAL_TXID, 0, BUYER_ORD_ADDR);
+    expect(await service.cancelByOutpointAndBuyer('mainnet', REAL_TXID, 0, BUYER_ORD_ADDR)).toBe(true);
 
-    expect(drizzle.db.delete).toHaveBeenCalledWith(bids);
     // Compile the real predicate and assert its bound params, not just that
     // where() was called. Dropping the buyerOrdinalsAddress eq (which would make
-    // a prune delete EVERY buyer's bid on the outpoint) changes these params and
+    // a withdraw close EVERY buyer's bid on the outpoint) changes these params and
     // reds this test.
     expect(capturedWhere).toBeDefined();
     const { params } = new MySqlDialect().sqlToQuery(capturedWhere as SQL);
     expect(params).toEqual(['mainnet', REAL_TXID, 0, BUYER_ORD_ADDR]);
+    expect(drizzle.db.insert).toHaveBeenCalledWith(bidsArchive);
+    expect(drizzle.db.values.mock.calls[0][0]).toEqual([expect.objectContaining({ bidId: 'bid-1', closeReason: 'cancelled' })]);
+    expect(drizzle.db.delete).toHaveBeenCalledWith(bids);
+  });
+});
+
+describe('BidsService.archiveIfUnchanged (pruner close)', () => {
+  it('locks the bid by id AND the PSBT the pruner read, then archives it with the closure', async () => {
+    let capturedWhere: SQL | undefined;
+    const drizzle = createDrizzleMock({
+      for: jest.fn().mockResolvedValue([persistedRow({ id: 'bid-1' })]),
+      delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+    });
+    drizzle.db.where = jest.fn((cond: SQL) => {
+      capturedWhere = cond;
+      return drizzle.db;
+    });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
+    const settleTxid = 'cd'.repeat(32);
+    const closure = { reason: 'sold' as const, settleTxid, saleSats: BID_SATS, settleBlock: { height: 900_002, time: 1_795_000_600 } };
+
+    expect(await service.archiveIfUnchanged('bid-1', VALID_PSBT, closure)).toBe(true);
+
+    expect(new MySqlDialect().sqlToQuery(capturedWhere as SQL).params).toEqual(['bid-1', VALID_PSBT]);
+    expect(drizzle.db.values.mock.calls[0][0]).toEqual([
+      expect.objectContaining({
+        bidId: 'bid-1',
+        closeReason: 'sold',
+        settleTxid,
+        saleSats: BID_SATS,
+        settleBlockHeight: 900_002,
+        settleBlockTime: 1_795_000_600,
+      }),
+    ]);
+  });
+
+  it('closes nothing when the buyer re-bid since the snapshot (PSBT replaced)', async () => {
+    const drizzle = createDrizzleMock();
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
+    expect(await service.archiveIfUnchanged('bid-1', VALID_PSBT, CANCELLED)).toBe(false);
+    expect(drizzle.db.insert).not.toHaveBeenCalled();
+    expect(drizzle.db.delete).not.toHaveBeenCalled();
   });
 });
 

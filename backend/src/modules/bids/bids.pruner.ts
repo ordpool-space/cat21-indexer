@@ -5,6 +5,8 @@ import * as btc from '@scure/btc-signer';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
+import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
+import { confirmArchivedSettles, readCatUtxoSpend, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidsService } from './bids.service';
@@ -25,22 +27,27 @@ import { BidsService } from './bids.service';
  *      outspend/{vout}` per input.
  *
  * Either one → the PSBT would be rejected by the mempool if the
- * seller tried to accept it. Keeping such bids in the DB fills the
+ * seller tried to accept it. Keeping such bids open fills the
  * orderbook with dead entries; sellers waste time clicking Accept
- * on bids that always fail. Kill on sight.
+ * on bids that always fail. They leave the open book on sight.
+ *
+ * Nothing is deleted. The bid moves to `bids_archive` with how it
+ * ended. When the cat UTXO was spent, electrs names the spending tx:
+ * `sold` (with `settleTxid` and `saleSats` = the bid) when that tx
+ * has exactly this PSBT's inputs and outputs (`spendSettlesBid`),
+ * `spent` (with `settleTxid`) otherwise. When electrs cannot answer,
+ * the bids on that outpoint stay open until the next run rather than
+ * being archived with a reason nobody read.
  *
  * Batching: bids on the same UTXO share one ord lookup (grouped by
  * outpoint). Per-bid electrs outspend checks are per-input (~1-3
  * calls per bid). Cost: ~O(bids) electrs calls per prune tick,
  * which is fine on our own electrs.
  *
- * Race-safety: `deleteByOutpointAndBuyer` uses the (network,
- * cat_txid, cat_vout, buyer_ordinals_address) unique key. A buyer
- * re-bidding between snapshot and delete overwrites the row via
- * `onDuplicateKeyUpdate`; the delete still fires but hits the same
- * key. The overwrite semantics mean the fresh bid data survives
- * only if the delete lost the ordering race — a rare but tolerable
- * false eviction (buyer re-bids again on the next attempt).
+ * Race-safety: `archiveIfUnchanged` closes by id AND the PSBT the
+ * pruner read. A buyer re-bidding between snapshot and close keeps
+ * the id but replaces the PSBT via `onDuplicateKeyUpdate`, so the
+ * WHERE no longer matches and the fresh bid stays open.
  *
  * Re-entrancy guard + boot-timer teardown mirror the listings
  * pruner pattern.
@@ -97,6 +104,8 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
 
   private async runPruneInner(): Promise<void> {
     const started = Date.now();
+    const confirmed = await confirmArchivedSettles(this.bidsService, this.electrsClient);
+    if (confirmed > 0) this.logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
     const allBids = await this.drizzle.db.select().from(bids);
     if (allBids.length === 0) {
       this.logger.debug('Prune: nothing to check');
@@ -118,6 +127,7 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
     let droppedSellerSide = 0;
     let droppedBuyerSide = 0;
     let ordErrors = 0;
+    let electrsDeferred = 0;
     for (const [outpoint, group] of grouped) {
       const [txid, voutStr] = outpoint.split(':');
       const vout = Number(voutStr);
@@ -131,12 +141,36 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
         );
         continue;
       }
-      // Seller-side check first — cheap sanity.
-      const sellerSideStale = live === null || live.length === 0;
+
+      // Seller-side: the UTXO carries no cats any more (spent, or never
+      // held any). Read how it was spent once for the whole group, so a
+      // sale archives as `sold` and every competing bid as `spent`.
+      if (live === null || live.length === 0) {
+        const read = await readCatUtxoSpend(this.electrsClient, txid, vout);
+        if (read === 'defer') {
+          electrsDeferred += group.length;
+          continue;
+        }
+        for (const row of group) {
+          checked++;
+          const closure =
+            read.kind === 'unspent'
+              ? closureWithoutSettle('cats-drift')
+              : settleClosure(read.spend, spendSettlesBid(row.psbtBase64, read.spend) ? row.bidSats : null);
+          await this.archiveRow(row, closure, `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[]`);
+          droppedSellerSide++;
+        }
+        continue;
+      }
+
       for (const row of group) {
         checked++;
-        if (sellerSideStale || !bidCatsMatchLive(row.catsOnUtxo, live!)) {
-          await this.dropRow(row, `seller-side stale: signed=[${row.catsOnUtxo.join(',')}], live=[${(live ?? []).join(',')}]`);
+        if (!bidCatsMatchLive(row.catsOnUtxo, live)) {
+          await this.archiveRow(
+            row,
+            closureWithoutSettle('cats-drift'),
+            `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[${live.join(',')}]`,
+          );
           droppedSellerSide++;
           continue;
         }
@@ -150,20 +184,25 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
           this.logger.warn(
             `Prune: failed to parse PSBT for bid ${row.id}: ${err instanceof Error ? err.message : err}`,
           );
-          // A PSBT that can't parse anymore is corrupt — drop it.
-          await this.dropRow(row, 'PSBT parse failed on prune');
+          // A PSBT that can't parse anymore is corrupt — close it.
+          await this.archiveRow(row, closureWithoutSettle('invalid-psbt'), 'PSBT parse failed');
           droppedBuyerSide++;
           continue;
         }
         if (buyerInputsAllLive === false) {
-          await this.dropRow(row, 'buyer-side stale: at least one funding UTXO spent');
+          await this.archiveRow(
+            row,
+            closureWithoutSettle('funding-spent'),
+            'at least one buyer funding UTXO spent',
+          );
           droppedBuyerSide++;
         }
       }
     }
     this.logger.log(
       `Prune: checked=${checked} droppedSellerSide=${droppedSellerSide} ` +
-        `droppedBuyerSide=${droppedBuyerSide} ordErrors=${ordErrors} in ${Date.now() - started}ms`,
+        `droppedBuyerSide=${droppedBuyerSide} ordErrors=${ordErrors} ` +
+        `electrsDeferred=${electrsDeferred} in ${Date.now() - started}ms`,
     );
   }
 
@@ -208,19 +247,18 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
-  private async dropRow(
+  private async archiveRow(
     row: typeof bids.$inferSelect,
-    reason: string,
+    closure: OrderbookClosure,
+    detail: string,
   ): Promise<void> {
-    await this.bidsService.deleteByOutpointAndBuyer(
-      row.network,
-      row.catTxid,
-      row.catVout,
-      row.buyerOrdinalsAddress,
-    );
-    this.logger.log(
-      `Prune: dropped bid on ${row.catTxid}:${row.catVout} from buyer ${row.buyerOrdinalsAddress} — ${reason}`,
-    );
+    const closed = await this.bidsService.archiveIfUnchanged(row.id, row.psbtBase64, closure);
+    const who = `bid on ${row.catTxid}:${row.catVout} from buyer ${row.buyerOrdinalsAddress}`;
+    if (closed) {
+      this.logger.log(`Prune: closed ${who} as ${closure.reason} — ${detail}`);
+    } else {
+      this.logger.log(`Prune: ${who} was re-posted since the snapshot, left open`);
+    }
   }
 }
 

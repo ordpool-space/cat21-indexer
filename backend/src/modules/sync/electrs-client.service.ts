@@ -167,6 +167,74 @@ export class ElectrsClientService {
   }
 
   /**
+   * Which tx spent an outpoint. Esplora answers `{"spent":false}` for an
+   * unspent outpoint and `{"spent":true,"txid":…,"vin":0,"status":{…}}` for
+   * a spent one (captured from api.ordpool.space 2026-11-28 on
+   * `484b0fee…e2a2` outputs 0 and 1). Returns:
+   *
+   *   - `{ spent: true, txid }`: the spending tx, mempool or confirmed.
+   *   - `{ spent: false }`: still unspent.
+   *   - `'unknown'`: a 5xx / network / shape blip. The archiving pruner
+   *     defers the row to its next run rather than record a reason it
+   *     could not read.
+   */
+  async getSpendingTx(txid: string, vout: number): Promise<{ spent: true; txid: string } | { spent: false } | 'unknown'> {
+    const body = await this.getJson(`/tx/${txid}/outspend/${vout}`, `outspend ${txid}:${vout}`);
+    if (body === 'unknown' || body === 'not-found') return 'unknown';
+    const b = body as { spent?: unknown; txid?: unknown };
+    if (b.spent === false) return { spent: false };
+    if (b.spent === true && typeof b.txid === 'string' && /^[0-9a-f]{64}$/.test(b.txid)) {
+      return { spent: true, txid: b.txid };
+    }
+    this.logger.warn(`electrs outspend unexpected shape for ${txid}:${vout}: ${JSON.stringify(body)}`);
+    return 'unknown';
+  }
+
+  /**
+   * The inputs, outputs and confirmation of a tx, reduced to what settlement
+   * matching reads. Fields come from Esplora's `/tx/<txid>` (`vin[].txid`,
+   * `vin[].vout`, `vin[].prevout.value`, `vout[].scriptpubkey`,
+   * `vout[].scriptpubkey_address`, `vout[].value`, `status`); an OP_RETURN
+   * output has no address, so `address` is null there. `'not-found'` for a txid
+   * electrs does not know, `'unknown'` for a blip or an unexpected shape.
+   */
+  async getTxIo(txid: string): Promise<TxIo | 'not-found' | 'unknown'> {
+    const body = await this.getJson(`/tx/${txid}`, `/tx ${txid}`);
+    if (body === 'unknown' || body === 'not-found') return body;
+    const parsed = parseTxIo(body);
+    if (!parsed) {
+      this.logger.warn(`electrs /tx unexpected shape for ${txid}`);
+      return 'unknown';
+    }
+    return parsed;
+  }
+
+  /** GET a JSON body; `'not-found'` on 404, `'unknown'` on any other failure. */
+  private async getJson(path: string, label: string): Promise<unknown> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.baseUrl}${path}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+    } catch (err) {
+      this.logger.warn(`electrs ${label} fetch failed: ${err instanceof Error ? err.message : err}`);
+      return 'unknown';
+    }
+    if (res.status === 404) return 'not-found';
+    if (!res.ok) {
+      this.logger.warn(`electrs ${label} returned ${res.status}`);
+      return 'unknown';
+    }
+    try {
+      return await res.json();
+    } catch (err) {
+      this.logger.warn(`electrs ${label} malformed JSON: ${err instanceof Error ? err.message : err}`);
+      return 'unknown';
+    }
+  }
+
+  /**
    * Legacy boolean form. Kept as a thin wrapper for callers that
    * don't need to distinguish 'spent' from 'unknown'. New callers
    * should use `getOutpointStatus` directly.
@@ -223,6 +291,48 @@ export class ElectrsClientService {
     }
     return { script, amountSats: out.value };
   }
+}
+
+/** A tx's inputs (with prevout value), outputs and confirmation, as settlement matching reads them. */
+export interface TxIo {
+  txid: string;
+  vin: { txid: string; vout: number; prevoutValue: number }[];
+  vout: { scriptpubkey: string; address: string | null; value: number }[];
+  /**
+   * The block that confirmed the tx (`status.block_height`, `status.block_time`
+   * in unix seconds), or null while it is unconfirmed (`status: {confirmed:false}`).
+   */
+  confirmation: { blockHeight: number; blockTime: number } | null;
+}
+
+/** Narrow an Esplora `/tx` body to `TxIo`, or null when a field is missing or mistyped. */
+export function parseTxIo(body: unknown): TxIo | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const b = body as { txid?: unknown; vin?: unknown; vout?: unknown; status?: unknown };
+  if (typeof b.txid !== 'string' || !Array.isArray(b.vin) || !Array.isArray(b.vout)) return null;
+  const vin: TxIo['vin'] = [];
+  for (const raw of b.vin) {
+    const i = raw as { txid?: unknown; vout?: unknown; prevout?: { value?: unknown } | null };
+    if (typeof i?.txid !== 'string' || typeof i.vout !== 'number' || typeof i.prevout?.value !== 'number') return null;
+    vin.push({ txid: i.txid, vout: i.vout, prevoutValue: i.prevout.value });
+  }
+  const vout: TxIo['vout'] = [];
+  for (const raw of b.vout) {
+    const o = raw as { scriptpubkey?: unknown; scriptpubkey_address?: unknown; value?: unknown };
+    if (typeof o?.scriptpubkey !== 'string' || typeof o.value !== 'number') return null;
+    const address = typeof o.scriptpubkey_address === 'string' ? o.scriptpubkey_address : null;
+    vout.push({ scriptpubkey: o.scriptpubkey, address, value: o.value });
+  }
+  const status = b.status as { confirmed?: unknown; block_height?: unknown; block_time?: unknown } | undefined;
+  let confirmation: TxIo['confirmation'];
+  if (status?.confirmed === false) {
+    confirmation = null;
+  } else if (status?.confirmed === true && typeof status.block_height === 'number' && typeof status.block_time === 'number') {
+    confirmation = { blockHeight: status.block_height, blockTime: status.block_time };
+  } else {
+    return null;
+  }
+  return { txid: b.txid, vin, vout, confirmation };
 }
 
 /** Decode a hex string to bytes without pulling a dependency. */

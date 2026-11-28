@@ -165,13 +165,14 @@ export class ListingsController {
   @UseGuards(Cat21SessionGuard, ThrottlerGuard)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Delete a listing (seller unlists)',
+    summary: 'Withdraw a listing (seller unlists)',
     description:
-      'Removes the listing for cat #catNumber iff the session token proves control of ' +
-      "the listing's `ordinalsAddress`. The pruner uses ListingsService directly and is " +
+      'Removes the listing for cat #catNumber from the open orderbook iff the session token ' +
+      "proves control of the listing's `ordinalsAddress`; the row is kept in the orderbook " +
+      'archive as `cancelled`. The pruner uses ListingsService directly and is ' +
       "unaffected by this route's auth.",
   })
-  @ApiNoContentResponse({ description: 'Deleted (or already absent — a wrong-owner request also 204s without leaking whether the row existed).' })
+  @ApiNoContentResponse({ description: 'Withdrawn (or already absent — a wrong-owner request also 204s without leaking whether the row existed).' })
   async delete(
     @Param('catNumber', ParseIntPipe) catNumber: number,
     @Cat21SessionAddress() sessionAddress: string,
@@ -181,7 +182,7 @@ export class ListingsController {
     // catNumber AND ordinalsAddress existed. Non-owner or missing
     // row both 204 so we don't leak which listings exist to callers
     // holding a valid session token for the wrong address.
-    await this.listings.deleteByCatNumberIfOwnedBy(catNumber, sessionAddress);
+    await this.listings.cancelByCatNumberIfOwnedBy(catNumber, sessionAddress);
     reply.header('Cache-Control', NO_STORE);
   }
 }
