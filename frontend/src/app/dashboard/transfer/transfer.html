@@ -113,8 +113,8 @@
     }
 
     <section data-testid="transfer-funding-picker-section" aria-label="Coins">
-      <details class="coin-list-panel" [open]="coinListOpen()">
-        <summary>Choose a coin</summary>
+      <details class="coin-list-panel" [open]="coinListOpen()" data-testid="transfer-coin-list">
+        <summary data-testid="transfer-coin-list-summary">Choose a coin</summary>
         <app-utxo-picker
           [utxos]="fundingUtxos()"
           [selected]="resolvedFundingUtxo()"

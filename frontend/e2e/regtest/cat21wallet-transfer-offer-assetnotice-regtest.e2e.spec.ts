@@ -231,6 +231,12 @@ async function runTransferNoticeCell(): Promise<void> {
   // state asserted above; `.utxo-recommended` is the best-fit pick badge, tied to
   // no fee-state, so assert it is present in its own right before measuring it,
   // or a missing recommendation reads as a generic contrast timeout.
+  // On asset-notice the coin list rests closed (the notice names the coin);
+  // the person opens it to see the alternatives.
+  const coinList = page.getByTestId('transfer-coin-list');
+  await expect(coinList).not.toHaveAttribute('open');
+  await page.getByTestId('transfer-coin-list-summary').click();
+  await expect(coinList).toHaveAttribute('open');
   const overpayRatio = await measuredTextContrast(page, '.utxo-overpay');
   expect(overpayRatio, `over-pays badge contrast ${overpayRatio.toFixed(2)}:1 on the orange body (WCAG AA needs 4.5)`).toBeGreaterThanOrEqual(4.5);
   await expect(

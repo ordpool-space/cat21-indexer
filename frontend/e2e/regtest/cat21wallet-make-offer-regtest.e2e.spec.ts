@@ -290,10 +290,10 @@ async function runMakeOfferCell(valueSats: number, priceSats: number): Promise<v
 
   // ─── 7. Read the PAGE-BUILT, buyer-signed PSBT ──────────────────
   await expect(page.getByTestId('make-offer-success')).toBeVisible();
-  // The raw base64 lives in a collapsed <details> ("Prefer the raw offer
-  // text?") — the primary output is the always-visible accept-link. Expand it
+  // The raw base64 lives in a collapsed <details>; the primary output is the
+  // always-visible accept-link. Expand it
   // (the real user action) before reading the textarea.
-  await page.getByText('Prefer the raw offer text?', { exact: false }).click();
+  await page.getByTestId('make-offer-raw-offer-summary').click();
   const artifact = page.getByTestId('make-offer-artifact-textarea');
   await expect(artifact).toBeVisible();
   const pageBuiltPsbt = (await artifact.inputValue()).trim();
@@ -414,7 +414,7 @@ async function runMakeOfferDirtyCell(asset: DirtyCoinAsset): Promise<void> {
 
   // ─── 5. Read the page-built PSBT, seller settles on-chain ───────
   await expect(page.getByTestId('make-offer-success')).toBeVisible();
-  await page.getByText('Prefer the raw offer text?', { exact: false }).click();
+  await page.getByTestId('make-offer-raw-offer-summary').click();
   const pageBuiltPsbt = (await page.getByTestId('make-offer-artifact-textarea').inputValue()).trim();
   const processed = JSON.parse(
     rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt',

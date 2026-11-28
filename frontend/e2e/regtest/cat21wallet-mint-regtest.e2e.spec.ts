@@ -808,7 +808,7 @@ test('/dashboard/transfer?catNumber=X: page loads and the connected-wallet headi
   // The transfer page's heading is stable across wallet states; the
   // presence assertion proves the page renders with the catNumber
   // input bound.
-  const heading = page.getByRole('heading', { name: /transfer/i }).first();
+  const heading = page.getByTestId('transfer-heading');
   await expect(heading).toBeVisible();
   await shot(page, 'detail-05-transfer-prefill-loaded');
   await page.close();

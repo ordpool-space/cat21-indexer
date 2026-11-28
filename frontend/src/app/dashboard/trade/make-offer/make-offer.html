@@ -80,7 +80,7 @@
       }
 
       <details>
-        <summary>The raw offer, for wallets that can't open the link</summary>
+        <summary data-testid="make-offer-raw-offer-summary">The raw offer, for wallets that can't open the link</summary>
         <div class="c21-field">
           <label for="make-offer-artifact">Offer (base64)</label>
           <textarea id="make-offer-artifact" rows="4" readonly [value]="artifact.base64" data-testid="make-offer-artifact-textarea"></textarea>
@@ -170,8 +170,8 @@
     }
 
     <section data-testid="make-offer-funding-picker-section" aria-label="Coins">
-      <details class="coin-list-panel" [open]="coinListOpen()">
-        <summary>Choose a coin</summary>
+      <details class="coin-list-panel" [open]="coinListOpen()" data-testid="make-offer-coin-list">
+        <summary data-testid="make-offer-coin-list-summary">Choose a coin</summary>
         <app-utxo-picker
           [utxos]="fundingUtxos()"
           [selected]="resolvedFundingUtxo()"
