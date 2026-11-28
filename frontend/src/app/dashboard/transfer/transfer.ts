@@ -37,7 +37,7 @@ import { rxResourceFixed } from '../../shared/rx-resource-fixed';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
-import { bestFitOutpointOf } from '../../shared/funding-outpoints';
+import { bestFitOutpointOf, spentCoinVsize } from '../../shared/funding-outpoints';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
@@ -258,11 +258,12 @@ export class Transfer {
   }
 
   /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
-  readonly transferCost = computed<{ totalSats: number; rows: CostRow[] } | null>(() => {
+  readonly transferCost = computed<{ totalSats: number; vsize: number | null; rows: CostRow[] } | null>(() => {
     const sim = this.simulation();
     if (!sim) return null;
     return {
       totalSats: sim.feeSats,
+      vsize: spentCoinVsize(this.feeByOutpoint(), this.resolvedFundingUtxo()),
       rows: [
         { label: 'Network fee', sats: sim.feeSats },
         { label: 'Change back to you', sats: sim.changeSats },

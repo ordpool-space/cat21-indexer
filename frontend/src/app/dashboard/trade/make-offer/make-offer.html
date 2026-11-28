@@ -160,7 +160,7 @@
 
     @if (offerCost(); as cost) {
       <section data-testid="make-offer-summary-section" aria-label="Cost">
-        <app-cost-line [totalSats]="cost.totalSats" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
+        <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
         @if (sellerReceivesSats(); as sellerGets) {
           <p class="c21-reason make-offer-hint" data-testid="make-offer-seller-receives">
             The seller receives {{ formatSats(sellerGets) }} sat at <code>{{ sellerPaymentAddress() }}</code>

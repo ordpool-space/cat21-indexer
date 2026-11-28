@@ -163,6 +163,28 @@ async function mount(coins: TxnOutput[]) {
 
 describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
+  it('the size beside the cost is the SDK vsize of the spent coin and follows a coin change', async () => {
+    // At 10 sat/vB the small coin folds its change into the fee (one output
+    // less), so the two coins simulate to different sizes.
+    const m = await mount([SMALL, LARGE]);
+    await m.connect(testWallet(), SMALL);
+    await m.typeRate(10);
+    await m.pick(SMALL);
+    await m.until(() => m.spends(SMALL), 'spends the small coin');
+    const sizeOf = (c: TxnOutput) => m.component.feeByOutpoint().get(outpointKey(c))?.vsize;
+    const small = sizeOf(SMALL);
+    const large = sizeOf(LARGE);
+    expect(typeof small).toBe('number');
+    expect(typeof large).toBe('number');
+    expect(small).not.toBe(large);
+    await m.until(() => text(m.q('cost-vsize')) === `· ${small} vB`, 'size of the small coin');
+
+    await m.pick(LARGE);
+    await m.until(() => m.spends(LARGE), 'spends the large coin');
+    await m.until(() => text(m.q('cost-vsize')) === `· ${large} vB`, 'size of the large coin');
+    expect(io!.unexpected).toEqual([]);
+  });
+
   it('below-requirement: the picked coin no longer covers at 50 sat/vB; the notice names it, the transfer spends the other coin', async () => {
     const m = await mount([SMALL, LARGE]);
     await m.connect(testWallet(), SMALL);

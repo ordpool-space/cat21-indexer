@@ -50,3 +50,9 @@
   dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   small { color: var(--c21-muted); font-size: var(--fs-xs); }
 }
+
+.cost-vsize {
+  color: var(--c21-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}

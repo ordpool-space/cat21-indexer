@@ -45,7 +45,7 @@ import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
-import { bestFitOutpointOf } from '../../../shared/funding-outpoints';
+import { bestFitOutpointOf, spentCoinVsize } from '../../../shared/funding-outpoints';
 
 interface MakeOfferDraft {
   catNumberInput: string;
@@ -328,13 +328,14 @@ export class MakeOffer {
    * The cost line: the buyer funds the price, the sats the cat sits on (they
    * go to the seller with the price, as ord's offers do) and the fee.
    */
-  readonly offerCost = computed<{ totalSats: number; rows: CostRow[] } | null>(() => {
+  readonly offerCost = computed<{ totalSats: number; vsize: number | null; rows: CostRow[] } | null>(() => {
     const sim = this.simulation();
     const price = this.priceSats();
     const target = this.targetCat();
     if (!sim || price === null || !target) return null;
     return {
       totalSats: price + target.value + sim.feeSats,
+      vsize: spentCoinVsize(this.feeByOutpoint(), this.resolvedFundingUtxo()),
       rows: [
         { label: 'Your price', sats: price },
         { label: "The cat's own sats, to the seller", sats: target.value },

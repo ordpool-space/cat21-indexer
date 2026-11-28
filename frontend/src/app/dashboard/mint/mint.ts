@@ -375,7 +375,7 @@ export class Mint {
    * address (the fee plus the sats the new cat lives on) and its breakdown,
    * read off the simulation of the coin the mint spends.
    */
-  readonly mintCost = computed<{ totalSats: number; rows: CostRow[] } | null>(() => {
+  readonly mintCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
     const sel = this.selectedRow();
     if (!sel) return null;
     const fee = Number(sel.simulation.finalTransactionFee);
@@ -383,6 +383,8 @@ export class Mint {
     const change = Number(sel.simulation.changeAmount);
     return {
       totalSats: fee + cat,
+      // The size the SDK simulated for this coin; never estimated here.
+      vsize: sel.simulation.vsize,
       rows: [
         { label: 'Network fee', sats: fee },
         { label: 'Your new cat', sats: cat },

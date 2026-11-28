@@ -108,7 +108,7 @@
 
     @if (transferCost(); as cost) {
       <section data-testid="transfer-summary-section" aria-label="Cost">
-        <app-cost-line [totalSats]="cost.totalSats" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
+        <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
       </section>
     }
 

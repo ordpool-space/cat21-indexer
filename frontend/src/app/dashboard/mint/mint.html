@@ -38,7 +38,7 @@
           <!-- mint-found-funds marks the cost line while a clean (or not yet
                checked) coin pays: the state the regtest lanes wait for. -->
           <app-cost-line [attr.data-testid]="sel.bucket === 'clean' || sel.bucket === 'unscanned' ? 'mint-found-funds' : null"
-                         [totalSats]="cost.totalSats" [rows]="cost.rows" [paidFrom]="sel.utxo" (change)="openCoinList()" />
+                         [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="sel.utxo" (change)="openCoinList()" />
         </section>
       }
     }

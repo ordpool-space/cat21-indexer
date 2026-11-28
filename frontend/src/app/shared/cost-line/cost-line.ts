@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { formatSatsWithUsd } from 'ordpool-sdk';
+import { formatSats, formatSatsWithUsd } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { ShortenString } from '../shorten-string';
@@ -32,6 +32,13 @@ export class CostLine {
   /** What leaves the payment address: fees plus every output the person funds. */
   readonly totalSats = input.required<number>();
 
+  /**
+   * The transaction's size in vbytes, from the SDK's simulation, shown muted
+   * beside the total ("You pay N sat ($x) · M vB"). Null when the simulation
+   * does not report it.
+   */
+  readonly vsize = input<number | null>(null);
+
   /** The line's lead: "You pay" on a spending form, "You receive" when accepting an offer. */
   readonly lead = input<string>('You pay');
 
@@ -46,6 +53,11 @@ export class CostLine {
   private readonly btcUsd = toSignal(this.price.getBtcUsd(), { initialValue: null });
 
   readonly totalText = computed(() => formatSatsWithUsd(this.totalSats(), this.btcUsd()));
+
+  readonly vsizeText = computed(() => {
+    const v = this.vsize();
+    return v === null ? null : `${formatSats(v)} vB`;
+  });
 
   money(sats: number): string {
     return formatSatsWithUsd(sats, this.btcUsd());

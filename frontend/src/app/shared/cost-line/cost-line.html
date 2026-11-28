@@ -1,6 +1,6 @@
 <details class="cost-line">
   <summary class="cost-summary">
-    <span>{{ lead() }} <strong class="cost-total" data-testid="cost-total">{{ totalText() }}</strong></span>
+    <span>{{ lead() }} <strong class="cost-total" data-testid="cost-total">{{ totalText() }}</strong>@if (vsizeText(); as size) {&ngsp;<span class="cost-vsize" data-testid="cost-vsize">· {{ size }}</span>}</span>
     <span class="cost-details-label">Details</span>
   </summary>
   <dl class="cost-rows">

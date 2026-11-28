@@ -875,6 +875,16 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       expect(component.pickerOpenByDefault()).toBe(false);
     });
 
+    it('the size handed to the cost line is the SDK simulation vsize of the spent coin', async () => {
+      await ready([{ u: coin(50_000), scan: { kind: 'scanned-clean' } }]);
+      const simulated = component.selectedRow()!.simulation.vsize;
+      expect(simulated).toBeGreaterThan(0);
+      // This spec renders TEST_TEMPLATE, so it pins the value handed to the
+      // cost line; the cost line's own rendering of it is pinned in
+      // transfer-dropped-selection.spec.ts, which renders the real template.
+      expect(component.mintCost()!.vsize).toBe(simulated);
+    });
+
     it('MATRIX-E7(C): pickerOpenByDefault is false when selected bucket is "clean" (happy path)', async () => {
       await ready([{ u: coin(50_000), scan: { kind: 'scanned-clean' } }]);
       expect(component.selectedRow()!.bucket).toBe('clean');
