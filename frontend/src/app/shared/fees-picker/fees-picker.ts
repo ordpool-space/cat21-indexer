@@ -12,22 +12,24 @@ interface TierOption {
   payloadKey: keyof Pick<RecommendedFees, 'fastestFee' | 'halfHourFee' | 'hourFee' | 'economyFee'>;
 }
 
+// The mempool's recommended rates, slowest to fastest, named as ordpool.space's
+// CAT-21 mint has named them since 2024 (HQ FORM-CONCEPT.md "Fee rate").
 const TIERS: readonly TierOption[] = [
-  { key: 'fastest',  label: 'Fastest (~10 min)', payloadKey: 'fastestFee' },
-  { key: 'halfHour', label: 'Half hour',          payloadKey: 'halfHourFee' },
-  { key: 'hour',     label: 'Hour',               payloadKey: 'hourFee' },
-  { key: 'economy',  label: 'Economy',            payloadKey: 'economyFee' },
+  { key: 'economy',  label: 'No priority', payloadKey: 'economyFee' },
+  { key: 'hour',     label: 'Low',         payloadKey: 'hourFee' },
+  { key: 'halfHour', label: 'Medium',      payloadKey: 'halfHourFee' },
+  { key: 'fastest',  label: 'High',        payloadKey: 'fastestFee' },
 ] as const;
 
 /**
- * Pixel-themed fee picker. Three tier buttons fed by `Cat21Service`'s polled
- * `recommendedFees$`, plus a manual sat/vB input. Selecting a tier or editing
- * the input emits `feeRateChange`, which the parent forwards into its
- * orchestrator's `setFeeRate` — the orchestrator is the canonical source of
- * truth for the active fee rate; this component is a thin UI binding.
- *
- * Norton-shadow underline on the active tier matches the rest of the
- * cat21.space navigation language.
+ * The fee rate: one field "Fee rate [n] sat/vB" and beside it the mempool's
+ * recommended rates as one clickable bar (HQ FORM-CONCEPT.md "Fee rate"). A
+ * click on a segment fills the field; typing in the field is a custom rate,
+ * down to the minimum relay fee. On a phone the bar sits above the field.
+ * The values come from `Cat21Service`'s polled `recommendedFees$`. Either way
+ * the component emits `feeRateChange`, which the parent forwards into its
+ * orchestrator's `setFeeRate`: the orchestrator is the source of truth for the
+ * active rate, this component is a thin binding.
  */
 @Component({
   selector: 'app-fees-picker',

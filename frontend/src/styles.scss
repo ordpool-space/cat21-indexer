@@ -29,6 +29,19 @@
 
   // Bootstrap body copy reads from the scale too.
   --bs-body-font-size: var(--fs-base);
+
+  // FORM PALETTE: the only colours a spending form uses (HQ FORM-CONCEPT.md,
+  // "Colour and type", cat21.space column; the values of the maintainer-approved
+  // concept mockup). Contrast of each text pairing is measured in the UX
+  // capture lane, never assumed.
+  --c21-ink: #282828;           // text on the orange ground and on white surfaces
+  --c21-surface: #ffffff;       // cards, fields, the primary button
+  --c21-muted: #5c3d00;         // quiet text on the orange ground
+  --c21-muted-on-surface: #6b5a3e; // quiet text on a white card
+  --c21-attention-bg: #fff4d6;  // the one funding notice box
+  --c21-attention-ink: #8a4b00; // assets named on a coin card
+  --c21-fee-segment: #ffb547;   // an unpicked recommended-rate segment
+  --c21-danger: #8a1c1c;        // a failed or blocked action, never decoration
 }
 
 // Phones + small tablets: step the two largest sizes down so page titles and
@@ -293,4 +306,125 @@ a.btn {
 // panels that set `word-break: break-all` for full addresses.
 .short-id {
   white-space: nowrap;
+}
+
+// ---------------------------------------------------------------------------
+// FORM PIECES shared by mint, transfer, make-offer and accept (HQ
+// FORM-CONCEPT.md "Anatomy"): the one-sentence lede, the label-above field,
+// the primary button, the reason line above a disabled button, the error
+// line, the success panel. Pages compose these; they do not restyle them.
+// ---------------------------------------------------------------------------
+
+// The form column: one column, at most ~640px, centred on a desktop.
+.c21-form {
+  max-width: 640px;
+  margin: 0 auto;
+  display: grid;
+  gap: 1.25rem;
+}
+
+.c21-lede {
+  margin: 0;
+  color: var(--c21-muted);
+}
+
+.c21-field {
+  display: grid;
+  gap: 0.35rem;
+
+  > label { font-weight: 700; }
+
+  input, textarea, select {
+    width: 100%;
+    min-width: 0;
+    background: var(--c21-surface);
+    color: var(--c21-ink);
+    border: 2px solid var(--c21-ink);
+    border-radius: 0;
+    padding: 0.5rem 0.6rem;
+    font-family: "Public Pixel", sans-serif;
+    font-size: var(--fs-base);
+  }
+}
+
+// The primary button names the action and the amount. Enabled: a white fill
+// with ink text. Disabled: no fill, a dashed ink outline, ink text at full
+// strength, so the two states differ by shape and fill, not only by fading
+// (both text pairings are measured in the capture lane).
+.c21-btn {
+  display: block;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  background: var(--c21-surface);
+  color: var(--c21-ink);
+  border: 2px solid var(--c21-ink);
+  border-radius: 0;
+  font-family: "Public Pixel", sans-serif;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: #f5f5f5; }
+  &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: 2px; }
+
+  &:disabled {
+    background: transparent;
+    border-style: dashed;
+    cursor: not-allowed;
+  }
+}
+
+.c21-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+// One line: the reason a button is disabled, or what to do next.
+.c21-reason {
+  margin: 0;
+  color: var(--c21-ink);
+}
+
+// One line above the button when an action failed; the button stays ready.
+.c21-error {
+  margin: 0;
+  color: var(--c21-danger);
+  font-weight: 700;
+}
+
+// The one funding notice: amber, directly above the button.
+.c21-notice {
+  background: var(--c21-attention-bg);
+  color: var(--c21-ink);
+  border: 2px solid var(--c21-ink);
+  padding: 0.75rem 0.9rem;
+  display: grid;
+  gap: 0.5rem;
+
+  p { margin: 0; }
+  .c21-notice-title { font-weight: 700; }
+}
+
+// After success the form is replaced by this panel.
+.c21-success {
+  background: var(--c21-surface);
+  color: var(--c21-ink);
+  border: 2px solid var(--c21-ink);
+  padding: 1rem 1.1rem;
+  display: grid;
+  gap: 0.75rem;
+
+  h2 { margin: 0; font-size: var(--fs-lg); }
+  p { margin: 0; }
+}
+
+// Identifiers: the text colour in a monospace face, never Bootstrap's pink.
+code {
+  color: inherit;
 }

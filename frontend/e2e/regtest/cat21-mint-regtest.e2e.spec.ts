@@ -289,9 +289,11 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
   // behaviour and verify the summary's Miner fee doesn't drop to
   // ~0 (which is what would happen if a sub-floor value leaked
   // through and the simulation ran at rate=0).
+  // The breakdown sits under the cost line's "Details".
+  await page.locator('[data-testid="mint-summary-section"] .cost-summary').click();
   const minerFeeVal2 = page.locator(
-    '[data-testid="mint-summary-section"] .mint-summary-row',
-  ).filter({ hasText: /Miner fee/ }).locator('.val');
+    '[data-testid="mint-summary-section"] .cost-row',
+  ).filter({ hasText: /Network fee/ }).locator('dd');
   await expect(minerFeeVal2).toBeVisible();
   const baseFeeStr = (await minerFeeVal2.textContent())!.trim();
   const baseFee = Number(baseFeeStr.replace(/[^\d]/g, ''));
@@ -473,15 +475,15 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
   await expect(assetRow).toHaveAttribute('data-bucket', 'assets');
   await shot(page, 'as-03-asset-row-visible');
 
-  // Bucket badge text + class.
-  const bucketBadge = assetRow.locator('.utxo-bucket-assets');
-  await expect(bucketBadge).toBeVisible();
-  await expect(bucketBadge).toHaveText(/asset found/i);
+  // The card names what the coin carries: the mocked cat.
+  const assetLine = assetRow.locator('.coin-assets');
+  await expect(assetLine).toBeVisible();
+  await expect(assetLine).toContainText('Cat #');
 
-  // Action button is the override variant.
+  // The card's radio is the override variant, not picked yet.
   const overrideBtn = assetRow.locator('.utxo-pick-override');
   await expect(overrideBtn).toBeVisible();
-  await expect(overrideBtn).toHaveText(/use anyway/i);
+  await expect(overrideBtn).not.toBeChecked();
 
   // Clicking it should select the row and surface the top-level
   // `data-testid="asset-found-warning"` summary alert.
@@ -537,20 +539,20 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
 /**
  * Regression for the fee-rate picker.
  *
- * cat21.space's `<app-fees-picker>` renders four `.tier-btn` buttons
- * (Fastest / Half hour / Hour / Economy) bound to a polled
+ * cat21.space's `<app-fees-picker>` renders the recommended rates as four
+ * segments (No priority / Low / Medium / High) bound to a polled
  * recommendedFees$ stream that hits `/api/v1/fees/recommended` on the
  * stub (`{fastestFee:5, halfHourFee:3, hourFee:1, economyFee:1,
  * minimumFee:1}`). Clicking a tier calls `pickTier()` which writes
  * the tier's rate into the mint orchestrator's fee-rate signal and
- * mirrors it back into the `.manual-input`.
+ * mirrors it back into the fee field.
  *
  * The test pins:
  *   1. Buttons populate (lose their disabled state) once the REST poll
  *      returns. Each button shows its tier label + the integer rate.
- *   2. Clicking the Fastest tier writes "5" into `.manual-input` and
- *      gives that button `.tier-btn-active`.
- *   3. Clicking the Hour tier writes "1" and migrates the active class.
+ *   2. Clicking High writes "5" into the fee field and gives that segment
+ *      `.fee-segment-active`.
+ *   3. Clicking Low writes "1" and migrates the active class.
  *   4. The manual-input itself round-trips: typing "7" updates which
  *      tier is "active" (none, since 7 isn't a tier rate) — this is
  *      the user-overrides-tier path.
@@ -567,32 +569,35 @@ test('fee picker: tier clicks update the manual input + active state', async () 
   await expect(buttons.first()).toBeEnabled();
   await shot(page, 'fp-02-picker-ready');
 
-  // Tier order on screen: 0=Fastest(5), 1=Half hour(3), 2=Hour(1), 3=Economy(1)
-  await expect(buttons.nth(0)).toContainText('Fastest');
-  await expect(buttons.nth(0)).toContainText('5');
-  await expect(buttons.nth(1)).toContainText('Half hour');
-  await expect(buttons.nth(1)).toContainText('3');
-  await expect(buttons.nth(2)).toContainText('Hour');
-  await expect(buttons.nth(3)).toContainText('Economy');
+  // The segments by tier: High = fastest (5), Medium = half hour (3), Low = hour (1), No priority = economy (1).
+  const high = page.getByTestId('fees-picker-tier-fastest');
+  const medium = page.getByTestId('fees-picker-tier-halfHour');
+  const low = page.getByTestId('fees-picker-tier-hour');
+  await expect(high).toContainText('High');
+  await expect(high).toContainText('5');
+  await expect(medium).toContainText('Medium');
+  await expect(medium).toContainText('3');
+  await expect(low).toContainText('Low');
+  await expect(page.getByTestId('fees-picker-tier-economy')).toContainText('No priority');
 
   const manualInput = page.getByTestId('fees-picker-manual-input');
 
-  // Click Fastest → input "5" + active class on the Fastest button.
-  await buttons.nth(0).click();
+  // Click High → field "5" + active class on High.
+  await high.click();
   await expect(manualInput).toHaveValue('5');
-  await expect(buttons.nth(0)).toHaveClass(/tier-btn-active/);
+  await expect(high).toHaveClass(/fee-segment-active/);
   await shot(page, 'fp-03-fastest-clicked');
 
-  // Click Half hour → input "3" + active class moves.
-  await buttons.nth(1).click();
+  // Click Medium → field "3" + active class moves.
+  await medium.click();
   await expect(manualInput).toHaveValue('3');
-  await expect(buttons.nth(1)).toHaveClass(/tier-btn-active/);
-  await expect(buttons.nth(0)).not.toHaveClass(/tier-btn-active/);
+  await expect(medium).toHaveClass(/fee-segment-active/);
+  await expect(high).not.toHaveClass(/fee-segment-active/);
 
-  // Click Hour → input "1" + active class moves.
-  await buttons.nth(2).click();
+  // Click Low → field "1" + active class moves.
+  await low.click();
   await expect(manualInput).toHaveValue('1');
-  await expect(buttons.nth(2)).toHaveClass(/tier-btn-active/);
+  await expect(low).toHaveClass(/fee-segment-active/);
 
   // ─── Manual-input propagates to the orchestrator simulation ───
   // Maintainer-reported regression: "typing in the fee box" had no
@@ -601,9 +606,11 @@ test('fee picker: tier clicks update the manual input + active state', async () 
   // has to feed the downstream simulation that the summary section
   // displays. We pin that by reading the `Miner fee` value at
   // rate=1, then typing 7 and asserting it goes up.
+  // The breakdown sits under the cost line's "Details".
+  await page.locator('[data-testid="mint-summary-section"] .cost-summary').click();
   const minerFeeVal = page.locator(
-    '[data-testid="mint-summary-section"] .mint-summary-row',
-  ).filter({ hasText: /Miner fee/ }).locator('.val');
+    '[data-testid="mint-summary-section"] .cost-row',
+  ).filter({ hasText: /Network fee/ }).locator('dd');
   await expect(minerFeeVal).toBeVisible();
   const feeAt1Text = (await minerFeeVal.textContent())!.trim();
   const feeAt1 = Number(feeAt1Text.replace(/[^\d]/g, ''));
@@ -615,7 +622,7 @@ test('fee picker: tier clicks update the manual input + active state', async () 
   await manualInput.fill('7');
   await manualInput.press('Tab');
   for (let i = 0; i < 4; i++) {
-    await expect(buttons.nth(i)).not.toHaveClass(/tier-btn-active/);
+    await expect(buttons.nth(i)).not.toHaveClass(/fee-segment-active/);
   }
 
   // Wait for `simulations$` to re-emit at the new rate. Higher rate
@@ -715,7 +722,7 @@ async function mintAtRateAndVerify(opts: {
   await expect(tiles).toHaveCount(4);
   await expect(tiles.first()).toBeEnabled();
   if (opts.mockFeesAsHigh) {
-    await expect(tiles.nth(0)).toContainText('100');
+    await expect(page.getByTestId('fees-picker-tier-fastest')).toContainText('100');
   }
 
   // ─── Override with the user's typed rate ─────────────────────

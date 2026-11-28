@@ -28,8 +28,10 @@ describe('FeesPicker', () => {
   it('renders the tier presets when the fee stream emits', () => {
     const fixture = create(of(FEES));
     fixture.detectChanges();
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('8 sat/vB');  // the fastest-tier preset, from the emitted fees
+    const high = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="fees-picker-tier-fastest"]');
+    // The fastest preset, from the emitted fees.
+    expect(high?.querySelector('.fee-segment-label')?.textContent?.trim()).toBe('High');
+    expect(high?.querySelector('.fee-segment-rate')?.textContent?.trim()).toBe('8');
   });
 
   it('does NOT throw and keeps rendering when the fee stream errors', () => {

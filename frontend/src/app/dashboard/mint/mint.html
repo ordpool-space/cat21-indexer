@@ -1,5 +1,3 @@
-<h1 data-testid="mint-heading">Mint a cat</h1>
-
 <!-- Test-only diagnostic marker (zero display cost; all data-*), so an e2e can
      attribute a stuck funding state precisely. Mirrors transfer-debug-state. -->
 <span
@@ -12,291 +10,158 @@
   [attr.data-pay-eq-ord]="debugFunding().payEqOrd"
   style="display: none;"></span>
 
-@if (!connectedWallet()) {
-  <div class="connect-card" data-testid="mint-cta">
-    <h2>Connect your wallet to mint a cat</h2>
-    <p class="mb-3">
-      Minting a cat is a Bitcoin transaction from your wallet back to your
-      wallet. It costs nothing but the network fee, and the cat is yours to
-      keep. Cats bring joy. Reveal yours.
-    </p>
-    <p class="mb-3">
-      Cats are recognized on ordpool.space, cat21.space and in the native
-      CAT-21 wallet. Yep, this is a whole purring ecosystem on Bitcoin!
-    </p>
-    <app-wallet-connect />
-  </div>
-} @else {
-  @if (state() === 'loading-utxos') {
-    <p aria-live="polite" data-testid="mint-loading">Loading UTXOs for your wallet…</p>
+<!-- One column in the order of HQ FORM-CONCEPT.md "Anatomy": title and one
+     sentence, fee rate, cost line, at most one notice, the button. -->
+<div class="c21-form">
+  <header>
+    <h1 data-testid="mint-heading">Mint a cat</h1>
+    <p class="c21-lede">Reveal a new cat. It goes to your ordinals address once the transaction confirms.</p>
+  </header>
+
+  @if (!connectedWallet()) {
+    <div class="connect-card" data-testid="mint-cta">
+      <p>Connect a wallet to mint. It costs only the network fee.</p>
+      <app-wallet-connect />
+    </div>
+  } @else if (state() === 'loading-utxos') {
+    <p class="c21-reason" aria-live="polite" data-testid="mint-loading">Checking your coins…</p>
   } @else if (utxoError(); as err) {
-    <p role="alert" class="mint-alert mint-alert-error">{{ err }}</p>
+    <p class="c21-error" role="alert">{{ err }}</p>
   } @else if (state() !== 'success') {
-    <section class="mint-section" data-testid="mint-fee-section">
-      <h2 class="mint-section-heading">1. Pick a fee rate</h2>
+    <section data-testid="mint-fee-section" aria-label="Fee rate">
       <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
     </section>
 
-    @switch (expertCause()) {
-      @case ('named-assets') {
-        <div class="mint-alert mint-alert-warning" data-testid="mint-funding-expert-required"
-             data-cause="named-assets">
-          <p data-testid="mint-funding-expert-required-text">
-            ⚠ None of your content-clean coins can cover the mint. Your wallet
-            keeps assets and payments on one address, and the coin that would
-            cover the mint carries the assets below. Spending it moves those
-            assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Pick a coin below to spend it deliberately,
-            or add a plain payment UTXO to your wallet.
-          </p>
-          @if (expertAssets(); as assets) {
-            <app-funding-asset-list [assets]="assets" testidPrefix="mint-funding-expert-required" />
-          }
-        </div>
+    @if (selectedRow(); as sel) {
+      @if (mintCost(); as cost) {
+        <section data-testid="mint-summary-section" [attr.data-bucket]="sel.bucket" aria-label="Cost">
+          <!-- mint-found-funds marks the cost line while a clean (or not yet
+               checked) coin pays: the state the regtest lanes wait for. -->
+          <app-cost-line [attr.data-testid]="sel.bucket === 'clean' || sel.bucket === 'unscanned' ? 'mint-found-funds' : null"
+                         [totalSats]="cost.totalSats" [rows]="cost.rows" [paidFrom]="sel.utxo" (change)="openCoinList()" />
+        </section>
       }
-      @case ('unnamed-assets') {
-        <p class="mint-alert mint-alert-warning" data-testid="mint-funding-expert-required"
-           data-cause="unnamed-assets">
-          <span data-testid="mint-funding-expert-required-text">⚠ None of your content-clean coins can cover the mint. The coins that can carry assets the scan could not name, so we can't tell you what minting would give away. Spending such a coin moves its assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Pick a coin below only if you know what it holds, or add a plain payment UTXO to your wallet.</span>
-        </p>
-      }
-      @case ('unknown-content') {
-        <p class="mint-alert mint-alert-warning" data-testid="mint-funding-expert-required"
-           data-cause="unknown-content">
-          <span data-testid="mint-funding-expert-required-text">⚠ None of your content-clean coins can cover the mint. Couldn't check these funds for ordinal-bound assets.</span>&ngsp;
-          <button type="button" class="link-button" (click)="retryFundingScan()"
-                  data-testid="mint-funding-retry-scan">Retry scan</button>&ngsp;
-          <span>Or pick a coin below to spend it deliberately, or add a plain payment UTXO to your wallet.</span>
-        </p>
-      }
-    }
-
-    @if (droppedSelection(); as dropped) {
-      <p class="mint-alert mint-alert-warning" role="status" data-testid="mint-dropped-selection"
-         [attr.data-reason]="dropped.reason">
-        <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
-      </p>
-    }
-
-    @if (viableRows().length === 0 && state() === 'ready') {
-      <div class="mint-no-utxos" data-testid="mint-no-utxos">
-        <p>
-          We didn't find funds in your wallet that can cover the
-          miner fee plus the 546 sat output at
-          <strong>{{ feeRate() ?? 1 }} sat/vB</strong>.
-          Send at least
-          <strong>{{ recommendedFundingSats() | number }} sat</strong>
-          to your payment address, or lower the fee rate above to
-          unlock smaller amounts.
-        </p>
-        <p>
-          Payment address: <code>{{ connectedWallet()!.paymentAddress }}</code>
-        </p>
-      </div>
-    } @else if (selectedRow(); as sel) {
-      <section class="mint-section" data-testid="mint-summary-section">
-        <h2 class="mint-section-heading">2. Confirm</h2>
-        @if (sel.bucket === 'clean' || sel.bucket === 'unscanned') {
-          <p class="mint-found-funds" data-testid="mint-found-funds">
-            ✓ We found enough funds in your wallet to mint a cat.
-            Click <strong>Mint my cat</strong> below — or open
-            <em>Choose a different funding source</em> further down to
-            pick a specific source yourself.
-          </p>
-        }
-        @if (fundingReconfirm(); as reason) {
-          <!-- The pinned coin dropped; the SDK refused the click. The pin is
-               released and the summary + notice below now describe whatever coin
-               would be spent instead, which is what the next click confirms. -->
-          <div class="mint-alert mint-alert-warning" data-testid="mint-funding-reconfirm" role="alert">
-            {{ reason }} Nothing was sent and nothing was signed. What is listed
-            below is what would be spent now; press Mint again to confirm it, or
-            pick another coin.
-          </div>
-        }
-        <div class="mint-summary norton-shadow">
-          <div class="mint-summary-row">
-            <span class="lbl">Source</span>
-            <code class="short-id val" [title]="sel.utxo.txid + ':' + sel.utxo.vout">{{ sel.utxo.txid | shortenString }}:{{ sel.utxo.vout }}</code>
-          </div>
-          <div class="mint-summary-row">
-            <span class="lbl">Available</span>
-            <span class="val">{{ sel.utxo.value | number }} sat</span>
-          </div>
-          <div class="mint-summary-row">
-            <span class="lbl">Miner fee</span>
-            <span class="val">{{ toNumber(sel.simulation.finalTransactionFee) | number }} sat</span>
-          </div>
-          <div class="mint-summary-row">
-            <span class="lbl">To recipient (CAT-21 sat)</span>
-            <span class="val">{{ toNumber(sel.simulation.amountToRecipient) | number }} sat</span>
-          </div>
-          <div class="mint-summary-row">
-            <span class="lbl">Change back</span>
-            <span class="val">
-              {{ toNumber(sel.simulation.changeAmount) | number }} sat
-              @if (toNumber(sel.simulation.changeAmount) === 0) {
-                <small>(absorbed into miner fee — dust)</small>
-              }
-            </span>
-          </div>
-        </div>
-      </section>
-
-      @if (noticeAssets(); as assets) {
-        <!-- asset-notice: the SDK auto-selected a coin whose assets the scan
-             named, because it is the ONLY cover and the wallet keeps a separate
-             payment address. Proceed is allowed (CTA stays enabled); the
-             obligation is to name what sits on the coin, from the
-             recommendation itself. -->
-        <div class="mint-alert mint-alert-warning" data-testid="mint-asset-notice">
-          <p>
-            <strong>Heads up.</strong> The only coin that can cover this mint
-            carries an on-chain asset. Minting spends it, and the asset leaves
-            the coin: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. You can go ahead, or send a plain payment
-            UTXO to your wallet first to keep it.
-          </p>
-          <app-funding-asset-list [assets]="assets" testidPrefix="mint-asset-notice" />
-        </div>
-      } @else if (sel.bucket === 'assets' && sel.scan.kind === 'scanned-with-assets') {
-        <div class="mint-alert mint-alert-danger" data-testid="asset-found-warning">
-          <p>
-            <strong>⚠ Asset detected on this funding source.</strong>
-            Spending it as a mint input moves the asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
-            Review what's here before continuing.
-          </p>
-          @if (sel.scan.content.inscriptionIds.length > 0) {
-            <p>
-              <strong>Inscription{{ sel.scan.content.inscriptionIds.length === 1 ? '' : 's' }}:</strong>
-              @for (id of sel.scan.content.inscriptionIds; track id) {
-                <a [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener" [title]="id" class="short-id">{{ id | shortenString }}</a>
-                @if (!$last) { , }
-              }
-            </p>
-          }
-          @if (runeEntries(sel.scan.content).length > 0) {
-            <p>
-              <strong>Rune{{ runeEntries(sel.scan.content).length === 1 ? '' : 's' }}:</strong>
-              @for (entry of runeEntries(sel.scan.content); track entry[0]) {
-                @if (runeEtchingHref(entry[0]); as href) {
-                  <a [href]="href" target="_blank" rel="noopener">{{ runeRowLabel(entry[0], entry[1]) }}</a>
-                } @else {
-                  {{ runeRowLabel(entry[0], entry[1]) }}
-                }
-                @if (!$last) { , }
-              }
-            </p>
-          }
-          @if (catAssetLinks(sel.scan.content); as cats) {
-            @if (cats.length > 0) {
-              <p>
-                <strong>CAT-21 cat{{ sel.scan.content.catIds.length === 1 ? '' : 's' }}:</strong>
-                @for (cat of cats; track cat.key) {
-                  <a [href]="cat.href" target="_blank" rel="noopener" data-testid="asset-found-warning-cat">{{ cat.label }}</a>
-                  @if (!$last) { , }
-                }
-              </p>
-            }
-          }
-          @if (sel.scan.content.rareSat; as rare) {
-            <p>
-              <strong>Rare sat:</strong>
-              {{ rareSatLabel(rare) }}
-            </p>
-          }
-        </div>
-      } @else if (sel.bucket === 'unscanned') {
-        <p class="mint-alert mint-alert-info" data-testid="unscanned-info">
-          This source is above {{ autoScanThreshold | number }} sat — very
-          likely a plain payment. We haven't checked it for ordinal-bound
-          assets.
-          <button type="button" class="link-button" (click)="scanRow(sel)">Scan anyway</button>
-        </p>
-      } @else if (sel.bucket === 'scanning') {
-        <p class="mint-alert mint-alert-info" data-testid="scanning-info" aria-live="polite">
-          Checking for inscriptions, runes, and cats on these funds…
-        </p>
-      } @else if (sel.bucket === 'failed') {
-        <p class="mint-alert mint-alert-warning" data-testid="scan-failed-info">
-          Couldn't check these funds for ordinal-bound assets.
-          <button type="button" class="link-button" (click)="scanRow(sel)">Retry scan</button>
-        </p>
-      } @else if (showSmallUtxoWarning()) {
-        <p class="mint-alert mint-alert-warning" data-testid="small-utxo-warning">
-          ⚠ Your wallet uses a single address for both payments and
-          ordinals. Funds at or below 10 000 sats can hold inscriptions,
-          runes, rare sats, or CAT-21 cats. Spending one of those as a
-          mint input moves the asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
-          Verify this is a plain payment before minting.
-        </p>
-      }
-
     }
 
     @if (viableRows().length > 0) {
-      <details class="mint-expert" [open]="pickerOpenByDefault()" data-testid="mint-expert">
-        <summary data-testid="mint-expert-summary">Choose a different funding source</summary>
-        <p class="mint-expert-intro">
-          We auto-pick the best source we can find. If you want to use a
-          specific one — for example to spend a particular UTXO — pick
-          it from the list below. Sources flagged as
-          <em>asset found</em> hold an inscription, rune, rare sat, or
-          cat. Minting with one moves that asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
-        </p>
+      <details class="coin-list-panel" [open]="coinListOpen()" data-testid="mint-expert">
+        <summary data-testid="mint-expert-summary">Choose a coin</summary>
         <app-utxo-picker
           [utxos]="pickerUtxos()"
           [selected]="resolvedFundingUtxo()"
           [feeByOutpoint]="feeByOutpoint()"
           [recommendedOutpoint]="recommendedOutpoint()"
           [minScanValueSat]="fundingRequirementSats()"
+          [feeRate]="feeRate()"
           [rescan]="rescanCoin"
           (selectionChange)="selectUtxoOutput($event)" />
       </details>
     }
 
-    <app-single-address-note />
-
-    <section class="mint-section mint-action">
-      <button
-        type="button"
-        class="mint-btn"
-        [disabled]="!canMint() || state() === 'minting'"
-        [attr.aria-busy]="state() === 'minting'"
-        (click)="mint()"
-        data-testid="mint-btn"
-      >
-        @if (state() === 'minting') {
-          Minting… please confirm in your wallet
-        } @else {
-          Mint my cat
+    <!-- The line directly above the button: at most one notice or reason. -->
+    @switch (expertCause()) {
+      @case ('named-assets') {
+        @if (expertAssets(); as assets) {
+          <app-funding-notice data-testid="mint-funding-expert-required" data-cause="named-assets"
+                              [assets]="assets" testidPrefix="mint-funding-expert-required"
+                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
         }
-      </button>
-    </section>
+      }
+      @case ('unnamed-assets') {
+        <p class="c21-reason" data-testid="mint-funding-expert-required" data-cause="unnamed-assets">
+          <span data-testid="mint-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
+        </p>
+      }
+      @case ('unknown-content') {
+        <p class="c21-reason" data-testid="mint-funding-expert-required" data-cause="unknown-content">
+          <span data-testid="mint-funding-expert-required-text">We couldn't check your coins for assets.</span>&ngsp;
+          <button type="button" class="c21-link" (click)="retryFundingScan()" data-testid="mint-funding-retry-scan">Try again</button>
+        </p>
+      }
+    }
+
+    @if (droppedSelection(); as dropped) {
+      <p class="c21-reason" role="status" data-testid="mint-dropped-selection" [attr.data-reason]="dropped.reason">
+        <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
+      </p>
+    }
+
+    @if (viableRows().length === 0 && state() === 'ready') {
+      <p class="c21-reason mint-no-utxos" data-testid="mint-no-utxos">
+        You need {{ recommendedFundingSats() | number }} sat at {{ feeRate() ?? 1 }} sat/vB. Send bitcoin to
+        <code class="mint-address">{{ connectedWallet()?.paymentAddress }}</code>
+      </p>
+    } @else if (selectedRow(); as sel) {
+      @if (fundingReconfirm(); as reason) {
+        <!-- The pinned coin dropped; the SDK refused the click. What the cost
+             line shows now is what the next click confirms. -->
+        <p class="c21-reason" data-testid="mint-funding-reconfirm" role="alert">
+          {{ reason }} Nothing was signed. Press Mint again to confirm, or pick another coin.
+        </p>
+      }
+      @if (noticeAssets(); as assets) {
+        <!-- asset-notice: the only cover carries assets the scan named, and the
+             wallet keeps a separate payment address. The button stays enabled;
+             the notice names the assets before the click. -->
+        <app-funding-notice data-testid="mint-asset-notice" [assets]="assets" testidPrefix="mint-asset-notice"
+                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+      } @else if (pickedAssets(); as assets) {
+        <app-funding-notice data-testid="asset-found-warning" [assets]="assets" testidPrefix="asset-found-warning"
+                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+      } @else if (sel.bucket === 'unscanned') {
+        <p class="c21-reason" data-testid="unscanned-info">
+          This coin is above {{ autoScanThreshold | number }} sat and very likely plain bitcoin. It is not checked yet.
+          <button type="button" class="c21-link" (click)="scanRow(sel)">Check it</button>
+        </p>
+      } @else if (sel.bucket === 'scanning') {
+        <p class="c21-reason" data-testid="scanning-info" aria-live="polite">Checking this coin for assets…</p>
+      } @else if (sel.bucket === 'failed') {
+        <p class="c21-reason" data-testid="scan-failed-info">
+          We couldn't check this coin for assets.
+          <button type="button" class="c21-link" (click)="scanRow(sel)">Try again</button>
+        </p>
+      } @else if (showSmallUtxoWarning()) {
+        <p class="c21-reason" data-testid="small-utxo-warning">
+          Your wallet keeps assets and payments on one address, and a coin this small can carry one. Check that it is plain bitcoin before minting.
+        </p>
+      }
+    }
 
     @if (mintError(); as err) {
-      <p role="alert" class="mint-alert mint-alert-error" data-testid="mint-error">{{ err }}</p>
+      <p class="c21-error" role="alert" data-testid="mint-error">{{ err }}</p>
     }
+
+    <button
+      type="button"
+      class="c21-btn"
+      [disabled]="!canMint() || state() === 'minting'"
+      [attr.aria-busy]="state() === 'minting'"
+      (click)="mint()"
+      data-testid="mint-btn"
+    >
+      @if (state() === 'minting') {
+        Confirm in your wallet…
+      } @else if (mintCost(); as cost) {
+        Mint for {{ cost.totalSats | number }} sat
+      } @else {
+        Mint
+      }
+    </button>
+
+    <app-single-address-note />
   } @else {
-    <div class="mint-success" data-testid="mint-success">
-      <h2>✓ Your CAT-21 transaction is in the mempool</h2>
-      <p>
-        The cat will be revealed once a block confirms your
-        transaction. Track it on ordpool.space:
-      </p>
+    <div class="c21-success" data-testid="mint-success">
+      <h2>✓ Your cat is on its way</h2>
+      <p>It appears once a block confirms the transaction.</p>
       @if (successTxId(); as txid) {
-        <p class="mint-success-link">
-          <a [href]="txLinkBase + txid" target="_blank" rel="noopener" [title]="txid" class="short-id">
-            ↗ {{ txid | shortenString }}
-          </a>
+        <p>
+          <a [href]="txLinkBase + txid" target="_blank" rel="noopener" [title]="txid" class="short-id">↗ {{ txid | shortenString }}</a>
         </p>
       }
       <p class="mint-success-actions">
-        <button type="button" class="mint-btn" (click)="mintAnother()">
-          Mint another cat
-        </button>
-        <a routerLink="/dashboard/cats" class="mint-success-cats-link">
-          Or open my cats →
-        </a>
+        <a routerLink="/dashboard/cats">Open my cats →</a>
+        <button type="button" class="c21-link" (click)="mintAnother()">Mint another cat</button>
       </p>
     </div>
   }
-}
+</div>

@@ -1,0 +1,48 @@
+:host {
+  display: block;
+}
+
+.cost-line {
+  border-top: 2px solid var(--c21-ink);
+  border-bottom: 2px solid var(--c21-ink);
+  padding: 0.6rem 0;
+}
+
+.cost-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  cursor: pointer;
+  list-style: none;
+
+  &::-webkit-details-marker { display: none; }
+}
+
+.cost-total {
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-details-label {
+  text-decoration: underline;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.cost-rows {
+  margin: 0.6rem 0 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.cost-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  font-size: var(--fs-sm);
+
+  dt { font-weight: 400; color: var(--c21-muted); }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  small { color: var(--c21-muted); font-size: var(--fs-xs); }
+}

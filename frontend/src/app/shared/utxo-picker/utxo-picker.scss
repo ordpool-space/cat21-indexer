@@ -1,186 +1,96 @@
-.utxo-picker-list {
+// The coin list as cards, in the shape of the cat21-wallet picker (HQ
+// FORM-CONCEPT.md "The coin list"): a radio and the amount, a muted fee line,
+// one line for what the coin carries, "Recommended" as muted text. No chips.
+// Colours from the form palette in styles.scss.
+.coin-list {
   list-style: none;
   padding: 0;
   margin: 0;
+  display: grid;
+  gap: 0.5rem;
 }
 
-.utxo-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.6rem;
-  align-items: center;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--bs-border-color, #ddd);
-  border-radius: 6px;
-  margin-bottom: 0.5rem;
+.coin-empty {
+  margin: 0;
+  color: var(--c21-muted);
+}
+
+.coin-card {
+  background: var(--c21-surface);
+  color: var(--c21-ink);
+  border: 2px solid transparent;
+  padding: 0.6rem 0.75rem;
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
 
   &.utxo-row-selected {
-    border-color: var(--bs-primary, #0d6efd);
-    background: rgba(13, 110, 253, 0.05);
+    border-color: var(--c21-ink);
   }
-  &.utxo-row-assets {
-    border-color: var(--bs-danger, #dc3545);
-    background: rgba(220, 53, 69, 0.05);
-  }
-  &.utxo-row-clean {
-    border-color: var(--bs-success, #198754);
-  }
-  // The best-fit clean coin. A brighter border + faint wash mark it in place,
-  // without moving it: the reader is comparing costs down the column and the
-  // recommendation reads as an annotation on that comparison.
-  &.utxo-row-recommended {
-    border-color: #ffd479;
-    box-shadow: inset 0 0 0 1px #ffd479;
-  }
-  // A coin that cannot fund at this rate: dim the whole row and let the pick
-  // control's disabled state do the rest. Never removed from the list, so the
-  // reader can still see it and why it is out.
+
+  // A coin that cannot pay at this rate stays in the list, dimmed and not
+  // selectable, with its reason in its fee line.
   &.utxo-row-unavailable {
     opacity: 0.55;
   }
 }
 
-// The picker renders on cat21's orange body (mint / transfer / offer), so its
-// controls carry white text on a transparent ground rather than a light-palette
-// colour: a coloured outline (blue/red) on #FF9900 is a warm-on-warm muddle that
-// fails WCAG. White reads.
-.utxo-pick {
-  padding: 0.25rem 0.6rem;
-  border: 2px solid currentColor;
-  border-radius: 4px;
-  background: transparent;
-  color: white;
-  cursor: pointer;
-  font-size: var(--fs-sm);
-
-  &:hover { background: rgba(0, 0, 0, 0.15); }
-}
-
-// The one control that spends an asset coin. A filled danger badge (dark text on
-// a light-red ground) carries its own contrast on ANY background — measured at
-// 7.08:1 on the orange body — so the deliberate-override action always reads.
-// Same palette as the "asset found" bucket badge, so the two cannot drift.
-.utxo-pick-override {
-  background: #f8d7da;
-  color: #842029;
-  border-color: #842029;
-
-  &:hover { background: #f1aeb5; }
-}
-
-.utxo-id {
-  flex: 1 1 220px;
-  font-size: var(--fs-sm);
-  font-family: monospace;
-  word-break: break-all;
-}
-
-.utxo-val {
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.utxo-pick:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  &:hover { background: transparent; }
-}
-
-// The fee this coin would cost. Plain text so it inherits the panel's own text
-// colour (white on the orange body, dark on a light card) and reads on either
-// ground; the money string is the family Money shape from formatSatsWithUsd.
-.utxo-fee {
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-// A usable coin that over-pays because sub-dust change folds into the fee.
-// Informational, not a fault: a filled amber badge carrying its own contrast
-// on any ground, same palette as the "scan failed" bucket.
-.utxo-overpay {
-  margin-left: 0.3rem;
-  padding: 0.05rem 0.35rem;
-  border-radius: 999px;
-  background: #fff3cd;
-  color: #664d03;
-  font-size: var(--fs-xs);
-  white-space: nowrap;
-}
-
-// A coin that cannot fund the action at this rate. Filled grey badge so the
-// stated reason reads even inside the dimmed row.
-.utxo-fee-unavailable {
-  padding: 0.05rem 0.4rem;
-  border-radius: 999px;
-  background: #e2e3e5;
-  color: #41464b;
-}
-
-// Marks the recommended coin in place. Filled badge, self-contained contrast.
-.utxo-recommended {
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  background: #fff3cd;
-  color: #664d03;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.utxo-status {
-  font-size: var(--fs-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  opacity: 0.7;
-  white-space: nowrap;
-
-  &.confirmed { color: #c6f6c6; opacity: 1; }
-}
-
-.utxo-bucket {
-  font-size: var(--fs-sm);
-  padding: 0.125rem 0.5rem;
-  border-radius: 999px;
-  white-space: nowrap;
-
-  &.utxo-bucket-clean     { background: #d1e7dd; color: #0f5132; }
-  &.utxo-bucket-assets    { background: #f8d7da; color: #842029; }
-  &.utxo-bucket-unscanned { background: #e2e3e5; color: #41464b; }
-  &.utxo-bucket-scanning  { background: #cfe2ff; color: #084298; }
-  &.utxo-bucket-failed    { background: #fff3cd; color: #664d03; }
-}
-
-.link-button {
-  border: none;
-  background: transparent;
-  color: var(--bs-primary, #0d6efd);
-  cursor: pointer;
-  padding: 0;
-  font-size: var(--fs-sm);
-  text-decoration: underline;
-}
-
-.utxo-assets-detail {
-  grid-column: 1 / -1;
+.coin-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  padding-top: 0.375rem;
-  border-top: 1px dashed var(--bs-border-color, #ddd);
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  cursor: pointer;
+  min-width: 0;
+
+  .utxo-row-unavailable & { cursor: not-allowed; }
 }
 
-.utxo-asset-tag {
-  font-size: var(--fs-sm);
-  padding: 0.125rem 0.5rem;
-  background: #fff3cd;
-  color: #664d03;
-  border-radius: 4px;
+.coin-radio {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--c21-ink);
+}
 
-  &.utxo-asset-tag-rare {
-    background: #f8d7da;
-    color: #842029;
-    font-weight: 600;
-  }
+.coin-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.coin-recommended {
+  margin-left: auto;
+  color: var(--c21-muted-on-surface);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.coin-line {
+  margin: 0;
+  padding-left: 1.7rem;
+  font-size: var(--fs-sm);
+  min-width: 0;
+}
+
+.coin-muted {
+  color: var(--c21-muted-on-surface);
+}
+
+.coin-meta {
+  font-size: var(--fs-xs);
+}
+
+// The assets a coin carries, in the attention colour: one per line.
+.coin-assets {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 1.7rem;
+  color: var(--c21-attention-ink);
+  font-size: var(--fs-sm);
+  display: grid;
+  gap: 0.1rem;
+
+  a { color: inherit; }
 }

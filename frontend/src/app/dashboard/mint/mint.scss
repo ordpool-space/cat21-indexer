@@ -1,164 +1,32 @@
+// Mint composes the shared form pieces (styles.scss "FORM PIECES", the fee
+// picker, the cost line, the coin cards, the funding notice); only its own
+// connect card and the coin-list toggle are styled here.
 .connect-card {
-  border: 2px solid white;
-  padding: 1.5rem;
-  margin-top: 1rem;
-  // Full width: the mint intro is the whole point of this page, so the box
-  // uses the available space rather than a narrow column.
+  border: 2px solid var(--c21-ink);
+  padding: 1rem;
+  display: grid;
+  gap: 0.75rem;
 
-  h2 {
-    margin-top: 0;
-    font-size: var(--fs-xl);
-  }
+  p { margin: 0; }
 }
 
-.mint-section {
-  margin-top: 1.5rem;
-}
-
-.mint-section-heading {
-  font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-base);
-  margin-bottom: 0.5rem;
-}
-
-.mint-summary {
-  border: 2px solid white;
-  padding: 0.75rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  font-size: var(--fs-base);
-  position: relative;
-  background: transparent;
-}
-
-.mint-summary-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  flex-wrap: wrap;
-
-  .lbl { font-family: "Public Pixel", sans-serif; font-size: var(--fs-sm); opacity: 0.85; }
-  .val { font-family: monospace; font-size: var(--fs-base); word-break: break-all; }
-  small { opacity: 0.75; font-size: var(--fs-xs); margin-left: 0.4rem; }
-}
-
-.mint-no-utxos {
-  border: 2px solid white;
-  padding: 0.75rem 1rem;
-  font-size: var(--fs-base);
-  code { background: rgba(0, 0, 0, 0.15); padding: 0.1rem 0.3rem; word-break: break-all; }
-}
-
-.mint-expert {
-  margin-top: 1rem;
-  font-size: var(--fs-base);
-
+.coin-list-panel {
   > summary {
     cursor: pointer;
-    font-family: "Public Pixel", sans-serif;
-    font-size: var(--fs-base);
-    padding: 0.4rem 0;
+    text-decoration: underline;
+    margin-bottom: 0.5rem;
   }
 }
 
-.mint-expert-intro {
-  margin: 0.5rem 0 0.75rem 0;
-  font-size: var(--fs-sm);
-  opacity: 0.85;
-  line-height: 1.45;
-}
-
-.mint-found-funds {
-  margin: 0 0 0.6rem 0;
-  font-size: var(--fs-base);
-  line-height: 1.45;
-  em { font-style: normal; text-decoration: underline; }
-}
-
-.mint-action {
-  text-align: center;
-}
-
-.mint-btn {
-  font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-base);
-  font-weight: bold;
-  padding: 0.6rem 1.5rem;
-  background: white;
-  color: #FF9900;
-  border: 2px solid white;
-  cursor: pointer;
-  image-rendering: pixelated;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  &:hover:not(:disabled) {
-    background: #f5f5f5;
-  }
-}
-
-.mint-alert {
-  border: 2px solid white;
-  padding: 0.6rem 0.8rem;
-  margin-top: 1rem;
-  font-size: var(--fs-base);
-  line-height: 1.4;
-}
-
-.mint-alert-error { border-color: #ff6b6b; }
-.mint-alert-warning { border-style: dashed; }
-.mint-alert-danger { border-color: #ff6b6b; background: rgba(255, 107, 107, 0.08); }
-.mint-alert-info { border-style: dotted; opacity: 0.9; }
-
-.mint-alert a { color: inherit; text-decoration: underline; word-break: break-all; }
-
-.link-button {
-  background: transparent;
-  border: none;
-  color: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-  padding: 0;
-  font: inherit;
-  margin-left: 0.4rem;
-
-  &:hover { opacity: 0.8; }
-}
-
-.mint-success {
-  border: 2px solid white;
-  padding: 1rem 1.25rem;
-  margin-top: 1rem;
-  max-width: 720px;
-
-  h2 { font-family: "Public Pixel", sans-serif; font-size: var(--fs-lg); margin: 0 0 0.6rem 0; }
-  p { font-size: var(--fs-base); margin-bottom: 0.6rem; }
-  code { font-family: monospace; }
-}
-
-.mint-success-link a {
+// The payment address the person sends to stays in full (it is checked
+// before sending) and wraps on a phone.
+.mint-address {
   word-break: break-all;
-  font-family: monospace;
-  font-size: var(--fs-base);
-  color: inherit;
 }
 
 .mint-success-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 1rem;
-  margin-top: 0.75rem;
-}
-
-.mint-success-cats-link {
-  font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-base);
-  color: inherit;
-  text-decoration: underline;
+  align-items: center;
 }

@@ -111,9 +111,9 @@ async function mount(coins: TxnOutput[]) {
   const cta = () => q('mint-btn') as HTMLButtonElement;
   const spends = (c: TxnOutput) => component.resolvedFundingUtxo()?.txid === c.txid && component.resolvedFundingStatus() === 'ready';
   /** The outpoint the summary's Source row shows. */
-  const summarySource = () => text(el.querySelector('[data-testid="mint-summary-section"] .mint-summary-row code'));
+  const summarySource = () => text(el.querySelector('[data-testid="cost-paid-from"]'));
   const summarySourceTitle = () =>
-    el.querySelector('[data-testid="mint-summary-section"] .mint-summary-row code')?.getAttribute('title') ?? null;
+    el.querySelector('[data-testid="cost-paid-from"]')?.getAttribute('title') ?? null;
   /** The txid of the picker row marked ✓. */
   const checkedRow = () => el.querySelector('.utxo-row-selected')?.getAttribute('data-testid') ?? null;
 
@@ -125,7 +125,7 @@ async function mount(coins: TxnOutput[]) {
 
   /** Click the picker's Pick button on `c`, as the person does. */
   async function pick(c: TxnOutput): Promise<void> {
-    (el.querySelector(`button[data-testid="utxo-pick-${c.txid}"]`) as HTMLButtonElement).click();
+    (el.querySelector(`input[data-testid="utxo-pick-${c.txid}"]`) as HTMLButtonElement).click();
     await until(() => component.selectedUtxo()?.txid === c.txid && component.resolvedFundingStatus() !== 'scanning', `picked ${c.value}`);
   }
 

@@ -141,7 +141,7 @@ async function mount(coins: TxnOutput[]) {
 
   /** Click the picker's Pick button on `c`, as the person does. */
   async function pick(c: TxnOutput): Promise<void> {
-    (el.querySelector(`button[data-testid="utxo-pick-${c.txid}"]`) as HTMLButtonElement).click();
+    (el.querySelector(`input[data-testid="utxo-pick-${c.txid}"]`) as HTMLButtonElement).click();
     await until(() => orch.getSnapshot().selectedFundingUtxo?.txid === c.txid && component.resolvedFundingStatus() !== 'scanning', `picked ${c.value}`);
   }
 

@@ -2,12 +2,15 @@
   display: block;
 }
 
-p {
-  margin: 0.25rem 0 0;
+.asset-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.15rem;
 }
 
 a {
   color: inherit;
   text-decoration: underline;
-  word-break: break-all;
 }

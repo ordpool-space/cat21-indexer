@@ -1,33 +1,35 @@
 <div class="fees-picker" data-testid="fees-picker">
-  <div class="tier-row">
+  <div class="fee-bar" role="group" aria-label="Recommended fee rates">
     @for (t of tiers; track t.key) {
       <button
         type="button"
-        class="tier-btn"
-        [class.tier-btn-active]="activeTier() === t.key"
+        class="fee-segment"
+        [class.fee-segment-active]="activeTier() === t.key"
         [disabled]="!fees()"
         (click)="pickTier(t)"
+        [attr.aria-pressed]="activeTier() === t.key"
         [attr.data-testid]="'fees-picker-tier-' + t.key"
         [attr.data-active]="activeTier() === t.key"
       >
-        <span class="tier-label">{{ t.label }}</span>
-        <span class="tier-rate">{{ fees() ? formatRate(fees()![t.payloadKey]) : '…' }} sat/vB</span>
+        <span class="fee-segment-label">{{ t.label }}</span>
+        <span class="fee-segment-rate">{{ fees() ? formatRate(fees()![t.payloadKey]) : '…' }}</span>
       </button>
     }
   </div>
 
-  <label class="manual-row">
-    <span class="manual-label">or manual</span>
+  <label class="fee-field">
+    <span class="fee-field-label">Fee rate</span>
     <input
       type="number"
-      class="manual-input"
+      class="fee-field-input"
       [min]="minFeeRate()"
       step="any"
+      inputmode="decimal"
       [ngModel]="manualInput()"
       (ngModelChange)="onManualInputChange($event)"
       [attr.aria-label]="'Fee rate in sat/vB'"
       data-testid="fees-picker-manual-input"
     >
-    <span class="manual-unit">sat/vB</span>
+    <span class="fee-field-unit">sat/vB</span>
   </label>
 </div>

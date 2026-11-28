@@ -252,7 +252,9 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
 
   // The summary names the coin the mint spends, shortened, the full outpoint in
   // its title; on a phone the shortened ids stay on one line.
-  const source = page.locator('[data-testid="mint-summary-section"] .mint-summary-row code').first();
+  // "Paid from" sits under the cost line's "Details".
+  await page.locator('[data-testid="mint-summary-section"] .cost-summary').click();
+  const source = page.getByTestId('cost-paid-from');
   await expect(source).toHaveText(`${shortId(dirty.txid)}:${dirty.vout}`);
   await expect(source).toHaveAttribute('title', dirty.outpoint);
   const desktop = page.viewportSize();
@@ -275,24 +277,23 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   // different claims, and only the measured one survives a palette change nobody
   // re-photographs.
   if (asset === 'inscription') {
-    // The picker opens by default for an asset-bucket selection, so the badge +
-    // override control are rendered; expand it defensively.
-    const pickerToggle = page.getByText('Choose a different funding source', { exact: false });
-    if (await pickerToggle.isVisible()) {
-      const anyRow = page.locator('[data-testid^="utxo-row-"]').first();
-      if (!(await anyRow.isVisible())) await pickerToggle.click();
-    }
-    const overrideRatio = await measuredTextContrast(page, '.utxo-pick-override');
+    // The coin list opens by default for an asset-bucket selection; open it
+    // when it is not.
+    const coinList = page.getByTestId('mint-expert');
+    if ((await coinList.getAttribute('open')) === null) await page.getByTestId('mint-expert-summary').click();
+    // The card's amount (the pick's label) and the assets line (the coin's one
+    // signal, in the attention colour) on the white card.
+    const amountRatio = await measuredTextContrast(page, '[data-bucket="assets"] .coin-amount');
     expect(
-      overrideRatio,
-      `"Use anyway"/"Selected" override control contrast is ${overrideRatio.toFixed(2)}:1 on the rendered page (WCAG AA needs 4.5) — this is the one control that spends an asset coin`,
+      amountRatio,
+      `the asset coin's amount contrast is ${amountRatio.toFixed(2)}:1 on the rendered page (WCAG AA needs 4.5)`,
     ).toBeGreaterThanOrEqual(4.5);
-    const badgeRatio = await measuredTextContrast(page, '[class~="utxo-bucket-assets"]');
+    const assetsRatio = await measuredTextContrast(page, '[data-bucket="assets"] .coin-assets li');
     expect(
-      badgeRatio,
-      `the "asset found" status badge contrast is ${badgeRatio.toFixed(2)}:1 on the rendered page (WCAG AA needs 4.5)`,
+      assetsRatio,
+      `the assets line contrast is ${assetsRatio.toFixed(2)}:1 on the rendered page (WCAG AA needs 4.5)`,
     ).toBeGreaterThanOrEqual(4.5);
-    console.log(`[${tag}] contrast: override=${overrideRatio.toFixed(2)}:1 badge=${badgeRatio.toFixed(2)}:1`);
+    console.log(`[${tag}] contrast: amount=${amountRatio.toFixed(2)}:1 assets=${assetsRatio.toFixed(2)}:1`);
   }
 
   // We do NOT execute the mint here. This is a MULTI-CELL suite sharing one

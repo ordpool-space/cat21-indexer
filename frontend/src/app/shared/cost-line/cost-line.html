@@ -1,0 +1,23 @@
+<details class="cost-line">
+  <summary class="cost-summary">
+    <span>You pay <strong class="cost-total" data-testid="cost-total">{{ totalText() }}</strong></span>
+    <span class="cost-details-label">Details</span>
+  </summary>
+  <dl class="cost-rows">
+    @for (r of rows(); track r.label) {
+      <div class="cost-row">
+        <dt>{{ r.label }}</dt>
+        <dd>{{ money(r.sats) }}@if (r.note) {&ngsp;<small>{{ r.note }}</small>}</dd>
+      </div>
+    }
+    @if (paidFrom(); as coin) {
+      <div class="cost-row cost-paid-from">
+        <dt>Paid from</dt>
+        <dd>
+          <code class="short-id" data-testid="cost-paid-from" [title]="coin.txid + ':' + coin.vout">{{ coin.txid | shortenString }}:{{ coin.vout }}</code>
+          &ngsp;<button type="button" class="c21-link" (click)="change.emit()" data-testid="cost-change-coin">Change</button>
+        </dd>
+      </div>
+    }
+  </dl>
+</details>

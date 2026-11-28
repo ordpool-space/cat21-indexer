@@ -270,7 +270,7 @@ describe('Transfer: the asset notice (separate-address wallet, named assets) sta
     await t.until(() => t.q('transfer-asset-notice') !== null, 'notice rendered');
     expectShortId(t.q('transfer-asset-notice-inscription'), INSCRIPTION_A);
 
-    (t.el.querySelector(`button[data-testid="utxo-pick-override-${picked.txid}"]`) as HTMLButtonElement).click();
+    (t.el.querySelector(`input[data-testid="utxo-pick-override-${picked.txid}"]`) as HTMLButtonElement).click();
     await t.until(
       () => t.component.resolvedFundingUtxo()?.txid === picked.txid
         && t.component.resolvedFundingStatus() !== 'scanning',

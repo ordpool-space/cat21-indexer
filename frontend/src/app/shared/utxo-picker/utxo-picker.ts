@@ -139,6 +139,17 @@ export class UtxoPicker {
    */
   readonly rescan = input.required<(outpoint: string) => void>();
 
+  /**
+   * The fee rate the coins are priced at, named in the reason a coin cannot
+   * pay ("Too small at 5 sat/vB"). Null names the rate generically.
+   */
+  readonly feeRate = input<number | null>(null);
+
+  readonly feeRateLabel = computed(() => {
+    const rate = this.feeRate();
+    return rate === null ? 'this fee rate' : `${rate.toLocaleString(undefined, { maximumFractionDigits: 2 })} sat/vB`;
+  });
+
   /** Above this threshold, autoScan does nothing — picker shows "Scan" affordance. */
   readonly autoScanThreshold = AUTO_SCAN_MAX_VALUE_SAT;
 

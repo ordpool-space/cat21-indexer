@@ -1,11 +1,11 @@
 @if (rows().length === 0) {
-  <p class="text-muted small" data-testid="utxo-picker-empty">
-    No funding UTXOs at this address. Fund the wallet's payment address first.
+  <p class="coin-empty" data-testid="utxo-picker-empty">
+    No coins at your payment address yet.
   </p>
 } @else {
-  <ul class="utxo-picker-list" data-testid="utxo-picker-list">
+  <ul class="coin-list utxo-picker-list" data-testid="utxo-picker-list" role="radiogroup" aria-label="Coins to pay from">
     @for (d of displayRows(); track d.row.utxo.txid + ':' + d.row.utxo.vout) {
-      <li class="utxo-row"
+      <li class="coin-card"
           [class.utxo-row-selected]="d.row === selectedRow()"
           [class.utxo-row-assets]="d.row.bucket === 'assets'"
           [class.utxo-row-clean]="d.row.bucket === 'clean'"
@@ -14,102 +14,97 @@
           [attr.data-testid]="'utxo-row-' + d.row.utxo.txid + '-' + d.row.utxo.vout"
           [attr.data-bucket]="d.row.bucket"
           [attr.data-fee-state]="d.fee?.state ?? null">
-        @if (d.fee?.state === 'unavailable') {
-          <button type="button" class="utxo-pick" disabled
-                  [attr.data-testid]="'utxo-pick-' + d.row.utxo.txid">
-            Can't fund
-          </button>
-        } @else if (d.row.bucket === 'assets') {
-          <button type="button" class="utxo-pick utxo-pick-override"
-                  (click)="onPick(d.row)"
-                  [attr.data-testid]="'utxo-pick-override-' + d.row.utxo.txid">
-            @if (d.row === selectedRow()) { ✓ Selected } @else { Use anyway }
-          </button>
-        } @else {
-          <button type="button" class="utxo-pick"
-                  (click)="onPick(d.row)"
-                  [attr.data-testid]="'utxo-pick-' + d.row.utxo.txid">
-            @if (d.row === selectedRow()) { ✓ } @else { Pick }
-          </button>
-        }
-        <code class="short-id utxo-id" [title]="d.row.utxo.txid + ':' + d.row.utxo.vout">{{ d.row.utxo.txid | shortenString }}:{{ d.row.utxo.vout }}</code>
-        <span class="utxo-val">{{ d.row.utxo.value | number }} sat</span>
-        @if (d.isRecommended) {
-          <span class="utxo-recommended" data-testid="utxo-recommended"
-                title="The smallest coin that covers, clean whenever a clean coin covers. We would pick this one for you.">★ recommended</span>
-        }
+        <label class="coin-head">
+          <!-- The radio is the pick. On a coin with assets it is the deliberate
+               override; its test-id and class say so. -->
+          <input type="radio"
+                 name="funding-coin"
+                 class="coin-radio utxo-pick"
+                 [class.utxo-pick-override]="d.row.bucket === 'assets'"
+                 [checked]="d.row === selectedRow()"
+                 [disabled]="d.fee?.state === 'unavailable'"
+                 (click)="onPick(d.row)"
+                 [attr.data-testid]="(d.row.bucket === 'assets' ? 'utxo-pick-override-' : 'utxo-pick-') + d.row.utxo.txid">
+          <span class="coin-amount utxo-val">{{ d.row.utxo.value | number }} sat</span>
+          @if (d.isRecommended) {
+            <span class="coin-recommended utxo-recommended" data-testid="utxo-recommended"
+                  title="The smallest coin that covers, clean whenever a clean coin covers.">Recommended</span>
+          }
+        </label>
+
         @if (d.fee; as fee) {
           @switch (fee.state) {
             @case ('unavailable') {
-              <span class="utxo-fee utxo-fee-unavailable"
-                    [attr.data-testid]="'utxo-fee-' + d.row.utxo.txid"
-                    title="This coin is too small to cover the transaction at the current fee rate. Lower the rate, or pick a larger coin.">
-                can't fund at this rate
-              </span>
+              <p class="coin-line coin-muted utxo-fee utxo-fee-unavailable" [attr.data-testid]="'utxo-fee-' + d.row.utxo.txid">
+                Too small at {{ feeRateLabel() }}
+              </p>
             }
             @case ('overpay') {
-              <span class="utxo-fee utxo-fee-overpay"
-                    [attr.data-testid]="'utxo-fee-' + d.row.utxo.txid"
-                    title="Its leftover change would fall below the dust floor, so those sats fold into the miner fee instead of returning to you. Usable, but you over-pay.">
-                fee {{ fee.money }} <span class="utxo-overpay">over-pays {{ fee.overpaySats | number }} sat</span>
-              </span>
+              <p class="coin-line coin-muted utxo-fee" [attr.data-testid]="'utxo-fee-' + d.row.utxo.txid"
+                 title="Its change would fall below the dust floor, so those sats go to the fee instead of back to you.">
+                Fee {{ fee.money }} · <span class="utxo-overpay">over-pays {{ fee.overpaySats | number }} sat</span>
+              </p>
             }
             @default {
-              <span class="utxo-fee"
-                    [attr.data-testid]="'utxo-fee-' + d.row.utxo.txid">
-                fee {{ fee.money }}
-              </span>
+              <p class="coin-line coin-muted utxo-fee" [attr.data-testid]="'utxo-fee-' + d.row.utxo.txid">Fee {{ fee.money }}</p>
             }
           }
         }
-        <span class="utxo-bucket"
-              [title]="bucketTooltip(d.row.bucket)"
-              [class.utxo-bucket-clean]="d.row.bucket === 'clean'"
-              [class.utxo-bucket-assets]="d.row.bucket === 'assets'"
-              [class.utxo-bucket-unscanned]="d.row.bucket === 'unscanned'"
-              [class.utxo-bucket-scanning]="d.row.bucket === 'scanning'"
-              [class.utxo-bucket-failed]="d.row.bucket === 'failed'">
-          @switch (d.row.bucket) {
-            @case ('clean')     { ✓ safe }
-            @case ('assets')    { ⚠ asset found }
-            @case ('unscanned') { not scanned }
-            @case ('scanning')  { scanning… }
-            @case ('failed')    { scan failed }
+
+        <!-- What the coin carries: the card's only signal. -->
+        @switch (d.row.bucket) {
+          @case ('clean') {
+            <p class="coin-line coin-muted" [title]="bucketTooltip('clean')">Plain bitcoin</p>
           }
-        </span>
-        <span class="utxo-status" [class.confirmed]="d.confirmed"
-              [attr.data-testid]="'utxo-status-' + d.row.utxo.txid">
-          {{ d.confirmed ? 'confirmed' : 'unconfirmed' }}
-        </span>
-        @if (d.row.bucket === 'unscanned' || d.row.bucket === 'failed') {
-          <button type="button" class="link-button"
-                  (click)="onScanRow(d.row); $event.stopPropagation()"
-                  [attr.data-testid]="'utxo-scan-' + d.row.utxo.txid">
-            {{ d.row.bucket === 'failed' ? 'Retry scan' : 'Scan' }}
-          </button>
+          @case ('assets') {
+            @if (d.row.scan.kind === 'scanned-with-assets') {
+              <ul class="coin-assets utxo-assets-detail" [title]="bucketTooltip('assets')">
+                @for (id of d.row.scan.content.inscriptionIds; track id) {
+                  <li>Inscription <a class="short-id" [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener" [title]="id">{{ id | shortenString }}</a></li>
+                }
+                @for (entry of runeEntries(d.row.scan.content); track entry[0]) {
+                  <li>Rune
+                    @if (runeEtchingHref(entry[0]); as href) {
+                      <a [href]="href" target="_blank" rel="noopener">{{ runeRowLabel(entry[0], entry[1]) }}</a>
+                    } @else {
+                      {{ runeRowLabel(entry[0], entry[1]) }}
+                    }
+                  </li>
+                }
+                @for (cat of catAssetLinks(d.row.scan.content); track cat.key) {
+                  <li><a [href]="cat.href" target="_blank" rel="noopener" data-testid="utxo-asset-cat">{{ cat.label }}</a></li>
+                }
+                @if (d.row.scan.content.rareSat; as rare) {
+                  <li>Rare sat · {{ rareSatLabel(rare) }}</li>
+                }
+              </ul>
+            }
+          }
+          @case ('unscanned') {
+            <p class="coin-line coin-muted" [title]="bucketTooltip('unscanned')">
+              Not scanned ·
+              <button type="button" class="c21-link" (click)="onScanRow(d.row); $event.stopPropagation()"
+                      [attr.data-testid]="'utxo-scan-' + d.row.utxo.txid">Check</button>
+            </p>
+          }
+          @case ('scanning') {
+            <p class="coin-line coin-muted" [title]="bucketTooltip('scanning')">Checking…</p>
+          }
+          @case ('failed') {
+            <p class="coin-line coin-muted" [title]="bucketTooltip('failed')">
+              Could not check ·
+              <button type="button" class="c21-link" (click)="onScanRow(d.row); $event.stopPropagation()"
+                      [attr.data-testid]="'utxo-scan-' + d.row.utxo.txid">Try again</button>
+            </p>
+          }
         }
-        @if (d.row.scan.kind === 'scanned-with-assets') {
-          <div class="utxo-assets-detail">
-            @for (id of d.row.scan.content.inscriptionIds; track id) {
-              <a class="short-id utxo-asset-tag" [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener" [title]="id">{{ id | shortenString: 13 }}</a>
-            }
-            @for (entry of runeEntries(d.row.scan.content); track entry[0]) {
-              @if (runeEtchingHref(entry[0]); as href) {
-                <a class="utxo-asset-tag" [href]="href" target="_blank" rel="noopener">{{ runeRowLabel(entry[0], entry[1]) }}</a>
-              } @else {
-                <span class="utxo-asset-tag">{{ runeRowLabel(entry[0], entry[1]) }}</span>
-              }
-            }
-            @for (cat of catAssetLinks(d.row.scan.content); track cat.key) {
-              <a class="utxo-asset-tag" [href]="cat.href" target="_blank" rel="noopener" data-testid="utxo-asset-cat">{{ cat.label }}</a>
-            }
-            @if (d.row.scan.content.rareSat; as rare) {
-              <span class="utxo-asset-tag utxo-asset-tag-rare">
-                {{ rareSatLabel(rare) }}
-              </span>
-            }
-          </div>
-        }
+
+        <p class="coin-line coin-muted coin-meta">
+          <span class="utxo-status" [class.confirmed]="d.confirmed"
+                [attr.data-testid]="'utxo-status-' + d.row.utxo.txid">{{ d.confirmed ? 'Confirmed' : 'Unconfirmed' }}</span>
+          ·
+          <code class="short-id utxo-id" [title]="d.row.utxo.txid + ':' + d.row.utxo.vout">{{ d.row.utxo.txid | shortenString }}:{{ d.row.utxo.vout }}</code>
+        </p>
       </li>
     }
   </ul>

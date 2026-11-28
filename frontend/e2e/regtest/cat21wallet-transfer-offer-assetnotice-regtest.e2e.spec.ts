@@ -248,7 +248,7 @@ async function runTransferNoticeCell(): Promise<void> {
   const unavailRow = page.locator('.utxo-row-unavailable').first();
   const rowOpacity = await unavailRow.evaluate((el) => Number(getComputedStyle(el).opacity));
   expect(rowOpacity, `unavailable row opacity ${rowOpacity} (deliberate de-emphasis, expected < 1)`).toBeLessThan(1);
-  await expect(unavailRow.locator('.utxo-fee-unavailable')).toHaveText(/can.t fund at this rate/i);
+  await expect(unavailRow.locator('.utxo-fee-unavailable')).toHaveText(/^Too small at /);
 
   await shot(page, 'transfer-notice-three-states');
 

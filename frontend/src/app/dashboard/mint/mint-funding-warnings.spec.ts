@@ -143,15 +143,16 @@ describe('Mint: the expert-required warning names its cause', () => {
 
     const warning = m.q('mint-funding-expert-required');
     expect(warning?.getAttribute('data-cause')).toBe('named-assets');
+    // The one notice shape (HQ FORM-CONCEPT.md): title, the assets, where they go, one action.
+    expect(text(warning?.querySelector('.c21-notice-title') ?? null)).toBe('This payment uses a coin that carries assets');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe(
-      '⚠ None of your content-clean coins can cover the mint. Your wallet keeps assets and payments on one ' +
-        'address, and the coin that would cover the mint carries the assets below. Spending it moves those ' +
-        'assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Pick a coin below to spend it deliberately, ' +
-        'or add a plain payment UTXO to your wallet.',
+      'They leave the coin with this payment: depending on where they sit in it, they go to whoever this ' +
+        'transaction pays, back to you as change, or to the miners.',
     );
+    expect(text(m.q('mint-funding-expert-required-choose'))).toBe('Choose a coin');
     const link = m.q('mint-funding-expert-required-inscription') as HTMLAnchorElement;
     expectShortId(link, INSCRIPTION_ID);
-    expect(text(link.closest('p'))).toBe(`Inscription: ${shortId(INSCRIPTION_ID)}`);
+    expect(text(link.closest('li'))).toBe(`Inscription ${shortId(INSCRIPTION_ID)}`);
     expect(link.getAttribute('href')).toBe(`https://ordpool.space/tx/${'e'.repeat(64)}?artifact=${INSCRIPTION_ID}`);
     expect(m.q('mint-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
@@ -182,10 +183,8 @@ describe('Mint: the expert-required warning names its cause', () => {
 
     expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe(
-      "⚠ None of your content-clean coins can cover the mint. The coins that can carry assets the scan could not " +
-        "name, so we can't tell you what minting would give away. Spending such a coin moves its assets: " +
-        'depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Pick a coin below only if you know what it holds, or ' +
-        'add a plain payment UTXO to your wallet.',
+      'The coins that cover this carry assets we could not name. Pick one above only if you know what it ' +
+        'holds, or send plain bitcoin to your wallet.',
     );
     expect(m.q('mint-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
@@ -207,14 +206,9 @@ describe('Mint: the expert-required warning names its cause', () => {
     await m.connect(testWallet(), 'expert-required');
 
     expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unknown-content');
-    expect(text(m.q('mint-funding-expert-required-text'))).toBe(
-      "⚠ None of your content-clean coins can cover the mint. Couldn't check these funds for ordinal-bound assets.",
-    );
-    expect(text(m.q('mint-funding-retry-scan'))).toBe('Retry scan');
-    expect(text(m.q('mint-funding-expert-required'))).toBe(
-      "⚠ None of your content-clean coins can cover the mint. Couldn't check these funds for ordinal-bound assets. " +
-        'Retry scan Or pick a coin below to spend it deliberately, or add a plain payment UTXO to your wallet.',
-    );
+    expect(text(m.q('mint-funding-expert-required-text'))).toBe("We couldn't check your coins for assets.");
+    expect(text(m.q('mint-funding-retry-scan'))).toBe('Try again');
+    expect(text(m.q('mint-funding-expert-required'))).toBe("We couldn't check your coins for assets. Try again");
     expect(m.q('mint-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
   });
@@ -288,7 +282,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     await m.until(() => m.q('mint-asset-notice') !== null, 'notice rendered');
     expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_A);
 
-    (m.el.querySelector(`button[data-testid="utxo-pick-override-${picked.txid}"]`) as HTMLButtonElement).click();
+    (m.el.querySelector(`input[data-testid="utxo-pick-override-${picked.txid}"]`) as HTMLButtonElement).click();
     await m.until(
       () => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === picked.txid
         && m.fixture.componentInstance.resolvedFundingStatus() !== 'scanning',
@@ -325,7 +319,7 @@ describe('Mint: deliberately picking an asset coin while a clean coin covers (au
     expect(m.q('asset-found-warning')).toBeNull();
 
     // The person picks the big asset coin.
-    (m.el.querySelector(`button[data-testid="utxo-pick-override-${bigAsset.txid}"]`) as HTMLButtonElement).click();
+    (m.el.querySelector(`input[data-testid="utxo-pick-override-${bigAsset.txid}"]`) as HTMLButtonElement).click();
     await m.until(
       () => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === bigAsset.txid
         && m.fixture.componentInstance.resolvedFundingStatus() !== 'scanning',
@@ -448,7 +442,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
     await m.connect(testWallet(), 'auto');
     const row = m.q(`utxo-row-${catCoin.txid}-${catCoin.vout}`);
     await m.until(() => row?.getAttribute('data-bucket') === 'assets', 'cat coin scanned to assets');
-    (m.el.querySelector(`button[data-testid="utxo-pick-override-${catCoin.txid}"]`) as HTMLButtonElement).click();
+    (m.el.querySelector(`input[data-testid="utxo-pick-override-${catCoin.txid}"]`) as HTMLButtonElement).click();
     await m.until(() => m.q('asset-found-warning-cat') !== null, 'asset-found-warning cat rendered');
     expect(catLinks(m.el, 'asset-found-warning-cat')).toEqual([{ label: 'Cat #2', href: '/cat/2' }]);
   });
@@ -503,7 +497,7 @@ describe('Mint: a retry scan on a pinned coin reaches the recommendation', () =>
     await m.until(() => row()?.getAttribute('data-bucket') === 'failed', 'flaky coin shows scan failed');
 
     // The person pins the coin whose scan failed.
-    (m.el.querySelector(`button[data-testid="utxo-pick-${flaky.txid}"]`) as HTMLButtonElement).click();
+    (m.el.querySelector(`input[data-testid="utxo-pick-${flaky.txid}"]`) as HTMLButtonElement).click();
     await m.until(() => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === flaky.txid, 'flaky coin pinned');
 
     // ord catches up: the coin carries an inscription. The picker's Retry scan.

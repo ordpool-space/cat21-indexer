@@ -1,0 +1,8 @@
+<p class="c21-notice-title">This payment uses a coin that carries assets</p>
+<app-funding-asset-list [assets]="assets()" [testidPrefix]="testidPrefix()" />
+<p [attr.data-testid]="testidPrefix() + '-text'">
+  They leave the coin with this payment: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
+</p>
+<p>
+  <button type="button" class="c21-link" (click)="chooseCoin.emit()" [attr.data-testid]="testidPrefix() + '-choose'">{{ actionLabel() }}</button>
+</p>

@@ -47,6 +47,8 @@ import { RuneEtchingService } from '../../shared/rune-etching.service';
 import { SingleAddressNote } from '../../shared/single-address-note/single-address-note';
 import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../shared/shorten-string';
+import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
+import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 
 interface ViableUtxoRow {
   utxo: TxnOutput;
@@ -59,7 +61,7 @@ interface ViableUtxoRow {
   selector: 'app-mint',
   templateUrl: './mint.html',
   styleUrl: './mint.scss',
-  imports: [DecimalPipe, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, FundingAssetList, DroppedSelectionNotice, ShortenString],
+  imports: [DecimalPipe, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -337,6 +339,50 @@ export class Mint {
     const sel = this.selectedRow();
     if (!sel) return this.viableRows().length > 0;
     return sel.bucket === 'assets' || sel.bucket === 'failed';
+  });
+
+  /**
+   * The coin list is open when the page opens it by default (above) or the
+   * person asked for it: "Change" in the cost line, or the notice's action.
+   */
+  readonly coinListRequested = signal(false);
+  readonly coinListOpen = computed(() => this.pickerOpenByDefault() || this.coinListRequested());
+
+  openCoinList(): void {
+    this.coinListRequested.set(true);
+  }
+
+  /**
+   * The cost line (HQ FORM-CONCEPT.md "Cost line"): what leaves the payment
+   * address (the fee plus the sats the new cat lives on) and its breakdown,
+   * read off the simulation of the coin the mint spends.
+   */
+  readonly mintCost = computed<{ totalSats: number; rows: CostRow[] } | null>(() => {
+    const sel = this.selectedRow();
+    if (!sel) return null;
+    const fee = Number(sel.simulation.finalTransactionFee);
+    const cat = Number(sel.simulation.amountToRecipient);
+    const change = Number(sel.simulation.changeAmount);
+    return {
+      totalSats: fee + cat,
+      rows: [
+        { label: 'Network fee', sats: fee },
+        { label: 'Your new cat', sats: cat },
+        { label: 'Change back to you', sats: change, note: change === 0 ? 'too small to return, goes to the fee' : undefined },
+      ],
+    };
+  });
+
+  /**
+   * The assets of a coin the person picked deliberately while a clean coin
+   * covers (the recommendation is not `asset-notice`): the notice names what
+   * the mint will spend, read from the SDK's annotated candidates.
+   */
+  readonly pickedAssets = computed<UtxoAssetDetail | null>(() => {
+    const sel = this.selectedRow();
+    if (!sel || sel.bucket !== 'assets' || this.noticeAssets()) return null;
+    const key = outpointKey(sel.utxo);
+    return this.fundingRecommendation()?.candidates.find((c) => outpointKey(c) === key)?.assets ?? null;
   });
 
   readonly recommendedFundingSats = computed<number>(() => calculateRecommendedFundingSats(this.feeRate() ?? 1));

@@ -41,6 +41,7 @@ import {
   waitForOrdSync,
 } from 'ordpool-sdk/e2e';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
+import { measuredTextContrast } from './lib/measured-text-contrast';
 
 /**
  * E2E (regtest): the UX capture lane.
@@ -166,6 +167,18 @@ async function waitForBackendCat(catNumber: number): Promise<void> {
     { message: `backend never served /api/cat/${catNumber}` },
   ).toBe(200);
 }
+
+/**
+ * The mint button reads on the ground it sits on, and its two states differ by
+ * fill, not only by fading (HQ FAMILY_UX "A status label must read on the
+ * ground it sits on"). Returns the measured contrast and the painted fill.
+ */
+async function mintButtonLook(page: Page): Promise<{ contrast: number; background: string }> {
+  const contrast = await measuredTextContrast(page, '[data-testid="mint-btn"]');
+  const background = await page.getByTestId('mint-btn').evaluate((el) => getComputedStyle(el).backgroundColor);
+  return { contrast, background };
+}
+let disabledMintButton: { contrast: number; background: string } | null = null;
 
 /** Mine one block and wait until electrs and both ords have it, so every coin scans. */
 async function settleChain(): Promise<void> {
@@ -416,6 +429,10 @@ test('one-address wallet (Unisat): mint, transfer and make-offer blocked, picker
       await expect(warning).toBeVisible();
       await expect(warning).toHaveAttribute('data-cause', 'named-assets');
       await expect(page.getByTestId(cell.cta)).toBeDisabled();
+      if (cell.screen === 'mint') {
+        disabledMintButton = await mintButtonLook(page);
+        expect(disabledMintButton.contrast, `disabled mint button contrast ${disabledMintButton.contrast.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+      }
       await capture(page, `${cell.screen}-expert-required`, { focus: warning, full: true });
       const list = page.locator(cell.section).getByTestId('utxo-picker-list');
       await expect(list).toBeVisible();
@@ -432,6 +449,10 @@ test('asset-notice (cat21-wallet, only inscribed coins cover): mint, transfer an
   const mintNotice = mint.getByTestId('mint-asset-notice');
   await expect(mintNotice).toBeVisible();
   await expect(mint.getByTestId('mint-btn')).toBeEnabled();
+  // Visible without opening anything, and above the button it concerns.
+  const noticeBox = await mintNotice.boundingBox();
+  const buttonBox = await mint.getByTestId('mint-btn').boundingBox();
+  expect(noticeBox && buttonBox && noticeBox.y + noticeBox.height <= buttonBox.y, 'the asset notice sits above the mint button').toBe(true);
   await capture(mint, 'mint-asset-notice', { focus: mintNotice, full: true });
   await mint.close();
 
@@ -457,6 +478,11 @@ test('clean coin: connected, picker open and summary on mint, transfer and make-
   const mint = await openMint();
   await expect(mint.getByTestId('mint-found-funds')).toBeVisible();
   await expect(mint.getByTestId('mint-btn')).toBeEnabled();
+  const enabledMintButton = await mintButtonLook(mint);
+  expect(enabledMintButton.contrast, `enabled mint button contrast ${enabledMintButton.contrast.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  expect(disabledMintButton, 'the disabled mint button was measured in the one-address cell').not.toBeNull();
+  expect(enabledMintButton.background, 'enabled and disabled mint buttons differ by fill').not.toBe(disabledMintButton?.background);
+  console.log(`[ux-capture] mint button: enabled ${enabledMintButton.contrast.toFixed(2)}:1 on ${enabledMintButton.background}, disabled ${disabledMintButton?.contrast.toFixed(2)}:1 on ${disabledMintButton?.background}`);
   await capture(mint, 'mint-connected-clean');
   await capture(mint, 'mint-summary', { focus: mint.getByTestId('mint-summary-section'), full: true });
   await mint.getByTestId('mint-expert-summary').click();
