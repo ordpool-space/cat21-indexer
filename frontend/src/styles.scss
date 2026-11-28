@@ -320,6 +320,9 @@ a.btn {
   max-width: 640px;
   margin: 0 auto;
   display: grid;
+  // One column no wider than the screen: a long unbroken string (an address,
+  // a node's reject reason) wraps inside it instead of widening the page.
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
 }
 
@@ -398,6 +401,7 @@ a.btn {
 .c21-reason {
   margin: 0;
   color: var(--c21-ink);
+  overflow-wrap: anywhere;
 }
 
 // One line above the button when an action failed; the button stays ready.
@@ -405,6 +409,7 @@ a.btn {
   margin: 0;
   color: var(--c21-danger);
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 // The one funding notice: amber, directly above the button.
