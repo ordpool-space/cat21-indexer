@@ -350,3 +350,26 @@ test('bids: real bids render one row each, highest first, with the highest in th
   await shot(page, '04-bids-panel');
   await page.close();
 });
+
+test("bids: the owner's Accept on a bid opens the accept page with that offer", async () => {
+  // Runs after the test above: the cat carries its two real bids and the
+  // connected wallet is the seller's, so each row has an Accept button.
+  const page = await context.newPage();
+  await page.goto(`${FRONTEND_URL}/cat/${listedCat.catNumber}`, { waitUntil: 'domcontentloaded' });
+  const accept = page.getByTestId('cat-bids-row-accept');
+  await expect(accept).toHaveCount(2);
+
+  await accept.first().click();
+
+  // The accept route, not the catch-all start page.
+  await expect(page).toHaveURL((url) => url.pathname === '/dashboard/trade/accept');
+  await expect(page.getByTestId('accept-offer-heading')).toBeVisible();
+  // The link carried the cat's outpoint, and it is the seller's cat.
+  const fromUrl = page.getByTestId('accept-offer-cat-from-url');
+  await expect(fromUrl).toContainText(`Cat #${listedCat.catNumber}`);
+  await expect(fromUrl.locator('code')).toHaveAttribute('title', `${listedCat.txid}:${listedCat.vout}`);
+  // And the offer it carried is the highest bid, read as the seller receives it.
+  await expect(page.getByTestId('cost-total')).toHaveText(/^30\s000\ssat/);
+  await shot(page, '05-bid-accept-opened');
+  await page.close();
+});
