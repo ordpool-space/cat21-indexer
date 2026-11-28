@@ -330,3 +330,12 @@
     border-radius: 2px;
   }
 }
+
+// On a phone the header holds brand, wallet button and burger on one row; with
+// the short address the connected button no longer fits beside them. The
+// addresses stay one tap away in the wallet popover.
+@media (max-width: 480px) {
+  .wallet-button-connected .addr-short {
+    display: none;
+  }
+}

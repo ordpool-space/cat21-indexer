@@ -56,3 +56,10 @@
   color: var(--bs-emphasis-color);
   font-size: var(--fs-base);
 }
+
+// The cat-number field shrinks to leave room for the Look-up button; without
+// min-width: 0 the flex item keeps the input's intrinsic width and pushes the
+// button past a phone's edge.
+.make-offer-lookup-row > .flex-grow-1 {
+  min-width: 0;
+}

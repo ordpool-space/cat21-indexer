@@ -194,6 +194,32 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
     expect(component.canAccept()).toBe(false);
   });
 
+  it('an invalid offer is explained once: the rejection box, no second error line', async () => {
+    const { component, settle } = await sellerReady();
+    component.onPasteChange('definitely not a psbt');
+    await settle();
+
+    // The orchestrator carries the parse failure in errorMessage too; the box
+    // already shows it, so the line under the form stays empty.
+    expect(component.errorMessage()).toMatch(/\S/);
+    expect(component.humanRejection()).toMatch(/^The offer isn't a valid PSBT/);
+    expect(component.errorLine()).toBeNull();
+  });
+
+  it('an error outside an invalid offer still reaches the error line', async () => {
+    provider = installFakeCat21Provider();
+    const { component, broadcast, settle } = await sellerReady();
+    broadcast.mockRejectedValueOnce(new Error('broadcast refused (400)'));
+    component.onPasteChange(buildOfferPsbt());
+    await settle();
+
+    await component.onAcceptClick();
+    await settle();
+
+    expect(component.state()).toBe('error');
+    expect(component.errorLine()).toBe('broadcast refused (400)');
+  });
+
   it('a valid offer for the seller\'s cat → no rejection, canAccept true', async () => {
     const { component, settle } = await sellerReady();
     component.onPasteChange(buildOfferPsbt());

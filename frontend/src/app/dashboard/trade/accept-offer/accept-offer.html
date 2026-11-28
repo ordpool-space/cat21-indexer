@@ -149,7 +149,7 @@
       <p class="accept-offer-alert" role="alert" data-testid="accept-offer-invalid">{{ rej }}</p>
     }
 
-    @if (errorMessage(); as err) {
+    @if (errorLine(); as err) {
       <p class="text-danger small mt-3" role="alert" data-testid="accept-offer-error">{{ err }}</p>
     }
 

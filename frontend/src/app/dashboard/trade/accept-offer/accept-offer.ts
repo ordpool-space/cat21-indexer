@@ -166,6 +166,15 @@ export class AcceptOffer implements OnInit {
     return rejectionToHuman(v.reason, v.detail);
   });
 
+  /**
+   * The error line under the form. An invalid offer is already explained by
+   * the rejection box (`humanRejection`, which carries the SDK's detail), so
+   * the line stays empty then and the person reads the reason once.
+   */
+  readonly errorLine = computed<string | null>(() =>
+    this.state() === 'invalid' && this.humanRejection() !== null ? null : this.errorMessage(),
+  );
+
   // ---------- Lifecycle ----------
 
   /** Audit M5 — wallet-swap form reset. See transfer.ts for the rationale. */

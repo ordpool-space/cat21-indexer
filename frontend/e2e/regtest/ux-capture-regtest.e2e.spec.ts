@@ -108,13 +108,43 @@ let sellerPaymentAddress = '';
 test.describe.configure({ mode: 'serial' });
 
 /**
+ * The page fits the phone width: nothing scrolls sideways. On failure the
+ * message names the elements whose right edge passes the viewport, deepest
+ * first, so the cause is in the report and not only in a picture.
+ */
+async function expectNoSidewaysScroll(page: Page, name: string): Promise<void> {
+  const overflow = await page.evaluate(() => {
+    const doc = document.documentElement;
+    const width = doc.clientWidth;
+    const offenders = [...document.querySelectorAll('body *')]
+      .filter((el) => el.getBoundingClientRect().right > width + 0.5)
+      .filter((el) => ![...el.children].some((c) => c.getBoundingClientRect().right > width + 0.5))
+      .slice(0, 8)
+      .map((el) => {
+        const id = el.getAttribute('data-testid');
+        const cls = el.getAttribute('class');
+        return `<${el.tagName.toLowerCase()}${id ? ` data-testid="${id}"` : ''}${cls ? ` class="${cls}"` : ''}> right=${Math.round(el.getBoundingClientRect().right)}`;
+      });
+    return { scrollWidth: doc.scrollWidth, clientWidth: width, offenders };
+  });
+  // Soft: the lane keeps photographing the remaining states and the test still
+  // fails at its end, so one run reports every state that scrolls sideways.
+  expect.soft(
+    overflow.scrollWidth,
+    `${name} at 390 px scrolls sideways (scrollWidth ${overflow.scrollWidth} > clientWidth ${overflow.clientWidth}): ${overflow.offenders.join('; ')}`,
+  ).toBeLessThanOrEqual(overflow.clientWidth);
+}
+
+/**
  * Photograph the current state at both widths: the viewport scrolled to
- * `focus`, and the whole page when `full`. Restores the desktop width.
+ * `focus`, and the whole page when `full`. At 390 px it first asserts that
+ * nothing scrolls sideways. Restores the desktop width.
  */
 async function capture(page: Page, name: string, opts: { focus?: Locator; full?: boolean } = {}): Promise<void> {
   fs.mkdirSync(CAPTURE_DIR, { recursive: true });
   for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
+    if (vp.width === 390) await expectNoSidewaysScroll(page, name);
     if (opts.focus) await opts.focus.scrollIntoViewIfNeeded();
     else await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}.png`) });
@@ -584,6 +614,8 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   await expect(paste).toBeVisible();
   await paste.fill('this is not an offer');
   await expect(invalid.getByTestId('accept-offer-invalid')).toBeVisible();
+  // The rejection box explains it; no second error line repeats it.
+  await expect(invalid.getByTestId('accept-offer-error')).toHaveCount(0);
   await capture(invalid, 'accept-error-invalid-offer', { focus: invalid.getByTestId('accept-offer-invalid') });
   await invalid.close();
 
