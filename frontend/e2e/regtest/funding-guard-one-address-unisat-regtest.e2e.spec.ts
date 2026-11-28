@@ -30,6 +30,8 @@ import {
   seedListedCat,
   waitForApprovalPopup,
 } from 'ordpool-sdk/e2e';
+import { shortId } from './lib/short-id';
+import { expectSingleLine } from './lib/single-line';
 
 /**
  * E2E (regtest): the one-address BLOCK on cat21.space's three funding pages
@@ -182,10 +184,12 @@ async function assertOneAddressBlock(
   const warning = page.getByTestId(`${opts.prefix}-funding-expert-required`);
   await expect(warning, `${opts.prefix}: the one-address warning must be visible before any click`).toBeVisible();
   await expect(warning).toHaveAttribute('data-cause', 'named-assets');
+  const inscription = warning.getByTestId(`${opts.prefix}-funding-expert-required-inscription`);
   await expect(
-    warning.getByTestId(`${opts.prefix}-funding-expert-required-inscription`),
-    `${opts.prefix}: the warning must name the seeded inscription ${opts.inscriptionId}`,
-  ).toHaveText(opts.inscriptionId);
+    inscription,
+    `${opts.prefix}: the warning must name the seeded inscription ${opts.inscriptionId}, shortened`,
+  ).toHaveText(shortId(opts.inscriptionId));
+  await expect(inscription).toHaveAttribute('title', opts.inscriptionId);
   const warningBox = await warning.boundingBox();
   const ctaBox = await cta.boundingBox();
   expect(warningBox, `${opts.prefix}: warning has no layout box`).not.toBeNull();
@@ -206,6 +210,17 @@ async function assertOneAddressBlock(
   await expect(row.getByTestId(`utxo-pick-override-${opts.coin.txid}`)).toBeVisible();
   await row.scrollIntoViewIfNeeded();
   await shot(page, `${opts.prefix}-03-picker`, false);
+
+  // On a phone the shortened ids stay on one line.
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectSingleLine(inscription, `${opts.prefix}: the warning's inscription id at 390 px`);
+  await expectSingleLine(row.locator('.utxo-id'), `${opts.prefix}: the picker row's outpoint at 390 px`);
+  await warning.scrollIntoViewIfNeeded();
+  await shot(page, `${opts.prefix}-04-warning-390`, false);
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, `${opts.prefix}-05-picker-390`, false);
+  if (desktop) await page.setViewportSize(desktop);
 
   // The gate holds while the picker is merely open.
   await expect(cta).toBeDisabled();

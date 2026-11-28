@@ -24,7 +24,7 @@
   @if (state() === 'success' && successTxId(); as txid) {
     <section class="accept-offer-section" data-testid="accept-offer-success">
       <h2>✓ Offer accepted, tx broadcast</h2>
-      <p>Broadcast tx: <a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer">{{ txid }}</a></p>
+      <p>Broadcast tx: <a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid">{{ txid | shortenString }}</a></p>
       <p>
         The cat will move to the buyer's receive address on the next
         block. The buyer's payment lands at your address in the same tx.
@@ -42,7 +42,7 @@
              pick is needed. Show it as read-only info; the seller can
              still override by picking from the dropdown. -->
         <p class="text-muted small" data-testid="accept-offer-cat-from-url">
-          Cat #{{ held.catNumber }} (<code>{{ held.txid }}:{{ held.vout }}</code>)
+          Cat #{{ held.catNumber }} (<code [title]="held.txid + ':' + held.vout">{{ held.txid | shortenString }}:{{ held.vout }}</code>)
           pre-selected from the buyer's link. Pick from the dropdown
           below to override.
         </p>
@@ -53,7 +53,7 @@
              holding below. -->
         @if (!holdingsResource.isLoading()) {
           <p class="text-muted small" role="alert" data-testid="accept-offer-cat-url-not-held">
-            The buyer's link points at <code>{{ fromUrl.txid }}:{{ fromUrl.vout }}</code>,
+            The buyer's link points at <code [title]="fromUrl.txid + ':' + fromUrl.vout">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>,
             which isn't a cat in this wallet. Pick one of your cats below
             to accept an offer.
           </p>
@@ -81,7 +81,7 @@
         @if (selectedHolding(); as h) {
           <p class="text-muted small mt-2" data-testid="accept-offer-cat-detail">
             Cat #{{ h.catNumber }} currently lives at
-            <code>{{ h.txid }}:{{ h.vout }}</code>.
+            <code [title]="h.txid + ':' + h.vout">{{ h.txid | shortenString }}:{{ h.vout }}</code>.
           </p>
         }
       }
@@ -129,7 +129,7 @@
         <div class="accept-offer-summary">
           <div class="accept-offer-summary-row">
             <span class="lbl">Your cat</span>
-            <code class="val">{{ offer.catUtxo.txid }}:{{ offer.catUtxo.vout }}</code>
+            <code class="val" [title]="offer.catUtxo.txid + ':' + offer.catUtxo.vout">{{ offer.catUtxo.txid | shortenString }}:{{ offer.catUtxo.vout }}</code>
           </div>
           <div class="accept-offer-summary-row">
             <span class="lbl">You receive</span>

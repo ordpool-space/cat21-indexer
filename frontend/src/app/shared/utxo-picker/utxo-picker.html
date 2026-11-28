@@ -32,7 +32,7 @@
             @if (d.row === selectedRow()) { ✓ } @else { Pick }
           </button>
         }
-        <code class="utxo-id">{{ d.row.utxo.txid }}:{{ d.row.utxo.vout }}</code>
+        <code class="utxo-id" [title]="d.row.utxo.txid + ':' + d.row.utxo.vout">{{ d.row.utxo.txid | shortenString }}:{{ d.row.utxo.vout }}</code>
         <span class="utxo-val">{{ d.row.utxo.value | number }} sat</span>
         @if (d.isRecommended) {
           <span class="utxo-recommended" data-testid="utxo-recommended"

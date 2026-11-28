@@ -24,6 +24,7 @@ import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
 import { PriceService } from '../shared/price.service';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
+import { ShortenString } from '../shared/shorten-string';
 
 /**
  * Per-cat action button state.
@@ -58,7 +59,7 @@ type ActionButtonState = 'enabled' | 'connect' | 'not-owner' | 'owns-it' | 'free
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [DatePipe, RouterLink, Cat21Viewer],
+  imports: [DatePipe, RouterLink, Cat21Viewer, ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',

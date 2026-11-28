@@ -5,6 +5,7 @@ import { catAssetLinks } from '../cat-asset-links';
 import { inscriptionReviewLink, runeEtchingReviewLink } from '../funding-asset-links';
 import { rareSatLabel } from '../rare-sat-label';
 import { RuneEtchingService } from '../rune-etching.service';
+import { ShortenString } from '../shorten-string';
 
 /**
  * The named assets on one funding coin, one line per kind: inscriptions linked
@@ -22,6 +23,7 @@ import { RuneEtchingService } from '../rune-etching.service';
   selector: 'app-funding-asset-list',
   templateUrl: './funding-asset-list.html',
   styleUrl: './funding-asset-list.scss',
+  imports: [ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FundingAssetList {

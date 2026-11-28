@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { DroppedSelection } from 'ordpool-sdk';
 
 import { DroppedSelectionNotice } from './dropped-selection-notice';
+import { shortId } from '../../testing/short-id';
 
 /**
  * Every drop reason the SDK reports must produce a sentence. The template is an
@@ -22,16 +23,25 @@ const TXID = 'c'.repeat(64);
 describe('DroppedSelectionNotice', () => {
   it('words `gone`', () => {
     expect(render({ txid: TXID, vout: 1, reason: 'gone' }))
-      .toBe(`The coin you picked, ${TXID}:1, is no longer available. Pick another coin below.`);
+      .toBe(`The coin you picked, ${shortId(TXID)}:1, is no longer available. Pick another coin below.`);
   });
 
   it('words `below-requirement` with the rate', () => {
     expect(render({ txid: TXID, vout: 0, reason: 'below-requirement' }, 50))
-      .toBe(`The coin you picked, ${TXID}:0, no longer covers this transaction at 50 sat/vB. Lower the fee rate, or pick another coin below.`);
+      .toBe(`The coin you picked, ${shortId(TXID)}:0, no longer covers this transaction at 50 sat/vB. Lower the fee rate, or pick another coin below.`);
   });
 
   it('words `contents-changed` (assets appeared that were not shown at pick time)', () => {
     expect(render({ txid: TXID, vout: 2, reason: 'contents-changed' }))
-      .toBe(`The coin you picked, ${TXID}:2, now carries assets that were not shown when you picked it. Review what it holds below, then pick it again or pick another coin.`);
+      .toBe(`The coin you picked, ${shortId(TXID)}:2, now carries assets that were not shown when you picked it. Review what it holds below, then pick it again or pick another coin.`);
+  });
+
+  it('shortens the outpoint in the sentence and keeps the full outpoint in its title', () => {
+    const fixture = TestBed.createComponent(DroppedSelectionNotice);
+    fixture.componentRef.setInput('dropped', { txid: TXID, vout: 1, reason: 'gone' });
+    fixture.detectChanges();
+    const code = (fixture.nativeElement as HTMLElement).querySelector('code');
+    expect(code?.textContent?.trim()).toBe(`${shortId(TXID)}:1`);
+    expect(code?.getAttribute('title')).toBe(`${TXID}:1`);
   });
 });

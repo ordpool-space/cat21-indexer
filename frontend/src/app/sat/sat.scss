@@ -12,3 +12,24 @@
     background: #fff;
   }
 }
+
+// A shortened identifier reads as one token; it never breaks across lines.
+[data-testid='sat-satpoint'],
+[data-testid='sat-owner-link'] {
+  white-space: nowrap;
+}
+
+// The label column keeps a gap to its value without padding on the outer edge.
+[data-testid='sat-metadata'] td:first-child {
+  padding-left: 0;
+  padding-right: 0.75rem;
+  white-space: nowrap;
+}
+
+// A sat number has up to 16 digits plus separators, wider than a phone at the
+// heading size, so the heading scales with the viewport there (4.5vw fits 19
+// pixel-font glyphs in 390 px) and still wraps rather than widening the page.
+[data-testid='sat-heading'] {
+  font-size: clamp(1rem, 4.5vw, var(--fs-2xl));
+  overflow-wrap: anywhere;
+}

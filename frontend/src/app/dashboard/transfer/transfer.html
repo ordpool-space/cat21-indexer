@@ -34,7 +34,7 @@
   } @else if (state() === 'success' && safeSuccessTxId(); as txid) {
     <section class="transfer-section" data-testid="transfer-success">
       <h2>✓ Cat transferred</h2>
-      <p>Broadcast tx: <a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer">{{ txid }}</a></p>
+      <p>Broadcast tx: <a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid">{{ txid | shortenString }}</a></p>
       <p>
         It usually takes one block (~10 min) for the new owner to see
         the cat in their wallet via ord.
@@ -53,16 +53,16 @@
              Transfer button silently disabled. -->
         @if (urlCatHolding()) {
           <p class="text-muted small" data-testid="transfer-cat-from-url">
-            Cat outpoint <code>{{ fromUrl.txid }}:{{ fromUrl.vout }}</code>
+            Cat outpoint <code [title]="fromUrl.txid + ':' + fromUrl.vout">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
             pre-selected from the deep-link.
           </p>
         } @else if (urlCatOwnedResource.isLoading()) {
           <p class="text-muted small" data-testid="transfer-cat-url-loading">
-            Resolving cat outpoint <code>{{ fromUrl.txid }}:{{ fromUrl.vout }}</code>&hellip;
+            Resolving cat outpoint <code [title]="fromUrl.txid + ':' + fromUrl.vout">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>&hellip;
           </p>
         } @else {
           <p class="text-danger small" data-testid="transfer-cat-url-notfound">
-            Cat outpoint <code>{{ fromUrl.txid }}:{{ fromUrl.vout }}</code> isn't held
+            Cat outpoint <code [title]="fromUrl.txid + ':' + fromUrl.vout">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code> isn't held
             by your wallet. You can only transfer a cat you currently hold.
           </p>
         }
@@ -85,7 +85,7 @@
         @if (selectedHolding(); as h) {
           <p class="text-muted small mt-2" data-testid="transfer-cat-detail">
             Cat #{{ h.catNumber }} currently lives at
-            <code>{{ h.txid }}:{{ h.vout }}</code>.
+            <code [title]="h.txid + ':' + h.vout">{{ h.txid | shortenString }}:{{ h.vout }}</code>.
           </p>
         }
       }
@@ -228,7 +228,7 @@
           @if (resolvedFundingUtxo(); as funding) {
             <div class="transfer-summary-row">
               <span class="lbl">Funding UTXO</span>
-              <code class="val" data-testid="transfer-summary-funding">{{ funding.txid }}:{{ funding.vout }}</code>
+              <code class="val" data-testid="transfer-summary-funding" [title]="funding.txid + ':' + funding.vout">{{ funding.txid | shortenString }}:{{ funding.vout }}</code>
             </div>
           }
           <div class="transfer-summary-row">

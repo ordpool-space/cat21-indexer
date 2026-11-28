@@ -12,6 +12,7 @@ import { electrsConfirmedUtxoFixture, electrsUnconfirmedUtxoFixture } from 'ordp
 
 import { UtxoPicker } from './utxo-picker';
 import { ScannerStub } from '../../testing/scanner.fixtures';
+import { shortId } from '../../testing/short-id';
 
 /** An electrs `/address/<a>/utxo` row (captured from regtest, ordpool-sdk/testing) with this outpoint and value. */
 function utxo(txid: string, vout: number, value: number, confirmed = true): TxnOutput {
@@ -61,6 +62,15 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       expect(typeof tip).toBe('string');
       expect(tip.length).toBeGreaterThan(0);
     }
+  });
+
+  it('a row shows the outpoint shortened, with the full outpoint in its title', () => {
+    const txid = 'ab'.repeat(32);
+    fixture.componentRef.setInput('utxos', [utxo(txid, 3, 5000)]);
+    fixture.detectChanges();
+    const code = (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="utxo-row-${txid}-3"] .utxo-id`);
+    expect(code?.textContent?.trim()).toBe(`${shortId(txid)}:3`);
+    expect(code?.getAttribute('title')).toBe(`${txid}:3`);
   });
 
   describe('displayRows: the fee states from absorbedSubDustSats', () => {

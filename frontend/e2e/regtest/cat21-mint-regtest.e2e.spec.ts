@@ -464,11 +464,11 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
   }
   await shot(page, 'as-02-picker-open');
 
-  // Find the cat-mocked row by IDENTITY (its outpoint text), then assert its
+  // Find the cat-mocked row by IDENTITY (its outpoint test-id), then assert its
   // bucket flipped to `assets` — the two acts the old bucket-keyed test-id did
   // at once, kept separate so the async scan transition has its own retry and the
   // bucket proof is explicit rather than a side effect of the selector resolving.
-  const assetRow = page.locator('[data-testid^="utxo-row-"]').filter({ hasText: catOutpoint }).first();
+  const assetRow = page.getByTestId(`utxo-row-${small.txid}-${small.vout}`);
   await expect(assetRow).toBeVisible();
   await expect(assetRow).toHaveAttribute('data-bucket', 'assets');
   await shot(page, 'as-03-asset-row-visible');

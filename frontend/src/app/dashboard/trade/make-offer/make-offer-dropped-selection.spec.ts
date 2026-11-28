@@ -47,6 +47,7 @@ import { MakeOffer } from './make-offer';
 import { FUNDING_TEST_CONFIG, FundingFetch, installFundingFetch } from '../../../testing/funding-fetch.fixtures';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { TEST_PAYMENT_ADDRESS, fundingCoin, oneAddressTestWallet, testWallet } from '../../../testing/test-wallet.fixtures';
+import { shortId } from '../../../testing/short-id';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** The seller's cat on a real P2TR output whose key is not the test wallet's. */
@@ -178,10 +179,10 @@ describe('MakeOffer: a replaced pick is named (droppedSelection)', () => {
     const notice = m.q('make-offer-dropped-selection');
     expect(notice?.getAttribute('data-reason')).toBe('below-requirement');
     expect(text(notice)).toBe(
-      `The coin you picked, ${SMALL.txid}:0, no longer covers this transaction at 50 sat/vB. ` +
+      `The coin you picked, ${shortId(SMALL.txid)}:0, no longer covers this transaction at 50 sat/vB. ` +
         'Lower the fee rate, or pick another coin below.',
     );
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${LARGE.txid}-0`);
     expect(m.cta().disabled).toBe(false);
     expect((m.q('make-offer-funding-picker')!.closest('details') as HTMLDetailsElement).open).toBe(true);
@@ -199,8 +200,8 @@ describe('MakeOffer: a replaced pick is named (droppedSelection)', () => {
 
     const notice = m.q('make-offer-dropped-selection');
     expect(notice?.getAttribute('data-reason')).toBe('gone');
-    expect(text(notice)).toBe(`The coin you picked, ${LARGE.txid}:0, is no longer available. Pick another coin below.`);
-    expect(m.summarySource()).toBe(`${SMALL.txid}:0`);
+    expect(text(notice)).toBe(`The coin you picked, ${shortId(LARGE.txid)}:0, is no longer available. Pick another coin below.`);
+    expect(m.summarySource()).toBe(`${shortId(SMALL.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${SMALL.txid}-0`);
     expect(m.cta().disabled).toBe(false);
   });
@@ -234,7 +235,7 @@ describe('MakeOffer: a replaced pick is named (droppedSelection)', () => {
     await m.pick(LARGE);
 
     expect(m.q('make-offer-dropped-selection')).toBeNull();
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
   });
 
   it('with no pick, a rate change that moves the SDK to another coin shows no notice', async () => {
@@ -246,7 +247,7 @@ describe('MakeOffer: a replaced pick is named (droppedSelection)', () => {
 
     expect(m.component.droppedSelection()).toBeNull();
     expect(m.q('make-offer-dropped-selection')).toBeNull();
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
   });
 
   it('while the SDK re-prices after a rate change, the CTA waits for its verdict', async () => {

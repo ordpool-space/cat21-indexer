@@ -27,6 +27,8 @@ import {
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
 import { measuredTextContrast } from './lib/measured-text-contrast';
+import { shortId } from './lib/short-id';
+import { expectSingleLine } from './lib/single-line';
 
 /**
  * E2E (regtest) — cat21.space MINT asset-notice path, END TO END in cat21.space's
@@ -215,12 +217,21 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   // seed's OWN value (inscription id / cat id / rune name / sat number), held here
   // and asserted against the rendered text — never an id read back from the page.
   // A cat is named by its number ("Cat #N", linked to /cat/N); N comes from the
-  // regtest cat21-ord for the seeded cat id, not from the page.
-  const expectedName = asset === 'cat' ? `Cat #${await seededCatNumber(dirty.assetId)}` : dirty.assetId;
+  // regtest cat21-ord for the seeded cat id, not from the page. An inscription id
+  // shows shortened, the full id in the link's title.
+  const expectedName =
+    asset === 'cat'
+      ? `Cat #${await seededCatNumber(dirty.assetId)}`
+      : asset === 'inscription'
+        ? shortId(dirty.assetId)
+        : dirty.assetId;
   await expect(
     notice,
     `asset-notice for ${asset} did not name the seeded asset ${expectedName} (${dirty.assetId})`,
   ).toContainText(expectedName);
+  if (asset === 'inscription') {
+    await expect(notice.getByTestId('mint-asset-notice-inscription')).toHaveAttribute('title', dirty.assetId);
+  }
   if (asset === 'cat') {
     await expect(
       notice.getByTestId('mint-asset-notice-cat'),
@@ -238,6 +249,21 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   // Screenshot with the notice and the enabled CTA both in frame — the maintainer
   // review point: enabled is not permission to bury the notice below the fold.
   await shot(page, `${asset}-notice`);
+
+  // The summary names the coin the mint spends, shortened, the full outpoint in
+  // its title; on a phone the shortened ids stay on one line.
+  const source = page.locator('[data-testid="mint-summary-section"] .mint-summary-row code').first();
+  await expect(source).toHaveText(`${shortId(dirty.txid)}:${dirty.vout}`);
+  await expect(source).toHaveAttribute('title', dirty.outpoint);
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectSingleLine(source, `${asset}: the summary's source outpoint at 390 px`);
+  if (asset === 'inscription') {
+    await expectSingleLine(notice.getByTestId('mint-asset-notice-inscription'), 'the notice inscription id at 390 px');
+  }
+  await notice.scrollIntoViewIfNeeded();
+  await shot(page, `${asset}-notice-390`);
+  if (desktop) await page.setViewportSize(desktop);
   console.log(`[${tag}] notice shown naming ${dirty.assetId}, CTA enabled`);
 
   // CONTRAST, measured on the rendered page, once (the badge/control CSS is

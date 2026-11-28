@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { DroppedSelection } from 'ordpool-sdk';
 
+import { ShortenString } from '../shorten-string';
+
 /**
  * Why the coin the person picked is not the coin the action spends, read off
  * the orchestrator snapshot's `droppedSelection`, and what to do about it:
@@ -18,8 +20,7 @@ import { DroppedSelection } from 'ordpool-sdk';
 @Component({
   selector: 'app-dropped-selection-notice',
   templateUrl: './dropped-selection-notice.html',
-  // A full txid is one 64-character word; let it wrap on a phone.
-  styles: [':host code { word-break: break-all; }'],
+  imports: [ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DroppedSelectionNotice {

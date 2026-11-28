@@ -23,6 +23,7 @@ import {
   approveXverseConnect,
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
+import { shortId } from './lib/short-id';
 
 /**
  * E2E (regtest) — cat21.space funding-safety guard, proven REAL, no /output mock.
@@ -174,9 +175,8 @@ test('funding-safety guard refuses an inscribed coin as a mint fee (real ord, no
   if ((await page.locator('details[data-testid="mint-expert"][open]').count()) === 0) {
     await pickerSummary.click();
   }
-  // The shared picker keys each row by IDENTITY (data-testid utxo-row-<txid>-<vout>)
-  // and renders the outpoint as text; match on the outpoint text to find the row.
-  const seededRow = page.locator('[data-testid^="utxo-row-"]').filter({ hasText: inscribedOutpoint }).first();
+  // The shared picker keys each row by IDENTITY (data-testid utxo-row-<txid>-<vout>).
+  const seededRow = page.getByTestId(`utxo-row-${inscribed.txid}-${inscribed.vout}`);
   await expect(seededRow).toBeVisible();
   await shot(page, '01-picker');
 
@@ -207,6 +207,8 @@ test('funding-safety guard refuses an inscribed coin as a mint fee (real ord, no
   // the assertion goes RED, while the badge + override above stay green on the
   // coin's rare sat. That red is the guard's proof.
   await expect(notice).toContainText('Inscription');
-  await expect(notice).toContainText(inscribed.inscriptionId);
+  const inscriptionLink = notice.getByTestId('mint-asset-notice-inscription');
+  await expect(inscriptionLink).toHaveText(shortId(inscribed.inscriptionId));
+  await expect(inscriptionLink).toHaveAttribute('title', inscribed.inscriptionId);
 
 });

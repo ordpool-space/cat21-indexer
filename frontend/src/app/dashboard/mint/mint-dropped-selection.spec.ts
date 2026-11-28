@@ -40,6 +40,7 @@ import { Mint } from './mint';
 import { FUNDING_TEST_CONFIG, FundingFetch, installFundingFetch } from '../../testing/funding-fetch.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import { TEST_PAYMENT_ADDRESS, fundingCoin, oneAddressTestWallet, testWallet } from '../../testing/test-wallet.fixtures';
+import { shortId } from '../../testing/short-id';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** Covers the mint at the seeded 2 sat/vB, not at 50. */
@@ -111,6 +112,8 @@ async function mount(coins: TxnOutput[]) {
   const spends = (c: TxnOutput) => component.resolvedFundingUtxo()?.txid === c.txid && component.resolvedFundingStatus() === 'ready';
   /** The outpoint the summary's Source row shows. */
   const summarySource = () => text(el.querySelector('[data-testid="mint-summary-section"] .mint-summary-row code'));
+  const summarySourceTitle = () =>
+    el.querySelector('[data-testid="mint-summary-section"] .mint-summary-row code')?.getAttribute('title') ?? null;
   /** The txid of the picker row marked ✓. */
   const checkedRow = () => el.querySelector('.utxo-row-selected')?.getAttribute('data-testid') ?? null;
 
@@ -139,7 +142,7 @@ async function mount(coins: TxnOutput[]) {
     await until(() => component.feeRate() === rate && component.resolvedFundingStatus() !== 'scanning', `rate ${rate}`);
   }
 
-  return { fixture, component, el, orch, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, checkedRow };
+  return { fixture, component, el, orch, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, summarySourceTitle, checkedRow };
 }
 
 describe('Mint: a replaced pick is named (droppedSelection)', () => {
@@ -156,10 +159,10 @@ describe('Mint: a replaced pick is named (droppedSelection)', () => {
     const notice = m.q('mint-dropped-selection');
     expect(notice?.getAttribute('data-reason')).toBe('below-requirement');
     expect(text(notice)).toBe(
-      `The coin you picked, ${SMALL.txid}:0, no longer covers this transaction at 50 sat/vB. ` +
+      `The coin you picked, ${shortId(SMALL.txid)}:0, no longer covers this transaction at 50 sat/vB. ` +
         'Lower the fee rate, or pick another coin below.',
     );
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${LARGE.txid}-0`);
     expect(m.cta().disabled).toBe(false);
     expect((m.q('mint-expert') as HTMLDetailsElement).open).toBe(true);
@@ -177,8 +180,9 @@ describe('Mint: a replaced pick is named (droppedSelection)', () => {
 
     const notice = m.q('mint-dropped-selection');
     expect(notice?.getAttribute('data-reason')).toBe('gone');
-    expect(text(notice)).toBe(`The coin you picked, ${LARGE.txid}:0, is no longer available. Pick another coin below.`);
-    expect(m.summarySource()).toBe(`${SMALL.txid}:0`);
+    expect(text(notice)).toBe(`The coin you picked, ${shortId(LARGE.txid)}:0, is no longer available. Pick another coin below.`);
+    expect(m.summarySource()).toBe(`${shortId(SMALL.txid)}:0`);
+    expect(m.summarySourceTitle()).toBe(`${SMALL.txid}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${SMALL.txid}-0`);
     expect(m.cta().disabled).toBe(false);
   });
@@ -212,7 +216,7 @@ describe('Mint: a replaced pick is named (droppedSelection)', () => {
     await m.pick(LARGE);
 
     expect(m.q('mint-dropped-selection')).toBeNull();
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
   });
 
   it('with no pick, a rate change that moves the SDK to another coin shows no notice', async () => {
@@ -224,7 +228,7 @@ describe('Mint: a replaced pick is named (droppedSelection)', () => {
 
     expect(m.component.droppedSelection()).toBeNull();
     expect(m.q('mint-dropped-selection')).toBeNull();
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
   });
 
   it('while the SDK re-prices after a rate change, the CTA waits for its verdict', async () => {

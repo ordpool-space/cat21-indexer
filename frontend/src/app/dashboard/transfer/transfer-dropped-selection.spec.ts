@@ -49,6 +49,7 @@ import {
   oneAddressTestWallet,
   testWallet,
 } from '../../testing/test-wallet.fixtures';
+import { shortId } from '../../testing/short-id';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** Covers the transfer fee at the seeded 2 sat/vB, not at 50. */
@@ -174,10 +175,10 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
     const notice = m.q('transfer-dropped-selection');
     expect(notice?.getAttribute('data-reason')).toBe('below-requirement');
     expect(text(notice)).toBe(
-      `The coin you picked, ${SMALL.txid}:0, no longer covers this transaction at 50 sat/vB. ` +
+      `The coin you picked, ${shortId(SMALL.txid)}:0, no longer covers this transaction at 50 sat/vB. ` +
         'Lower the fee rate, or pick another coin below.',
     );
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${LARGE.txid}-0`);
     expect(m.cta().disabled).toBe(false);
     expect((m.q('transfer-funding-picker')!.closest('details') as HTMLDetailsElement).open).toBe(true);
@@ -195,8 +196,8 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
     const notice = m.q('transfer-dropped-selection');
     expect(notice?.getAttribute('data-reason')).toBe('gone');
-    expect(text(notice)).toBe(`The coin you picked, ${LARGE.txid}:0, is no longer available. Pick another coin below.`);
-    expect(m.summarySource()).toBe(`${SMALL.txid}:0`);
+    expect(text(notice)).toBe(`The coin you picked, ${shortId(LARGE.txid)}:0, is no longer available. Pick another coin below.`);
+    expect(m.summarySource()).toBe(`${shortId(SMALL.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${SMALL.txid}-0`);
     expect(m.cta().disabled).toBe(false);
   });
@@ -230,7 +231,7 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
     await m.pick(LARGE);
 
     expect(m.q('transfer-dropped-selection')).toBeNull();
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
   });
 
   it('with no pick, a rate change that moves the SDK to another coin shows no notice', async () => {
@@ -242,7 +243,7 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
     expect(m.component.droppedSelection()).toBeNull();
     expect(m.q('transfer-dropped-selection')).toBeNull();
-    expect(m.summarySource()).toBe(`${LARGE.txid}:0`);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
   });
 
   it('while the SDK re-prices after a rate change, the CTA waits for its verdict', async () => {

@@ -170,7 +170,7 @@
                   {{ bid.bidSats.toLocaleString() }} sats
                 </td>
                 <td data-testid="cat-bids-row-buyer" class="cat-bids-buyer-cell">
-                  <code>{{ bid.buyerOrdinalsAddress.slice(0, 6) }}…{{ bid.buyerOrdinalsAddress.slice(-6) }}</code>
+                  <code [title]="bid.buyerOrdinalsAddress">{{ bid.buyerOrdinalsAddress | shortenString }}</code>
                 </td>
                 <td data-testid="cat-bids-row-created">
                   <time [attr.datetime]="bid.createdAt">

@@ -56,6 +56,7 @@ import {
   oneAddressTestWallet,
   testWallet,
 } from '../../testing/test-wallet.fixtures';
+import { shortId, expectShortId } from '../../testing/short-id';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 
@@ -149,8 +150,8 @@ describe('Mint: the expert-required warning names its cause', () => {
         'or add a plain payment UTXO to your wallet.',
     );
     const link = m.q('mint-funding-expert-required-inscription') as HTMLAnchorElement;
-    expect(text(link)).toBe(INSCRIPTION_ID);
-    expect(text(link.closest('p'))).toBe(`Inscription: ${INSCRIPTION_ID}`);
+    expectShortId(link, INSCRIPTION_ID);
+    expect(text(link.closest('p'))).toBe(`Inscription: ${shortId(INSCRIPTION_ID)}`);
     expect(link.getAttribute('href')).toBe(`https://ordpool.space/tx/${'e'.repeat(64)}?artifact=${INSCRIPTION_ID}`);
     expect(m.q('mint-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
@@ -254,7 +255,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null, 'notice rendered');
-    expect(text(m.q('mint-asset-notice-inscription'))).toBe(INSCRIPTION_ID);
+    expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_ID);
     expect(m.q('mint-funding-expert-required')).toBeNull();
   });
 
@@ -285,7 +286,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null, 'notice rendered');
-    expect(text(m.q('mint-asset-notice-inscription'))).toBe(INSCRIPTION_A);
+    expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_A);
 
     (m.el.querySelector(`button[data-testid="utxo-pick-override-${picked.txid}"]`) as HTMLButtonElement).click();
     await m.until(
@@ -293,7 +294,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
         && m.fixture.componentInstance.resolvedFundingStatus() !== 'scanning',
       'picked coin resolved',
     );
-    expect(text(m.q('mint-asset-notice-inscription'))).toBe(INSCRIPTION_B);
+    expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_B);
   });
   /* jscpd:ignore-end */
 });
@@ -334,7 +335,7 @@ describe('Mint: deliberately picking an asset coin while a clean coin covers (au
     // The stronger danger warning is up BEFORE the mint click and names the coin.
     const warning = m.q('asset-found-warning');
     expect(warning).not.toBeNull();
-    expect(text(warning)).toContain(INSCRIPTION);
+    expect(text(warning)).toContain(shortId(INSCRIPTION));
     // Informational, not a hard block: the person owns their funds.
     expect(m.cta().disabled).toBe(false);
   });
@@ -366,7 +367,7 @@ describe('Mint: a blocked mint renders the facts the FundingBlockedError carries
       bucket: 'assets',
       assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null },
     });
-    expect(text(m.q('mint-funding-expert-required-inscription'))).toBe(err.recommendation.recommended.assets?.inscriptionIds[0]);
+    expectShortId(m.q('mint-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
     expect(m.cta().disabled).toBe(true);
     expect(provider.requests).toEqual([]);
     expect(io!.broadcasts).toEqual([]);
@@ -382,7 +383,7 @@ describe('Mint: the asset notice proceeds to a mint with the noticed coin', () =
     provider = installFakeCat21Provider();
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null && !m.cta().disabled, 'notice beside an enabled CTA');
-    expect(text(m.q('mint-asset-notice-inscription'))).toBe(INSCRIPTION_ID);
+    expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_ID);
 
     m.cta().click();
     await m.until(() => m.q('mint-success') !== null, 'mint success');

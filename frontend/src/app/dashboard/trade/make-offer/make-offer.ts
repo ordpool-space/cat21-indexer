@@ -43,6 +43,7 @@ import { UtxoPicker } from '../../../shared/utxo-picker/utxo-picker';
 import { rescanFundingCoin } from '../../../shared/rescan-funding-coin';
 import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice/wallet-capability-notice';
 import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
+import { ShortenString } from '../../../shared/shorten-string';
 
 interface MakeOfferDraft {
   catNumberInput: string;
@@ -56,7 +57,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
   selector: 'app-make-offer',
   templateUrl: './make-offer.html',
   styleUrl: './make-offer.scss',
-  imports: [DecimalPipe, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, FundingAssetList, DroppedSelectionNotice],
+  imports: [DecimalPipe, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, FundingAssetList, DroppedSelectionNotice, ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MakeOffer {

@@ -9,7 +9,7 @@
         <tr><td><strong title="Special properties ord assigns to this sat (e.g. uncommon, palindrome, coin)">Charms</strong></td><td data-testid="sat-charms">{{ data.charms.join(', ') }}</td></tr>
       }
       @if (data.satpoint) {
-        <tr><td><strong title="Current location of the sat, as txid:vout:offset">Location</strong></td><td><a href="{{ env.ordpoolExplorer }}/tx/{{ satpointTxid() }}" target="_blank" rel="noopener" [title]="data.satpoint" data-testid="sat-satpoint">{{ data.satpoint | shortenString }}</a></td></tr>
+        <tr><td><strong title="Current location of the sat, as txid:vout:offset">Location</strong></td><td><a href="{{ env.ordpoolExplorer }}/tx/{{ satpointTxid() }}" target="_blank" rel="noopener" [title]="data.satpoint" data-testid="sat-satpoint">{{ satpointTxid() | shortenString }}{{ data.satpoint.slice((satpointTxid() ?? '').length) }}</a></td></tr>
       }
       @if (data.address) {
         <tr><td><strong>Owner</strong></td><td><a [routerLink]="['/address', data.address]" [title]="data.address" data-testid="sat-owner-link">{{ data.address | shortenString }}</a></td></tr>

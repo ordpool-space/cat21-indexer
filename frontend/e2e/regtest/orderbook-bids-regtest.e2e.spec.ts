@@ -38,6 +38,7 @@ import { buildCat21BuyOfferPsbt, KnownOrdinalWalletType, Network } from 'ordpool
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
+import { shortId } from './lib/short-id';
 
 // A DISTINCT buyer-ordinals key per bid. The bid upsert key includes
 // buyer_ordinals_address, so two bids sharing one address collapse to a single
@@ -146,7 +147,10 @@ async function openOrderbookViaNav(page: Page): Promise<void> {
  * (`finalize=false`: input 0, the seller's cat, stays unsigned), posted to the
  * backend. Returns the bid the backend stored.
  */
-async function postRealBid(cat: SeededListedCat, bidSats: number): Promise<{ id: string; bidSats: number }> {
+async function postRealBid(
+  cat: SeededListedCat,
+  bidSats: number,
+): Promise<{ id: string; bidSats: number; buyerReceiveAddress: string }> {
   const buyerPaymentAddress = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32').trim();
   // A distinct per-bid ordinals key (receives the cat + anchors the session);
   // the regtest wallet still funds and signs the payment coin.
@@ -210,7 +214,7 @@ async function postRealBid(cat: SeededListedCat, bidSats: number): Promise<{ id:
   });
   const body = await res.text();
   expect(res.status, `POST /api/v1/bids answered ${res.status}: ${body}`).toBe(201);
-  return JSON.parse(body) as { id: string; bidSats: number };
+  return { ...(JSON.parse(body) as { id: string; bidSats: number }), buyerReceiveAddress };
 }
 
 test.beforeAll(async () => {
@@ -324,8 +328,8 @@ test('bids: a cat without bids shows no bids panel', async () => {
 
 test('bids: real bids render one row each, highest first, with the highest in the heading', async () => {
   // Posted lowest first, so the order on the page is the backend's, not the posting order.
-  await postRealBid(listedCat, 21_000);
-  await postRealBid(listedCat, 30_000);
+  const low = await postRealBid(listedCat, 21_000);
+  const high = await postRealBid(listedCat, 30_000);
 
   const page = await context.newPage();
   await page.goto(`${FRONTEND_URL}/cat/${listedCat.catNumber}`, { waitUntil: 'domcontentloaded' });
@@ -337,6 +341,12 @@ test('bids: real bids render one row each, highest first, with the highest in th
   await expect(prices).toHaveCount(2);
   await expect(prices.nth(0)).toHaveText(/30,000 sats/);
   await expect(prices.nth(1)).toHaveText(/21,000 sats/);
+  // Each row names its buyer shortened, the full address in the title.
+  const buyers = page.getByTestId('cat-bids-row-buyer').locator('code');
+  for (const [i, bid] of [high, low].entries()) {
+    await expect(buyers.nth(i)).toHaveText(shortId(bid.buyerReceiveAddress));
+    await expect(buyers.nth(i)).toHaveAttribute('title', bid.buyerReceiveAddress);
+  }
   await shot(page, '04-bids-panel');
   await page.close();
 });

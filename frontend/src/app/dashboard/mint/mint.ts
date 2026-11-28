@@ -46,6 +46,7 @@ import { runeRowLabel } from '../../shared/rune-row-label';
 import { RuneEtchingService } from '../../shared/rune-etching.service';
 import { SingleAddressNote } from '../../shared/single-address-note/single-address-note';
 import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
+import { ShortenString } from '../../shared/shorten-string';
 
 interface ViableUtxoRow {
   utxo: TxnOutput;
@@ -58,7 +59,7 @@ interface ViableUtxoRow {
   selector: 'app-mint',
   templateUrl: './mint.html',
   styleUrl: './mint.scss',
-  imports: [DecimalPipe, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, FundingAssetList, DroppedSelectionNotice],
+  imports: [DecimalPipe, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, FundingAssetList, DroppedSelectionNotice, ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {

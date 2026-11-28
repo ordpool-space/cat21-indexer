@@ -23,12 +23,13 @@ import { PsbtExportBridgeService } from '../../../shared/psbt-export-bridge/psbt
 import { rxResourceFixed } from '../../../shared/rx-resource-fixed';
 import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice/wallet-capability-notice';
 import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
+import { ShortenString } from '../../../shared/shorten-string';
 
 @Component({
   selector: 'app-accept-offer',
   templateUrl: './accept-offer.html',
   styleUrl: './accept-offer.scss',
-  imports: [DecimalPipe, RouterLink, WalletConnect, WalletCapabilityNotice],
+  imports: [DecimalPipe, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptOffer implements OnInit {

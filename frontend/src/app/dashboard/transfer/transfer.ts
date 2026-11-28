@@ -35,6 +35,7 @@ import { rescanFundingCoin } from '../../shared/rescan-funding-coin';
 import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { CatUtxoLookupService, MyCatHolding } from '../../shared/cat-utxo-lookup.service';
 import { rxResourceFixed } from '../../shared/rx-resource-fixed';
+import { ShortenString } from '../../shared/shorten-string';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
@@ -42,7 +43,7 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
   selector: 'app-transfer',
   templateUrl: './transfer.html',
   styleUrl: './transfer.scss',
-  imports: [DecimalPipe, FeesPicker, UtxoPicker, WalletConnect, FundingAssetList, DroppedSelectionNotice],
+  imports: [DecimalPipe, FeesPicker, UtxoPicker, WalletConnect, FundingAssetList, DroppedSelectionNotice, ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {

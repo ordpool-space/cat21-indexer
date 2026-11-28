@@ -51,6 +51,7 @@ import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscript
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
+import { shortId } from './lib/short-id';
 
 // Fixed buyer-ordinals key for the bid's session token: this taproot address
 // only receives the cat and anchors the session, signing no PSBT input, so a
@@ -532,11 +533,11 @@ test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on C
     await pickerSummary.click();
   }
 
-  // Asset row + override. Find by IDENTITY (outpoint text), then explicitly
+  // Asset row + override. Find by IDENTITY (outpoint test-id), then explicitly
   // assert the bucket flipped to `assets` — the old bucket-keyed test-id proved
   // that implicitly (it only resolved on an assets row); the identity id does
   // not, so the bucket proof must be its own assertion or it is silently lost.
-  const assetRow = page.locator('[data-testid^="utxo-row-"]').filter({ hasText: catOutpoint }).first();
+  const assetRow = page.getByTestId(`utxo-row-${small.txid}-${small.vout}`);
   await expect(assetRow).toBeVisible();
   await expect(assetRow).toHaveAttribute('data-bucket', 'assets');
   const overrideBtn = assetRow.locator('.utxo-pick-override');
@@ -975,7 +976,8 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   // the "pre-selected from the buyer's link" hint.
   const catFromUrlHint = page.getByTestId('accept-offer-cat-from-url');
   await expect(catFromUrlHint).toBeVisible();
-  await expect(catFromUrlHint).toContainText(sharedMintTxid);
+  await expect(catFromUrlHint).toContainText(shortId(sharedMintTxid));
+  await expect(catFromUrlHint.locator('code')).toHaveAttribute('title', new RegExp(`^${sharedMintTxid}:\\d+$`));
 
   // Accept button becomes enabled once the orchestrator's validator
   // resolves against the parsed offer + wallet.paymentAddress +
@@ -1257,7 +1259,8 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   // outpoint as resolved via cat21-ord's /inscription satpoint.
   const detail = page.getByTestId('transfer-cat-detail');
   await expect(detail).toBeVisible();
-  await expect(detail).toContainText(`${freshTxid}:0`);
+  await expect(detail).toContainText(`${shortId(freshTxid)}:0`);
+  await expect(detail.locator('code')).toHaveAttribute('title', `${freshTxid}:0`);
   await shot(page, 'picker-transfer-02-picked');
 
   // ─── Recipient + fee ───
@@ -1511,7 +1514,8 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
   // "pre-selected from the buyer's link" hint.
   const catFromUrlHint = page.getByTestId('accept-offer-cat-from-url');
   await expect(catFromUrlHint).toBeVisible();
-  await expect(catFromUrlHint).toContainText(freshMintTxid);
+  await expect(catFromUrlHint).toContainText(shortId(freshMintTxid));
+  await expect(catFromUrlHint.locator('code')).toHaveAttribute('title', new RegExp(`^${freshMintTxid}:\\d+$`));
 
   const acceptBtn = page.getByTestId('accept-offer-sign-cta');
   await expect(acceptBtn).toBeVisible();
