@@ -593,6 +593,10 @@ export class MakeOffer {
   }
 
   async onCreateOfferClick(): Promise<void> {
+    // No orchestrator setter between the click and the call below: any setter
+    // (even the same fee rate again) marks the preview stale and the SDK
+    // refuses the call as preview-stale. The button is gated on the preview
+    // instead (can*, previewUpToDate and 'scanning').
     // Pass the export/paste bridge unconditionally: injected wallets
     // ignore it, a watch-only (xpub) wallet signs through it. Label the
     // bridge's primary button "Build the offer": create-offer returns a

@@ -522,6 +522,10 @@ export class Transfer {
   }
 
   async onTransferClick(): Promise<void> {
+    // No orchestrator setter between the click and the call below: any setter
+    // (even the same fee rate again) marks the preview stale and the SDK
+    // refuses the call as preview-stale. The button is gated on the preview
+    // instead (can*, previewUpToDate and 'scanning').
     this.fundingReconfirm.set(null);
     this.fundingPreviewRetry.set(null);
     // Pass the export/paste bridge unconditionally: injected wallets ignore it,

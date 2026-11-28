@@ -568,6 +568,10 @@ export class Mint {
   }
 
   async mint(): Promise<void> {
+    // No orchestrator setter between the click and the call below: any setter
+    // (even the same fee rate again) marks the preview stale and the SDK
+    // refuses the call as preview-stale. The button is gated on the preview
+    // instead (can*, previewUpToDate and 'scanning').
     this.mintAttempted.set(true);
     this.fundingReconfirm.set(null);
     try {
