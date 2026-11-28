@@ -142,7 +142,7 @@
       @if (state() === 'minting') {
         Confirm in your wallet…
       } @else if (mintCost(); as cost) {
-        Mint for {{ cost.totalSats | number }} sat
+        Mint for {{ formatSats(cost.totalSats) }} sat
       } @else {
         Mint
       }

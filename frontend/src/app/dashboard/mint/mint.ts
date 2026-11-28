@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
+  formatSats,
   AUTO_SCAN_MAX_VALUE_SAT,
   CandidateFeeRow,
   Cat21MintOrchestrator,
@@ -102,6 +103,9 @@ export class Mint {
 
   /** Where successfully minted tx ids link out (ordpool owns the tx-detail page). */
   readonly txLinkBase = 'https://ordpool.space/tx/';
+
+  /** Sats in the family's money shape, the same grouping as the cost line. */
+  readonly formatSats = formatSats;
 
   /** In-family review link for an inscription found on a funding UTXO (shared). */
   readonly inscriptionReviewLink = inscriptionReviewLink;

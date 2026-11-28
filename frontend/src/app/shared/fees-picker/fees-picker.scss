@@ -2,7 +2,7 @@
 // above the field. Colours from the form palette in styles.scss.
 .fees-picker {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas: "field bar";
   gap: 0.6rem;
   align-items: stretch;
@@ -22,6 +22,7 @@
 
 .fee-segment {
   background: var(--c21-fee-segment);
+  align-content: space-between;
   color: var(--c21-ink);
   border: 0;
   border-left: 2px solid var(--c21-ink);
@@ -45,9 +46,7 @@
 
 .fee-segment-label {
   font-size: var(--fs-xs);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.2;
 }
 
 .fee-segment-rate {
