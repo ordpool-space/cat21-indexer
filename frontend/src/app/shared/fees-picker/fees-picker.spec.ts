@@ -61,4 +61,17 @@ describe('FeesPicker', () => {
     fixture.componentInstance.onManualInputChange(0.05);
     expect(emitted).toEqual([2.5, 0.1]);
   });
+
+  it('of two segments with the same rate, the clicked one is active', () => {
+    // An empty mempool: No priority (economyFee) and Low (hourFee) both at 1.
+    const tied = create(of({ ...FEES, hourFee: 1 }));
+    tied.componentInstance.feeRateChange.subscribe((r) => tied.componentRef.setInput('feeRate', r));
+    tied.detectChanges();
+    tied.componentInstance.pickTier(tied.componentInstance.tiers.find((t) => t.key === 'hour')!); // why: the list is a const of four
+    tied.detectChanges();
+    expect(tied.componentInstance.activeTier()).toBe('hour');
+    tied.componentInstance.pickTier(tied.componentInstance.tiers.find((t) => t.key === 'economy')!); // why: the list is a const of four
+    tied.detectChanges();
+    expect(tied.componentInstance.activeTier()).toBe('economy');
+  });
 });

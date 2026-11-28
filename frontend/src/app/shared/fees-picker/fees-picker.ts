@@ -88,11 +88,18 @@ export class FeesPicker {
     const fees = this.fees();
     const current = this.feeRate();
     if (!fees || current === null) return null;
+    // Two segments can carry the same rate (an empty mempool gives No priority
+    // and Low the same value); the one the person clicked stays the active one.
+    const clicked = this.clickedTier();
+    if (clicked && fees[clicked.payloadKey] === current) return clicked.key;
     for (const t of TIERS) {
       if (fees[t.payloadKey] === current) return t.key;
     }
     return null;
   });
+
+  /** The segment last clicked, so a tie between two equal rates marks that one. */
+  private readonly clickedTier = signal<TierOption | null>(null);
 
   /** Local mirror of the manual-input field, syncs from feeRate input. */
   readonly manualInput = signal<number | null>(null);
@@ -138,7 +145,10 @@ export class FeesPicker {
     const fees = this.fees();
     if (!fees) return;
     const rate = fees[t.payloadKey];
-    if (rate > 0) this.feeRateChange.emit(rate);
+    if (rate > 0) {
+      this.clickedTier.set(t);
+      this.feeRateChange.emit(rate);
+    }
   }
 
   onManualInputChange(value: number | null): void {

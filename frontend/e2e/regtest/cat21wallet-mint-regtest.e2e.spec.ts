@@ -442,7 +442,7 @@ async function cat21walletMintAtRate(opts: {
     if (opts.mockFeesAsHigh) {
       const buttons = page.locator('[data-testid^="fees-picker-tier-"]');
       await expect(buttons).toHaveCount(4);
-      await expect(buttons.nth(0)).toContainText('100');
+      await expect(page.getByTestId('fees-picker-tier-fastest')).toContainText('100');
     }
 
     const manualInput = page.getByTestId('fees-picker-manual-input');
