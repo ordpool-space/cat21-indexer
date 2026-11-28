@@ -1,7 +1,11 @@
 name: E2E (regtest funding-safety guard)
 
-# Proves the funding-safety guard REFUSES an asset-bearing coin as a mint fee,
-# against REAL ords (no /output mock). Separate from e2e-regtest-mint.yml because
+# Proves the funding-safety guard against an asset-bearing coin as a mint fee,
+# against REAL ords (no /output mock), once per address topology:
+#   - xverse (separate payment address): the coin is refused, and the notice
+#     names the inscription;
+#   - unisat (one address for everything): the mint CTA is disabled, the
+#     warning names the inscription, the picker lists the coin. Separate from e2e-regtest-mint.yml because
 # it needs a different config: the scanner's ordApiUrl points at the STOCK ord
 # (real inscriptions field) and cat21OrdApiUrl at cat21-ord (cats),
 # whereas the mint spec points both at the fees stub and mocks /output. Keeping
@@ -10,9 +14,8 @@ name: E2E (regtest funding-safety guard)
 #   bitcoind + electrs + mariadb + cat21-ord + ord-stock
 #   + the SDK's fees/electrs stub
 #   + cat21-indexer/frontend served with ordApiUrl -> stock ord, cat21OrdApiUrl -> cat21-ord
-#   + Xverse extension headed in xvfb
-#   + Playwright drives /dashboard/mint: a real inscribed coin is refused, and
-#     the warning panel names the inscription (the load-bearing assertion).
+#   + the matrix wallet's extension headed in xvfb
+#   + Playwright drives /dashboard/mint with a real inscribed coin.
 
 on:
   workflow_dispatch:
@@ -21,6 +24,7 @@ on:
   push:
     paths:
       - 'frontend/e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -33,6 +37,7 @@ on:
   pull_request:
     paths:
       - 'frontend/e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -61,9 +66,17 @@ env:
 
 jobs:
   funding-guard:
-    name: Regtest funding-safety guard (real ord, no mock)
+    name: Regtest funding-safety guard (${{ matrix.wallet }}, real ord, no mock)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wallet: xverse
+            spec: e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts
+          - wallet: unisat
+            spec: e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts
     steps:
       - name: Checkout cat21-indexer
         uses: actions/checkout@v4
@@ -92,7 +105,7 @@ jobs:
       # holds one stack, so this is slot 0. Held by the runner's worker process
       # ($PPID of a step), which lives for the job.
       - name: Acquire the regtest stack slot
-        run: node frontend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs acquire --kind consumer --owner-pid "$PPID" --label "funding-guard" --format github | tee -a "$GITHUB_ENV"
+        run: node frontend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs acquire --kind consumer --owner-pid "$PPID" --label "funding-guard-${{ matrix.wallet }}" --format github | tee -a "$GITHUB_ENV"
 
       # ordpool-electrs, cat21-ord and cat21-wallet build from the shas this SDK
       # commit pins (e2e/build-pins.env), read from the installed package so they
@@ -151,6 +164,7 @@ jobs:
           ref: ${{ steps.sdk-pin.outputs.sha }}
 
       - name: Setup Node (sdk)
+        if: matrix.wallet == 'xverse'
         uses: actions/setup-node@v4
         with:
           node-version: '26.12.1'
@@ -158,16 +172,19 @@ jobs:
           cache-dependency-path: 'sdk/package-lock.json'
 
       - name: Install SDK deps + build
+        if: matrix.wallet == 'xverse'
         working-directory: sdk
         run: |
           npm ci
           npm run build
 
       - name: Install Playwright system deps + Chromium (sdk)
+        if: matrix.wallet == 'xverse'
         working-directory: sdk
         run: npx playwright install --with-deps chromium
 
       - name: Cache unpacked Xverse extension
+        if: matrix.wallet == 'xverse'
         id: xverse-cache
         uses: actions/cache@v4
         with:
@@ -175,11 +192,28 @@ jobs:
           key: xverse-extension-v2.3.2
 
       - name: Download + unpack Xverse from SDK release mirror
-        if: steps.xverse-cache.outputs.cache-hit != 'true'
+        if: matrix.wallet == 'xverse' && steps.xverse-cache.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         working-directory: sdk
         run: bash e2e/playwright/playwright-bootstrap.sh xverse
+
+      # Unisat onboards inside the spec (onboardUnisat), so only the unpacked
+      # .crx is needed.
+      - name: Cache unpacked Unisat extension
+        if: matrix.wallet == 'unisat'
+        id: unisat-cache
+        uses: actions/cache@v4
+        with:
+          path: sdk/e2e/extensions/unisat
+          key: unisat-extension-v1.7.15
+
+      - name: Download + unpack Unisat from SDK release mirror
+        if: matrix.wallet == 'unisat' && steps.unisat-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: sdk
+        run: bash e2e/playwright/playwright-bootstrap.sh unisat
 
       - name: Install Playwright in the frontend tree
         working-directory: frontend
@@ -198,9 +232,10 @@ jobs:
           E2E_SDK_DIR: ${{ github.workspace }}/sdk
           E2E_LANE_DIR: ${{ github.workspace }}/lane
           XVERSE_EXT_PATH: ${{ github.workspace }}/sdk/e2e/extensions/xverse
+          UNISAT_EXT_PATH: ${{ github.workspace }}/sdk/e2e/extensions/unisat
         run: |
-          scripts/e2e-lane.sh --wallet xverse --with-cat21-ord --with-ord-stock --scan real -- \
-            e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts
+          scripts/e2e-lane.sh --wallet ${{ matrix.wallet }} --with-cat21-ord --with-ord-stock --scan real -- \
+            ${{ matrix.spec }}
 
       - name: Dump container and process logs on failure
         if: failure() && env.E2E_SLOT != ''
@@ -218,7 +253,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: funding-guard-playwright-${{ github.run_id }}
+          name: funding-guard-${{ matrix.wallet }}-playwright-${{ github.run_id }}
           path: |
             frontend/test-results
             frontend/playwright-report-regtest

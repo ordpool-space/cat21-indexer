@@ -14,8 +14,9 @@
 #   # CI: the workflow acquires the slot into GITHUB_ENV, runs this, then `down`s the slot
 #
 # Options:
-#   --wallet cat21wallet|xverse  the wallet the specs drive; xverse first runs the
-#                                SDK's onboarding, which writes the seeded profile
+#   --wallet cat21wallet|xverse|unisat  the wallet the specs drive; xverse first runs
+#                                the SDK's onboarding, which writes the seeded profile;
+#                                cat21wallet and unisat onboard inside the spec
 #   --with-cat21-ord             bring up cat21-ord: the backend syncs cats from it and
 #                                the frontend's ordExplorer reads it
 #   --with-ord-stock             bring up the stock ord: the frontend's ordFullExplorer
@@ -30,7 +31,7 @@
 #   E2E_BUILDX_CACHE=1           CI: build the images through buildx with the gha cache
 #   E2E_SDK_DIR                  ordpool-sdk checkout at the pinned sha, built, with its
 #                                extensions staged (the Xverse onboarding runs there)
-#   CAT21WALLET_EXT_PATH, XVERSE_EXT_PATH  the unpacked extension the specs load
+#   CAT21WALLET_EXT_PATH, XVERSE_EXT_PATH, UNISAT_EXT_PATH  the unpacked extension the specs load
 
 set -euo pipefail
 
@@ -56,7 +57,7 @@ while [ $# -gt 0 ]; do
 done
 SPECS=( "$@" )
 
-case "$WALLET" in cat21wallet|xverse) ;; *) echo "e2e-lane: --wallet cat21wallet|xverse is required" >&2; exit 2 ;; esac
+case "$WALLET" in cat21wallet|xverse|unisat) ;; *) echo "e2e-lane: --wallet cat21wallet|xverse|unisat is required" >&2; exit 2 ;; esac
 case "$SCAN" in real|stub) ;; *) echo "e2e-lane: --scan real|stub is required" >&2; exit 2 ;; esac
 if [ "$SCAN" = real ] && { [ "$WITH_CAT21_ORD" = 0 ] || [ "$WITH_ORD_STOCK" = 0 ]; }; then
   echo "e2e-lane: --scan real reads both ords; add --with-cat21-ord --with-ord-stock" >&2
