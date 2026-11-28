@@ -538,7 +538,7 @@ describe('AcceptOffer — form actions', () => {
 
     expect(broadcast).not.toHaveBeenCalled();
     expect(component.state()).toBe('error');
-    expect(component.errorMessage()).toBe('User rejected request');
+    expect(component.errorMessage()).toBe('User rejected signing PSBT request');
   });
 
   it('onResetClick calls orchestrator.reset() + clears local state', async () => {

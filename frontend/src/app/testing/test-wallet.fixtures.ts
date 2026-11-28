@@ -75,14 +75,15 @@ export interface FakeSignRequest {
 /**
 /**
  * What cat21-wallet's provider rejects with when the person presses Cancel in
- * its sign popup: the JSON-RPC error object, not an Error. Shape from
- * cat21-wallet apps/extension/tests/specs/rpc-sip30-requests/rpc-stx-sign-transaction.spec.ts
- * (Leather's RPC, which cat21-wallet keeps), `id` set as the provider echoes it.
+ * its signPsbt popup: the JSON-RPC error object, not an Error. Code and
+ * message from cat21-wallet apps/extension/src/background/messaging/rpc-methods/sign-psbt.ts
+ * (pinned by its tests/specs/rpc-sign-psbt/sign-psbt.spec.ts), the envelope
+ * from Leather's RPC; `id` set as the provider echoes it.
  */
 export const CAT21_WALLET_USER_REJECTION = {
   jsonrpc: '2.0',
   id: 'fake-request-id',
-  error: { code: 4001, message: 'User rejected request' },
+  error: { code: 4001, message: 'User rejected signing PSBT request' },
 } as const;
 
 /**
