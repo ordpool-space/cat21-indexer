@@ -157,11 +157,9 @@ describe('Transfer: the expert-required warning names its cause', () => {
 
     expect(t.q('transfer-funding-expert-required')?.getAttribute('data-cause')).toBe('named-assets');
     expect(text(t.q('transfer-funding-expert-required-text'))).toBe(
-      '⚠ None of your content-clean coins can cover the miner fee. Your wallet keeps assets and payments on one ' +
-        'address, and the coin that would cover the fee carries the assets below. Expand Funding source below and ' +
-        'pick a coin deliberately, or add a plain payment UTXO to your wallet. Spending it moves those assets: ' +
-        'depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.',
+      'They leave the coin and go to whoever this transaction pays, back to you as change, or to the miners.',
     );
+    expect(text(t.q('transfer-funding-expert-required-choose'))).toBe('Choose a coin');
     const link = t.q('transfer-funding-expert-required-inscription') as HTMLAnchorElement;
     expectShortId(link, INSCRIPTION_ID);
     expect(link.getAttribute('href')).toBe(`https://ordpool.space/tx/${'e'.repeat(64)}?artifact=${INSCRIPTION_ID}`);
@@ -197,10 +195,8 @@ describe('Transfer: the expert-required warning names its cause', () => {
 
     expect(t.q('transfer-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
     expect(text(t.q('transfer-funding-expert-required-text'))).toBe(
-      "⚠ None of your content-clean coins can cover the miner fee. The coins that can carry assets the scan could " +
-        "not name, so we can't tell you what the transfer would give away. Expand Funding source below and pick a " +
-        'coin only if you know what it holds, or add a plain payment UTXO to your wallet. Spending such a coin ' +
-        'moves its assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.',
+      'The coins that cover this carry assets we could not name. Pick one above only if you know what it ' +
+        'holds, or send plain bitcoin to your wallet.',
     );
     expect(t.q('transfer-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
@@ -226,9 +222,7 @@ describe('Transfer: the expert-required warning names its cause', () => {
 
     expect(t.q('transfer-funding-expert-required')?.getAttribute('data-cause')).toBe('unknown-content');
     expect(text(t.q('transfer-funding-expert-required-text'))).toBe(
-      "⚠ None of your content-clean coins can cover the miner fee, and we couldn't check the coins that can for " +
-        'ordinal-bound assets. Expand Funding source below and pick a coin deliberately, or add a plain payment ' +
-        'UTXO to your wallet.',
+      "We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.",
     );
     expect(t.q('transfer-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);

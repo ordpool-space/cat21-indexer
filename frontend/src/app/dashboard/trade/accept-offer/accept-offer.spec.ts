@@ -251,6 +251,10 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
     // must show the price alone, never price + postage.
     expect(component.proceedsSats()).toBe(PRICE);
     expect(component.proceedsSats()).not.toBe(PRICE + CAT.value);
+    // The cost line's headline and the button say the same net price; the
+    // cat's own sats appear only in Details.
+    expect(component.acceptProceeds()?.totalSats).toBe(PRICE);
+    expect(component.acceptProceeds()?.rows.map((r) => r.sats)).toEqual([PRICE, CAT.value]);
   });
 
   it('A6: proceedsSats stays net price when the cat sits on a LARGE UTXO (overstatement would be visible)', async () => {

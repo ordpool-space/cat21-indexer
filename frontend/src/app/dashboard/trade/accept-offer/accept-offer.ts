@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, firstValueFrom } from 'rxjs';
@@ -11,6 +10,7 @@ import {
   Cat21Service,
   WalletCapability,
   capabilityOf,
+  formatSats,
   parseAcceptOfferQueryParams,
   toPaymentAddress,
   WalletService,
@@ -24,12 +24,13 @@ import { rxResourceFixed } from '../../../shared/rx-resource-fixed';
 import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice/wallet-capability-notice';
 import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
+import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 
 @Component({
   selector: 'app-accept-offer',
   templateUrl: './accept-offer.html',
   styleUrl: './accept-offer.scss',
-  imports: [DecimalPipe, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString],
+  imports: [RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptOffer implements OnInit {
@@ -105,6 +106,27 @@ export class AcceptOffer implements OnInit {
    * inline template arithmetic.
    */
   readonly proceedsSats = computed<number | null>(() => this.parsedOffer()?.pricePaidSats ?? null);
+
+  /**
+   * The line the seller reads before signing: the headline is the net price
+   * (`proceedsSats`, A6: never price plus the cat's sats, which would overstate
+   * the gain), and Details adds the cat's own sats that come back with it in
+   * the same payment output, as ord's offers do. The buyer already paid the fee.
+   */
+  readonly acceptProceeds = computed<{ totalSats: number; rows: CostRow[] } | null>(() => {
+    const offer = this.parsedOffer();
+    if (!offer) return null;
+    return {
+      totalSats: offer.pricePaidSats,
+      rows: [
+        { label: 'The price', sats: offer.pricePaidSats },
+        { label: "Your cat's own sats, back to you", sats: offer.postageSats },
+      ],
+    };
+  });
+
+  /** Sats in the family's money shape, the same grouping as the cost line. */
+  readonly formatSats = formatSats;
 
   // ---------- Cat picker + local form state ----------
 

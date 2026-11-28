@@ -32,6 +32,9 @@ export class CostLine {
   /** What leaves the payment address: fees plus every output the person funds. */
   readonly totalSats = input.required<number>();
 
+  /** The line's lead: "You pay" on a spending form, "You receive" when accepting an offer. */
+  readonly lead = input<string>('You pay');
+
   readonly rows = input.required<readonly CostRow[]>();
 
   /** The funding coin, or null while none is resolved. */

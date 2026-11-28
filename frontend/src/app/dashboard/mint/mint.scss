@@ -1,22 +1,5 @@
 // Mint composes the shared form pieces (styles.scss "FORM PIECES", the fee
-// picker, the cost line, the coin cards, the funding notice); only its own
-// connect card and the coin-list toggle are styled here.
-.connect-card {
-  border: 2px solid var(--c21-ink);
-  padding: 1rem;
-  display: grid;
-  gap: 0.75rem;
-
-  p { margin: 0; }
-}
-
-.coin-list-panel {
-  > summary {
-    cursor: pointer;
-    text-decoration: underline;
-    margin-bottom: 0.5rem;
-  }
-}
+// picker, the cost line, the coin cards, the funding notice).
 
 // The payment address the person sends to stays in full (it is checked
 // before sending) and wraps on a phone.

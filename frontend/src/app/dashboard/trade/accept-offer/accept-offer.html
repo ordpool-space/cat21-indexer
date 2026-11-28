@@ -1,170 +1,135 @@
-<h1 data-testid="accept-offer-heading">Accept a buy-offer</h1>
+<!-- One column in the order of HQ FORM-CONCEPT.md "Anatomy": title and one
+     sentence, the cat and the offer, what you receive, the button. Accept
+     spends no coin of the seller's (the buyer's offer carries the funding),
+     so there is no fee rate and no coin list. -->
+<div class="c21-form">
+  <header>
+    <h1 data-testid="accept-offer-heading">Accept an offer</h1>
+    <p class="c21-lede">Someone wants to buy your cat. Check the price, sign, and it's done.</p>
+    <p class="c21-lede"><a routerLink="/dashboard/trade">← Back to trade</a></p>
+  </header>
 
-<p class="mb-3">
-  <a routerLink="/dashboard/trade">← Back to trade</a>
-</p>
-
-@if (!connectedWallet()) {
-  <div class="connect-card" data-testid="accept-offer-cta">
-    <h2>Connect your wallet to accept an offer</h2>
-    <p class="mb-3">
-      Someone wants to buy one of your cats. Check the price, say yes,
-      and it's done: cat to them, coins to you.
-    </p>
-    <app-wallet-connect [capability]="offerAcceptCapability" />
-  </div>
-} @else if (walletBlocksAccept()) {
-  <div class="connect-card" data-testid="accept-offer-blocked">
-    <h2>This wallet can't accept offers</h2>
-    @if (connectedWallet(); as wallet) {
-      <app-wallet-capability-notice [wallet]="wallet.type" [capability]="offerAcceptCapability" />
-    }
-  </div>
-} @else {
-  @if (state() === 'success' && successTxId(); as txid) {
-    <section class="accept-offer-section" data-testid="accept-offer-success">
-      <h2>✓ Offer accepted, tx broadcast</h2>
-      <p>Broadcast tx: <a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid" class="short-id">{{ txid | shortenString }}</a></p>
-      <p>
-        The cat will move to the buyer's receive address on the next
-        block. The buyer's payment lands at your address in the same tx.
-      </p>
-      <button type="button" class="btn btn-primary" (click)="onResetClick()" data-testid="accept-offer-another-cta">
-        Accept another offer
-      </button>
-    </section>
+  @if (!connectedWallet()) {
+    <div class="connect-card" data-testid="accept-offer-cta">
+      <p>Connect the wallet that holds the cat.</p>
+      <app-wallet-connect [capability]="offerAcceptCapability" />
+    </div>
+  } @else if (walletBlocksAccept()) {
+    <div class="connect-card" data-testid="accept-offer-blocked">
+      <p><strong>This wallet can't accept offers.</strong></p>
+      @if (connectedWallet(); as wallet) {
+        <app-wallet-capability-notice [wallet]="wallet.type" [capability]="offerAcceptCapability" />
+      }
+    </div>
+  } @else if (state() === 'success' && successTxId(); as txid) {
+    <div class="c21-success" data-testid="accept-offer-success">
+      <h2>✓ Sold</h2>
+      <p>The cat goes to the buyer and the payment to you once a block confirms the transaction.</p>
+      <p><a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid" class="short-id">↗ {{ txid | shortenString }}</a></p>
+      <p><button type="button" class="c21-link" (click)="onResetClick()" data-testid="accept-offer-another-cta">Accept another offer</button></p>
+    </div>
   } @else {
-    <section class="accept-offer-section" data-testid="accept-offer-cat-section">
-      <h2 class="accept-offer-section-heading">1. Which of your cats is the offer for?</h2>
+    <section class="c21-field" data-testid="accept-offer-cat-section">
+      <label for="accept-offer-cat">Your cat</label>
       @if (urlCatHolding(); as held) {
-        <!-- The buyer's reply link committed a cat outpoint in the URL
-             AND it resolves to a cat this wallet holds, so no manual
-             pick is needed. Show it as read-only info; the seller can
-             still override by picking from the dropdown. -->
-        <p class="text-muted small" data-testid="accept-offer-cat-from-url">
-          Cat #{{ held.catNumber }} (<code [title]="held.txid + ':' + held.vout" class="short-id">{{ held.txid | shortenString }}:{{ held.vout }}</code>)
-          pre-selected from the buyer's link. Pick from the dropdown
-          below to override.
+        <!-- The buyer's link committed a cat outpoint AND it resolves to a cat
+             this wallet holds, so no pick is needed; the list below still
+             overrides it. -->
+        <p class="c21-reason" data-testid="accept-offer-cat-from-url">
+          Cat #{{ held.catNumber }}, at <code [title]="held.txid + ':' + held.vout" class="short-id">{{ held.txid | shortenString }}:{{ held.vout }}</code>, from the buyer's link.
         </p>
       } @else if (urlCatOutpoint(); as fromUrl) {
-        <!-- The link named an outpoint this wallet does not hold. A
-             buyer controls the link, so we do NOT present it as a
-             confirmed selection (audit A14); the seller picks a real
-             holding below. -->
+        <!-- The link named an outpoint this wallet does not hold. A buyer
+             controls the link, so it is never shown as a confirmed selection
+             (audit A14); the seller picks a real holding below. -->
         @if (!holdingsResource.isLoading()) {
-          <p class="text-muted small" role="alert" data-testid="accept-offer-cat-url-not-held">
-            The buyer's link points at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>,
-            which isn't a cat in this wallet. Pick one of your cats below
-            to accept an offer.
+          <p class="c21-reason" role="alert" data-testid="accept-offer-cat-url-not-held">
+            The buyer's link points at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>, which is not a cat in this wallet. Pick one of yours below.
           </p>
         }
       }
       @if (myHoldings().length === 0 && !holdingsResource.isLoading()) {
-        <p class="text-muted small" data-testid="accept-offer-no-cats">
-          We didn't find any cats at this wallet's ordinals address. To
-          accept an offer you have to actually hold the cat the buyer
-          is bidding on.
+        <p class="c21-reason" data-testid="accept-offer-no-cats">
+          No cats at this wallet's ordinals address. You can only accept an offer for a cat you hold.
         </p>
       } @else if (holdingsResource.isLoading()) {
-        <p class="text-muted small">Loading your cats…</p>
+        <p class="c21-reason">Checking your cats…</p>
       } @else {
         <select
-          class="form-select"
+          id="accept-offer-cat"
           [value]="selectedInscriptionId() ?? ''"
           (change)="onCatPick($any($event.target).value)"
           data-testid="accept-offer-cat-picker">
-          <option value="">— pick the cat —</option>
+          <option value="">Choose a cat</option>
           @for (h of myHoldings(); track h.inscriptionId) {
             <option [value]="h.inscriptionId">Cat #{{ h.catNumber }}</option>
           }
         </select>
         @if (selectedHolding(); as h) {
-          <p class="text-muted small mt-2" data-testid="accept-offer-cat-detail">
-            Cat #{{ h.catNumber }} currently lives at
-            <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>.
+          <p class="c21-reason" data-testid="accept-offer-cat-detail">
+            Cat #{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
           </p>
         }
       }
     </section>
 
-    <section class="accept-offer-section" data-testid="accept-offer-floor-section">
-      <h2 class="accept-offer-section-heading">2. Minimum acceptable price <small class="text-muted">(optional)</small></h2>
-      <input
-        type="text"
-        inputmode="numeric"
-        autocomplete="off"
-        class="form-control"
-        placeholder="Leave empty — you'll see the price before signing"
-        [value]="floorPriceInput()"
-        (input)="onFloorPriceChange($any($event.target).value)"
-        data-testid="accept-offer-floor-input" />
-      <p class="text-muted small mt-1">
-        Skip this — the offer's price is shown below before you sign.
-        Only set a number if you want the app to auto-reject offers below
-        that value (e.g. paste a 100-sat lowball and see it flagged
-        instead of signing). Empty or <code>0</code> = accept any offer.
-      </p>
-    </section>
-
-    <section class="accept-offer-section" data-testid="accept-offer-paste-section">
-      <h2 class="accept-offer-section-heading">3. Paste the offer (base64 or hex)</h2>
+    <section class="c21-field" data-testid="accept-offer-paste-section">
+      <label for="accept-offer-paste">The offer</label>
       <textarea
-        rows="4"
-        class="form-control"
+        id="accept-offer-paste"
+        rows="3"
         autocomplete="off"
-        placeholder="cHNidP8BAH0CAAA…"
+        spellcheck="false"
+        placeholder="Paste the offer (cHNidP8…), or open the buyer's link"
         maxlength="262144"
         [value]="pastedOffer() ?? ''"
         (input)="onPasteChange($any($event.target).value)"
         data-testid="accept-offer-paste-textarea"></textarea>
-      <p class="text-muted small mt-1">
-        Max 256 KiB. A real CAT-21 buy-offer is under 1 KB; the cap
-        blocks malicious links with giant payloads (DoS protection).
-      </p>
     </section>
 
-    @if (state() === 'parsed' && parsedOffer(); as offer) {
-      <section class="accept-offer-section accept-offer-deal" data-testid="accept-offer-summary-section">
-        <h2 class="accept-offer-section-heading">4. Review the offer</h2>
-        <div class="accept-offer-summary">
-          <div class="accept-offer-summary-row">
-            <span class="lbl">Your cat</span>
-            <code class="short-id val" [title]="offer.catUtxo.txid + ':' + offer.catUtxo.vout">{{ offer.catUtxo.txid | shortenString }}:{{ offer.catUtxo.vout }}</code>
-          </div>
-          <div class="accept-offer-summary-row">
-            <span class="lbl">You receive</span>
-            <span class="val">{{ proceedsSats() | number }} sat</span>
-          </div>
-        </div>
-        <p class="text-muted small mt-2">
-          By signing, you'll move the cat to the buyer's receive address
-          (encoded in the offer) and earn {{ offer.pricePaidSats | number }} sat.
-          Your cat's own {{ offer.postageSats | number }} sat return in the
-          same payment output, so {{ offer.pricePaidSats + offer.postageSats | number }}
-          sat land at your payment address in total. The fee is already baked
-          into the offer, no extra cost to you.
-        </p>
+    <details data-testid="accept-offer-floor-section">
+      <summary>Advanced: a lowest price</summary>
+      <div class="c21-field">
+        <label for="accept-offer-floor">Refuse offers below (sat)</label>
+        <input
+          id="accept-offer-floor"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="Empty accepts any price"
+          [value]="floorPriceInput()"
+          (input)="onFloorPriceChange($any($event.target).value)"
+          data-testid="accept-offer-floor-input" />
+      </div>
+    </details>
+
+    @if (state() === 'parsed' && acceptProceeds(); as proceeds) {
+      <section data-testid="accept-offer-summary-section" aria-label="What you receive">
+        <app-cost-line lead="You receive" [totalSats]="proceeds.totalSats" [rows]="proceeds.rows" />
+        <p class="c21-reason accept-offer-hint">The buyer has already paid the network fee.</p>
       </section>
     } @else if (state() === 'invalid' && humanRejection(); as rej) {
-      <p class="accept-offer-alert" role="alert" data-testid="accept-offer-invalid">{{ rej }}</p>
+      <p class="c21-error" role="alert" data-testid="accept-offer-invalid">{{ rej }}</p>
     }
 
     @if (errorLine(); as err) {
-      <p class="text-danger small mt-3" role="alert" data-testid="accept-offer-error">{{ err }}</p>
+      <p class="c21-error" role="alert" data-testid="accept-offer-error">{{ err }}</p>
     }
 
     <button
       type="button"
-      class="btn btn-primary mt-3"
+      class="c21-btn"
       data-testid="accept-offer-sign-cta"
       [disabled]="!canAccept() || state() === 'accepting'"
       [attr.aria-busy]="state() === 'accepting'"
       (click)="onAcceptClick()">
       @if (state() === 'accepting') {
-        Signing and broadcasting…
+        Confirm in your wallet…
+      } @else if (acceptProceeds(); as proceeds) {
+        Accept for {{ formatSats(proceeds.totalSats) }} sat
       } @else {
-        Sign and accept offer
+        Accept offer
       }
     </button>
   }
-}
+</div>

@@ -73,7 +73,7 @@
            lock, or an unspendable output. Reasons match the action-
            row buttons below so the two Buy affordances never
            disagree. -->
-      <div class="alert alert-primary" role="status" data-testid="cat-active-listing-badge">
+      <div class="cat-listing" role="status" data-testid="cat-active-listing-badge">
         <strong>Listed for {{ listing.askSats.toLocaleString() }} sats</strong>
         on the CAT-21 orderbook.
         @if (listing.cats && listing.cats.length > 1) {
@@ -84,7 +84,7 @@
         @switch (buyButtonState()) {
           @case ('enabled') {
             <a
-              class="btn btn-primary btn-sm ms-2"
+              class="c21-btn cat-listing-buy"
               [routerLink]="['/dashboard/trade/make']"
               [queryParams]="listingBuyQueryParams()"
               data-testid="cat-active-listing-buy">
@@ -94,7 +94,7 @@
           @case ('connect') {
             <button
               type="button"
-              class="btn btn-primary btn-sm ms-2"
+              class="c21-btn cat-listing-buy"
               data-testid="cat-active-listing-buy"
               disabled
               title="Connect a wallet to buy this cat.">
@@ -104,7 +104,7 @@
           @case ('owns-it') {
             <button
               type="button"
-              class="btn btn-primary btn-sm ms-2"
+              class="c21-btn cat-listing-buy"
               data-testid="cat-active-listing-buy"
               disabled
               title="You already own this cat.">
@@ -114,7 +114,7 @@
           @case ('unknown') {
             <button
               type="button"
-              class="btn btn-primary btn-sm ms-2"
+              class="c21-btn cat-listing-buy"
               data-testid="cat-active-listing-buy"
               disabled
               title="Owner lookup unavailable — refresh in a moment.">
@@ -124,7 +124,7 @@
           @case ('stale') {
             <button
               type="button"
-              class="btn btn-primary btn-sm ms-2"
+              class="c21-btn cat-listing-buy"
               data-testid="cat-active-listing-buy"
               disabled
               title="This offer link is stale — the cat has moved since the listing was signed.">
@@ -180,7 +180,7 @@
                 @if (isOwner()) {
                   <td>
                     <a
-                      class="btn btn-primary btn-sm"
+                      class="c21-btn cat-bid-accept"
                       [routerLink]="['/dashboard/trade/accept-offer']"
                       [queryParams]="acceptBidQueryParams(bid)"
                       data-testid="cat-bids-row-accept">
@@ -202,25 +202,23 @@
            button is disabled below with the same reason as a tooltip;
            this banner is the surfaced version for screen readers and
            users who don't hover-inspect. -->
-      <div
-        class="alert alert-warning"
-        role="alert"
-        data-testid="cat-stale-offer-banner">
-        <strong>This offer link is stale.</strong> The cat has moved
-        since the seller created the link — the cat's current UTXO no
-        longer matches the one pinned in the URL. The offer is void;
-        ask the seller for a fresh link if they still want to trade.
-      </div>
+      <p class="c21-error cat-detail-line" role="alert" data-testid="cat-stale-offer-banner">
+        This link is out of date: the cat has moved since the seller made it. Ask them for a new one.
+      </p>
     }
     <!-- Action row: Sell / Buy / Send. Buttons always visible so users
          discover the features exist; disabled state carries the reason. -->
+    @if (buyButtonState() === 'connect') {
+      <!-- A disabled button has its reason in the line above it. -->
+      <p class="c21-reason cat-detail-line" data-testid="cat-actions-connect">Connect a wallet to buy, sell or send this cat.</p>
+    }
     <div class="cat-actions" role="group" aria-label="Cat actions">
 
       @switch (sellButtonState()) {
         @case ('enabled') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-sell"
             (click)="openSellModal()">
             Sell this cat
@@ -229,7 +227,7 @@
         @case ('connect') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-sell"
             disabled
             title="Connect a wallet to sell your cats.">
@@ -239,7 +237,7 @@
         @case ('not-owner') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-sell"
             disabled
             title="You don't own this cat.">
@@ -249,7 +247,7 @@
         @case ('unknown') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-sell"
             disabled
             title="Owner lookup unavailable — refresh in a moment.">
@@ -261,7 +259,7 @@
       @switch (buyButtonState()) {
         @case ('enabled') {
           <a
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-buy"
             [routerLink]="['/dashboard/trade/make']"
             [queryParams]="buyQueryParams()">
@@ -271,7 +269,7 @@
         @case ('connect') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-buy"
             disabled
             title="Connect a wallet to buy this cat.">
@@ -281,7 +279,7 @@
         @case ('owns-it') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-buy"
             disabled
             title="You already own this cat.">
@@ -291,7 +289,7 @@
         @case ('unknown') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-buy"
             disabled
             title="Owner lookup unavailable — refresh in a moment.">
@@ -301,7 +299,7 @@
         @case ('stale') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-buy"
             disabled
             title="This offer link is stale — the cat has moved since the seller created it. Ask the seller for a fresh link.">
@@ -313,7 +311,7 @@
       @switch (sendButtonState()) {
         @case ('enabled') {
           <a
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-send"
             [routerLink]="['/dashboard/transfer']"
             [queryParams]="sendQueryParams()">
@@ -323,7 +321,7 @@
         @case ('connect') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-send"
             disabled
             title="Connect a wallet to send your cats.">
@@ -333,7 +331,7 @@
         @case ('not-owner') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-send"
             disabled
             title="You don't own this cat.">
@@ -343,7 +341,7 @@
         @case ('unknown') {
           <button
             type="button"
-            class="btn btn-primary fw-bold"
+            class="c21-btn"
             data-testid="cat-action-send"
             disabled
             title="Owner lookup unavailable — refresh in a moment.">
@@ -445,7 +443,7 @@
       <div class="permalink-actions mt-3">
         <button
           type="button"
-          class="btn btn-primary fw-bold"
+          class="c21-btn"
           data-testid="sell-modal-copy-permalink"
           (click)="onCopyPermalinkClick()">
           @if (copyStatus() === 'copied') { Copied! } @else { Copy link }

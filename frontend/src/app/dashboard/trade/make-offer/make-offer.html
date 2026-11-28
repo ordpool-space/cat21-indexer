@@ -1,431 +1,264 @@
-<h1 data-testid="make-offer-heading">Make a buy-offer</h1>
+<!-- One column in the order of HQ FORM-CONCEPT.md "Anatomy": title and one
+     sentence, the cat, the seller's address and the price, fee rate, cost
+     line, at most one notice, the button. -->
+<div class="c21-form">
+  <header>
+    <h1 data-testid="make-offer-heading">Make an offer</h1>
+    <p class="c21-lede">Name your price for a cat. Nothing leaves your wallet until the seller accepts.</p>
+    <p class="c21-lede"><a routerLink="/dashboard/trade">← Back to trade</a></p>
+  </header>
 
-<p class="mb-3">
-  <a routerLink="/dashboard/trade">← Back to trade</a>
-</p>
-
-@if (showRespondingToAskBanner()) {
-  <div class="responding-to-ask-banner" role="status" data-testid="responding-to-ask-banner">
-    <strong>You're responding to a seller's ask.</strong>
-    <span>
-      The cat number + price below came from the seller's shared link.
-      Adjust freely — this is your offer, and the seller can accept or
-      ignore it.
-    </span>
-  </div>
-}
-
-@if (staleOffer()) {
-  <!-- URL brought a `catTxid`/`catVout` intent-lock; the on-chain
-       lookup returned a different outpoint. The cat has moved since
-       the seller minted the link — either the seller already sold it,
-       or someone else did, or the seller transferred it. Their sell
-       intent no longer applies to the cat's current UTXO. The Create
-       Offer button is disabled via `canCreateOffer()`. -->
-  <div class="alert alert-warning" role="alert" data-testid="stale-offer-banner">
-    <strong>This offer link is stale.</strong>
-    <span>
-      The cat has moved since the seller created this link — its
-      current UTXO no longer matches the one the offer was pinned
-      to. The offer is void; ask the seller for a fresh link if
-      they still want to trade.
-    </span>
-  </div>
-}
-
-@if (!connectedWallet()) {
-  <div class="connect-card" data-testid="make-offer-cta">
-    <h2>Connect your wallet to make an offer</h2>
-    <p class="mb-3">
-      Name your price for a cat you want. You sign now, but nothing
-      leaves your wallet until the seller says yes. They accept, the
-      cat's yours; they pass, your sats stay put.
+  @if (showRespondingToAskBanner()) {
+    <p class="c21-reason" role="status" data-testid="responding-to-ask-banner">
+      You're responding to a seller's ask: the cat and the price come from their link. Change them freely.
     </p>
-    <app-wallet-connect [capability]="offerCreateCapability" />
-  </div>
-} @else if (walletBlocksOffer()) {
-  <div class="connect-card" data-testid="make-offer-blocked">
-    <h2>This wallet can't create offers</h2>
-    @if (connectedWallet(); as wallet) {
-      <app-wallet-capability-notice [wallet]="wallet.type" [capability]="offerCreateCapability" />
-    }
-  </div>
-} @else {
-  @if (state() === 'success' && offerArtifact(); as artifact) {
-    <section class="make-offer-section" data-testid="make-offer-success">
-      <h2>✓ Offer ready to share</h2>
-      <p class="text-muted small">
-        Send the accept-link below to the seller. One click opens their
-        wallet, shows them the deal, and they sign. Chat, email, tweet,
-        QR — any channel works.
-      </p>
+  }
+
+  @if (staleOffer()) {
+    <!-- The link pinned a cat outpoint and the lookup returned another: the cat
+         has moved since the seller made the link, so their ask no longer
+         applies. The button is disabled via canCreateOffer(). -->
+    <p class="c21-error" role="alert" data-testid="stale-offer-banner">
+      This link is out of date: the cat has moved since the seller made it. Ask them for a new one.
+    </p>
+  }
+
+  @if (!connectedWallet()) {
+    <div class="connect-card" data-testid="make-offer-cta">
+      <p>Connect the wallet you want to pay from.</p>
+      <app-wallet-connect [capability]="offerCreateCapability" />
+    </div>
+  } @else if (walletBlocksOffer()) {
+    <div class="connect-card" data-testid="make-offer-blocked">
+      <p><strong>This wallet can't create offers.</strong></p>
+      @if (connectedWallet(); as wallet) {
+        <app-wallet-capability-notice [wallet]="wallet.type" [capability]="offerCreateCapability" />
+      }
+    </div>
+  } @else if (state() === 'success' && offerArtifact(); as artifact) {
+    <div class="c21-success" data-testid="make-offer-success">
+      <h2>✓ Your offer is ready</h2>
+      <p>Send this link to the seller. They open it, check the deal and sign.</p>
 
       @if (shareableUrl(); as url) {
-        <label class="form-label mt-3" for="make-offer-shareable-url">Accept-link (send this to the seller)</label>
-        <input
-          id="make-offer-shareable-url"
-          type="text"
-          class="form-control"
-          readonly
-          [value]="url"
-          data-testid="make-offer-shareable-url-input" />
-        <button
-          type="button"
-          class="btn btn-primary mt-2"
-          (click)="onCopyShareableUrlClick()"
-          data-testid="make-offer-copy-url-cta">
-          {{ copiedUrl() ? '✓ Copied — send this to the seller' : 'Copy accept-link' }}
+        <div class="c21-field">
+          <label for="make-offer-shareable-url">Link for the seller</label>
+          <input id="make-offer-shareable-url" type="text" readonly [value]="url" data-testid="make-offer-shareable-url-input" />
+        </div>
+        <button type="button" class="c21-btn" (click)="onCopyShareableUrlClick()" data-testid="make-offer-copy-url-cta">
+          {{ copiedUrl() ? '✓ Copied' : 'Copy link' }}
         </button>
       }
 
-      <details class="mt-4">
-        <summary class="text-muted small" style="cursor: pointer;">
-          Prefer the raw offer text? (advanced: for wallets that don't handle the URL)
-        </summary>
-        <label class="form-label mt-2" for="make-offer-artifact">Offer text (base64)</label>
-        <textarea
-          id="make-offer-artifact"
-          class="form-control"
-          rows="4"
-          readonly
-          [value]="artifact.base64"
-          data-testid="make-offer-artifact-textarea"></textarea>
-        <button
-          type="button"
-          class="btn btn-outline-secondary mt-2"
-          (click)="onCopyArtifactClick()"
-          data-testid="make-offer-copy-artifact-cta">
+      <!-- Post to the CAT-21 Bazaar: the same signed offer, published so any
+           current owner of the cat can accept and broadcast it. -->
+      <p class="make-offer-bazaar">
+        <button type="button" class="c21-link" [disabled]="!canPostToBazaar()" (click)="onPostToBazaarClick()" data-testid="make-offer-post-bazaar-cta">
+          @switch (bidPublishState()) {
+            @case ('idle') { Or post it to the Bazaar }
+            @case ('fetching-bundle') { Checking the cat… }
+            @case ('posting') { Posting… }
+            @case ('success') { ✓ Posted to the Bazaar }
+            @case ('error') { Try posting again }
+          }
+        </button>
+      </p>
+      @if (connectedWallet() && !walletCanSignMessage()) {
+        <p class="c21-reason" data-testid="make-offer-bazaar-no-signmessage">
+          This wallet can't sign a message, so it can't post to the Bazaar. Send the link instead.
+        </p>
+      }
+      @if (bidPublishState() === 'success' && bidPublishedRow(); as row) {
+        <p role="status" data-testid="make-offer-post-bazaar-success">
+          Your bid on cat #{{ row.headlineCatNumber }} for {{ formatSats(row.bidSats) }} sat is on the Bazaar.
+        </p>
+      }
+      @if (bidPublishState() === 'error' && bidPublishError(); as err) {
+        <p class="c21-error" role="alert" data-testid="make-offer-post-bazaar-error">
+          Couldn't post to the Bazaar: {{ err.detail || err.code }}
+        </p>
+      }
+
+      <details>
+        <summary>The raw offer, for wallets that can't open the link</summary>
+        <div class="c21-field">
+          <label for="make-offer-artifact">Offer (base64)</label>
+          <textarea id="make-offer-artifact" rows="4" readonly [value]="artifact.base64" data-testid="make-offer-artifact-textarea"></textarea>
+        </div>
+        <button type="button" class="c21-link" (click)="onCopyArtifactClick()" data-testid="make-offer-copy-artifact-cta">
           {{ copiedPsbt() ? '✓ Copied' : 'Copy offer' }}
         </button>
       </details>
 
-      <!-- Post to the CAT-21 Bazaar (X.5).
-           Same PSBT bytes, different transport. Instead of DMing the
-           seller, publish to the marketplace so ANY current owner of
-           the cat UTXO can accept + broadcast. The seller can outbid
-           between now and accept (FOMO).  -->
-      <div class="make-offer-bazaar mt-4">
-        <hr>
-        <h3 class="h6">Or post it to the Bazaar</h3>
-        <p class="text-muted small">
-          Every open bid on this cat is visible to the current owner
-          and to anyone else the cat has already changed hands to. If
-          someone else outbids you, you can post a higher price. If the
-          current owner clicks Accept, they countersign and broadcast.
-        </p>
-        <button
-          type="button"
-          class="btn btn-primary"
-          [disabled]="!canPostToBazaar()"
-          (click)="onPostToBazaarClick()"
-          data-testid="make-offer-post-bazaar-cta">
-          @switch (bidPublishState()) {
-            @case ('idle') { Post to the Bazaar }
-            @case ('fetching-bundle') { Checking the cat's current bundle… }
-            @case ('posting') { Posting… }
-            @case ('success') { ✓ Posted to the Bazaar }
-            @case ('error') { Retry }
-          }
-        </button>
-        @if (connectedWallet() && !walletCanSignMessage()) {
-          <p class="text-muted small mt-2" data-testid="make-offer-bazaar-no-signmessage">
-            This wallet can't sign a message (watch-only, or signMessage isn't supported for it),
-            so it can't post to the Bazaar. Share the offer link above with the owner instead.
-          </p>
-        }
-        @if (bidPublishState() === 'success' && bidPublishedRow(); as row) {
-          <div class="alert alert-success mt-2" role="status" data-testid="make-offer-post-bazaar-success">
-            Your bid is live on the Bazaar for <strong>cat #{{ row.headlineCatNumber }}</strong>
-            at <strong>{{ row.bidSats.toLocaleString() }} sats</strong>.
-          </div>
-        }
-        @if (bidPublishState() === 'error' && bidPublishError(); as err) {
-          <div class="alert alert-danger mt-2" role="alert" data-testid="make-offer-post-bazaar-error">
-            <strong>Couldn't post to the Bazaar.</strong>
-            <div class="small">{{ err.detail || err.code }}</div>
-          </div>
-        }
-      </div>
-
-      <button
-        type="button"
-        class="btn btn-outline-primary mt-3"
-        (click)="onResetClick()"
-        data-testid="make-offer-another-cta">
-        Make another offer
-      </button>
-    </section>
+      <p><button type="button" class="c21-link" (click)="onResetClick()" data-testid="make-offer-another-cta">Make another offer</button></p>
+    </div>
   } @else if (state() === 'loading-utxos') {
-    <p aria-live="polite" data-testid="make-offer-loading">Loading your funding UTXOs…</p>
+    <p class="c21-reason" aria-live="polite" data-testid="make-offer-loading">Checking your coins…</p>
   } @else {
-    <section class="make-offer-section" data-testid="make-offer-target-section">
-      <h2 class="make-offer-section-heading">1. Which cat do you want to buy?</h2>
-      <p class="text-muted small">
-        Type the cat number. We look up the seller's current address
-        and the cat's on-chain location automatically.
-      </p>
-
-      <div class="d-flex gap-2 align-items-end make-offer-lookup-row">
-        <div class="flex-grow-1">
-          <label class="form-label" for="make-offer-cat-number">Cat number</label>
-          <input
-            id="make-offer-cat-number"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            class="form-control"
-            placeholder="e.g. 42"
-            [value]="draft().catNumberInput"
-            (input)="onCatNumberChange($any($event.target).value)"
-            data-testid="make-offer-cat-number-input" />
-        </div>
+    <section class="c21-field" data-testid="make-offer-target-section">
+      <label for="make-offer-cat-number">Cat number</label>
+      <div class="make-offer-lookup-row">
+        <input
+          id="make-offer-cat-number"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="e.g. 42"
+          [value]="draft().catNumberInput"
+          (input)="onCatNumberChange($any($event.target).value)"
+          data-testid="make-offer-cat-number-input" />
         <button
           type="button"
-          class="btn btn-outline-primary"
+          class="c21-btn make-offer-lookup-btn"
           (click)="onLookupCatClick()"
           [disabled]="lookupState() === 'loading' || !draft().catNumberInput.trim()"
           data-testid="make-offer-lookup-cta">
-          @if (lookupState() === 'loading') {
-            Looking up…
-          } @else {
-            Look up cat
-          }
+          @if (lookupState() === 'loading') { Looking up… } @else { Look up }
         </button>
       </div>
-
       @if (lookupState() === 'ready' && resolvedSellerAddress(); as sellerAddr) {
-        <p class="text-success small mt-2" data-testid="make-offer-resolved">
-          ✓ Found. This cat currently lives at ordinals address
-          <code>{{ sellerAddr }}</code>. This is <strong>not</strong>
-          the seller's payment address — payments go to a different
-          address the seller controls; ask them for it, or click their
-          Buy-this-cat link which prefills it below.
+        <p class="c21-reason" data-testid="make-offer-resolved">
+          ✓ Found. Its owner is <code class="short-id" [title]="sellerAddr">{{ sellerAddr | shortenString }}</code>; the seller's payment address is a different one.
         </p>
       } @else if (lookupState() === 'error' && lookupError(); as err) {
-        <p class="text-danger small mt-2" data-testid="make-offer-lookup-error">{{ err }}</p>
+        <p class="c21-error" data-testid="make-offer-lookup-error">{{ err }}</p>
       }
     </section>
 
-    <section class="make-offer-section" data-testid="make-offer-deal-section">
-      <h2 class="make-offer-section-heading">2. The deal</h2>
-      <label class="form-label" for="make-offer-seller-payment">
-        Seller's payment address
-        @if (draft().sellerPaymentAddressInput) {
-          <small class="text-muted">— prefilled from the seller's ask link</small>
-        } @else {
-          <small class="text-muted">— ask the seller for their payment address (bc1q… / 3… / bc1p…)</small>
-        }
-      </label>
+    <section class="c21-field" data-testid="make-offer-deal-section">
+      <label for="make-offer-seller-payment">Seller's payment address</label>
       <input
         id="make-offer-seller-payment"
         type="text"
         autocomplete="off"
-        class="form-control mb-2"
-        placeholder="bc1q… or 3… or bc1p…"
+        spellcheck="false"
+        placeholder="bc1q…"
         [value]="draft().sellerPaymentAddressInput"
         (input)="onSellerPaymentAddressChange($any($event.target).value)"
         data-testid="make-offer-seller-payment-input" />
+      <p class="c21-reason make-offer-hint">
+        @if (draft().sellerPaymentAddressInput) { From the seller's link. } @else { Ask the seller for it. }
+      </p>
+    </section>
 
-      <label class="form-label" for="make-offer-price">Your offer price (sats)</label>
+    <section class="c21-field">
+      <label for="make-offer-price">Your price (sat)</label>
       <input
         id="make-offer-price"
         type="text"
         inputmode="numeric"
         autocomplete="off"
-        class="form-control"
         placeholder="e.g. 100000"
         [value]="draft().priceSatsInput"
         (input)="onPriceSatsChange($any($event.target).value)"
         data-testid="make-offer-price-input" />
-      <p class="text-muted small mt-1">
-        Ordinal theory keeps the cat's sats with the cat: the seller's
-        payment output carries back the cat's own UTXO value, so they
-        receive your price <em>plus</em> the cat's current value. You fund
-        price + cat value + fee. Standard ord-style accounting.
-      </p>
     </section>
 
-    <section class="make-offer-section" data-testid="make-offer-fee-section">
-      <h2 class="make-offer-section-heading">3. Pick a fee rate</h2>
+    <section data-testid="make-offer-fee-section" aria-label="Fee rate">
       <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
     </section>
 
-    <section class="make-offer-section" data-testid="make-offer-funding-picker-section">
-      @switch (buyerExpertCause()) {
-        @case ('named-assets') {
-          <div class="alert alert-warning small" data-testid="make-offer-funding-expert-required"
-               data-cause="named-assets">
-            <p class="mb-1" data-testid="make-offer-funding-expert-required-text">
-              ⚠ None of your content-clean coins can cover price + cat value +
-              fee. Your wallet keeps assets and payments on one address, and the
-              coin that would cover the offer carries the assets below. Expand
-              <strong>Funding source</strong> below and pick a coin deliberately,
-              or add a plain payment UTXO to your wallet. Spending it moves those
-              assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
-            </p>
-            @if (buyerExpertAssets(); as assets) {
-              <app-funding-asset-list [assets]="assets" testidPrefix="make-offer-funding-expert-required" />
-            }
-          </div>
-        }
-        @case ('unnamed-assets') {
-          <p class="alert alert-warning small" data-testid="make-offer-funding-expert-required"
-             data-cause="unnamed-assets">
-            <span data-testid="make-offer-funding-expert-required-text">
-              ⚠ None of your content-clean coins can cover price + cat value +
-              fee. The coins that can carry assets the scan could not name, so we
-              can't tell you what the offer would give away. Expand
-              <strong>Funding source</strong> below and pick a coin only if you
-              know what it holds, or add a plain payment UTXO to your wallet.
-              Spending such a coin moves its assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
-            </span>
+    @if (offerCost(); as cost) {
+      <section data-testid="make-offer-summary-section" aria-label="Cost">
+        <app-cost-line [totalSats]="cost.totalSats" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
+        @if (sellerReceivesSats(); as sellerGets) {
+          <p class="c21-reason make-offer-hint" data-testid="make-offer-seller-receives">
+            The seller receives {{ formatSats(sellerGets) }} sat at <code>{{ sellerPaymentAddress() }}</code>
           </p>
         }
-        @case ('unknown-content') {
-          <p class="alert alert-warning small" data-testid="make-offer-funding-expert-required"
-             data-cause="unknown-content">
-            <span data-testid="make-offer-funding-expert-required-text">
-              ⚠ None of your content-clean coins can cover price + cat value +
-              fee, and we couldn't check the coins that can for ordinal-bound
-              assets. Expand <strong>Funding source</strong> below and pick a
-              coin deliberately, or add a plain payment UTXO to your wallet.
-            </span>
-          </p>
-        }
-      }
-      @if (buyerNoticeAssets(); as assets) {
-        <div class="alert alert-warning small" data-testid="make-offer-asset-notice">
-          <p class="mb-1">
-            <strong>Heads up.</strong> The only coin that can cover this offer
-            carries an on-chain asset. When the seller accepts, the offer spends
-            it, and the asset leaves the coin: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. You can go ahead, or send a
-            plain payment UTXO to your wallet first to keep it.
-          </p>
-          <app-funding-asset-list [assets]="assets" testidPrefix="make-offer-asset-notice" />
-        </div>
-      }
-      @if (droppedSelection(); as dropped) {
-        <p class="alert alert-warning small" role="status" data-testid="make-offer-dropped-selection"
-           [attr.data-reason]="dropped.reason">
-          <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
-        </p>
-      }
-      @if (fundingReconfirm(); as reason) {
-        <div class="alert alert-warning small" role="alert" data-testid="make-offer-funding-reconfirm">
-          {{ reason }} Nothing was sent and nothing was signed. What is listed
-          below is what would be spent now; press the button again to confirm
-          it, or pick another coin.
-        </div>
-      }
-      @if (fundingPreviewRetry(); as hint) {
-        <div class="alert alert-info small" role="status" data-testid="make-offer-funding-preview-retry">
-          {{ hint }}
-        </div>
-      }
-      <details [open]="buyerFundingExpertRequired() || buyerAssetNotice() || !!droppedSelection()">
-        <summary class="make-offer-section-heading" style="cursor: pointer;">
-          Funding source <small class="text-muted">— we auto-pick the safest; expand to review or override</small>
-        </summary>
-        <p class="text-muted small mt-2">
-          Your buy-offer commits one or more of your UTXOs to the buyer's side
-          of the trade. UTXOs flagged as <em>asset found</em> hold an
-          inscription, rune, CAT-21 cat, or rare sat. Spending one moves
-          that asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Review before creating the offer.
-        </p>
+      </section>
+    }
+
+    <section data-testid="make-offer-funding-picker-section" aria-label="Coins">
+      <details class="coin-list-panel" [open]="coinListOpen()">
+        <summary>Choose a coin</summary>
         <app-utxo-picker
           [utxos]="fundingUtxos()"
           [selected]="resolvedFundingUtxo()"
           [feeByOutpoint]="feeByOutpoint()"
           [recommendedOutpoint]="recommendedOutpoint()"
+          [bestFitOutpoint]="bestFitOutpoint()"
           [minScanValueSat]="fundingRequirementSats()"
+          [feeRate]="feeRate()"
           [rescan]="rescanCoin"
           (selectionChange)="onFundingUtxoSelectionChange($event)"
           data-testid="make-offer-funding-picker" />
       </details>
     </section>
 
-    @if (simulation(); as sim) {
-      <section class="make-offer-section make-offer-confirm" data-testid="make-offer-summary-section">
-        <h2 class="make-offer-section-heading">4. Confirm</h2>
-        <p class="text-warning small mb-2">
-          <strong>Read carefully.</strong> Your wallet is about to sign
-          an offer that pays these sats to this address. Once signed, the
-          seller can broadcast it any time.
+    <!-- The line directly above the button: at most one notice or reason. -->
+    @switch (buyerExpertCause()) {
+      @case ('named-assets') {
+        @if (buyerExpertAssets(); as assets) {
+          <app-funding-notice data-testid="make-offer-funding-expert-required" data-cause="named-assets"
+                              [assets]="assets" testidPrefix="make-offer-funding-expert-required"
+                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+        }
+      }
+      @case ('unnamed-assets') {
+        <p class="c21-reason" data-testid="make-offer-funding-expert-required" data-cause="unnamed-assets">
+          <span data-testid="make-offer-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
         </p>
-        <div class="make-offer-summary">
-          @if (targetCat(); as target) {
-            <div class="make-offer-summary-row">
-              <span class="lbl">You're buying</span>
-              <span class="val">Cat #{{ target.catNumber }}</span>
-            </div>
-          }
-          <div class="make-offer-summary-row make-offer-summary-row-emph">
-            <span class="lbl">Payment goes to</span>
-            <code class="val">{{ sellerPaymentAddress() }}</code>
-          </div>
-          @if (resolvedSellerAddress(); as resolved) {
-            @if (resolved !== sellerPaymentAddress()) {
-              <p class="text-danger small mt-1" data-testid="make-offer-address-override-warning">
-                ⚠ This differs from the cat's current owner address
-                (<code>{{ resolved }}</code>). Only continue if you're
-                sure you want to pay a different address.
-              </p>
-            }
-          }
-          <div class="make-offer-summary-row">
-            <span class="lbl">You're paying</span>
-            <span class="val">{{ priceSats() | number }} sat</span>
-          </div>
-          @if (sellerReceivesSats(); as sellerGets) {
-            <div class="make-offer-summary-row" data-testid="make-offer-seller-receives">
-              <span class="lbl">Seller receives</span>
-              <span class="val">{{ sellerGets | number }} sat <small class="text-muted">(price + cat value)</small></span>
-            </div>
-          }
-          @if (resolvedFundingUtxo(); as funding) {
-            <div class="make-offer-summary-row">
-              <span class="lbl">Funding UTXO</span>
-              <code class="short-id val" data-testid="make-offer-summary-funding" [title]="funding.txid + ':' + funding.vout">{{ funding.txid | shortenString }}:{{ funding.vout }}</code>
-            </div>
-          }
-          <div class="make-offer-summary-row">
-            <span class="lbl">Miner fee</span>
-            <span class="val">{{ sim.feeSats | number }} sat</span>
-          </div>
-          <div class="make-offer-summary-row">
-            <span class="lbl">Cat lands at</span>
-            <code class="val">{{ buyerReceiveAddress() }}</code>
-          </div>
-          <div class="make-offer-summary-row">
-            <span class="lbl">Change back to you</span>
-            <span class="val">{{ sim.changeSats | number }} sat</span>
-          </div>
-        </div>
-      </section>
-    } @else if (insufficient()) {
-      <p class="text-warning small mt-3" data-testid="make-offer-insufficient">
-        Not enough funds in your payment address to cover the price + fee at this rate.
+      }
+      @case ('unknown-content') {
+        <p class="c21-reason" data-testid="make-offer-funding-expert-required" data-cause="unknown-content">
+          <span data-testid="make-offer-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
+        </p>
+      }
+    }
+    @if (buyerNoticeAssets(); as assets) {
+      <app-funding-notice data-testid="make-offer-asset-notice" [assets]="assets" testidPrefix="make-offer-asset-notice"
+                          actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+    }
+    @if (droppedSelection(); as dropped) {
+      <p class="c21-reason" role="status" data-testid="make-offer-dropped-selection" [attr.data-reason]="dropped.reason">
+        <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
+      </p>
+    }
+    @if (fundingReconfirm(); as reason) {
+      <p class="c21-reason" role="alert" data-testid="make-offer-funding-reconfirm">
+        {{ reason }} Nothing was signed. Press the button again to confirm, or pick another coin.
+      </p>
+    }
+    @if (fundingPreviewRetry(); as hint) {
+      <p class="c21-reason" role="status" data-testid="make-offer-funding-preview-retry">{{ hint }}</p>
+    }
+    @if (resolvedSellerAddress(); as resolved) {
+      @if (offerCost() && resolved !== sellerPaymentAddress()) {
+        <p class="c21-reason" data-testid="make-offer-address-override-warning">
+          ⚠ The payment goes to an address other than the cat's owner (<code class="short-id" [title]="resolved">{{ resolved | shortenString }}</code>). Check it is the seller's.
+        </p>
+      }
+    }
+    @if (!simulation() && insufficient()) {
+      <p class="c21-reason" data-testid="make-offer-insufficient">
+        Not enough bitcoin in your payment address for the price and the fee at this rate.
       </p>
     }
 
     @if (errorMessage(); as err) {
-      <p class="text-danger small mt-3" role="alert" data-testid="make-offer-error">{{ err }}</p>
+      <p class="c21-error" role="alert" data-testid="make-offer-error">{{ err }}</p>
     }
-
-    <app-single-address-note />
 
     <button
       type="button"
-      class="btn btn-primary mt-3"
+      class="c21-btn"
       data-testid="make-offer-cta"
       [disabled]="!canCreateOffer() || state() === 'creating'"
       [attr.aria-busy]="state() === 'creating'"
       (click)="onCreateOfferClick()">
       @if (state() === 'creating') {
-        Signing offer…
+        Confirm in your wallet…
+      } @else if (offerCost(); as cost) {
+        Sign offer for {{ formatSats(cost.totalSats) }} sat
       } @else {
-        Sign and create offer
+        Sign offer
       }
     </button>
+    @if (offerCost()) {
+      <p class="c21-reason make-offer-hint">Once you sign, the seller can complete the sale at any time.</p>
+    }
+
+    <app-single-address-note />
   }
-}
+</div>

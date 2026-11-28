@@ -1,5 +1,3 @@
-<h1 data-testid="transfer-heading">Transfer a cat</h1>
-
 <!-- Test-only debug marker exposing the orchestrator's writable-signal
      state so e2e specs can attribute a stuck "button disabled" state
      precisely. Zero display cost; the attributes are all data-*. -->
@@ -18,251 +16,180 @@
   [attr.data-wallet-type]="connectedWallet()?.type ?? ''"
   style="display: none;"></span>
 
-@if (!connectedWallet()) {
-  <div class="connect-card" data-testid="transfer-cta">
-    <h2>Connect your wallet to transfer a cat</h2>
-    <p class="mb-3">
-      Send one of your cats to another address. You'll need a few spare
-      sats in your wallet to cover the network fee, on top of the cat
-      itself.
-    </p>
-    <app-wallet-connect [capability]="transferCapability" />
-  </div>
-} @else {
-  @if (state() === 'loading-utxos' || holdingsResource.isLoading()) {
-    <p aria-live="polite" data-testid="transfer-loading">Loading your cats and funding UTXOs…</p>
+<!-- One column in the order of HQ FORM-CONCEPT.md "Anatomy": title and one
+     sentence, the cat and the recipient, fee rate, cost line, at most one
+     notice, the button. -->
+<div class="c21-form">
+  <header>
+    <h1 data-testid="transfer-heading">Send a cat</h1>
+    <p class="c21-lede">Send one of your cats to another address. You pay only the network fee.</p>
+  </header>
+
+  @if (!connectedWallet()) {
+    <div class="connect-card" data-testid="transfer-cta">
+      <p>Connect the wallet that holds the cat.</p>
+      <app-wallet-connect [capability]="transferCapability" />
+    </div>
+  } @else if (state() === 'loading-utxos' || holdingsResource.isLoading()) {
+    <p class="c21-reason" aria-live="polite" data-testid="transfer-loading">Checking your cats and coins…</p>
   } @else if (state() === 'success' && safeSuccessTxId(); as txid) {
-    <section class="transfer-section" data-testid="transfer-success">
-      <h2>✓ Cat transferred</h2>
-      <p>Broadcast tx: <a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid" class="short-id">{{ txid | shortenString }}</a></p>
-      <p>
-        It usually takes one block (~10 min) for the new owner to see
-        the cat in their wallet via ord.
-      </p>
-      <button type="button" class="btn btn-primary" (click)="onResetClick()" data-testid="transfer-another-cta">
-        Transfer another cat
-      </button>
-    </section>
+    <div class="c21-success" data-testid="transfer-success">
+      <h2>✓ Your cat is on its way</h2>
+      <p>The new owner sees it once a block confirms the transaction.</p>
+      <p><a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid" class="short-id">↗ {{ txid | shortenString }}</a></p>
+      <p><button type="button" class="c21-link" (click)="onResetClick()" data-testid="transfer-another-cta">Send another cat</button></p>
+    </div>
   } @else {
-    <section class="transfer-section" data-testid="transfer-cat-section">
-      <h2 class="transfer-section-heading">1. Pick the cat you want to send</h2>
+    <section class="c21-field" data-testid="transfer-cat-section">
+      <label for="transfer-cat">Cat</label>
       @if (urlCatOutpoint(); as fromUrl) {
         <!-- Deep-link supplied the cat outpoint, but it is untrusted: only
              pre-select it once the wallet's holdings confirm you hold it. A
              link to a cat you don't hold must SAY so rather than leave the
-             Transfer button silently disabled. -->
-        @if (urlCatHolding()) {
-          <p class="text-muted small" data-testid="transfer-cat-from-url">
-            Cat outpoint <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
-            pre-selected from the deep-link.
+             button silently disabled. -->
+        @if (urlCatHolding(); as held) {
+          <p class="c21-reason" data-testid="transfer-cat-from-url">
+            Cat #{{ held.catNumber }}, at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
           </p>
         } @else if (urlCatOwnedResource.isLoading()) {
-          <p class="text-muted small" data-testid="transfer-cat-url-loading">
-            Resolving cat outpoint <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>&hellip;
+          <p class="c21-reason" data-testid="transfer-cat-url-loading">
+            Looking up <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>&hellip;
           </p>
         } @else {
-          <p class="text-danger small" data-testid="transfer-cat-url-notfound">
-            Cat outpoint <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code> isn't held
-            by your wallet. You can only transfer a cat you currently hold.
+          <p class="c21-error" data-testid="transfer-cat-url-notfound">
+            Your wallet does not hold the cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>.
           </p>
         }
       } @else if (myHoldings().length === 0) {
-        <p class="text-muted small" data-testid="transfer-no-cats">
-          We didn't find any cats at this wallet's ordinals address.
-          Mint one first, or connect a different wallet.
+        <p class="c21-reason" data-testid="transfer-no-cats">
+          No cats at this wallet's ordinals address. Mint one first, or connect another wallet.
         </p>
       } @else {
         <select
-          class="form-select"
+          id="transfer-cat"
           [value]="selectedInscriptionId() ?? ''"
           (change)="onCatPick($any($event.target).value)"
           data-testid="transfer-cat-picker">
-          <option value="">— pick a cat —</option>
+          <option value="">Choose a cat</option>
           @for (h of myHoldings(); track h.inscriptionId) {
             <option [value]="h.inscriptionId">Cat #{{ h.catNumber }}</option>
           }
         </select>
         @if (selectedHolding(); as h) {
-          <p class="text-muted small mt-2" data-testid="transfer-cat-detail">
-            Cat #{{ h.catNumber }} currently lives at
-            <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>.
+          <p class="c21-reason transfer-cat-detail" data-testid="transfer-cat-detail">
+            Cat #{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
           </p>
         }
       }
     </section>
 
-    <section class="transfer-section" data-testid="transfer-recipient-section">
-      <h2 class="transfer-section-heading">2. Where is it going?</h2>
-      <label class="form-label" for="transfer-recipient">Recipient address</label>
+    <section class="c21-field" data-testid="transfer-recipient-section">
+      <label for="transfer-recipient">Recipient address</label>
       <input
         id="transfer-recipient"
-        class="form-control"
         [class.is-invalid]="recipientStatus() === 'invalid'"
         type="text"
         autocomplete="off"
-        placeholder="bc1p… or bc1q… or 1… or 3…"
+        spellcheck="false"
+        placeholder="bc1p…"
         [value]="recipientInput()"
         (input)="onRecipientChange($any($event.target).value)"
         data-testid="transfer-recipient-input" />
       @if (recipientStatus() === 'invalid') {
-        <p class="text-danger small mt-1" data-testid="transfer-recipient-invalid">
-          Not a valid Bitcoin address — check for typos and that you're not pasting a testnet address.
+        <p class="c21-error" data-testid="transfer-recipient-invalid">
+          Not a Bitcoin address. Check for typos.
         </p>
       }
     </section>
 
-    <section class="transfer-section" data-testid="transfer-fee-section">
-      <h2 class="transfer-section-heading">3. Pick a fee rate</h2>
+    <section data-testid="transfer-fee-section" aria-label="Fee rate">
       <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
     </section>
 
-    <section class="transfer-section" data-testid="transfer-funding-picker-section">
-      @switch (expertCause()) {
-        @case ('named-assets') {
-          <div class="alert alert-warning small" data-testid="transfer-funding-expert-required"
-               data-cause="named-assets">
-            <p class="mb-1" data-testid="transfer-funding-expert-required-text">
-              ⚠ None of your content-clean coins can cover the miner fee. Your
-              wallet keeps assets and payments on one address, and the coin that
-              would cover the fee carries the assets below. Expand
-              <strong>Funding source</strong> below and pick a coin deliberately,
-              or add a plain payment UTXO to your wallet. Spending it moves those
-              assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
-            </p>
-            @if (expertAssets(); as assets) {
-              <app-funding-asset-list [assets]="assets" testidPrefix="transfer-funding-expert-required" />
-            }
-          </div>
-        }
-        @case ('unnamed-assets') {
-          <p class="alert alert-warning small" data-testid="transfer-funding-expert-required"
-             data-cause="unnamed-assets">
-            <span data-testid="transfer-funding-expert-required-text">
-              ⚠ None of your content-clean coins can cover the miner fee. The
-              coins that can carry assets the scan could not name, so we can't
-              tell you what the transfer would give away. Expand
-              <strong>Funding source</strong> below and pick a coin only if you
-              know what it holds, or add a plain payment UTXO to your wallet.
-              Spending such a coin moves its assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
-            </span>
-          </p>
-        }
-        @case ('unknown-content') {
-          <p class="alert alert-warning small" data-testid="transfer-funding-expert-required"
-             data-cause="unknown-content">
-            <span data-testid="transfer-funding-expert-required-text">
-              ⚠ None of your content-clean coins can cover the miner fee, and we
-              couldn't check the coins that can for ordinal-bound assets. Expand
-              <strong>Funding source</strong> below and pick a coin deliberately,
-              or add a plain payment UTXO to your wallet.
-            </span>
-          </p>
-        }
-      }
-      @if (noticeAssets(); as assets) {
-        <div class="alert alert-warning small" data-testid="transfer-asset-notice">
-          <p class="mb-1">
-            <strong>Heads up.</strong> The only coin that can cover the fee
-            carries an on-chain asset. Transferring spends it, and the asset
-            leaves the coin: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. You can go ahead, or send a plain
-            payment UTXO to your wallet first to keep it.
-          </p>
-          <app-funding-asset-list [assets]="assets" testidPrefix="transfer-asset-notice" />
-        </div>
-      }
-      @if (droppedSelection(); as dropped) {
-        <p class="alert alert-warning small" role="status" data-testid="transfer-dropped-selection"
-           [attr.data-reason]="dropped.reason">
-          <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
-        </p>
-      }
-      @if (fundingReconfirm(); as reason) {
-        <div class="alert alert-warning small" role="alert" data-testid="transfer-funding-reconfirm">
-          {{ reason }} Nothing was sent and nothing was signed. What is listed
-          below is what would be spent now; press Transfer again to confirm it,
-          or pick another coin.
-        </div>
-      }
-      @if (fundingPreviewRetry(); as hint) {
-        <div class="alert alert-info small" role="status" data-testid="transfer-funding-preview-retry">
-          {{ hint }}
-        </div>
-      }
-      <details [open]="fundingExpertRequired() || assetNotice() || !!droppedSelection()">
-        <summary class="transfer-section-heading" style="cursor: pointer;">
-          Funding source <small class="text-muted">— we auto-pick the safest; expand to review or override</small>
-        </summary>
-        <p class="text-muted small mt-2">
-          The transfer needs a funding UTXO from your payment address to pay
-          the miner fee. UTXOs flagged as <em>asset found</em> hold an
-          inscription, rune, CAT-21 cat, or rare sat. Spending one moves
-          that asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. On single-address wallets this is the
-          only line of defense.
-        </p>
+    @if (transferCost(); as cost) {
+      <section data-testid="transfer-summary-section" aria-label="Cost">
+        <app-cost-line [totalSats]="cost.totalSats" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
+      </section>
+    }
+
+    <section data-testid="transfer-funding-picker-section" aria-label="Coins">
+      <details class="coin-list-panel" [open]="coinListOpen()">
+        <summary>Choose a coin</summary>
         <app-utxo-picker
           [utxos]="fundingUtxos()"
           [selected]="resolvedFundingUtxo()"
           [feeByOutpoint]="feeByOutpoint()"
           [recommendedOutpoint]="recommendedOutpoint()"
+          [bestFitOutpoint]="bestFitOutpoint()"
           [minScanValueSat]="fundingRequirementSats()"
+          [feeRate]="feeRate()"
           [rescan]="rescanCoin"
           (selectionChange)="onFundingUtxoSelectionChange($event)"
           data-testid="transfer-funding-picker" />
       </details>
     </section>
 
-    @if (simulation(); as sim) {
-      <section class="transfer-section" data-testid="transfer-summary-section">
-        <h2 class="transfer-section-heading">4. Confirm</h2>
-        <div class="transfer-summary">
-          @if (selectedHolding(); as h) {
-            <div class="transfer-summary-row">
-              <span class="lbl">Cat</span>
-              <span class="val">Cat #{{ h.catNumber }}</span>
-            </div>
-          }
-          <div class="transfer-summary-row">
-            <span class="lbl">Recipient</span>
-            <code class="val">{{ recipientAddress() }}</code>
-          </div>
-          @if (resolvedFundingUtxo(); as funding) {
-            <div class="transfer-summary-row">
-              <span class="lbl">Funding UTXO</span>
-              <code class="short-id val" data-testid="transfer-summary-funding" [title]="funding.txid + ':' + funding.vout">{{ funding.txid | shortenString }}:{{ funding.vout }}</code>
-            </div>
-          }
-          <div class="transfer-summary-row">
-            <span class="lbl">Miner fee</span>
-            <span class="val">{{ sim.feeSats | number }} sat</span>
-          </div>
-          <div class="transfer-summary-row">
-            <span class="lbl">Change back to you</span>
-            <span class="val">{{ sim.changeSats | number }} sat</span>
-          </div>
-        </div>
-      </section>
-    } @else if (insufficient()) {
-      <p class="text-warning small mt-3" data-testid="transfer-insufficient">
-        Not enough funds in your payment address to cover the fee at this rate.
+    <!-- The line directly above the button: at most one notice or reason. -->
+    @switch (expertCause()) {
+      @case ('named-assets') {
+        @if (expertAssets(); as assets) {
+          <app-funding-notice data-testid="transfer-funding-expert-required" data-cause="named-assets"
+                              [assets]="assets" testidPrefix="transfer-funding-expert-required"
+                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+        }
+      }
+      @case ('unnamed-assets') {
+        <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unnamed-assets">
+          <span data-testid="transfer-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
+        </p>
+      }
+      @case ('unknown-content') {
+        <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unknown-content">
+          <span data-testid="transfer-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
+        </p>
+      }
+    }
+    @if (noticeAssets(); as assets) {
+      <app-funding-notice data-testid="transfer-asset-notice" [assets]="assets" testidPrefix="transfer-asset-notice"
+                          actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+    }
+    @if (droppedSelection(); as dropped) {
+      <p class="c21-reason" role="status" data-testid="transfer-dropped-selection" [attr.data-reason]="dropped.reason">
+        <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
+      </p>
+    }
+    @if (fundingReconfirm(); as reason) {
+      <p class="c21-reason" role="alert" data-testid="transfer-funding-reconfirm">
+        {{ reason }} Nothing was signed. Press Send again to confirm, or pick another coin.
+      </p>
+    }
+    @if (fundingPreviewRetry(); as hint) {
+      <p class="c21-reason" role="status" data-testid="transfer-funding-preview-retry">{{ hint }}</p>
+    }
+    @if (!simulation() && insufficient()) {
+      <p class="c21-reason" data-testid="transfer-insufficient">
+        Not enough bitcoin in your payment address to pay the fee at this rate.
       </p>
     }
 
     @if (errorMessage(); as err) {
-      <p class="text-danger small mt-3" role="alert" data-testid="transfer-error">{{ err }}</p>
+      <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
     }
 
     <button
       type="button"
-      class="btn btn-primary mt-3"
+      class="c21-btn"
       data-testid="transfer-cta"
       [disabled]="!canTransfer() || state() === 'transferring'"
       [attr.aria-busy]="state() === 'transferring'"
       (click)="onTransferClick()">
       @if (state() === 'transferring') {
-        Signing and broadcasting…
+        Confirm in your wallet…
+      } @else if (transferCost(); as cost) {
+        Send cat for {{ formatSats(cost.totalSats) }} sat
       } @else {
-        Transfer my cat
+        Send cat
       }
     </button>
   }
-}
+</div>

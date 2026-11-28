@@ -1,51 +1,6 @@
-.connect-card,
-.transfer-section {
-  margin: 1.5rem 0;
-  padding: 1rem 1.25rem;
-  // Orange-theme panel: a white border on the transparent orange body, with
-  // white text — the site's pixel-panel look, matching the dashboard/mint
-  // connect cards. Do NOT swap this for var(--bs-tertiary-bg): the document
-  // sets no data-bs-theme, so that var resolves to Bootstrap's LIGHT default
-  // (#f8f9fa, near-white) and the site's white text is invisible on it (the
-  // bug this replaced). Dark surfaces are for popups only (the connect modal);
-  // the normal site stays orange. See the "Bootstrap semantic vars" note in
-  // cat21-indexer/.claude/CLAUDE.md.
-  border: 2px solid #fff;
-  background: transparent;
-}
-
-.transfer-section-heading {
-  margin-top: 0;
-  font-size: var(--fs-lg);
-}
-
-.transfer-alert {
-  padding: 0.75rem 1rem;
-  border-radius: var(--bs-border-radius);
-  background: var(--bs-danger-bg-subtle);
-  color: var(--bs-danger-text-emphasis);
-}
-
-.transfer-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.transfer-summary-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  justify-content: space-between;
-  align-items: baseline;
-
-  .lbl {
-    color: var(--bs-secondary-color);
-    font-size: var(--fs-base);
-  }
-  .val {
-    font-family: var(--bs-font-monospace);
-    word-break: break-all;
-    text-align: right;
-  }
+// Transfer composes the shared form pieces (styles.scss "FORM PIECES", the
+// fee picker, the cost line, the coin cards, the funding notice); nothing of
+// its own beyond the cat's location line.
+.transfer-cat-detail {
+  margin-top: 0.25rem;
 }

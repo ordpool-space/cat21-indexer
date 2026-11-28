@@ -354,6 +354,7 @@ a.btn {
 .c21-btn {
   display: block;
   width: 100%;
+  text-decoration: none;
   padding: 0.8rem 1rem;
   background: var(--c21-surface);
   color: var(--c21-ink);
@@ -409,6 +410,23 @@ a.btn {
 
   p { margin: 0; }
   .c21-notice-title { font-weight: 700; }
+}
+
+// The card a form shows until a wallet is connected.
+.connect-card {
+  border: 2px solid var(--c21-ink);
+  padding: 1rem;
+  display: grid;
+  gap: 0.75rem;
+
+  p { margin: 0; }
+}
+
+// The coin list's own toggle, under the cost line.
+.coin-list-panel > summary {
+  cursor: pointer;
+  text-decoration: underline;
+  margin-bottom: 0.5rem;
 }
 
 // After success the form is replaced by this panel.

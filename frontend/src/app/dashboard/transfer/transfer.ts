@@ -1,9 +1,9 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, firstValueFrom } from 'rxjs';
 import * as btc from '@scure/btc-signer';
 import {
+  formatSats,
   CandidateFeeRow,
   Cat21Holding,
   Cat21Service,
@@ -28,7 +28,6 @@ import { resolvedNoticeAssets } from '../../shared/resolved-notice-assets';
 import { handlePinnedFundingExecuteError } from '../../shared/funding-execute-errors';
 import { FeesPicker } from '../../shared/fees-picker/fees-picker';
 import { DroppedSelectionNotice } from '../../shared/dropped-selection-notice/dropped-selection-notice';
-import { FundingAssetList } from '../../shared/funding-asset-list/funding-asset-list';
 import { PsbtExportBridgeService } from '../../shared/psbt-export-bridge/psbt-export-bridge.service';
 import { UtxoPicker } from '../../shared/utxo-picker/utxo-picker';
 import { rescanFundingCoin } from '../../shared/rescan-funding-coin';
@@ -36,6 +35,9 @@ import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { CatUtxoLookupService, MyCatHolding } from '../../shared/cat-utxo-lookup.service';
 import { rxResourceFixed } from '../../shared/rx-resource-fixed';
 import { ShortenString } from '../../shared/shorten-string';
+import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
+import { FundingNotice } from '../../shared/funding-notice/funding-notice';
+import { bestFitOutpointOf } from '../../shared/funding-outpoints';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
@@ -43,7 +45,7 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
   selector: 'app-transfer',
   templateUrl: './transfer.html',
   styleUrl: './transfer.scss',
-  imports: [DecimalPipe, FeesPicker, UtxoPicker, WalletConnect, FundingAssetList, DroppedSelectionNotice, ShortenString],
+  imports: [FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -239,6 +241,37 @@ export class Transfer {
     if (rec.status !== 'auto' && rec.status !== 'asset-notice') return null;
     return rec.recommended ? outpointKey(rec.recommended) : null;
   });
+
+  /** On `expert-required`, the SDK's best fit it refuses to spend: "Best fit, not picked". */
+  readonly bestFitOutpoint = computed(() => bestFitOutpointOf(this.fundingRecommendation()));
+
+  /**
+   * The coin list opens by itself on `expert-required` and on a replaced pick;
+   * otherwise when the person asks ("Change" in the cost line, or the notice's
+   * action). On asset-notice it stays closed: the notice names the coin.
+   */
+  readonly coinListRequested = signal(false);
+  readonly coinListOpen = computed(() => this.fundingExpertRequired() || !!this.droppedSelection() || this.coinListRequested());
+
+  openCoinList(): void {
+    this.coinListRequested.set(true);
+  }
+
+  /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
+  readonly transferCost = computed<{ totalSats: number; rows: CostRow[] } | null>(() => {
+    const sim = this.simulation();
+    if (!sim) return null;
+    return {
+      totalSats: sim.feeSats,
+      rows: [
+        { label: 'Network fee', sats: sim.feeSats },
+        { label: 'Change back to you', sats: sim.changeSats },
+      ],
+    };
+  });
+
+  /** Sats in the family's money shape, the same grouping as the cost line. */
+  readonly formatSats = formatSats;
 
   // ---------- My cats — async load ----------
 

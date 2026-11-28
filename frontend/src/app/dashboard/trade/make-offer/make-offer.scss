@@ -1,65 +1,32 @@
-.connect-card,
-.make-offer-section {
-  margin: 1.5rem 0;
-  padding: 1rem 1.25rem;
-  // Orange-theme panel: a white border on the transparent orange body, with
-  // white text — the site's pixel-panel look, matching the dashboard/mint
-  // connect cards. Do NOT swap this for var(--bs-tertiary-bg): the document
-  // sets no data-bs-theme, so that var resolves to Bootstrap's LIGHT default
-  // (#f8f9fa, near-white) and the site's white text is invisible on it (the
-  // bug this replaced). Dark surfaces are for popups only (the connect modal);
-  // the normal site stays orange. See the "Bootstrap semantic vars" note in
-  // cat21-indexer/.claude/CLAUDE.md.
-  border: 2px solid #fff;
-  background: transparent;
-}
+// Make-offer composes the shared form pieces (styles.scss "FORM PIECES", the
+// fee picker, the cost line, the coin cards, the funding notice); only the
+// cat-number row and the quiet hints are its own.
 
-.make-offer-section-heading {
-  margin-top: 0;
-  font-size: var(--fs-lg);
-}
-
-.make-offer-summary {
+// The cat number and its Look-up button share a row; the field shrinks
+// (min-width: 0) so the button stays inside a phone's width.
+.make-offer-lookup-row {
   display: flex;
-  flex-direction: column;
   gap: 0.5rem;
+  align-items: stretch;
+
+  > input { flex: 1 1 auto; min-width: 0; }
 }
 
-.make-offer-summary-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  justify-content: space-between;
-  align-items: baseline;
-
-  .lbl { color: var(--bs-secondary-color); font-size: var(--fs-base); }
-  .val { font-family: var(--bs-font-monospace); word-break: break-all; text-align: right; }
+.make-offer-lookup-btn {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 0.5rem 0.9rem;
 }
 
-.make-offer-summary-row-emph {
-  padding: 0.5rem;
-  background: var(--bs-warning-bg-subtle);
-  border: 1px solid var(--bs-warning-border-subtle);
-  border-radius: var(--bs-border-radius);
+.make-offer-hint {
+  font-size: var(--fs-sm);
+  color: var(--c21-muted);
+
+  // The seller's payment address is checked before signing, so it stays in
+  // full and wraps on a phone.
+  code { word-break: break-all; }
 }
 
-.make-offer-confirm {
-  border-color: var(--bs-primary);
-  border-width: 2px;
-}
-
-.responding-to-ask-banner {
-  margin: 1rem 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--bs-primary);
-  background: var(--bs-primary-bg-subtle);
-  color: var(--bs-emphasis-color);
-  font-size: var(--fs-base);
-}
-
-// The cat-number field shrinks to leave room for the Look-up button; without
-// min-width: 0 the flex item keeps the input's intrinsic width and pushes the
-// button past a phone's edge.
-.make-offer-lookup-row > .flex-grow-1 {
-  min-width: 0;
+.make-offer-bazaar {
+  margin: 0;
 }

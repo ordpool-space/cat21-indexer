@@ -50,6 +50,7 @@ import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
+import { bestFitOutpointOf } from '../../shared/funding-outpoints';
 
 interface ViableUtxoRow {
   utxo: TxnOutput;
@@ -315,11 +316,7 @@ export class Mint {
    * FORM-CONCEPT.md "The coin list"): a hint for the deliberate choice that
    * does not make it, never the recommendation's star.
    */
-  readonly bestFitOutpoint = computed<string | null>(() => {
-    const rec = this.fundingRecommendation();
-    if (rec?.status !== 'expert-required') return null;
-    return rec.recommended ? outpointKey(rec.recommended) : null;
-  });
+  readonly bestFitOutpoint = computed(() => bestFitOutpointOf(this.fundingRecommendation()));
 
   /**
    * The mint proceeds when a fee rate is set, the orchestrator is idle, and the

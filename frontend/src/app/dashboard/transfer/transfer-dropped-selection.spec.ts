@@ -123,7 +123,7 @@ async function mount(coins: TxnOutput[]) {
   const cta = () => el.querySelector('button[data-testid="transfer-cta"]') as HTMLButtonElement;
   const spends = (c: TxnOutput) => component.resolvedFundingUtxo()?.txid === c.txid && component.resolvedFundingStatus() === 'ready';
   /** The outpoint the summary's Funding UTXO row shows. */
-  const summarySource = () => text(q('transfer-summary-funding'));
+  const summarySource = () => text(q('cost-paid-from'));
   /** The txid of the picker row marked ✓. */
   const checkedRow = () => el.querySelector('.utxo-row-selected')?.getAttribute('data-testid') ?? null;
 
@@ -217,7 +217,7 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
     expect(m.q('transfer-dropped-selection')?.getAttribute('data-reason')).toBe('gone');
     expect(m.component.resolvedFundingUtxo()).toBeNull();
-    expect(m.q('transfer-summary-funding')).toBeNull();
+    expect(m.q('cost-paid-from')).toBeNull();
     expect(m.cta().disabled).toBe(true);
   });
 

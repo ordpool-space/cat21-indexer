@@ -1,9 +1,9 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
+  formatSats,
   buildAcceptOfferQueryParams,
   CandidateFeeRow,
   CapabilitySupport,
@@ -32,7 +32,6 @@ import { resolvedNoticeAssets } from '../../../shared/resolved-notice-assets';
 import { handlePinnedFundingExecuteError } from '../../../shared/funding-execute-errors';
 import { parseCatOutpointFromParams } from '../../../shared/cat-outpoint-params';
 import { DroppedSelectionNotice } from '../../../shared/dropped-selection-notice/dropped-selection-notice';
-import { FundingAssetList } from '../../../shared/funding-asset-list/funding-asset-list';
 import { BidError, Cat21BidsService, PersistedCat21Bid, PostBidArgs } from '../../../shared/cat21-bids.service';
 import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
 import { PsbtExportBridgeService } from '../../../shared/psbt-export-bridge/psbt-export-bridge.service';
@@ -44,6 +43,9 @@ import { rescanFundingCoin } from '../../../shared/rescan-funding-coin';
 import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice/wallet-capability-notice';
 import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
+import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
+import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
+import { bestFitOutpointOf } from '../../../shared/funding-outpoints';
 
 interface MakeOfferDraft {
   catNumberInput: string;
@@ -57,7 +59,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
   selector: 'app-make-offer',
   templateUrl: './make-offer.html',
   styleUrl: './make-offer.scss',
-  imports: [DecimalPipe, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, FundingAssetList, DroppedSelectionNotice, ShortenString],
+  imports: [RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MakeOffer {
@@ -306,6 +308,44 @@ export class MakeOffer {
     if (price === null || !target) return null;
     return price + target.value;
   });
+
+  /** On `expert-required`, the SDK's best fit it refuses to spend: "Best fit, not picked". */
+  readonly bestFitOutpoint = computed(() => bestFitOutpointOf(this.buyerFundingRecommendation()));
+
+  /**
+   * The coin list opens by itself on `expert-required` and on a replaced pick;
+   * otherwise when the person asks ("Change" in the cost line, or the notice's
+   * action). On asset-notice it stays closed: the notice names the coin.
+   */
+  readonly coinListRequested = signal(false);
+  readonly coinListOpen = computed(() => this.buyerFundingExpertRequired() || !!this.droppedSelection() || this.coinListRequested());
+
+  openCoinList(): void {
+    this.coinListRequested.set(true);
+  }
+
+  /**
+   * The cost line: the buyer funds the price, the sats the cat sits on (they
+   * go to the seller with the price, as ord's offers do) and the fee.
+   */
+  readonly offerCost = computed<{ totalSats: number; rows: CostRow[] } | null>(() => {
+    const sim = this.simulation();
+    const price = this.priceSats();
+    const target = this.targetCat();
+    if (!sim || price === null || !target) return null;
+    return {
+      totalSats: price + target.value + sim.feeSats,
+      rows: [
+        { label: 'Your price', sats: price },
+        { label: "The cat's own sats, to the seller", sats: target.value },
+        { label: 'Network fee', sats: sim.feeSats },
+        { label: 'Change back to you', sats: sim.changeSats },
+      ],
+    };
+  });
+
+  /** Sats in the family's money shape, the same grouping as the cost line. */
+  readonly formatSats = formatSats;
 
   // ---------- Local form state ----------
 
