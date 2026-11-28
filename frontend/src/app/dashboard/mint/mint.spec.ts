@@ -867,6 +867,14 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       expect(component.pickerOpenByDefault()).toBe(true);
     });
 
+    it('MATRIX-E5b(C): pickerOpenByDefault is false on asset-notice, where the SDK spends the asset coin and the notice names it', async () => {
+      const u = coin(50_000);
+      await ready([{ u, scan: assetsScan(u) }]); // separate payment address: asset-notice
+      expect(component.assetNotice()).toBe(true);
+      expect(component.selectedRow()!.bucket).toBe('assets');
+      expect(component.pickerOpenByDefault()).toBe(false);
+    });
+
     it('MATRIX-E7(C): pickerOpenByDefault is false when selected bucket is "clean" (happy path)', async () => {
       await ready([{ u: coin(50_000), scan: { kind: 'scanned-clean' } }]);
       expect(component.selectedRow()!.bucket).toBe('clean');

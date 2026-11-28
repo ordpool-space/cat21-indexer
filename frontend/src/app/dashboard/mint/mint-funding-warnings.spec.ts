@@ -146,8 +146,7 @@ describe('Mint: the expert-required warning names its cause', () => {
     // The one notice shape (HQ FORM-CONCEPT.md): title, the assets, where they go, one action.
     expect(text(warning?.querySelector('.c21-notice-title') ?? null)).toBe('This payment uses a coin that carries assets');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe(
-      'They leave the coin with this payment: depending on where they sit in it, they go to whoever this ' +
-        'transaction pays, back to you as change, or to the miners.',
+      'They leave the coin and go to whoever this transaction pays, back to you as change, or to the miners.',
     );
     expect(text(m.q('mint-funding-expert-required-choose'))).toBe('Choose a coin');
     const link = m.q('mint-funding-expert-required-inscription') as HTMLAnchorElement;

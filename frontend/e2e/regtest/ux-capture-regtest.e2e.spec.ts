@@ -148,6 +148,8 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     if (vp.width === 390) await expectNoSidewaysScroll(page, name);
     if (opts.focus) await opts.focus.scrollIntoViewIfNeeded();
     else await page.evaluate(() => window.scrollTo(0, 0));
+    // The resting state: no element keeps the focus the lane's own typing left.
+    await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
     await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}.png`) });
     if (opts.full) await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}-full.png`), fullPage: true });
   }

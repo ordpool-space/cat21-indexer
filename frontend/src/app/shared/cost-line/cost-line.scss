@@ -17,6 +17,10 @@
   list-style: none;
 
   &::-webkit-details-marker { display: none; }
+
+  // A ring for keyboard focus only, never after a click.
+  &:focus { outline: none; }
+  &:focus-visible { outline: 2px solid var(--c21-ink); outline-offset: 2px; }
 }
 
 .cost-total {

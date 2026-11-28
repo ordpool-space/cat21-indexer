@@ -66,6 +66,13 @@
   color: var(--c21-muted-on-surface);
   font-size: var(--fs-sm);
   white-space: nowrap;
+
+  // On a narrow card it is its own line under the amount, aligned with the
+  // card's other lines.
+  @media (max-width: 575px) {
+    flex-basis: 100%;
+    margin-left: 1.7rem;
+  }
 }
 
 .coin-line {

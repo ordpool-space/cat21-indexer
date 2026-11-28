@@ -354,6 +354,11 @@ export class Mint {
     if (this.droppedSelection()) return true;
     const sel = this.selectedRow();
     if (!sel) return this.viableRows().length > 0;
+    // asset-notice: the SDK itself spends the asset coin and the notice above
+    // the button names it; the list stays closed until "Choose another coin"
+    // or "Change" (HQ FORM-CONCEPT.md "The coin list"). A coin the person
+    // picked keeps the list open, they are working in it.
+    if (this.assetNotice() && !this.selectedUtxo()) return false;
     return sel.bucket === 'assets' || sel.bucket === 'failed';
   });
 
