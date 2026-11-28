@@ -11,10 +11,6 @@ import { readSyncIntervalMsFromEnv } from './sync-interval';
 
 const BATCH_SIZE = 50;
 
-// Re-export so consumers that previously imported deriveCategory from
-// here (e.g. the spec file) keep working without churn.
-export { deriveCategory };
-
 @Injectable()
 export class SyncService implements OnModuleInit {
   private readonly logger = new Logger(SyncService.name);

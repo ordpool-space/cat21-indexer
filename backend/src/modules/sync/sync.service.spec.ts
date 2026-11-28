@@ -5,7 +5,8 @@
  *         SyncService.sync, backfillDominantColorCategory, recomputeRarityForAllCategories, logger.warn -> jest.spyOn on the SUT (the @Interval wrapper and the init chain only)
  * Proves: categories are disjoint bands; sync inserts new cats with traits, records health, and the init backfill chain survives a failing step
  */
-import { deriveCategory, SyncService } from './sync.service';
+import { deriveCategory } from '../shared/categories';
+import { SyncService } from './sync.service';
 
 describe('deriveCategory', () => {
   it('should return sub1 for the Genesis Cat (cat #0) only', () => {
