@@ -11,12 +11,15 @@
   background: url("/placeholder-cat.svg") center / cover no-repeat;
 }
 
-b {
-  display: inline-block;
-  padding: 1px;
-  background-color: white;
-  color: #FF9900;
-  margin-right: 8px;
+// A label with an explanation: the dashed underline says there is one, the
+// tooltip shows it on hover and on keyboard focus.
+.has-tip {
+  text-decoration: underline dashed;
+  text-underline-offset: 0.25em;
+  text-decoration-thickness: 1px;
+  cursor: help;
+
+  &:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 }
 
 // Tablet band (481-575px): keep the two-column table but let the value column

@@ -48,8 +48,10 @@
   gap: 0.75rem;
   justify-content: center;
 
+  // Sell, Buy, Send: three short labels share one row at every width.
   .c21-btn {
-    flex: 1 1 10rem;
+    flex: 1 1 0;
+    min-width: 0;
     width: auto;
   }
 }

@@ -27,6 +27,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+// The amount and the size each stay whole: when both do not fit on one line
+// the size moves under the amount as a unit, never split mid-number.
+.cost-unit,
+.cost-vsize {
+  white-space: nowrap;
+}
+
+// Narrow screens: the amount line takes the full width, Details sits
+// right-aligned on its own line beneath it.
+@media (max-width: 575.98px) {
+  .cost-summary {
+    flex-wrap: wrap;
+    gap: 0.2rem 1rem;
+  }
+
+  .cost-amount {
+    flex: 1 1 100%;
+  }
+
+  .cost-details-label {
+    margin-left: auto;
+  }
+}
+
 .cost-details-label {
   text-decoration: underline;
   font-size: var(--fs-sm);

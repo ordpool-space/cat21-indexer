@@ -369,6 +369,14 @@ a.btn {
   &:hover:not(:disabled) { background: #f5f5f5; }
   &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: 2px; }
 
+  // Narrow screens: a smaller label and less side padding keep "Sign offer for
+  // N sat" on one line for everyday amounts; a very long amount still wraps
+  // rather than overflow the button.
+  @media (max-width: 575.98px) {
+    padding: 0.75rem 0.5rem;
+    font-size: var(--fs-sm);
+  }
+
   &:disabled {
     background: transparent;
     border-style: dashed;

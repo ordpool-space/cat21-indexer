@@ -103,7 +103,7 @@ export class MakeOffer {
 
   // ---------- Deep-link prefill (via router withComponentInputBinding) ----------
   //
-  // Query params from a "Buy this cat" click on `/cat/:catNumber`.
+  // Query params from a "Buy" click on `/cat/:catNumber`.
   // `catNumber` triggers the on-chain lookup automatically; `askPrice`
   // pre-fills the price field; `fromAsk=1` surfaces a banner reminding
   // the buyer they're responding to a seller's advertised price.

@@ -34,7 +34,7 @@
             <tbody>
               @if (cat.category) {
                 <tr>
-                  <td><b [ngbTooltip]="categoryTooltip">i</b>Category</td>
+                  <td><span class="has-tip" tabindex="0" [ngbTooltip]="categoryTooltip">Category</span></td>
                   <td>{{ cat.category }}</td>
                 </tr>
                 <ng-template #categoryTooltip>
@@ -51,7 +51,7 @@
               }
               @if (cat.rarityRank !== null && cat.rarityCategoryTotal) {
                 <tr>
-                  <td><b [ngbTooltip]="rarityTooltip">i</b>Rarity</td>
+                  <td><span class="has-tip" tabindex="0" [ngbTooltip]="rarityTooltip">Rarity</span></td>
                   <td>rank {{ cat.rarityRank | number }} of {{ cat.rarityCategoryTotal | number }}</td>
                 </tr>
                 <ng-template #rarityTooltip>
@@ -67,7 +67,7 @@
               }
               @if (cat.catNumber === 0) {
                 <tr>
-                  <td><b [ngbTooltip]="priceTooltip">i</b>Price</td>
+                  <td><span class="has-tip" tabindex="0" [ngbTooltip]="priceTooltip">Price</span></td>
                   <td>21 BTC</td>
                 </tr>
                 <ng-template #priceTooltip>
@@ -78,7 +78,7 @@
                 </ng-template>
               }
               <tr>
-                <td><b ngbTooltip="The first cat owner (Address that received the first output of the mint transaction)">i</b>First Owner&nbsp;</td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="The first cat owner (Address that received the first output of the mint transaction)">First Owner</span></td>
                 <td>
                   @if (cat.mintedBy) {
                     <a [routerLink]="['/address', cat.mintedBy]" [title]="cat.mintedBy" class="short-id text-white">» {{ cat.mintedBy | shortenString }}</a>
@@ -88,7 +88,7 @@
                 </td>
               </tr>
               <tr>
-                <td><b ngbTooltip="The current holder of the sat associated with this cat. This can change when the cat is transferred.">i</b>Current Owner&nbsp;</td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="The current holder of the sat associated with this cat. This can change when the cat is transferred.">Current Owner</span></td>
                 <td>
                   @switch (currentOwnerState()) {
                     @case ('loading') { }
@@ -101,31 +101,31 @@
                 </td>
               </tr>
               <tr>
-                <td><b ngbTooltip="The transaction hash where the CAT-21 ordinal was minted">i</b>Mint Txn</td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="The transaction hash where the CAT-21 ordinal was minted">Mint Txn</span></td>
                 <td><a href="{{ env.ordpoolExplorer }}/tx/{{ cat.txHash }}" target="_blank" rel="noopener" [title]="cat.txHash" class="short-id text-white">» {{ cat.txHash | shortenString }}</a></td>
               </tr>
               @if (showMintPrice()) {
                 <!-- Genesis cat shows only its lore Price (21 BTC) above; the
                      mint fee would read as a second, contradictory price. -->
                 <tr>
-                  <td><b ngbTooltip="What the minter paid to put this cat on Bitcoin: the sats that live on the cat plus the fee to mine the mint transaction, with today's USD value beside it. The sats are fixed; the USD moves with the Bitcoin price.">i</b>Mint Price</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="What the minter paid to put this cat on Bitcoin: the sats that live on the cat plus the fee to mine the mint transaction, with today's USD value beside it. The sats are fixed; the USD moves with the Bitcoin price.">Mint Price</span></td>
                   <td>{{ mintPrice() }}</td>
                 </tr>
               }
               <tr>
-                <td><b ngbTooltip="The satoshi that is associated with the cat, according to the ordinal theory.">i</b>Sat</td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="The satoshi that is associated with the cat, according to the ordinal theory.">Sat</span></td>
                 <td><a [routerLink]="['/sat', cat.sat]" class="text-white">{{ cat.sat }}</a></td>
               </tr>
               <tr>
-                <td><b ngbTooltip="Higher fee rates unlock rarer colour buckets — that's the only trait fees influence. Every other trait is deterministic from SHA256(txid || blockId).">i</b>Fee Rate</td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="Higher fee rates unlock rarer colour buckets — that's the only trait fees influence. Every other trait is deterministic from SHA256(txid || blockId).">Fee Rate</span></td>
                 <td>{{ cat.feeRate | number: '1.1-1' }} sat/vB</td>
               </tr>
               <tr>
-                <td><b ngbTooltip="The block height where this cat was minted.">i</b>Block</td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="The block height where this cat was minted.">Block</span></td>
                 <td><a [routerLink]="['/block', cat.blockHeight]" class="text-white">{{ cat.blockHeight }}</a></td>
               </tr>
               <tr>
-                <td><b ngbTooltip="The date and time when this cat was minted.">i</b>Minted</td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="The date and time when this cat was minted.">Minted</span></td>
                 <td>{{ cat.mintedAt | date: 'yyyy-MM-dd' }}</td>
               </tr>
               <tr>
@@ -135,74 +135,74 @@
                   </td>
                 </tr>
                 <tr>
-                  <td><b ngbTooltip="Genesis cat or normal cat. Genesis cats are the only white or black cats. Probability: 0.4%">i</b>Origin</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="Genesis cat or normal cat. Genesis cats are the only white or black cats. Probability: 0.4%">Origin</span></td>
                   <td>{{ cat.genesis ? 'Genesis cat' : 'Normal cat' }}</td>
                 </tr>
                 <tr>
-                  <td><b ngbTooltip="All colors used to paint the cat, excluding the colors of the laser eyes and other traits. Colour bucket is chosen from the fee rate paid at mint — see Fee Rate above.">i</b>Cat Colors</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="All colors used to paint the cat, excluding the colors of the laser eyes and other traits. Colour bucket is chosen from the fee rate paid at mint — see Fee Rate above.">Cat Colors</span></td>
                   <td>
                     <app-color-list [colors]="cat.catColors" />
                   </td>
                 </tr>
                 <tr>
-                  <td><b ngbTooltip="The gender (sex) of a cat. There is a 50% chance to receive a female cat.">i</b>Gender</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="The gender (sex) of a cat. There is a 50% chance to receive a female cat.">Gender</span></td>
                   <td>{{ gender() }}</td>
                 </tr>
                 <tr>
-                  <td><b ngbTooltip="Design pose of the cat: Standing, Sleeping, Pouncing or Stalking. Same chance for all traits (25%).">i</b>Pose</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="Design pose of the cat: Standing, Sleeping, Pouncing or Stalking. Same chance for all traits (25%).">Pose</span></td>
                   <td>{{ cat.designPose | capitalizeFirst }}</td>
                 </tr>
                 <tr>
-                  <td><b ngbTooltip="Design expression of the cat: Smile, Grumpy, Pouting or Shy. Same chance for all traits (25%).">i</b>Ex&shy;pres&shy;sion</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="Design expression of the cat: Smile, Grumpy, Pouting or Shy. Same chance for all traits (25%).">Ex&shy;pres&shy;sion</span></td>
                   <td>{{ cat.designExpression | capitalizeFirst }}</td>
                 </tr>
                 <tr>
-                  <td><b ngbTooltip="Design pattern of the cat: Solid, Striped, Eyepatch or Half/Half. Same chance for all traits (25%).">i</b>Pattern</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="Design pattern of the cat: Solid, Striped, Eyepatch or Half/Half. Same chance for all traits (25%).">Pattern</span></td>
                   <td>{{ cat.designPattern | capitalizeFirst }}</td>
                 </tr>
                 <tr>
-                  <td><b ngbTooltip="Design facing of the cat: Left or Right. 50% chance.">i</b>Facing</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="Design facing of the cat: Left or Right. 50% chance.">Facing</span></td>
                   <td>{{ cat.designFacing | capitalizeFirst }}</td>
                 </tr>
                 <tr>
-          <td><b ngbTooltip="The gorgeous laser eyes trait.
+          <td><span class="has-tip" tabindex="0" ngbTooltip="The gorgeous laser eyes trait.
             There is a 20% chance to receive a cat with orange laser eyes, 20% chance for red, 20% chance for green, 20% chance for blue.
-            There is a 20% chance to receive no laser eyes at all.">i</b>Laser Eyes</td>
+            There is a 20% chance to receive no laser eyes at all.">Laser Eyes</span></td>
                   <td>{{ cat.laserEyes | capitalizeFirst }}</td>
                 </tr>
                 <tr>
-          <td><b ngbTooltip="The background trait. All images have a background.
+          <td><span class="has-tip" tabindex="0" ngbTooltip="The background trait. All images have a background.
             There is a 25% chance to receive a cat with a Block 9 background.
             There is a 25% chance to receive a cat with a cyberpunk background.
             There is a 25% chance to receive a cat with a background of the Bitcoin Whitepaper.
             There is a 25% chance to receive a cat with an orange background.
-            The orange color is #ff9900.">i</b>Back&shy;ground</td>
+            The orange color is #ff9900.">Back&shy;ground</span></td>
                   <td>{{ cat.background | capitalizeFirst }}</td>
                 </tr>
                 <tr>
-                  <td><b ngbTooltip="All colors that are used to generate the background.">i</b>Bg Colors</td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="All colors that are used to generate the background.">Bg Colors</span></td>
                   <td>
                     <app-color-list [colors]="cat.backgroundColors" />
                   </td>
                 </tr>
                 <tr>
-          <td><b ngbTooltip="The crown trait.
+          <td><span class="has-tip" tabindex="0" ngbTooltip="The crown trait.
             There is a 10% chance to receive a cat with a crown.
             The crown is golden when the background is not orange.
-            The crown is made of diamonds if the background is orange.">i</b>Crown</td>
+            The crown is made of diamonds if the background is orange.">Crown</span></td>
                   <td>{{ cat.crown | capitalizeFirst }}</td>
                 </tr>
                 <tr>
-          <td><b ngbTooltip="The glasses trait.
+          <td><span class="has-tip" tabindex="0" ngbTooltip="The glasses trait.
             There is a 10% chance to receive a cat with black sunglasses.
             There is a 10% chance to receive a cat with cool sunglasses.
             There is a 10% chance to receive a cat with 3D glasses - but ONLY if the cat has no laser eyes!
-            There is a 10% chance to receive a cat with nouns glasses - but ONLY if the cat has no laser eyes!">i</b>Glasses</td>
+            There is a 10% chance to receive a cat with nouns glasses - but ONLY if the cat has no laser eyes!">Glasses</span></td>
                   <td>{{ cat.glasses | capitalizeFirst }}</td>
                 </tr>
                 @if (cat.glasses !== 'None') {
                   <tr>
-                    <td><b ngbTooltip="All colors that are used to paint the glasses.">i</b>Gl Colors</td>
+                    <td><span class="has-tip" tabindex="0" ngbTooltip="All colors that are used to paint the glasses.">Gl Colors</span></td>
                     <td>
                       <app-color-list [colors]="cat.glassesColors" />
                     </td>
