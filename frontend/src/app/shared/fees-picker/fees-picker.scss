@@ -16,7 +16,9 @@
 .fee-bar {
   grid-area: bar;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  // Each segment at least as wide as its longest word ("priority"), the rest
+  // shared evenly.
+  grid-template-columns: repeat(4, minmax(min-content, 1fr));
   border: 2px solid var(--c21-ink);
 }
 
