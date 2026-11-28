@@ -4,7 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { listings } from '../shared/drizzle/schema/listings';
 import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
-import { confirmArchivedSettles, listingSaleSats, readCatUtxoSpend, settleClosure } from '../shared/orderbook-settle';
+import { beginPruneRun, listingSaleSats, readCatUtxoSpend, settleClosure } from '../shared/orderbook-settle';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { ListingsService } from './listings.service';
@@ -105,11 +105,13 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
 
   private async runPruneInner(): Promise<void> {
     const started = Date.now();
-    const confirmed = await confirmArchivedSettles(this.listingsService, this.electrsClient);
-    if (confirmed > 0) this.logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
+    // One failing row must not stop the rows after it; the run still fails
+    // visibly at the end (see PruneFailures).
+    const failures = await beginPruneRun(this.listingsService, this.electrsClient, this.logger);
     const allListings = await this.drizzle.db.select().from(listings);
     if (allListings.length === 0) {
       this.logger.debug('Prune: nothing to check');
+      failures.throwIfAny(this.logger, 'Listings prune');
       return;
     }
     let checked = 0;
@@ -135,19 +137,22 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
       // The cat left the outpoint (moved, or ord has no current location for
       // it): the sell intent is void. Read how the outpoint was spent before
       // closing, so the archive records a sale with its price.
-      const closure = await this.closureFor(row);
-      if (closure === 'defer') {
-        electrsDeferred++;
-        continue;
-      }
-      const where = current ? `${current.txid}:${current.vout}` : 'no current location on ord';
-      await this.archiveIfUnchanged(row, closure, `cat left ${row.catTxid}:${row.catVout} (${where})`);
-      dropped++;
+      await failures.attempt(`listing ${row.id} (cat #${row.catNumber})`, async () => {
+        const closure = await this.closureFor(row);
+        if (closure === 'defer') {
+          electrsDeferred++;
+          return;
+        }
+        const where = current ? `${current.txid}:${current.vout}` : 'no current location on ord';
+        await this.archiveIfUnchanged(row, closure, `cat left ${row.catTxid}:${row.catVout} (${where})`);
+        dropped++;
+      });
     }
     this.logger.log(
       `Prune: checked=${checked} dropped=${dropped} ordErrors=${ordErrors} ` +
-        `electrsDeferred=${electrsDeferred} in ${Date.now() - started}ms`,
+        `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`,
     );
+    failures.throwIfAny(this.logger, 'Listings prune');
   }
 
   /**

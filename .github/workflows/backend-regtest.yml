@@ -20,6 +20,7 @@ on:
       - 'backend/src/modules/shared/marketplace-errors.ts'
       - 'backend/src/modules/shared/orderbook-settle.ts'
       - 'backend/src/modules/shared/pagination.ts'
+      - 'backend/src/modules/shared/prune-failures.ts'
       # The specs apply every migration to a fresh database.
       - 'backend/migrations/**'
       - 'backend/jest.regtest.config.ts'

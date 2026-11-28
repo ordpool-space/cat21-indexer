@@ -6,7 +6,8 @@ import * as btc from '@scure/btc-signer';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
 import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
-import { confirmArchivedSettles, readCatUtxoSpend, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
+import { beginPruneRun, readCatUtxoSpend, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
+import { PruneFailures } from '../shared/prune-failures';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidsService } from './bids.service';
@@ -104,11 +105,13 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
 
   private async runPruneInner(): Promise<void> {
     const started = Date.now();
-    const confirmed = await confirmArchivedSettles(this.bidsService, this.electrsClient);
-    if (confirmed > 0) this.logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
+    // One failing row must not stop the rows after it; the run still fails
+    // visibly at the end (see PruneFailures).
+    const failures = await beginPruneRun(this.bidsService, this.electrsClient, this.logger);
     const allBids = await this.drizzle.db.select().from(bids);
     if (allBids.length === 0) {
       this.logger.debug('Prune: nothing to check');
+      failures.throwIfAny(this.logger, 'Bids prune');
       return;
     }
 
@@ -157,7 +160,7 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
             read.kind === 'unspent'
               ? closureWithoutSettle('cats-drift')
               : settleClosure(read.spend, spendSettlesBid(row.psbtBase64, read.spend) ? row.bidSats : null);
-          await this.archiveRow(row, closure, `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[]`);
+          await this.archiveRow(failures, row, closure, `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[]`);
           droppedSellerSide++;
         }
         continue;
@@ -167,6 +170,7 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
         checked++;
         if (!bidCatsMatchLive(row.catsOnUtxo, live)) {
           await this.archiveRow(
+            failures,
             row,
             closureWithoutSettle('cats-drift'),
             `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[${live.join(',')}]`,
@@ -185,12 +189,13 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
             `Prune: failed to parse PSBT for bid ${row.id}: ${err instanceof Error ? err.message : err}`,
           );
           // A PSBT that can't parse anymore is corrupt — close it.
-          await this.archiveRow(row, closureWithoutSettle('invalid-psbt'), 'PSBT parse failed');
+          await this.archiveRow(failures, row, closureWithoutSettle('invalid-psbt'), 'PSBT parse failed');
           droppedBuyerSide++;
           continue;
         }
         if (buyerInputsAllLive === false) {
           await this.archiveRow(
+            failures,
             row,
             closureWithoutSettle('funding-spent'),
             'at least one buyer funding UTXO spent',
@@ -202,8 +207,9 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
     this.logger.log(
       `Prune: checked=${checked} droppedSellerSide=${droppedSellerSide} ` +
         `droppedBuyerSide=${droppedBuyerSide} ordErrors=${ordErrors} ` +
-        `electrsDeferred=${electrsDeferred} in ${Date.now() - started}ms`,
+        `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`,
     );
+    failures.throwIfAny(this.logger, 'Bids prune');
   }
 
   /**
@@ -247,18 +253,22 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
+  /** Close one bid; a throw is recorded in `failures` and the bid stays open. */
   private async archiveRow(
+    failures: PruneFailures,
     row: typeof bids.$inferSelect,
     closure: OrderbookClosure,
     detail: string,
   ): Promise<void> {
-    const closed = await this.bidsService.archiveIfUnchanged(row.id, row.psbtBase64, closure);
-    const who = `bid on ${row.catTxid}:${row.catVout} from buyer ${row.buyerOrdinalsAddress}`;
-    if (closed) {
-      this.logger.log(`Prune: closed ${who} as ${closure.reason} — ${detail}`);
-    } else {
-      this.logger.log(`Prune: ${who} was re-posted since the snapshot, left open`);
-    }
+    await failures.attempt(`bid ${row.id} on ${row.catTxid}:${row.catVout}`, async () => {
+      const closed = await this.bidsService.archiveIfUnchanged(row.id, row.psbtBase64, closure);
+      const who = `bid on ${row.catTxid}:${row.catVout} from buyer ${row.buyerOrdinalsAddress}`;
+      if (closed) {
+        this.logger.log(`Prune: closed ${who} as ${closure.reason} — ${detail}`);
+      } else {
+        this.logger.log(`Prune: ${who} was re-posted since the snapshot, left open`);
+      }
+    });
   }
 }
 

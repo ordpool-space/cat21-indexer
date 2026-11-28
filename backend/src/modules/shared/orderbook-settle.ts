@@ -2,7 +2,10 @@ import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
 import type { ElectrsClientService, TxIo } from '../sync/electrs-client.service';
+import type { Logger } from '@nestjs/common';
+
 import type { OrderbookClosure } from './drizzle/schema/orderbook-closure';
+import { PruneFailures } from './prune-failures';
 
 /**
  * Does `spend` (the tx that spent a bid's cat UTXO) settle THIS bid?
@@ -131,4 +134,22 @@ export async function confirmArchivedSettles(
     confirmed++;
   }
   return confirmed;
+}
+
+/**
+ * Start a pruner run: create the run's failure collector and run the settle
+ * confirmation pass through it, so a failing pass is reported at the end of
+ * the run instead of stopping the rows from being checked.
+ */
+export async function beginPruneRun(
+  store: SettleConfirmationStore,
+  electrs: Pick<ElectrsClientService, 'getTxIo'>,
+  logger: Logger,
+): Promise<PruneFailures> {
+  const failures = new PruneFailures();
+  await failures.attempt('settle confirmation pass', async () => {
+    const confirmed = await confirmArchivedSettles(store, electrs);
+    if (confirmed > 0) logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
+  });
+  return failures;
 }

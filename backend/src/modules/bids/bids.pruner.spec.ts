@@ -371,6 +371,28 @@ describe('BidsPruner.runPrune — batching + re-entrancy', () => {
     expect(electrs.getSpendingTx).toHaveBeenCalledWith(OTHER_TXID, 0);
   });
 
+  it('archives the second bid when archiving the first throws, then fails the run naming the first', async () => {
+    const OTHER_TXID = 'cc'.repeat(32);
+    const drizzle = drizzleWithRows([
+      row({ id: 'bid-fail', catTxid: REAL_TXID }),
+      row({ id: 'bid-ok', catTxid: OTHER_TXID }),
+    ]);
+    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(null) };
+    const electrs = createElectrsMock();
+    const bidsSvc = createBidsSvc();
+    bidsSvc.archiveIfUnchanged
+      .mockRejectedValueOnce(new Error('Lock wait timeout exceeded'))
+      .mockResolvedValueOnce(true);
+    const pruner = new BidsPruner(drizzle as never, ord as never, electrs as never, bidsSvc as never);
+
+    const run = pruner.runPrune();
+
+    await expect(run).rejects.toBeInstanceOf(AggregateError);
+    await expect(run).rejects.toThrow(`Bids prune: 1 row(s) failed: bid bid-fail on ${REAL_TXID}:0`);
+    expect(archived(bidsSvc)).toEqual([['bid-fail', 'spent'], ['bid-ok', 'spent']]);
+    await expect(bidsSvc.archiveIfUnchanged.mock.results[1].value).resolves.toBe(true);
+  });
+
   it('is re-entrancy safe — a second runPrune call while the first is still active is a no-op', async () => {
     let releaseFirst!: (rows: unknown[]) => void;
     const firstFromPromise = new Promise<unknown[]>((resolve) => { releaseFirst = resolve; });
