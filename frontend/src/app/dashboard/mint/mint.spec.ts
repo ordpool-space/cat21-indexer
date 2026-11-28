@@ -278,6 +278,24 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       expect(component.utxoError()).toBeNull();
     });
 
+    it('C4: a direct mint() right after a rate change is refused with the preview-stale sentence; nothing is signed or sent', async () => {
+      provider = installFakeCat21Provider();
+      await ready([{ u: coin(50_000), scan: { kind: 'scanned-clean' } }]);
+      expect(component.canMint()).toBe(true);
+
+      component.onFeeRateChange(9);
+      expect(component.canMint()).toBe(false);
+      await component.mint();
+
+      expect(provider.requests).toEqual([]);
+      expect(ports.broadcast.mock.calls).toEqual([]);
+      expect(component.mintError()).toBe('The price changed while you clicked. Check the new total and try again.');
+
+      await settle();
+      expect(component.canMint()).toBe(true);
+      expect(component.mintError()).toBeNull();
+    });
+
     it('C3: a node refusal (electrs passing on Core v30.2 "min relay fee not met") reads as one plain sentence', async () => {
       provider = installFakeCat21Provider();
       await ready([{ u: coin(50_000), scan: { kind: 'scanned-clean' } }]);

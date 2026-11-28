@@ -364,6 +364,8 @@ export class MakeOffer {
 
   readonly canCreateOffer = computed(() => {
     if (this.state() !== 'ready') return false;
+    // The preview belongs to the current inputs; the SDK refuses otherwise.
+    if (!this.snap().previewUpToDate) return false;
     // Intent-lock check: if the URL pinned a specific cat UTXO and
     // the on-chain lookup returned a different one, the seller has
     // already moved the cat (sold/transferred). Refuse to build a

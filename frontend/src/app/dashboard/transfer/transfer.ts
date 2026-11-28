@@ -340,6 +340,8 @@ export class Transfer {
 
   readonly canTransfer = computed(() => {
     if (this.state() !== 'ready') return false;
+    // The preview belongs to the current inputs; the SDK refuses otherwise.
+    if (!this.snap().previewUpToDate) return false;
     if (!this.catUtxo()) return false;
     if (!this.recipientAddress()) return false;
     if (this.recipientStatus() !== 'valid') return false;

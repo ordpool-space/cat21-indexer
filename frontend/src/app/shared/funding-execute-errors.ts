@@ -13,9 +13,12 @@ import { TxnOutput, isFundingPreviewStaleError, isFundingSelectionChangedError }
  *    and would refuse each one), re-read, and keep a sticky "confirm again"
  *    message naming the dropped coin while the panel moves to the coin that
  *    would be spent now.
- *  - `FundingPreviewStaleError` (transfer / offer only; mint passes the
- *    resolved pick, which equals the pin): the execute ran before the preview
- *    caught up to a still-valid pin, so KEEP it and show a transient retry hint.
+ *  - `FundingPreviewStaleError`: the execute ran before the preview caught up
+ *    with the current inputs. KEEP the pin. When the SDK already put its
+ *    sentence in the snapshot (`failureCode` 'preview-stale', "The price
+ *    changed while you clicked...", shown in the error line and cleared once
+ *    the preview lands), that line is the whole message; when it did not (a
+ *    pin the preview has not reached yet), show the transient retry hint.
  *
  * Returns `true` when it handled the error (the caller returns), `false`
  * otherwise (a sign/broadcast failure already lives in the snapshot).
@@ -46,12 +49,17 @@ export function handleFundingExecuteError(
  * The transfer and create-offer wiring of `handleFundingExecuteError`: both pin
  * via `setSelectedFundingUtxo` and expose the same two sticky signals, so the
  * 20-line catch body is identical on both pages and lives here once. Mint wires
- * `handleFundingExecuteError` directly (it pins via `setSelectedUtxo` and cannot
- * reach the preview-updating error, so it passes no retry handler).
+ * `handleFundingExecuteError` directly (it pins via `setSelectedUtxo`; its
+ * stale-preview refusal always carries the SDK's sentence, so it passes no
+ * retry handler).
  */
 export function handlePinnedFundingExecuteError(
   err: unknown,
-  orch: { setSelectedFundingUtxo(utxo: TxnOutput | null): void; refreshUtxos(): Promise<void> },
+  orch: {
+    setSelectedFundingUtxo(utxo: TxnOutput | null): void;
+    refreshUtxos(): Promise<void>;
+    getSnapshot(): { failureCode: string | null };
+  },
   reconfirm: WritableSignal<string | null>,
   previewRetry: WritableSignal<string | null>,
 ): boolean {
@@ -59,6 +67,8 @@ export function handlePinnedFundingExecuteError(
     releasePin: () => orch.setSelectedFundingUtxo(null),
     refresh: () => void orch.refreshUtxos(),
     onReconfirm: (m) => reconfirm.set(m),
-    onPreviewRetry: (m) => previewRetry.set(m),
+    // One message, never two: the SDK's preview-stale sentence in the error
+    // line replaces the page's own hint.
+    onPreviewRetry: (m) => previewRetry.set(orch.getSnapshot().failureCode === 'preview-stale' ? null : m),
   });
 }

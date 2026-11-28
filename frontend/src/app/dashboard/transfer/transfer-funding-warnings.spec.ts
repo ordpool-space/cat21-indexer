@@ -368,3 +368,32 @@ describe('Transfer: a node refusal is one plain sentence above the button', () =
     expect(io!.unexpected).toEqual([]);
   });
 });
+
+describe('Transfer: a click before the new price lands is refused by the SDK', () => {
+
+  it('a direct call right after a rate change shows the preview-stale sentence, signs nothing, and clears once the price lands', async () => {
+    const coin = fundingCoin(30_000, 0x7d);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'asset-notice');
+    await t.until(() => !t.cta().disabled, 'an enabled CTA');
+
+    // The button is disabled from this tick on; the call goes past it, as a
+    // script or a double-fire would.
+    t.component.onFeeRateChange(7);
+    expect(t.component.canTransfer()).toBe(false);
+    await t.component.onTransferClick();
+    t.fixture.detectChanges();
+
+    expect(provider.requests).toEqual([]);
+    expect(io!.broadcasts).toEqual([]);
+    expect(t.q('transfer-error')?.textContent?.trim()).toBe('The price changed while you clicked. Check the new total and try again.');
+    // One message: the page's own retry hint stays away.
+    expect(t.q('transfer-funding-preview-retry')).toBeNull();
+
+    await t.until(() => t.component.canTransfer(), 'the price at 7 sat/vB');
+    expect(t.q('transfer-error')).toBeNull();
+    expect(io!.unexpected).toEqual([]);
+  });
+});

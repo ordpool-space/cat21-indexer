@@ -324,6 +324,8 @@ export class Mint {
    */
   readonly canMint = computed(() => {
     if (this.feeRate() === null || this.state() !== 'ready') return false;
+    // The preview belongs to the current inputs; the SDK refuses otherwise.
+    if (!this.snap().previewUpToDate) return false;
     const status = this.resolvedFundingStatus();
     return !!this.resolvedFundingUtxo() && (status === 'ready' || status === 'asset-notice');
   });
@@ -443,7 +445,9 @@ export class Mint {
   /** Was a mint-time error from the orchestrator. */
   // The failure in one plain sentence (SDK `describeTxFailure`), never the
   // raw text a node or wallet answered; that stays in `errorMessage`.
-  readonly mintError = computed(() => this.state() === 'error' && this.mintAttempted() ? this.snap().userMessage : null);
+  // After a click every failure is the mint's, including a refusal that keeps
+  // state 'ready' (preview-stale: the price changed while you clicked).
+  readonly mintError = computed(() => (this.mintAttempted() ? this.snap().userMessage : null));
 
   private mintAttempted = signal(false);
 
