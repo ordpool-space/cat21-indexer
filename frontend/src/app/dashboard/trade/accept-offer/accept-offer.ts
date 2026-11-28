@@ -202,7 +202,7 @@ export class AcceptOffer implements OnInit {
    * the line stays empty then and the person reads the reason once.
    */
   readonly errorLine = computed<string | null>(() =>
-    this.state() === 'invalid' && this.humanRejection() !== null ? null : this.errorMessage(),
+    this.state() === 'invalid' && this.humanRejection() !== null ? null : this.snap().userMessage,
   );
 
   // ---------- Lifecycle ----------

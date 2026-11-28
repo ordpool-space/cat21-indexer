@@ -673,7 +673,7 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   await capture(refused, 'accept-loaded');
   await capture(refused, 'accept-summary', { focus: refused.getByTestId('accept-offer-summary-section'), full: true });
   await signWithCat21Wallet(refused, refusedCta);
-  await expect(refused.getByTestId('accept-offer-error')).toBeVisible();
+  await expect(refused.getByTestId('accept-offer-error')).toHaveText(FEE_REFUSAL_SENTENCE);
   await capture(refused, 'accept-error-broadcast', { focus: refused.getByTestId('accept-offer-error') });
   await refused.close();
 

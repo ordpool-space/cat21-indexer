@@ -255,7 +255,10 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       held.fail(new Error('boom'));
       await settle();
 
-      expect(component.utxoError()).toBe('Failed to load UTXOs: boom');
+      // A loading failure, not a transaction: the sentence never says "sent".
+      expect(component.utxoError()).toBe('The coins in your wallet could not be loaded. Check your connection and reload the page.');
+      expect(component.utxoError()).not.toMatch(/sent/i);
+      expect(component.errorMessage()).toBe('Failed to load UTXOs: boom');
       expect(component.mintError()).toBeNull();
       expect(fixture.nativeElement.querySelector('[data-testid="utxo-error"]')).toBeTruthy();
     });
@@ -667,7 +670,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       held.fail(new Error('utxo fetch failed'));
       await reload;
       await settle();
-      expect(component.utxoError()).toBe('Failed to load UTXOs: utxo fetch failed');
+      expect(component.utxoError()).toBe('The coins in your wallet could not be loaded. Check your connection and reload the page.');
       expect(component.mintError()).toBeNull();
     });
 

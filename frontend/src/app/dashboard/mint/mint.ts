@@ -436,7 +436,9 @@ export class Mint {
   });
 
   /** Was a UTXO-load error from the orchestrator. */
-  readonly utxoError = computed(() => this.state() === 'error' && !this.mintAttempted() ? this.errorMessage() : null);
+  // Loading or pricing the coins failed before any mint: the SDK's plain
+  // sentence (coins-unavailable, pricing-failed), never the raw fetch text.
+  readonly utxoError = computed(() => this.state() === 'error' && !this.mintAttempted() ? this.snap().userMessage : null);
 
   /** Was a mint-time error from the orchestrator. */
   // The failure in one plain sentence (SDK `describeTxFailure`), never the

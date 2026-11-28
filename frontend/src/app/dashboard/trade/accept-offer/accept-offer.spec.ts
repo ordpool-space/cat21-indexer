@@ -215,7 +215,10 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
   it('an error outside an invalid offer still reaches the error line', async () => {
     provider = installFakeCat21Provider();
     const { component, broadcast, settle } = await sellerReady();
-    broadcast.mockRejectedValueOnce(new Error('broadcast refused (400)'));
+    // What electrs answers when Core v30.2 refuses on fee.
+    broadcast.mockRejectedValueOnce(
+      new Error('sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met, 100 < 141"}'),
+    );
     component.onPasteChange(buildOfferPsbt());
     await settle();
 
@@ -223,7 +226,11 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
     await settle();
 
     expect(component.state()).toBe('error');
-    expect(component.errorLine()).toBe('broadcast refused (400)');
+    // The SDK's plain sentence, never the node's raw text.
+    expect(component.errorLine()).toBe(
+      'The fee rate is below what Bitcoin nodes accept right now. Nothing was sent. Raise the fee rate and try again.',
+    );
+    expect(component.errorMessage()).toContain('min relay fee not met');
   });
 
   it('a valid offer for the seller\'s cat → no rejection, canAccept true', async () => {

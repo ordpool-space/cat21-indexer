@@ -34,7 +34,7 @@
     "@scure/base": "1.2.6",
     "@scure/btc-signer": "1.6.0",
     "bootstrap": "^5.3.1",
-    "ordpool-sdk": "github:ordpool-space/ordpool-sdk#920a024126020b6ac98a87ea8048a6ab10de812b",
+    "ordpool-sdk": "github:ordpool-space/ordpool-sdk#58f0c1599d0ae0e0a5a92659b0c27a4501951220",
     "rxjs": "~7.8.0",
     "sats-connect": "^4.0.0",
     "tslib": "^2.3.0"
