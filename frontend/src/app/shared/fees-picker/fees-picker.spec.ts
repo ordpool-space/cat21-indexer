@@ -48,4 +48,15 @@ describe('FeesPicker', () => {
     // The manual sat/vB input stays available as the degraded entry path.
     expect(host.querySelector('[data-testid="fees-picker-manual-input"]')).not.toBeNull();
   });
+
+  it('passes a decimal rate down to the minimum relay fee and refuses one below it', () => {
+    const fixture = create(of(FEES));
+    fixture.detectChanges();
+    const emitted: number[] = [];
+    fixture.componentInstance.feeRateChange.subscribe((r) => emitted.push(r));
+    fixture.componentInstance.onManualInputChange(2.5);
+    fixture.componentInstance.onManualInputChange(0.1);
+    fixture.componentInstance.onManualInputChange(0.05);
+    expect(emitted).toEqual([2.5, 0.1]);
+  });
 });

@@ -490,6 +490,8 @@ test('mint: sign denied, broadcast refused, success', async () => {
   await expect(deniedCta).toBeEnabled();
   await denyWithCat21Wallet(denied, deniedCta);
   await expect(denied.getByTestId('mint-error')).toBeVisible();
+  // The wallet's own words, not a stringified object.
+  await expect(denied.getByTestId('mint-error')).toHaveText('User rejected request');
   await capture(denied, 'mint-error-sign-denied', { focus: denied.getByTestId('mint-error') });
   await denied.close();
 
@@ -547,6 +549,8 @@ test('make-offer: sign denied, offer built', async () => {
   await expect(deniedCta).toBeEnabled();
   await denyWithCat21Wallet(denied, deniedCta);
   await expect(denied.getByTestId('make-offer-error')).toBeVisible();
+  // The wallet's own words, not a stringified object.
+  await expect(denied.getByTestId('make-offer-error')).toHaveText('User rejected request');
   await capture(denied, 'make-offer-error-sign-denied', { focus: denied.getByTestId('make-offer-error') });
   await denied.close();
 

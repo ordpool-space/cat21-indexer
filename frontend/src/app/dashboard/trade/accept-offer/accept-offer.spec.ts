@@ -24,7 +24,12 @@ import {
   Network,
   WalletService,
 } from 'ordpool-sdk';
-import { TEST_OFFER_BUYER_PAYMENT_ADDRESS, TestBuyOfferOptions, buildSignedTestBuyOffer } from 'ordpool-sdk/testing';
+import {
+  TEST_OFFER_BUYER_ORDINALS_ADDRESS,
+  TEST_OFFER_BUYER_PAYMENT_ADDRESS,
+  TestBuyOfferOptions,
+  buildSignedTestBuyOffer,
+} from 'ordpool-sdk/testing';
 
 import { cat21Config } from '../../../shared/sdk-tokens';
 
@@ -35,6 +40,7 @@ import {
   TEST_ORDINALS_ADDRESS,
   TEST_ORDINALS_SCRIPT,
   TEST_PAYMENT_ADDRESS,
+  CAT21_WALLET_USER_REJECTION,
   installFakeCat21Provider,
   testWallet,
 } from '../../../testing/test-wallet.fixtures';
@@ -225,7 +231,11 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
     component.onPasteChange(buildOfferPsbt());
     await settle();
 
-    expect(component.validationResult()).toEqual({ ok: true, pricePaidSats: PRICE, postageSats: CAT.value });
+    expect(component.validationResult()).toEqual({
+      ok: true, pricePaidSats: PRICE, postageSats: CAT.value,
+      // The offer's buyer side, named by the SDK so a policy can check who it pays.
+      buyerAddresses: [TEST_OFFER_BUYER_ORDINALS_ADDRESS, TEST_OFFER_BUYER_PAYMENT_ADDRESS],
+    });
     expect(component.humanRejection()).toBeNull();
     expect(component.state()).toBe('parsed');
     expect(component.canAccept()).toBe(true);
@@ -252,7 +262,11 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
     component.onPasteChange(buildOfferPsbt({ sellerUtxo: bigCat }));
     await settle();
 
-    expect(component.validationResult()).toEqual({ ok: true, pricePaidSats: PRICE, postageSats: bigCat.value });
+    expect(component.validationResult()).toEqual({
+      ok: true, pricePaidSats: PRICE, postageSats: bigCat.value,
+      // The offer's buyer side, named by the SDK so a policy can check who it pays.
+      buyerAddresses: [TEST_OFFER_BUYER_ORDINALS_ADDRESS, TEST_OFFER_BUYER_PAYMENT_ADDRESS],
+    });
     expect(component.proceedsSats()).toBe(PRICE);
   });
 });
@@ -514,7 +528,7 @@ describe('AcceptOffer — form actions', () => {
 
   it('a wallet that refuses to sign leaves the offer unbroadcast and the error on the page', async () => {
     provider = installFakeCat21Provider();
-    provider.rejectWith(new Error('User rejected the request'));
+    provider.rejectWith(CAT21_WALLET_USER_REJECTION);
     const { component, broadcast, settle } = await sellerReady();
     component.onPasteChange(buildOfferPsbt());
     await settle();
@@ -524,7 +538,7 @@ describe('AcceptOffer — form actions', () => {
 
     expect(broadcast).not.toHaveBeenCalled();
     expect(component.state()).toBe('error');
-    expect(component.errorMessage()).toContain('User rejected the request');
+    expect(component.errorMessage()).toBe('User rejected request');
   });
 
   it('onResetClick calls orchestrator.reset() + clears local state', async () => {

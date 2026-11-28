@@ -73,6 +73,19 @@ export interface FakeSignRequest {
 }
 
 /**
+/**
+ * What cat21-wallet's provider rejects with when the person presses Cancel in
+ * its sign popup: the JSON-RPC error object, not an Error. Shape from
+ * cat21-wallet apps/extension/tests/specs/rpc-sip30-requests/rpc-stx-sign-transaction.spec.ts
+ * (Leather's RPC, which cat21-wallet keeps), `id` set as the provider echoes it.
+ */
+export const CAT21_WALLET_USER_REJECTION = {
+  jsonrpc: '2.0',
+  id: 'fake-request-id',
+  error: { code: 4001, message: 'User rejected request' },
+} as const;
+
+/**
  * The Cat21 Wallet's injected provider (`window.Cat21Provider`), the wallet
  * API the SDK's cat21wallet signer talks to. Signs every `signAtIndex` input
  * with the test key that owns its script and answers `{ result: { hex } }`, as
@@ -81,7 +94,7 @@ export interface FakeSignRequest {
  */
 export function installFakeCat21Provider() {
   const requests: FakeSignRequest[] = [];
-  let rejection: Error | null = null;
+  let rejection: unknown = null;
   const win = window as unknown as { Cat21Provider?: unknown };
   const previous = win.Cat21Provider;
 
@@ -91,7 +104,7 @@ export function installFakeCat21Provider() {
       const p = params as { hex: string; signAtIndex: number | number[]; network: unknown };
       const indexes = Array.isArray(p.signAtIndex) ? p.signAtIndex : [p.signAtIndex];
       requests.push({ method, signAtIndex: indexes, network: p.network });
-      if (rejection) {
+      if (rejection !== null) {
         const err = rejection;
         rejection = null;
         throw err;
@@ -113,7 +126,7 @@ export function installFakeCat21Provider() {
 
   return {
     requests,
-    rejectWith(err: Error): void {
+    rejectWith(err: unknown): void {
       rejection = err;
     },
     restore(): void {

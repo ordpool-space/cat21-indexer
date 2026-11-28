@@ -261,7 +261,8 @@ describe('Mint: a replaced pick is named (droppedSelection)', () => {
 
     await m.component.mint(); // the SDK refuses this click (FSCE), nothing signed
     expect(m.component.selectedUtxo()).toBeNull(); // the stale pin is released at once
-    expect(m.component.fundingReconfirm()).toContain(`${SMALL.txid}:0`);
+    // The SDK names the dropped coin shortened: six characters, "...", four.
+    expect(m.component.fundingReconfirm()).toContain(`${SMALL.txid.slice(0, 6)}...${SMALL.txid.slice(-4)}:0`);
     expect(m.component.fundingReconfirm()).toContain('Confirm a funding UTXO again');
 
     // The pin release re-reads the coins through `loading-utxos`; once it settles

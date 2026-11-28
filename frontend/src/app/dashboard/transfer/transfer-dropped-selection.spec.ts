@@ -275,7 +275,8 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
     await m.component.onTransferClick(); // the SDK refuses (FSCE), nothing signed
     expect(m.orch.getSnapshot().selectedFundingUtxo).toBeNull(); // pin released at once
-    expect(m.component.fundingReconfirm()).toContain(`${SMALL.txid}:0`);
+    // The SDK names the dropped coin shortened: six characters, "...", four.
+    expect(m.component.fundingReconfirm()).toContain(`${SMALL.txid.slice(0, 6)}...${SMALL.txid.slice(-4)}:0`);
     expect(m.component.fundingReconfirm()).toContain('Confirm a funding UTXO again');
 
     await m.until(() => m.q('transfer-funding-reconfirm') !== null, 'reconfirm banner shown');
