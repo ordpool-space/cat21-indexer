@@ -249,6 +249,10 @@
       (click)="onCreateOfferClick()">
       @if (state() === 'creating') {
         Confirm in your wallet…
+      } @else if (resolvedFundingStatus() === 'scanning') {
+        <!-- A new fee rate, coin or input is being priced; the old price no
+             longer holds and the button stays disabled until it does. -->
+        Checking…
       } @else if (offerCost(); as cost) {
         Sign offer for {{ formatSats(cost.totalSats) }} sat
       } @else {

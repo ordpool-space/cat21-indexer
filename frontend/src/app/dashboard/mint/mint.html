@@ -142,6 +142,10 @@
     >
       @if (state() === 'minting') {
         Confirm in your wallet…
+      } @else if (resolvedFundingStatus() === 'scanning') {
+        <!-- A new fee rate, coin or input is being priced; the old price no
+             longer holds and the button stays disabled until it does. -->
+        Checking…
       } @else if (mintCost(); as cost) {
         Mint for {{ formatSats(cost.totalSats) }} sat
       } @else {

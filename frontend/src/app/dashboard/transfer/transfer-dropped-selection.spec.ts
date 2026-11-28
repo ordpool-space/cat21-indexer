@@ -34,6 +34,7 @@ import {
   cleanOutputFixture,
   inscribedOutputFixture,
   outpointKey,
+  formatSats,
 } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
@@ -275,12 +276,21 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
     m.holdScans();
     m.enterRate(3);
-    await m.until(() => m.component.resolvedFundingStatus() === 'scanning', 'recompute in flight');
+    // Locked in the same tick as the input: a click right after raising the
+    // rate never reaches the orchestrator with the previous rate's coin.
+    expect(m.component.feeRate()).toBe(3);
+    expect(m.component.resolvedFundingStatus()).toBe('scanning');
+    expect(m.component.canTransfer()).toBe(false);
+    m.fixture.detectChanges();
     expect(m.cta().disabled).toBe(true);
+    expect(m.cta().textContent?.trim()).toBe('Checking…');
 
     m.gate.open();
     await m.until(() => m.spends(SMALL), 'verdict at 3 sat/vB');
     expect(m.cta().disabled).toBe(false);
+    // The label carries the price at the new rate.
+    const total = m.component.transferCost()!.totalSats;
+    expect(m.cta().textContent?.replace(/\s+/g, ' ').trim()).toBe(`Send cat for ${formatSats(total)} sat`);
   });
 
   // The SDK's guard refuses a transfer click while a dropped pin is still set,

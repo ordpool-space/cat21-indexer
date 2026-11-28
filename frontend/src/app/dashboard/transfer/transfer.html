@@ -185,6 +185,10 @@
       (click)="onTransferClick()">
       @if (state() === 'transferring') {
         Confirm in your wallet…
+      } @else if (resolvedFundingStatus() === 'scanning') {
+        <!-- A new fee rate, coin or input is being priced; the old price no
+             longer holds and the button stays disabled until it does. -->
+        Checking…
       } @else if (transferCost(); as cost) {
         Send cat for {{ formatSats(cost.totalSats) }} sat
       } @else {
