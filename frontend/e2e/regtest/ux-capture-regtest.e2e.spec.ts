@@ -1,0 +1,617 @@
+/**
+ * @test-kind e2e
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
+ *         cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from cat21-ord), cat21-wallet (.crx), Unisat 1.7.15 (.crx)
+ * Faked:  /api/v1/fees/recommended -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
+ *         cat21-wallet's vendor backends -> installLeatherOfflineRoutes, its cat21-ord reads -> installCat21WalletOrdRoutes;
+ *         Unisat's wallet API -> installUnisatOfflineRoutes (ordpool-sdk/e2e, captured).
+ *         page route on POST /api/tx -> 400 for the three refused-broadcast states.
+ * Proves: nothing about design. It drives every form state of mint, transfer, make-offer and accept, asserts each
+ *         state through its test-id, and takes the screenshots the UX review compares before and after a change.
+ */
+/* eslint-disable no-console */
+import { test, expect, BrowserContext, Locator, Page } from '@playwright/test';
+import * as path from 'node:path';
+import * as fs from 'node:fs';
+
+import {
+  approvalGate,
+  approveCat21WalletConnectPopup,
+  approveCat21WalletSignPopup,
+  clickApprovalAndRequireClose,
+  closeCat21WalletPage,
+  fundCommonSats,
+  installCat21WalletOrdRoutes,
+  installLeatherOfflineRoutes,
+  installUnisatOfflineRoutes,
+  launchWalletContext,
+  mineBlocks,
+  onboardCat21Wallet,
+  onboardUnisat,
+  regtestServiceUrls,
+  regtestWallet,
+  rpc,
+  seedDirtyCoin,
+  seedListedCat,
+  SeededListedCat,
+  waitForApprovalPopup,
+  waitForElectrsSync,
+  waitForOrdStockSync,
+  waitForOrdSync,
+} from 'ordpool-sdk/e2e';
+import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
+
+/**
+ * E2E (regtest): the UX capture lane.
+ *
+ * Every screenshot is named `<screen>-<state>-<width>.png` (plus `-full` for
+ * the whole page), the scheme of the ux-round6 review folder, so the images of
+ * two runs compare file by file. Each state is reached through the app and
+ * asserted by its test-id before it is photographed; a state the lane does not
+ * reach fails its test.
+ *
+ * The order follows what the chain allows. One payment address serves both
+ * wallets: cat21-wallet and Unisat derive their payment address from the same
+ * test mnemonic. So the lane takes the no-funds states first, then seeds only
+ * inscribed coins (Unisat's one-address block, then cat21-wallet's
+ * asset-notice on the same dirty-only pool), then funds a clean coin for the
+ * happy path, the refused broadcasts and the successes. The tests share that
+ * chain state, so they run serially.
+ */
+
+const FRONTEND_URL = regtestServiceUrls().app;
+const BACKEND_URL = regtestServiceUrls().appBackend;
+const MINT_PATH = '/dashboard/mint';
+const TRANSFER_PATH = '/dashboard/transfer';
+const MAKE_OFFER_PATH = '/dashboard/trade/make';
+const ACCEPT_PATH = '/dashboard/trade/accept';
+
+const SDK_E2E_DIR = path.resolve(__dirname, '../../node_modules/ordpool-sdk/e2e');
+const CAT21WALLET_EXT_PATH = process.env.CAT21WALLET_EXT_PATH ?? path.join(SDK_E2E_DIR, 'extensions/cat21wallet');
+const UNISAT_EXT_PATH = process.env.UNISAT_EXT_PATH ?? path.join(SDK_E2E_DIR, 'extensions/unisat');
+const CAPTURE_DIR = path.resolve(__dirname, '../../test-results/ux-capture');
+
+/** sat/vB typed into every fee picker, so each page prices against one rate. */
+const FEE_RATE = 5;
+const CAT_VALUE_SATS = 546;
+const OFFER_PRICE_SATS = 1_000;
+
+/**
+ * The inscribed coins of the dirty-only phase, largest first: Unisat's mint,
+ * transfer and make-offer blocks each name the coin seeded for them, because
+ * best-fit takes the smallest covering coin.
+ */
+const DIRTY_MINT_SATS = 20_000;
+const DIRTY_TRANSFER_SATS = 12_000;
+const DIRTY_OFFER_SATS = 6_000;
+
+/** The clean coin of the happy path: covers every action at FEE_RATE several times. */
+const CLEAN_FUNDING_BTC = 0.002;
+
+const VIEWPORTS = [
+  { width: 1280, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+
+let context: BrowserContext;
+let paymentAddress = '';
+let ordinalsAddress = '';
+/** A cat on cat21-wallet's ordinals address: the transfer subject. */
+let ownCat: SeededListedCat | undefined;
+/** A cat on cat21-wallet's ordinals address: the accept subject. */
+let acceptCat: SeededListedCat | undefined;
+/** A cat on a bitcoind address: the make-offer target. */
+let foreignCat: SeededListedCat | undefined;
+let sellerPaymentAddress = '';
+
+test.describe.configure({ mode: 'serial' });
+
+/**
+ * Photograph the current state at both widths: the viewport scrolled to
+ * `focus`, and the whole page when `full`. Restores the desktop width.
+ */
+async function capture(page: Page, name: string, opts: { focus?: Locator; full?: boolean } = {}): Promise<void> {
+  fs.mkdirSync(CAPTURE_DIR, { recursive: true });
+  for (const vp of VIEWPORTS) {
+    await page.setViewportSize(vp);
+    if (opts.focus) await opts.focus.scrollIntoViewIfNeeded();
+    else await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}.png`) });
+    if (opts.full) await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}-full.png`), fullPage: true });
+  }
+  await page.setViewportSize(VIEWPORTS[0]);
+}
+
+async function setFeeRate(page: Page): Promise<void> {
+  const manualInput = page.getByTestId('fees-picker-manual-input');
+  await expect(manualInput).toBeVisible();
+  await manualInput.fill(String(FEE_RATE));
+  await manualInput.press('Tab');
+}
+
+async function waitForBackendCat(catNumber: number): Promise<void> {
+  await expect.poll(
+    async () => (await fetch(`${BACKEND_URL}/api/cat/${catNumber}`)).status,
+    { message: `backend never served /api/cat/${catNumber}` },
+  ).toBe(200);
+}
+
+/** Mine one block and wait until electrs and both ords have it, so every coin scans. */
+async function settleChain(): Promise<void> {
+  const tip = mineBlocks(1);
+  await waitForElectrsSync(tip);
+  await waitForOrdSync(tip);
+  await waitForOrdStockSync(tip);
+}
+
+/** Refuse the next POST /api/tx on `page` with a 400, as a node rejecting the transaction would. */
+async function refuseBroadcast(page: Page): Promise<void> {
+  await page.route('**/api/tx', async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({
+        status: 400,
+        contentType: 'text/plain',
+        headers: { 'access-control-allow-origin': '*' },
+        body: 'refused by the ux-capture lane',
+      });
+      return;
+    }
+    await route.continue();
+  });
+}
+
+/** Click `cta` and sign in cat21-wallet; the wallet's own popup is photographed as `<name>-wallet.png`. */
+async function signWithCat21Wallet(page: Page, cta: Locator, name?: string): Promise<void> {
+  const knownBeforeSign = new Set(context.pages());
+  await cta.click();
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownBeforeSign,
+    screenshot: name
+      ? async (p) => {
+          fs.mkdirSync(CAPTURE_DIR, { recursive: true });
+          await p.screenshot({ path: path.join(CAPTURE_DIR, `${name}-wallet.png`) });
+        }
+      : undefined,
+  });
+}
+
+/** Click `cta` and deny the cat21-wallet sign popup. */
+async function denyWithCat21Wallet(page: Page, cta: Locator): Promise<void> {
+  const knownBeforeSign = new Set(context.pages());
+  await cta.click();
+  const deny = (p: Page) => p.getByRole('button', { name: /^(deny|cancel|reject)$/i }).first();
+  const popup = await waitForApprovalPopup({
+    context,
+    knownPages: knownBeforeSign,
+    isApproval: approvalGate({ url: /^chrome-extension:\/\//, control: deny }),
+  });
+  await clickApprovalAndRequireClose(deny(popup), popup, { label: 'Cat21 Wallet sign popup (deny)' });
+}
+
+async function openMint(): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
+  await setFeeRate(page);
+  return page;
+}
+
+async function openTransfer(cat: SeededListedCat): Promise<Page> {
+  const url = new URL(`${FRONTEND_URL}${TRANSFER_PATH}`);
+  url.searchParams.set('catTxid', cat.txid);
+  url.searchParams.set('catVout', String(cat.vout));
+  const page = await context.newPage();
+  await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+  const recipient = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
+  const recipientInput = page.getByTestId('transfer-recipient-input');
+  await expect(recipientInput).toBeVisible();
+  await recipientInput.fill(recipient);
+  await setFeeRate(page);
+  return page;
+}
+
+async function openMakeOffer(): Promise<Page> {
+  if (!foreignCat) throw new Error('foreignCat was not seeded');
+  const page = await context.newPage();
+  await page.goto(`${FRONTEND_URL}${MAKE_OFFER_PATH}`, { waitUntil: 'domcontentloaded' });
+  const catInput = page.getByTestId('make-offer-cat-number-input');
+  await expect(catInput).toBeVisible();
+  await catInput.fill(String(foreignCat.catNumber));
+  await page.getByTestId('make-offer-lookup-cta').click();
+  await expect(page.getByTestId('make-offer-resolved')).toBeVisible();
+  await page.getByTestId('make-offer-seller-payment-input').fill(sellerPaymentAddress);
+  await page.getByTestId('make-offer-price-input').fill(String(OFFER_PRICE_SATS));
+  await setFeeRate(page);
+  return page;
+}
+
+/** Open the summary picker on a page whose funding `<details>` sits under `section`. */
+async function openPicker(page: Page, section: Locator): Promise<Locator> {
+  const details = section.locator('details').first();
+  if ((await details.getAttribute('open')) === null) await details.locator('summary').first().click();
+  const list = section.getByTestId('utxo-picker-list');
+  await expect(list).toBeVisible();
+  return list;
+}
+
+test.beforeAll(async () => {
+  for (const [label, ext] of [['cat21-wallet', CAT21WALLET_EXT_PATH], ['Unisat', UNISAT_EXT_PATH]] as const) {
+    if (!fs.existsSync(path.join(ext, 'manifest.json'))) throw new Error(`${label} extension not unpacked at ${ext}.`);
+  }
+  const tip = Number(rpc('getblockcount').trim());
+  if (tip < 101) throw new Error(`regtest tip is ${tip} (<101). The consumer bootstrap should have matured coinbase.`);
+
+  context = await launchWalletContext({ wallet: 'cat21wallet', extensionPath: CAT21WALLET_EXT_PATH });
+  await installLeatherOfflineRoutes(context);
+  await installCat21WalletOrdRoutes(context);
+  let [worker] = context.serviceWorkers();
+  if (!worker) worker = await context.waitForEvent('serviceworker');
+  const primer = await context.newPage();
+  await onboardCat21Wallet(primer, worker.url().split('/')[2]);
+  await closeCat21WalletPage(primer);
+});
+
+test.afterAll(async () => {
+  await context?.close();
+});
+
+test('no wallet: mint, transfer, make-offer and accept show their connect card', async () => {
+  const page = await context.newPage();
+  for (const [screen, route, testid] of [
+    ['mint', MINT_PATH, 'mint-cta'],
+    ['transfer', TRANSFER_PATH, 'transfer-cta'],
+    ['make-offer', MAKE_OFFER_PATH, 'make-offer-cta'],
+    ['accept', ACCEPT_PATH, 'accept-offer-cta'],
+  ] as const) {
+    await page.goto(`${FRONTEND_URL}${route}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId(testid)).toBeVisible();
+    await expect(page.getByTestId('wallet-connected-btn')).toHaveCount(0);
+    await capture(page, `${screen}-no-wallet`);
+  }
+  await page.close();
+});
+
+test('connect: the wallet dialog, then cat21-wallet connected with no funds', async () => {
+  const page = await context.newPage();
+  await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('mint-cta')).toBeVisible();
+  const knownBeforeConnect = new Set(context.pages());
+  await page.getByTestId('wallet-connect-btn').first().click();
+  const pick = page.getByTestId('wallet-pick-cat21wallet').first();
+  await expect(pick).toBeVisible();
+  await capture(page, 'wallet-connect-dialog-open');
+  await pick.click();
+  await approveCat21WalletConnectPopup(context, knownBeforeConnect);
+  await expect(page.getByTestId('mint-cta')).toBeHidden();
+
+  const connectedBtn = page.getByTestId('wallet-connected-btn');
+  await connectedBtn.click();
+  const payEl = page.getByTestId('wallet-payment-address-full');
+  await expect(payEl).toHaveText(/^bcrt1q/);
+  paymentAddress = ((await payEl.textContent()) ?? '').trim();
+  const ordEl = page.getByTestId('wallet-ordinals-address-full');
+  await expect(ordEl).toHaveText(/^bcrt1p/);
+  ordinalsAddress = ((await ordEl.textContent()) ?? '').trim();
+  await connectedBtn.click();
+  console.log(`[ux-capture] payment=${paymentAddress} ordinals=${ordinalsAddress}`);
+  await page.close();
+
+  // The premise of every no-funds state: nothing at the payment address yet.
+  const held = JSON.parse(rpc('scantxoutset', 'start', `["addr(${paymentAddress})"]`)) as { unspents: unknown[] };
+  expect(held.unspents, 'the payment address must start empty on a fresh stack').toEqual([]);
+
+  ownCat = await seedListedCat({ ordinalsAddress, valueSats: CAT_VALUE_SATS });
+  acceptCat = await seedListedCat({ ordinalsAddress, valueSats: CAT_VALUE_SATS });
+  const foreignOrdinals = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
+  sellerPaymentAddress = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32').trim();
+  foreignCat = await seedListedCat({ ordinalsAddress: foreignOrdinals, valueSats: CAT_VALUE_SATS });
+  await waitForBackendCat(foreignCat.catNumber);
+});
+
+test('too little balance: mint, transfer and make-offer', async () => {
+  if (!ownCat) throw new Error('ownCat was not seeded');
+  const mint = await openMint();
+  await expect(mint.getByTestId('mint-no-utxos')).toBeVisible();
+  await expect(mint.getByTestId('mint-btn')).toBeDisabled();
+  await capture(mint, 'mint-insufficient-funds', { focus: mint.getByTestId('mint-no-utxos') });
+  await mint.close();
+
+  const transfer = await openTransfer(ownCat);
+  await expect(transfer.getByTestId('transfer-insufficient')).toBeVisible();
+  await capture(transfer, 'transfer-insufficient-funds', { focus: transfer.getByTestId('transfer-insufficient'), full: true });
+  await transfer.close();
+
+  const offer = await openMakeOffer();
+  await expect(offer.getByTestId('make-offer-insufficient')).toBeVisible();
+  await capture(offer, 'make-offer-insufficient-funds', { focus: offer.getByTestId('make-offer-insufficient'), full: true });
+  await offer.close();
+});
+
+test('one-address wallet (Unisat): mint, transfer and make-offer blocked, picker open', async () => {
+  if (!foreignCat) throw new Error('foreignCat was not seeded');
+  const workingDir = path.resolve(CAPTURE_DIR, `../unisat-user-data-dir-${process.pid}-${Date.now()}`);
+  fs.mkdirSync(workingDir, { recursive: true });
+  const unisat = await launchWalletContext({ wallet: 'unisat', extensionPath: UNISAT_EXT_PATH, userDataDir: workingDir });
+  try {
+    await installUnisatOfflineRoutes(unisat);
+    let [worker] = unisat.serviceWorkers();
+    if (!worker) worker = await unisat.waitForEvent('serviceworker');
+    const primer = await unisat.newPage();
+    await onboardUnisat(primer, worker.url().split('/')[2]);
+    await primer.close();
+
+    const page = await unisat.newPage();
+    await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('mint-cta')).toBeVisible();
+    const address = await connectUnisat(unisat, page);
+    expect(address, 'Unisat and cat21-wallet share the payment address of the test mnemonic').toBe(paymentAddress);
+
+    const unisatCat = await seedListedCat({ ordinalsAddress: address, valueSats: CAT_VALUE_SATS });
+    for (const valueSats of [DIRTY_MINT_SATS, DIRTY_TRANSFER_SATS, DIRTY_OFFER_SATS]) {
+      await seedDirtyCoin({ asset: 'inscription', address, valueSats });
+    }
+
+    const cells: { screen: string; url: string; prepare?: (p: Page) => Promise<void>; cta: string; section: string }[] = [
+      { screen: 'mint', url: `${FRONTEND_URL}${MINT_PATH}`, cta: 'mint-btn', section: 'body' },
+      {
+        screen: 'transfer',
+        url: `${FRONTEND_URL}${TRANSFER_PATH}?catTxid=${unisatCat.txid}&catVout=${unisatCat.vout}`,
+        prepare: async (p) => {
+          const recipient = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
+          await p.getByTestId('transfer-recipient-input').fill(recipient);
+        },
+        cta: 'transfer-cta',
+        section: '[data-testid="transfer-funding-picker-section"]',
+      },
+      {
+        screen: 'make-offer',
+        url: `${FRONTEND_URL}${MAKE_OFFER_PATH}`,
+        prepare: async (p) => {
+          await p.getByTestId('make-offer-cat-number-input').fill(String(foreignCat?.catNumber));
+          await p.getByTestId('make-offer-lookup-cta').click();
+          await expect(p.getByTestId('make-offer-resolved')).toBeVisible();
+          await p.getByTestId('make-offer-seller-payment-input').fill(sellerPaymentAddress);
+          await p.getByTestId('make-offer-price-input').fill(String(OFFER_PRICE_SATS));
+        },
+        cta: 'make-offer-cta',
+        section: '[data-testid="make-offer-funding-picker-section"]',
+      },
+    ];
+    for (const cell of cells) {
+      await openWithUnisat(unisat, page, cell.url);
+      if (cell.prepare) await cell.prepare(page);
+      await setFeeRate(page);
+      const warning = page.getByTestId(`${cell.screen}-funding-expert-required`);
+      await expect(warning).toBeVisible();
+      await expect(warning).toHaveAttribute('data-cause', 'named-assets');
+      await expect(page.getByTestId(cell.cta)).toBeDisabled();
+      await capture(page, `${cell.screen}-expert-required`, { focus: warning, full: true });
+      const list = page.locator(cell.section).getByTestId('utxo-picker-list');
+      await expect(list).toBeVisible();
+      await capture(page, `${cell.screen}-expert-required-picker-open`, { focus: list });
+    }
+  } finally {
+    await unisat.close();
+  }
+});
+
+test('asset-notice (cat21-wallet, only inscribed coins cover): mint, transfer and make-offer', async () => {
+  if (!ownCat) throw new Error('ownCat was not seeded');
+  const mint = await openMint();
+  const mintNotice = mint.getByTestId('mint-asset-notice');
+  await expect(mintNotice).toBeVisible();
+  await expect(mint.getByTestId('mint-btn')).toBeEnabled();
+  await capture(mint, 'mint-asset-notice', { focus: mintNotice, full: true });
+  await mint.close();
+
+  const transfer = await openTransfer(ownCat);
+  const transferNotice = transfer.getByTestId('transfer-asset-notice');
+  await expect(transferNotice).toBeVisible();
+  await expect(transfer.getByTestId('transfer-cta')).toBeEnabled();
+  await capture(transfer, 'transfer-asset-notice', { focus: transferNotice, full: true });
+  await transfer.close();
+
+  const offer = await openMakeOffer();
+  const offerNotice = offer.getByTestId('make-offer-asset-notice');
+  await expect(offerNotice).toBeVisible();
+  await expect(offer.getByTestId('make-offer-cta')).toBeEnabled();
+  await capture(offer, 'make-offer-asset-notice', { focus: offerNotice, full: true });
+  await offer.close();
+});
+
+test('clean coin: connected, picker open and summary on mint, transfer and make-offer', async () => {
+  if (!ownCat) throw new Error('ownCat was not seeded');
+  await fundCommonSats(paymentAddress, CLEAN_FUNDING_BTC);
+
+  const mint = await openMint();
+  await expect(mint.getByTestId('mint-found-funds')).toBeVisible();
+  await expect(mint.getByTestId('mint-btn')).toBeEnabled();
+  await capture(mint, 'mint-connected-clean');
+  await capture(mint, 'mint-summary', { focus: mint.getByTestId('mint-summary-section'), full: true });
+  await mint.getByTestId('mint-expert-summary').click();
+  const mintList = mint.getByTestId('utxo-picker-list');
+  await expect(mintList).toBeVisible();
+  await capture(mint, 'mint-picker-open', { focus: mintList, full: true });
+  await mint.close();
+
+  const transfer = await openTransfer(ownCat);
+  await expect(transfer.getByTestId('transfer-cta')).toBeEnabled();
+  await expect(transfer.getByTestId('transfer-summary-section')).toBeVisible();
+  await capture(transfer, 'transfer-connected-clean');
+  await capture(transfer, 'transfer-summary', { focus: transfer.getByTestId('transfer-summary-section'), full: true });
+  const transferList = await openPicker(transfer, transfer.getByTestId('transfer-funding-picker-section'));
+  await capture(transfer, 'transfer-picker-open', { focus: transferList, full: true });
+  await transfer.close();
+
+  const offer = await openMakeOffer();
+  await expect(offer.getByTestId('make-offer-cta')).toBeEnabled();
+  await expect(offer.getByTestId('make-offer-summary-section')).toBeVisible();
+  await capture(offer, 'make-offer-connected-clean');
+  await capture(offer, 'make-offer-summary', { focus: offer.getByTestId('make-offer-summary-section'), full: true });
+  const offerList = await openPicker(offer, offer.getByTestId('make-offer-funding-picker-section'));
+  await capture(offer, 'make-offer-picker-open', { focus: offerList, full: true });
+  await offer.close();
+});
+
+test('mint: sign denied, broadcast refused, success', async () => {
+  const denied = await openMint();
+  const deniedCta = denied.getByTestId('mint-btn');
+  await expect(deniedCta).toBeEnabled();
+  await denyWithCat21Wallet(denied, deniedCta);
+  await expect(denied.getByTestId('mint-error')).toBeVisible();
+  await capture(denied, 'mint-error-sign-denied', { focus: denied.getByTestId('mint-error') });
+  await denied.close();
+
+  const refused = await context.newPage();
+  await refuseBroadcast(refused);
+  await refused.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
+  await setFeeRate(refused);
+  const refusedCta = refused.getByTestId('mint-btn');
+  await expect(refusedCta).toBeEnabled();
+  await signWithCat21Wallet(refused, refusedCta);
+  await expect(refused.getByTestId('mint-error')).toBeVisible();
+  await capture(refused, 'mint-error-broadcast', { focus: refused.getByTestId('mint-error') });
+  await refused.close();
+
+  const mint = await openMint();
+  const cta = mint.getByTestId('mint-btn');
+  await expect(cta).toBeEnabled();
+  await signWithCat21Wallet(mint, cta, 'mint-sign-popup');
+  await expect(mint.getByTestId('mint-success')).toBeVisible();
+  await capture(mint, 'mint-success');
+  await mint.close();
+  await settleChain();
+});
+
+test('transfer: broadcast refused, success', async () => {
+  if (!ownCat) throw new Error('ownCat was not seeded');
+  const refused = await context.newPage();
+  await refuseBroadcast(refused);
+  const url = new URL(`${FRONTEND_URL}${TRANSFER_PATH}`);
+  url.searchParams.set('catTxid', ownCat.txid);
+  url.searchParams.set('catVout', String(ownCat.vout));
+  await refused.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+  await refused.getByTestId('transfer-recipient-input').fill(rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim());
+  await setFeeRate(refused);
+  const refusedCta = refused.getByTestId('transfer-cta');
+  await expect(refusedCta).toBeEnabled();
+  await signWithCat21Wallet(refused, refusedCta);
+  await expect(refused.getByTestId('transfer-error')).toBeVisible();
+  await capture(refused, 'transfer-error-broadcast', { focus: refused.getByTestId('transfer-error') });
+  await refused.close();
+
+  const transfer = await openTransfer(ownCat);
+  const cta = transfer.getByTestId('transfer-cta');
+  await expect(cta).toBeEnabled();
+  await signWithCat21Wallet(transfer, cta, 'transfer-sign-popup');
+  await expect(transfer.getByTestId('transfer-success')).toBeVisible();
+  await capture(transfer, 'transfer-success');
+  await transfer.close();
+  await settleChain();
+});
+
+test('make-offer: sign denied, offer built', async () => {
+  const denied = await openMakeOffer();
+  const deniedCta = denied.getByTestId('make-offer-cta');
+  await expect(deniedCta).toBeEnabled();
+  await denyWithCat21Wallet(denied, deniedCta);
+  await expect(denied.getByTestId('make-offer-error')).toBeVisible();
+  await capture(denied, 'make-offer-error-sign-denied', { focus: denied.getByTestId('make-offer-error') });
+  await denied.close();
+
+  const offer = await openMakeOffer();
+  const cta = offer.getByTestId('make-offer-cta');
+  await expect(cta).toBeEnabled();
+  await signWithCat21Wallet(offer, cta, 'make-offer-sign-popup');
+  await expect(offer.getByTestId('make-offer-success')).toBeVisible();
+  await capture(offer, 'make-offer-success', { full: true });
+  await offer.close();
+});
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const sdkCore: {
+  buildCat21BuyOfferPsbt: (args: unknown) => { psbt: Uint8Array };
+  Network: { Regtest: 'regtest' };
+} = require('ordpool-sdk/core');
+
+/** A buy offer for `cat` from bitcoind's wallet, signed on the buyer side: what a buyer's link carries. */
+async function buyerSignedOffer(cat: SeededListedCat): Promise<string> {
+  const walletArg = `-rpcwallet=${regtestWallet()}`;
+  const catTx = JSON.parse(rpc(walletArg, 'getrawtransaction', cat.txid, '2')) as {
+    vout: { n: number; scriptPubKey: { hex: string } }[];
+  };
+  const catOut = catTx.vout.find((v) => v.n === cat.vout);
+  if (!catOut) throw new Error(`cat tx ${cat.txid} has no vout ${cat.vout}`);
+
+  const buyerPayment = rpc(walletArg, 'getnewaddress', '', 'bech32').trim();
+  const fundTxid = rpc(walletArg, 'sendtoaddress', buyerPayment, '0.001').trim();
+  await waitForElectrsSync(mineBlocks(1));
+  const fundTx = JSON.parse(rpc(walletArg, 'getrawtransaction', fundTxid, '2')) as {
+    vout: { n: number; value: number; scriptPubKey: { hex: string; address?: string } }[];
+  };
+  const buyerOut = fundTx.vout.find((v) => v.scriptPubKey.address === buyerPayment);
+  if (!buyerOut) throw new Error(`funding tx ${fundTxid} pays nothing to ${buyerPayment}`);
+
+  const built = sdkCore.buildCat21BuyOfferPsbt({
+    network: sdkCore.Network.Regtest,
+    sellerInput: { txid: cat.txid, vout: cat.vout, value: cat.value, scriptPubKey: Buffer.from(catOut.scriptPubKey.hex, 'hex') },
+    buyerInputs: [{
+      txid: fundTxid,
+      vout: buyerOut.n,
+      value: Math.round(buyerOut.value * 1e8),
+      scriptPubKey: Buffer.from(buyerOut.scriptPubKey.hex, 'hex'),
+    }],
+    destinations: {
+      buyerReceiveAddress: rpc(walletArg, 'getnewaddress', '', 'bech32m').trim(),
+      sellerPaymentAddress: paymentAddress,
+      buyerChangeAddress: rpc(walletArg, 'getnewaddress', '', 'bech32').trim(),
+    },
+    priceSats: 21_000,
+    feeSats: 2_000,
+  });
+  const signed = JSON.parse(
+    rpc(walletArg, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false'),
+  ) as { psbt: string };
+  return signed.psbt;
+}
+
+test('accept: invalid offer, loaded, summary, broadcast refused, success', async () => {
+  if (!acceptCat) throw new Error('acceptCat was not seeded');
+  const invalid = await context.newPage();
+  await invalid.goto(`${FRONTEND_URL}${ACCEPT_PATH}`, { waitUntil: 'domcontentloaded' });
+  const paste = invalid.getByTestId('accept-offer-paste-textarea');
+  await expect(paste).toBeVisible();
+  await paste.fill('this is not an offer');
+  await expect(invalid.getByTestId('accept-offer-invalid')).toBeVisible();
+  await capture(invalid, 'accept-error-invalid-offer', { focus: invalid.getByTestId('accept-offer-invalid') });
+  await invalid.close();
+
+  const offer = await buyerSignedOffer(acceptCat);
+  const url = new URL(`${FRONTEND_URL}${ACCEPT_PATH}`);
+  url.searchParams.set('offer', offer);
+  url.searchParams.set('catTxid', acceptCat.txid);
+  url.searchParams.set('catVout', String(acceptCat.vout));
+
+  const refused = await context.newPage();
+  await refuseBroadcast(refused);
+  await refused.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+  await expect(refused.getByTestId('accept-offer-cat-from-url')).toBeVisible();
+  const refusedCta = refused.getByTestId('accept-offer-sign-cta');
+  await expect(refusedCta).toBeEnabled();
+  await capture(refused, 'accept-loaded');
+  await capture(refused, 'accept-summary', { focus: refused.getByTestId('accept-offer-summary-section'), full: true });
+  await signWithCat21Wallet(refused, refusedCta);
+  await expect(refused.getByTestId('accept-offer-error')).toBeVisible();
+  await capture(refused, 'accept-error-broadcast', { focus: refused.getByTestId('accept-offer-error') });
+  await refused.close();
+
+  const accept = await context.newPage();
+  await accept.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+  const cta = accept.getByTestId('accept-offer-sign-cta');
+  await expect(cta).toBeEnabled();
+  await signWithCat21Wallet(accept, cta, 'accept-sign-popup');
+  await expect(accept.getByTestId('accept-offer-success')).toBeVisible();
+  await capture(accept, 'accept-success');
+  await accept.close();
+});

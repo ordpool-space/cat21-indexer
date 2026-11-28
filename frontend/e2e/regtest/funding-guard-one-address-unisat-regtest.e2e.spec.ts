@@ -15,23 +15,20 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 
 import {
-  approvalGate,
-  clickApprovalAndRequireClose,
   installContextErrorGuard,
   installUnisatOfflineRoutes,
   launchWalletContext,
   onboardUnisat,
-  raceApprovalPopup,
   regtestServiceUrls,
   regtestWallet,
   rpc,
   seedDirtyCoin,
   seedInscribedCoin,
   seedListedCat,
-  waitForApprovalPopup,
 } from 'ordpool-sdk/e2e';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
+import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 
 /**
  * E2E (regtest): the one-address BLOCK on cat21.space's three funding pages
@@ -117,47 +114,6 @@ async function shot(p: Page, name: string, fullPage: boolean): Promise<void> {
     path: path.resolve(RESULTS_DIR, `funding-guard-one-address-unisat-${name}.png`),
     fullPage,
   });
-}
-
-/** Unisat's connect approval: notification.html#/approval with a Connect button. */
-const connectApproval = approvalGate({
-  url: /notification\.html#\/approval/,
-  control: (p) => p.getByText(/^Connect$/).first(),
-});
-
-async function approveConnectPopup(popup: Page): Promise<void> {
-  await clickApprovalAndRequireClose(popup.getByText(/^Connect$/).first(), popup, { label: 'Unisat connect popup' });
-}
-
-/** The connected wallet's payment address, from the wallet popover. */
-async function readPaymentAddress(page: Page): Promise<string> {
-  const connectedBtn = page.getByTestId('wallet-connected-btn');
-  await connectedBtn.click();
-  const payEl = page.getByTestId('wallet-payment-address-full');
-  await expect(payEl).toHaveText(/^bcrt1/);
-  const paymentAddress = ((await payEl.textContent()) ?? '').trim();
-  await connectedBtn.click();
-  return paymentAddress;
-}
-
-/**
- * Open `url` with the wallet already connected; the app may restore it from
- * storage without asking Unisat, so the popup is approved only when Unisat
- * opens one.
- */
-async function openConnected(page: Page, url: string): Promise<void> {
-  const knownBefore = new Set(context.pages());
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  const race = await raceApprovalPopup({
-    context,
-    knownPages: knownBefore,
-    isApproval: connectApproval,
-    noPopupState: page.getByTestId('wallet-connected-btn'),
-  });
-  if (race.outcome === 'popup') {
-    await approveConnectPopup(race.page);
-    await page.bringToFront();
-  }
 }
 
 async function setFeeRate(page: Page): Promise<void> {
@@ -272,17 +228,7 @@ test('one-address wallet: an inscription-only pool disables the mint and names t
   const page = await context.newPage();
   await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('mint-cta')).toBeVisible();
-
-  const knownBeforeConnect = new Set(context.pages());
-  await page.getByTestId('wallet-connect-btn').first().click();
-  const pick = page.getByTestId('wallet-pick-unisat').first();
-  await expect(pick).toBeVisible();
-  await pick.click();
-  await approveConnectPopup(await waitForApprovalPopup({ context, knownPages: knownBeforeConnect, isApproval: connectApproval }));
-  await page.bringToFront();
-  await expect(page.getByTestId('wallet-connected-btn')).toBeVisible();
-
-  const paymentAddress = await readPaymentAddress(page);
+  const paymentAddress = await connectUnisat(context, page);
   console.log(`[one-address] payment=${paymentAddress}`);
   walletAddress = paymentAddress;
 
@@ -293,7 +239,7 @@ test('one-address wallet: an inscription-only pool disables the mint and names t
   expect(inscribed.value).toBe(INSCRIBED_COIN_SATS);
 
   // ─── 3. Reload so the page fetches the new coin and scans it ─────
-  await openConnected(page, `${FRONTEND_URL}${MINT_PATH}`);
+  await openWithUnisat(context, page, `${FRONTEND_URL}${MINT_PATH}`);
   await setFeeRate(page);
 
   // The SDK's verdict: one address for everything, and its recommended coin is
@@ -329,7 +275,7 @@ test('one-address wallet: an inscription-only pool disables the transfer and nam
   transferUrl.searchParams.set('catVout', String(cat.vout));
 
   const page = await context.newPage();
-  await openConnected(page, transferUrl.toString());
+  await openWithUnisat(context, page, transferUrl.toString());
   const recipientInput = page.getByTestId('transfer-recipient-input');
   await expect(recipientInput).toBeVisible();
   await recipientInput.fill(recipient);
@@ -360,7 +306,7 @@ test('one-address wallet: an inscription-only pool disables the buy offer and na
   ).toBe(200);
 
   const page = await context.newPage();
-  await openConnected(page, `${FRONTEND_URL}${MAKE_OFFER_PATH}`);
+  await openWithUnisat(context, page, `${FRONTEND_URL}${MAKE_OFFER_PATH}`);
   const catInput = page.getByTestId('make-offer-cat-number-input');
   await expect(catInput).toBeVisible();
   await catInput.fill(String(cat.catNumber));
