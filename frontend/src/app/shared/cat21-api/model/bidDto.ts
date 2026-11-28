@@ -40,7 +40,7 @@ export interface BidDto {
      */
     psbtBase64: string;
     /**
-     * ISO-8601 UTC timestamp when the bid was posted.
+     * ISO-8601 UTC timestamp when the bid was posted; a re-bid by the same buyer on the same UTXO resets it.
      */
     createdAt: string;
 }

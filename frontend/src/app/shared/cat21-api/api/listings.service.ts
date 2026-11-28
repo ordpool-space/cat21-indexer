@@ -107,8 +107,8 @@ export class ListingsService extends BaseService {
     }
 
     /**
-     * Delete a listing (seller unlists)
-     * Removes the listing for cat #catNumber iff the session token proves control of the listing\&#39;s &#x60;ordinalsAddress&#x60;. The pruner uses ListingsService directly and is unaffected by this route\&#39;s auth.
+     * Withdraw a listing (seller unlists)
+     * Removes the listing for cat #catNumber from the open orderbook iff the session token proves control of the listing\&#39;s &#x60;ordinalsAddress&#x60;; the row is kept in the orderbook archive as &#x60;cancelled&#x60;. The pruner uses ListingsService directly and is unaffected by this route\&#39;s auth.
      * @endpoint delete /api/v1/listings/cat/{catNumber}
      * @param catNumber 
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.

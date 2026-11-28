@@ -641,7 +641,7 @@ export class ApiService extends BaseService {
      * @param category Rarity category: sub1 (Genesis Cat only), sub1k, sub10k, sub50k, sub100k, sub250k, sub500k, sub1M. Multiple categories OR-combine.
      * @param gender Gender: Male, Female
      * @param color Dominant color bucket: red, orange, yellow, green, blue, purple, pink, black (genesis), white (genesis), fire (feeRate 69 sat/vB), saturated (feeRate 420 sat/vB).
-     * @param genesis Origin: genesis (the 1-of-1 cat #0) or normal (everything else).
+     * @param genesis Origin: genesis (genesis-palette cats, catHash[0] &#x3D;&#x3D;&#x3D; 79, ~0.4% of the collection) or normal (everything else).
      * @param rarity Rarity rank ceiling within the active category: top10 (rank ≤ 10), top100 (≤ 100), top1k (≤ 1000). Multi-select takes the broadest ceiling.
      * @param sort Sort order: \&quot;newest\&quot; (default, by catNumber DESC) or \&quot;rarity\&quot; (by rarityRank ASC inside the active category — rarest first).
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -898,7 +898,7 @@ export class ApiService extends BaseService {
      * @param category Rarity category: sub1 (Genesis Cat only), sub1k, sub10k, sub50k, sub100k, sub250k, sub500k, sub1M. Multiple categories OR-combine.
      * @param gender Gender: Male, Female
      * @param color Dominant color bucket: red, orange, yellow, green, blue, purple, pink, black (genesis), white (genesis), fire (feeRate 69 sat/vB), saturated (feeRate 420 sat/vB).
-     * @param genesis Origin: genesis (the 1-of-1 cat #0) or normal (everything else).
+     * @param genesis Origin: genesis (genesis-palette cats, catHash[0] &#x3D;&#x3D;&#x3D; 79, ~0.4% of the collection) or normal (everything else).
      * @param rarity Rarity rank ceiling within the active category: top10 (rank ≤ 10), top100 (≤ 100), top1k (≤ 1000). Multi-select takes the broadest ceiling.
      * @param sort Sort order: \&quot;newest\&quot; (default, by catNumber DESC) or \&quot;rarity\&quot; (by rarityRank ASC inside the active category — rarest first).
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.

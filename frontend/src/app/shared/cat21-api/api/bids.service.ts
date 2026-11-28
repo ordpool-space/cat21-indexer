@@ -128,8 +128,8 @@ export class BidsService extends BaseService {
     }
 
     /**
-     * Delete a bid (buyer cancels)
-     * Removes the bid uniquely identified by (catTxid, catVout, buyer_ordinals_address). Requires the session-token headers (X-Cat21-Session-Address / -Valid-Until / -Signature) proving control of &#x60;?buyer&#x3D;&#x60;. The pruner uses BidsService directly and is unaffected by this route\&#39;s auth.
+     * Withdraw a bid (buyer cancels)
+     * Removes the bid uniquely identified by (catTxid, catVout, buyer_ordinals_address) from the open orderbook; the bid is kept in the orderbook archive as &#x60;cancelled&#x60;. Requires the session-token headers (X-Cat21-Session-Address / -Valid-Until / -Signature) proving control of &#x60;?buyer&#x3D;&#x60;. The pruner uses BidsService directly and is unaffected by this route\&#39;s auth.
      * @endpoint delete /api/v1/bids/outpoint/{catTxid}/{catVout}
      * @param catTxid Cat UTXO txid.
      * @param catVout 

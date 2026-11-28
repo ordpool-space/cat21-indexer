@@ -23,17 +23,17 @@ export interface CacheStatsDto {
      */
     txHashIndex: number;
     /**
-     * Cached total cat count (maintained via auto-bump + sync notifications)
+     * Cached total cat count (maintained via auto-bump + sync notifications). Null until the DB or the sync has supplied it (right after a restart, since this endpoint never queries the DB).
      */
-    totalCatCount: number;
+    totalCatCount: number | null;
     /**
-     * Cached last synced cat number. Defines the newest-pinned range: [n-2399 .. n].
+     * Cached last synced cat number. Defines the newest-pinned range: [n-2399 .. n]. Null until the DB or the sync has supplied it.
      */
-    lastSyncedCatNumber: number;
+    lastSyncedCatNumber: number | null;
     /**
-     * Cached Proof of Cat Work (sum of all mint fees in sats). Refreshed from DB after each sync cycle.
+     * Cached Proof of Cat Work (sum of all mint fees in sats). Refreshed from DB after each sync cycle. Null until the DB has supplied it.
      */
-    proofOfCatWork: number;
+    proofOfCatWork: number | null;
     /**
      * Detected container memory limit in MB (cgroup v2/v1, Node 20+ constrainedMemory, or fallback)
      */
