@@ -42,8 +42,15 @@
     gap: 0.2rem 1rem;
   }
 
+  // A step smaller so the amount and its size share one line at phone width
+  // for everyday amounts; the size still wraps whole beside a fiat value.
   .cost-amount {
     flex: 1 1 100%;
+    font-size: var(--fs-sm);
+  }
+
+  .cost-vsize {
+    font-size: var(--fs-xs);
   }
 
   .cost-details-label {
