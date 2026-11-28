@@ -259,9 +259,9 @@
               ⚠ None of your content-clean coins can cover price + cat value +
               fee. Your wallet keeps assets and payments on one address, and the
               coin that would cover the offer carries the assets below. Expand
-              <strong>Funding source</strong> below and pick a coin deliberately
-              (its asset would be spent into the trade), or add a plain payment
-              UTXO to your wallet.
+              <strong>Funding source</strong> below and pick a coin deliberately,
+              or add a plain payment UTXO to your wallet. Spending it moves those
+              assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
             </p>
             @if (buyerExpertAssets(); as assets) {
               <app-funding-asset-list [assets]="assets" testidPrefix="make-offer-funding-expert-required" />
@@ -276,8 +276,8 @@
               fee. The coins that can carry assets the scan could not name, so we
               can't tell you what the offer would give away. Expand
               <strong>Funding source</strong> below and pick a coin only if you
-              know what it holds (its asset would be spent into the trade), or
-              add a plain payment UTXO to your wallet.
+              know what it holds, or add a plain payment UTXO to your wallet.
+              Spending such a coin moves its assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
             </span>
           </p>
         }
@@ -297,9 +297,9 @@
         <div class="alert alert-warning small" data-testid="make-offer-asset-notice">
           <p class="mb-1">
             <strong>Heads up.</strong> The only coin that can cover this offer
-            carries an on-chain asset. Creating the offer spends it into the
-            trade, so that asset goes to the miner (or to the seller). You can
-            go ahead, or send a plain payment UTXO to your wallet first to keep it.
+            carries an on-chain asset. When the seller accepts, the offer spends
+            it, and the asset leaves the coin: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. You can go ahead, or send a
+            plain payment UTXO to your wallet first to keep it.
           </p>
           <app-funding-asset-list [assets]="assets" testidPrefix="make-offer-asset-notice" />
         </div>
@@ -329,9 +329,8 @@
         <p class="text-muted small mt-2">
           Your buy-offer commits one or more of your UTXOs to the buyer's side
           of the trade. UTXOs flagged as <em>asset found</em> hold an
-          inscription, rune, CAT-21 cat, or rare sat — spending one sends
-          that asset away as fee to the miner (or worse, to the seller as
-          part of the trade). Review before creating the offer.
+          inscription, rune, CAT-21 cat, or rare sat. Spending one moves
+          that asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Review before creating the offer.
         </p>
         <app-utxo-picker
           [utxos]="fundingUtxos()"

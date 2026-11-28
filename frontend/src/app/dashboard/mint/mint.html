@@ -44,9 +44,9 @@
           <p data-testid="mint-funding-expert-required-text">
             ⚠ None of your content-clean coins can cover the mint. Your wallet
             keeps assets and payments on one address, and the coin that would
-            cover the mint carries the assets below. Pick a coin below to spend
-            it deliberately (its asset goes to the miner as fee), or add a plain
-            payment UTXO to your wallet.
+            cover the mint carries the assets below. Spending it moves those
+            assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Pick a coin below to spend it deliberately,
+            or add a plain payment UTXO to your wallet.
           </p>
           @if (expertAssets(); as assets) {
             <app-funding-asset-list [assets]="assets" testidPrefix="mint-funding-expert-required" />
@@ -56,7 +56,7 @@
       @case ('unnamed-assets') {
         <p class="mint-alert mint-alert-warning" data-testid="mint-funding-expert-required"
            data-cause="unnamed-assets">
-          <span data-testid="mint-funding-expert-required-text">⚠ None of your content-clean coins can cover the mint. The coins that can carry assets the scan could not name, so we can't tell you what minting would give away. Pick a coin below only if you know what it holds (its asset goes to the miner as fee), or add a plain payment UTXO to your wallet.</span>
+          <span data-testid="mint-funding-expert-required-text">⚠ None of your content-clean coins can cover the mint. The coins that can carry assets the scan could not name, so we can't tell you what minting would give away. Spending such a coin moves its assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Pick a coin below only if you know what it holds, or add a plain payment UTXO to your wallet.</span>
         </p>
       }
       @case ('unknown-content') {
@@ -151,9 +151,9 @@
         <div class="mint-alert mint-alert-warning" data-testid="mint-asset-notice">
           <p>
             <strong>Heads up.</strong> The only coin that can cover this mint
-            carries an on-chain asset. Minting spends it as the miner fee, so
-            that asset goes to the miner. You can go ahead, or send a plain
-            payment UTXO to your wallet first to keep it.
+            carries an on-chain asset. Minting spends it, and the asset leaves
+            the coin: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. You can go ahead, or send a plain payment
+            UTXO to your wallet first to keep it.
           </p>
           <app-funding-asset-list [assets]="assets" testidPrefix="mint-asset-notice" />
         </div>
@@ -161,8 +161,8 @@
         <div class="mint-alert mint-alert-danger" data-testid="asset-found-warning">
           <p>
             <strong>⚠ Asset detected on this funding source.</strong>
-            Spending it as a mint input would send the asset away to
-            the miner as fee. Review what's here before continuing.
+            Spending it as a mint input moves the asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
+            Review what's here before continuing.
           </p>
           @if (sel.scan.content.inscriptionIds.length > 0) {
             <p>
@@ -224,8 +224,8 @@
         <p class="mint-alert mint-alert-warning" data-testid="small-utxo-warning">
           ⚠ Your wallet uses a single address for both payments and
           ordinals. Funds at or below 10 000 sats can hold inscriptions,
-          runes, rare sats, or CAT-21 cats — spending one of those as a
-          mint input would send the asset away to the miner as fee.
+          runes, rare sats, or CAT-21 cats. Spending one of those as a
+          mint input moves the asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
           Verify this is a plain payment before minting.
         </p>
       }
@@ -240,7 +240,7 @@
           specific one — for example to spend a particular UTXO — pick
           it from the list below. Sources flagged as
           <em>asset found</em> hold an inscription, rune, rare sat, or
-          cat; minting with one sends that asset to the miner as fee.
+          cat. Minting with one moves that asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.
         </p>
         <app-utxo-picker
           [utxos]="pickerUtxos()"

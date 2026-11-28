@@ -144,8 +144,9 @@ describe('Mint: the expert-required warning names its cause', () => {
     expect(warning?.getAttribute('data-cause')).toBe('named-assets');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe(
       '⚠ None of your content-clean coins can cover the mint. Your wallet keeps assets and payments on one ' +
-        'address, and the coin that would cover the mint carries the assets below. Pick a coin below to spend it ' +
-        'deliberately (its asset goes to the miner as fee), or add a plain payment UTXO to your wallet.',
+        'address, and the coin that would cover the mint carries the assets below. Spending it moves those ' +
+        'assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Pick a coin below to spend it deliberately, ' +
+        'or add a plain payment UTXO to your wallet.',
     );
     const link = m.q('mint-funding-expert-required-inscription') as HTMLAnchorElement;
     expect(text(link)).toBe(INSCRIPTION_ID);
@@ -181,8 +182,9 @@ describe('Mint: the expert-required warning names its cause', () => {
     expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe(
       "⚠ None of your content-clean coins can cover the mint. The coins that can carry assets the scan could not " +
-        "name, so we can't tell you what minting would give away. Pick a coin below only if you know what it holds " +
-        '(its asset goes to the miner as fee), or add a plain payment UTXO to your wallet.',
+        "name, so we can't tell you what minting would give away. Spending such a coin moves its assets: " +
+        'depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners. Pick a coin below only if you know what it holds, or ' +
+        'add a plain payment UTXO to your wallet.',
     );
     expect(m.q('mint-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);

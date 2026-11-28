@@ -164,8 +164,8 @@ describe('MakeOffer: the expert-required warning names its cause', () => {
     expect(text(t.q('make-offer-funding-expert-required-text'))).toBe(
       '⚠ None of your content-clean coins can cover price + cat value + fee. Your wallet keeps assets and ' +
         'payments on one address, and the coin that would cover the offer carries the assets below. Expand Funding ' +
-        'source below and pick a coin deliberately (its asset would be spent into the trade), or add a plain ' +
-        'payment UTXO to your wallet.',
+        'source below and pick a coin deliberately, or add a plain payment UTXO to your wallet. Spending it moves ' +
+        'those assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.',
     );
     const link = t.q('make-offer-funding-expert-required-inscription') as HTMLAnchorElement;
     expect(text(link)).toBe(INSCRIPTION_ID);
@@ -204,8 +204,8 @@ describe('MakeOffer: the expert-required warning names its cause', () => {
     expect(text(t.q('make-offer-funding-expert-required-text'))).toBe(
       '⚠ None of your content-clean coins can cover price + cat value + fee. The coins that can carry assets the ' +
         "scan could not name, so we can't tell you what the offer would give away. Expand Funding source below and " +
-        'pick a coin only if you know what it holds (its asset would be spent into the trade), or add a plain ' +
-        'payment UTXO to your wallet.',
+        'pick a coin only if you know what it holds, or add a plain payment UTXO to your wallet. Spending such a ' +
+        'coin moves its assets: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.',
     );
     expect(t.q('make-offer-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);

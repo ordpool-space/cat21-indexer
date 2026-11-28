@@ -268,7 +268,7 @@ export class UtxoPicker {
       case 'clean':
         return 'Checked against ord and cat21-ord. No inscriptions, runes, cats, or rare sats — safe to spend.';
       case 'assets':
-        return 'This UTXO holds an inscription, rune, CAT-21 cat, or rare sat. Spending it will send the asset to the miner as fee.';
+        return 'This UTXO holds an inscription, rune, CAT-21 cat, or rare sat. Spending it moves the asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.';
       case 'unscanned':
         return `Above the auto-scan threshold (${this.autoScanThreshold.toLocaleString()} sat) and very likely a plain payment. Click "Scan" to verify.`;
       case 'scanning':
