@@ -14,8 +14,12 @@ on:
     # Every change to what a visitor sees runs the capture lane: its checks
     # (alignment, gutter, sideways scroll, identifiers on one line) are the
     # only ones that measure the rendered forms at 390 px.
+    # An SDK pin is a change to what a visitor sees too (frontend/*.json),
+    # as it is for every other regtest lane.
     paths:
       - 'frontend/src/**'
+      - 'frontend/*.json'
+      - 'frontend/playwright.regtest.config.ts'
       - 'frontend/e2e/regtest/ux-capture-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'scripts/e2e-lane.sh'
