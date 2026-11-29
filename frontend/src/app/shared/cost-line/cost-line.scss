@@ -69,7 +69,10 @@
   width: 100%;
   margin: var(--c21-gap-sm) 0 0;
   border-collapse: collapse;
-  font-size: var(--c21-fs-small);
+  // The ledger's main rows in the body size, label and amounts; its
+  // sub-rows, the stacked fiat amount and "Paid from" in the small size
+  // (FORM-CONCEPT "Three sizes").
+  font-size: var(--c21-fs-body);
   font-variant-numeric: tabular-nums;
 
   th, td {
@@ -91,6 +94,7 @@
   // the form, one small gap in, and muted like the other secondary text.
   .cost-row-sub > th { padding-left: var(--c21-gap-sm); }
   .cost-row-sub > td { color: var(--c21-muted); }
+  .cost-row-sub > th, .cost-row-sub > td { font-size: var(--c21-fs-small); }
 
   // The fiat amount has its own column on a wide screen; the line under the
   // sat amount is for a phone only.
@@ -115,6 +119,7 @@
 // for both (a phone, the pixel face), the unit moves under the label,
 // right-aligned, the small gap apart; neither breaks inside.
 .cost-paid-from > td {
+  font-size: var(--c21-fs-small);
   padding-left: 0;
   text-align: left;
   white-space: normal;

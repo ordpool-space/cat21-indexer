@@ -45,6 +45,17 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
     };
     const gap = tokenPx('--c21-gap');
     const gapSm = tokenPx('--c21-gap-sm');
+    // A size token as the browser resolves it at this width, in px.
+    const fontPx = (token: string): number => {
+      const probe = document.createElement('span');
+      probe.style.cssText = `position:absolute;visibility:hidden;font-size:var(${token})`;
+      document.body.appendChild(probe);
+      const px = parseFloat(getComputedStyle(probe).fontSize);
+      probe.remove();
+      return px;
+    };
+    const body = fontPx('--c21-fs-body');
+    const small = fontPx('--c21-fs-small');
 
     const visible = (el: Element): boolean => {
       const r = el.getBoundingClientRect();
@@ -184,6 +195,13 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       textRight = Math.max(textRight, range.getBoundingClientRect().right);
     }
     if (textRight > -Infinity) check('right of the ledger\'s rightmost text', box.right, textRight);
+
+    // The ledger's sizes (FORM-CONCEPT "Three sizes"): main rows, label and
+    // sat amount, in the body size; sub-rows, the stacked fiat amount and
+    // "Paid from" in the small size.
+    const sizeOf = (el: Element): number => parseFloat(getComputedStyle(el).fontSize);
+    for (const el of all('.cost-row:not(.cost-row-sub) > th, .cost-row:not(.cost-row-sub) [data-testid="cost-ledger-sat"]')) check(`font size of ${describe(el)} (body)`, body, sizeOf(el));
+    for (const el of all('.cost-row-sub > th, .cost-row-sub [data-testid="cost-ledger-sat"], .cost-fiat-under, .cost-paid-from-label')) check(`font size of ${describe(el)} (small)`, small, sizeOf(el));
 
     // The transaction size beside the total ends on the column's right edge,
     // on the total's line or moved under it as a unit (FORM-CONCEPT point 4).
