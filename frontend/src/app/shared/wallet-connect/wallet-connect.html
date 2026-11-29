@@ -147,11 +147,13 @@
     [title]="networkMismatch()
       ? 'Wallet is on the wrong network, expected ' + expectedNetworkGroup
       : 'Connected via ' + knownOrdinalWallets[wallet.type].label">
+    <!-- Connected: the wallet's logo and name in the same frame as Connect,
+         on every width; the addresses are one tap away in the popover. -->
     @if (networkMismatch()) {
       <span class="wallet-mismatch-icon" aria-hidden="true">⚠</span>
     }
+    <img class="wallet-button-logo" [src]="knownOrdinalWallets[wallet.type].logo" alt="" aria-hidden="true" width="16" height="16" />
     <span class="wallet-label">{{ knownOrdinalWallets[wallet.type].label }}</span>
-    <span class="addr-short">{{ shortAddress(wallet.ordinalsAddress) }}</span>
   </button>
 
   <ng-template #popTitle>

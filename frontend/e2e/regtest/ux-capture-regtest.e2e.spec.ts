@@ -383,6 +383,19 @@ test('connect: the wallet dialog, then cat21-wallet connected with no funds', as
   const page = await context.newPage();
   await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('mint-cta')).toBeVisible();
+  // The header button, measured at both widths before and after connecting:
+  // one frame, one height (FAMILY_UX, the header button on all three sites).
+  const headerHeights = async (testid: string): Promise<number[]> => {
+    const heights: number[] = [];
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize(vp);
+      const box = await page.getByTestId(testid).boundingBox();
+      heights.push(box ? Math.round(box.height * 10) / 10 : -1);
+    }
+    await page.setViewportSize(VIEWPORTS[0]);
+    return heights;
+  };
+  const disconnectedHeights = await headerHeights('wallet-connect-btn');
   const knownBeforeConnect = new Set(context.pages());
   // The form's own "Connect a wallet" opens the same dialog as the header's Connect.
   await page.getByTestId('mint-cta').getByTestId('wallet-connect-form-btn').click();
@@ -394,6 +407,13 @@ test('connect: the wallet dialog, then cat21-wallet connected with no funds', as
   await expect(page.getByTestId('mint-cta')).toBeHidden();
 
   const connectedBtn = page.getByTestId('wallet-connected-btn');
+  await expect(connectedBtn.locator('img.wallet-button-logo')).toBeVisible();
+  await expect(connectedBtn).toContainText('CAT-21 wallet');
+  expect(
+    await headerHeights('wallet-connected-btn'),
+    'the header button is one height connected and not connected, at 1280 and 390 px',
+  ).toEqual(disconnectedHeights);
+  await capture(page, 'header-connected');
   await connectedBtn.click();
   const payEl = page.getByTestId('wallet-payment-address-full');
   await expect(payEl).toHaveText(/^bcrt1q/);
