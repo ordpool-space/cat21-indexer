@@ -97,3 +97,13 @@
   &::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: -3px; }
 }
+
+// Below 360 px the four segments do not fit one row: their narrowest widths
+// ("priority" and the padding) add up to 294 px plus the frame, against a
+// 288 px column at 320 px. The bar then takes two rows of two, font and
+// padding unchanged (FORM-CONCEPT, the 320 px round).
+@media (max-width: 359.98px) {
+  .fee-bar { grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
+  .fee-bar > .fee-segment:nth-child(odd) { border-left: 0; }
+  .fee-bar > .fee-segment:nth-child(n + 3) { border-top: 2px solid var(--c21-ink); }
+}

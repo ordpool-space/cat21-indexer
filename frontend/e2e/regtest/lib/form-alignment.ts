@@ -173,13 +173,18 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
     }
     if (textRight > -Infinity) check('right of the ledger\'s rightmost text', box.right, textRight);
 
-    // The last fee segment ends on the bar's inner edge: segments wider than
-    // the bar spill past its frame while the bar's own box stays inside.
+    // The last fee segment of each row ends on the bar's inner edge: segments
+    // wider than the bar spill past its frame while the bar's own box stays
+    // inside. One row on a wide column, two rows of two on a narrow phone.
     for (const bar of all('.fee-bar')) {
-      const last = bar.lastElementChild;
-      if (!last) continue;
       const inner = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).borderRightWidth);
-      check(`right of ${describe(last)}`, inner, last.getBoundingClientRect().right);
+      const rows = new Map<number, Element>();
+      for (const seg of [...bar.children].filter(visible)) {
+        const top = Math.round(seg.getBoundingClientRect().top);
+        const prev = rows.get(top);
+        if (!prev || seg.getBoundingClientRect().right > prev.getBoundingClientRect().right) rows.set(top, seg);
+      }
+      for (const last of rows.values()) check(`right of ${describe(last)}`, inner, last.getBoundingClientRect().right);
     }
 
     // The column keeps the page gutter on both sides (16 px on a phone, where
