@@ -96,6 +96,13 @@
   min-width: 0;
 
   a { color: inherit; }
+
+// A name longer than the card (a rune name of 26 letters, or one with many
+// "•" spacers, which are no break opportunity) breaks inside itself rather
+// than run past the column; a line that fits never breaks (FORM-CONCEPT 8e5971a).
+.coin-content > li {
+  overflow-wrap: anywhere;
+}
 }
 
 .coin-assets {

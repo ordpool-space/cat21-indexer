@@ -16,17 +16,18 @@ export interface CostRow {
 }
 
 /**
- * The ledger row for what is left of the funding coin: "Leftover to the
- * miners" with the amount the SDK reports as absorbed into the fee (change
- * below the dust floor, counted in the network fee row above it), otherwise
- * "Change back to you". The SDK's candidate fee row for the coin being spent
- * decides; nothing is derived here.
+ * The ledger row for what is left of the funding coin, if anything: "Leftover
+ * to the miners" with the amount the SDK reports as absorbed into the fee
+ * (change below the dust floor, counted in the network fee row above it);
+ * otherwise "Change back to you" with the change; no row when the change is 0
+ * and nothing was absorbed (FORM-CONCEPT: no "Change back to you 0 sat"). The
+ * SDK's candidate fee row for the coin being spent decides; nothing is
+ * derived here. Spread into the rows: zero or one entry.
  */
-export function ledgerChangeRow(changeSats: number, fundingFee: Pick<CandidateFeeRow, 'absorbedSubDustSats'> | undefined): CostRow {
+export function ledgerChangeRows(changeSats: number, fundingFee: Pick<CandidateFeeRow, 'absorbedSubDustSats'> | undefined): CostRow[] {
   const absorbed = fundingFee?.absorbedSubDustSats ?? null;
-  return absorbed !== null && absorbed > 0
-    ? { label: LEDGER_LABELS.leftoverToMiners, sats: absorbed }
-    : { label: LEDGER_LABELS.change, sats: changeSats };
+  if (absorbed !== null && absorbed > 0) return [{ label: LEDGER_LABELS.leftoverToMiners, sats: absorbed }];
+  return changeSats > 0 ? [{ label: LEDGER_LABELS.change, sats: changeSats }] : [];
 }
 
 /**

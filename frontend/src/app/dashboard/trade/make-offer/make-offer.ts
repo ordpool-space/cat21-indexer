@@ -46,7 +46,7 @@ import { rescanFundingCoin } from '../../../shared/rescan-funding-coin';
 import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice/wallet-capability-notice';
 import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
-import { CostLine, CostRow, ledgerChangeRow } from '../../../shared/cost-line/cost-line';
+import { CostLine, CostRow, ledgerChangeRows } from '../../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
 import { CoinListRequest } from '../../../shared/coin-list-request';
 
@@ -334,7 +334,7 @@ export class MakeOffer {
         // receives it with the cat (ord's offers).
         { label: LEDGER_LABELS.newAsset('cat'), sats: target.value },
         { label: LEDGER_LABELS.networkFee, sats: sim.feeSats, vsize: sim.vsize },
-        ledgerChangeRow(sim.changeSats, funding ? this.feeByOutpoint().get(outpointKey(funding)) : undefined),
+        ...ledgerChangeRows(sim.changeSats, funding ? this.feeByOutpoint().get(outpointKey(funding)) : undefined),
       ],
     };
   });

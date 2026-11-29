@@ -3,7 +3,7 @@ import { of } from 'rxjs';
 import { formatFiatAmount, formatSatAmount, LEDGER_LABELS } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
-import { CostLine, CostRow, ledgerChangeRow } from './cost-line';
+import { CostLine, CostRow, ledgerChangeRows } from './cost-line';
 
 /**
  * SEAM TEST, load-bearing: the ledger under "Details" (HQ FORM-CONCEPT.md
@@ -56,15 +56,16 @@ describe('CostLine: the ledger table', () => {
   });
 });
 
-describe('ledgerChangeRow: change back, or the leftover the SDK absorbed into the fee', () => {
+describe('ledgerChangeRows: change back, the leftover the SDK absorbed into the fee, or nothing', () => {
   it('a positive absorbedSubDustSats is "Leftover to the miners" with that amount', () => {
-    expect(ledgerChangeRow(0, { absorbedSubDustSats: 154 })).toEqual({ label: LEDGER_LABELS.leftoverToMiners, sats: 154 });
+    expect(ledgerChangeRows(0, { absorbedSubDustSats: 154 })).toEqual([{ label: LEDGER_LABELS.leftoverToMiners, sats: 154 }]);
   });
-  it('no absorbed change is "Change back to you" with the change', () => {
-    expect(ledgerChangeRow(198_689, { absorbedSubDustSats: 0 })).toEqual({ label: LEDGER_LABELS.change, sats: 198_689 });
+  it('change without absorbed sats is "Change back to you" with the change', () => {
+    expect(ledgerChangeRows(198_689, { absorbedSubDustSats: 0 })).toEqual([{ label: LEDGER_LABELS.change, sats: 198_689 }]);
+    expect(ledgerChangeRows(5_000, undefined)).toEqual([{ label: LEDGER_LABELS.change, sats: 5_000 }]);
   });
-  it('an unknown fold (null, or no fee row for the coin) is "Change back to you"', () => {
-    expect(ledgerChangeRow(0, { absorbedSubDustSats: null })).toEqual({ label: LEDGER_LABELS.change, sats: 0 });
-    expect(ledgerChangeRow(5_000, undefined)).toEqual({ label: LEDGER_LABELS.change, sats: 5_000 });
+  it('change of 0 with nothing absorbed (or the fold unknown) is no row at all', () => {
+    expect(ledgerChangeRows(0, { absorbedSubDustSats: 0 })).toEqual([]);
+    expect(ledgerChangeRows(0, { absorbedSubDustSats: null })).toEqual([]);
   });
 });

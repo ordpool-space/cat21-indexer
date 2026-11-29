@@ -39,6 +39,8 @@ import {
   waitForElectrsSync,
   waitForOrdStockSync,
   waitForOrdSync,
+  seedRuneCoin,
+  getStockOrdOutput,
 } from 'ordpool-sdk/e2e';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
@@ -842,3 +844,49 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   await capture(accept, 'accept-success');
   await accept.close();
 });
+
+/**
+ * Rune names that no card is wide enough for (FORM-CONCEPT 8e5971a): 26 letters
+ * without a spacer, and 19 letters with a "•" between each, neither of which
+ * gives the browser a break opportunity. The asset line breaks inside the name
+ * (`overflow-wrap: anywhere`) instead of running past the column. Etched on
+ * regtest, so the names, amounts and widths are the real ones.
+ */
+test('long rune names: the coin cards keep them inside the column at every width', async () => {
+  let n = Date.now();
+  let suffix = '';
+  while (suffix.length < 8) { suffix = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[n % 26] + suffix; n = Math.floor(n / 26); }
+  const plainName = `NARROWCARDRUNENAME${suffix}`;
+  const spacedName = [...`MANYSPACERS${suffix}`].join('\u2022');
+  expect(plainName.length, 'the longest rune name without spacers').toBe(26);
+
+  const plain = await seedRuneCoin({ address: paymentAddress, runeName: plainName, valueSats: 3_000 });
+  const spaced = await seedRuneCoin({ address: paymentAddress, runeName: spacedName, valueSats: 4_000 });
+  await settleChain();
+  // Premise from ord itself: each coin carries the whole premine of its rune.
+  for (const coin of [plain, spaced]) {
+    const entry = (await getStockOrdOutput(`${coin.txid}:${coin.vout}`)).runes?.[coin.runeName];
+    expect(entry, `ord's /output for ${coin.txid}:${coin.vout} must carry ${coin.runeName}`).toEqual({ amount: 100000, divisibility: 2, symbol: '@' });
+  }
+
+  const mint = await openMint();
+  const list = await openCoinList(mint, 'mint-expert');
+  for (const coin of [plain, spaced]) {
+    const card = list.getByTestId(`utxo-row-${coin.txid}-${coin.vout}`);
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId('utxo-content-line').first()).toHaveText(`Rune ${coin.runeName} 1000\u00a0@`);
+  }
+  // Every width: no sideways scroll, each card on the column's edges (align),
+  // and no asset line wider than its own box.
+  await capture(mint, 'mint-long-rune-names', { focus: list.getByTestId(`utxo-row-${spaced.txid}-${spaced.vout}`), align: 'form' });
+  for (const width of [390, 320]) {
+    await mint.setViewportSize({ width, height: 844 });
+    await mint.evaluate(() => { document.documentElement.style.scrollbarWidth = 'none'; });
+    const overflowing = await mint.evaluate(() => [...document.querySelectorAll('[data-testid="utxo-content-line"]')]
+      .filter((li) => li.scrollWidth > li.clientWidth + 0.5)
+      .map((li) => `${(li.textContent ?? '').trim()} (${li.scrollWidth} > ${li.clientWidth})`));
+    expect.soft(overflowing, `asset lines wider than their box at ${width} px`).toEqual([]);
+  }
+  await mint.close();
+});
+

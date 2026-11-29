@@ -604,5 +604,29 @@ describe('Mint: change too small to send back is the leftover to the miners', ()
     // The network fee is the whole coin minus the cat: the leftover is counted in it.
     expect(cost.rows[0].sats).toBe(exact.value - 546);
   });
-});
 
+  // A coin of 546 + the with-change fee leaves change of exactly 0 and, by the
+  // SDK's measure, nothing absorbed: the ledger has no change row at all
+  // (FORM-CONCEPT: never "Change back to you 0 sat").
+  it('a coin of exactly 546 + the with-change fee has no change row', async () => {
+    const big = fundingCoin(200_000, 0x73);
+    const first = await mount({ coins: [big] });
+    io!.setOutput(outpointKey(big), cleanOutputFixture());
+    await first.connect(testWallet(), 'auto');
+    await first.until(() => first.fixture.componentInstance.mintCost() !== null, 'cost with change');
+    const feeWithChange = first.fixture.componentInstance.mintCost()?.rows[0].sats;
+    if (feeWithChange === undefined) throw new Error('no cost line for the large coin');
+
+    io!.restore();
+    TestBed.resetTestingModule();
+    const exact = fundingCoin(546 + feeWithChange, 0x74);
+    const m = await mount({ coins: [exact] });
+    io!.setOutput(outpointKey(exact), cleanOutputFixture());
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => m.fixture.componentInstance.mintCost() !== null, 'cost without change');
+    // Premise: the SDK built it without change and reports nothing absorbed.
+    expect(String(m.fixture.componentInstance.selectedRow()?.simulation.changeAmount)).toBe('0');
+    expect(m.fixture.componentInstance.feeByOutpoint().get(outpointKey(exact))?.absorbedSubDustSats).toBe(0);
+    expect(m.fixture.componentInstance.mintCost()?.rows.map((r) => r.label)).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat')]);
+  });
+});

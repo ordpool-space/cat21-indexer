@@ -38,7 +38,7 @@ import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { CatUtxoLookupService, MyCatHolding } from '../../shared/cat-utxo-lookup.service';
 import { rxResourceFixed } from '../../shared/rx-resource-fixed';
 import { ShortenString } from '../../shared/shorten-string';
-import { CostLine, CostRow, ledgerChangeRow } from '../../shared/cost-line/cost-line';
+import { CostLine, CostRow, ledgerChangeRows } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { CoinListRequest } from '../../shared/coin-list-request';
 
@@ -258,7 +258,7 @@ export class Transfer {
       vsize: sim.vsize,
       rows: [
         { label: LEDGER_LABELS.networkFee, sats: sim.feeSats, vsize: sim.vsize },
-        ledgerChangeRow(sim.changeSats, funding ? this.feeByOutpoint().get(outpointKey(funding)) : undefined),
+        ...ledgerChangeRows(sim.changeSats, funding ? this.feeByOutpoint().get(outpointKey(funding)) : undefined),
       ],
     };
   });

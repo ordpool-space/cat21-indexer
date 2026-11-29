@@ -49,7 +49,7 @@ import { RuneEtchingService } from '../../shared/rune-etching.service';
 import { SingleAddressNote } from '../../shared/single-address-note/single-address-note';
 import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../shared/shorten-string';
-import { CostLine, CostRow, ledgerChangeRow } from '../../shared/cost-line/cost-line';
+import { CostLine, CostRow, ledgerChangeRows } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { CoinListRequest } from '../../shared/coin-list-request';
 
@@ -370,7 +370,7 @@ export class Mint {
       rows: [
         { label: LEDGER_LABELS.networkFee, sats: fee, vsize: sel.simulation.vsize },
         { label: LEDGER_LABELS.newAsset('cat'), sats: cat },
-        ledgerChangeRow(change, this.feeByOutpoint().get(outpointKey(sel.utxo))),
+        ...ledgerChangeRows(change, this.feeByOutpoint().get(outpointKey(sel.utxo))),
       ],
     };
   });
