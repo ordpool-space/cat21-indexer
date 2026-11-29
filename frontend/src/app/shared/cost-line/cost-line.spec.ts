@@ -49,6 +49,16 @@ describe('CostLine: the ledger table', () => {
     expect(cells(el, 'cost-ledger-sat')).toEqual(['765\u00a0sat', '546\u00a0sat']);
   });
 
+  it('rows without a transaction size (a sale): no vB column at all', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: PriceService, useValue: { getBtcUsd: () => of(null) } }] });
+    const fixture = TestBed.createComponent(CostLine);
+    fixture.componentRef.setInput('totalSats', 21_000);
+    fixture.componentRef.setInput('rows', [{ label: 'Price', sats: 21_000 }, { label: 'Cat’s sats back to you', sats: 546 }]);
+    fixture.detectChanges();
+    const columns = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.cost-row')].map((row) => [...row.children].map((c) => c.className));
+    expect(columns).toEqual([['', 'cost-sat'], ['', 'cost-sat']]);
+  });
+
   it('the total line reads "You pay N sat ($x)" with the size beside it', () => {
     const el = render(65_000);
     expect(el.querySelector('[data-testid="cost-total"]')?.textContent?.trim()).toBe('1\u00a0311\u00a0sat ($0.85)');

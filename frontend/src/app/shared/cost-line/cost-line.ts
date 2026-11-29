@@ -87,6 +87,13 @@ export class CostLine {
    */
   readonly showFiat = computed(() => this.rows().some((r) => this.fiatText(r.sats) !== ''));
 
+  /**
+   * Whether the ledger has a vB column: only when a row is a transaction with
+   * a size (the network fee). A sale's rows (price, the cat's sats) have none,
+   * and an empty column's padding would stop the numbers short of the edge.
+   */
+  readonly showVb = computed(() => this.rows().some((r) => r.vsize != null));
+
   satText(sats: number): string {
     return formatSatAmount(sats);
   }

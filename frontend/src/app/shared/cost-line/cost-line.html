@@ -17,7 +17,9 @@
           @if (showFiat()) {
             <td class="cost-fiat" data-testid="cost-ledger-fiat">{{ fiatText(r.sats) }}</td>
           }
-          <td class="cost-vb" data-testid="cost-ledger-vb">{{ r.vsize != null ? vbText(r.vsize) : '' }}</td>
+          @if (showVb()) {
+            <td class="cost-vb" data-testid="cost-ledger-vb">{{ r.vsize != null ? vbText(r.vsize) : '' }}</td>
+          }
         </tr>
       }
       @if (paidFrom(); as coin) {
