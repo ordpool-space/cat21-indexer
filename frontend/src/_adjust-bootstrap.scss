@@ -38,6 +38,8 @@ $theme-colors: (
   "dark": $black
 );
 
+// No rounded corners on the family's sites (FAMILY_UX 0792666); Bootstrap
+// emits none, and styles.scss zeroes its radius variables for the rest.
 $enable-rounded: false;
 $enable-negative-margins: true;
 

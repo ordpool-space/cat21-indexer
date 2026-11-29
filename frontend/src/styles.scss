@@ -53,6 +53,21 @@
   }
 }
 
+// No rounded corners anywhere (FAMILY_UX 0792666): Bootstrap's radius
+// variables are zero, so a component that reads them stays square. The only
+// round shapes are the radio's dot and a round logo, both drawn round by
+// themselves; a rule that rounds anything else fails
+// src/app/no-rounded-corners.spec.ts.
+:root {
+  --bs-border-radius: 0;
+  --bs-border-radius-sm: 0;
+  --bs-border-radius-lg: 0;
+  --bs-border-radius-xl: 0;
+  --bs-border-radius-xxl: 0;
+  --bs-border-radius-2xl: 0;
+  --bs-border-radius-pill: 0;
+}
+
 body {
   font-size: var(--fs-base);
 }
