@@ -28,6 +28,7 @@ import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
 import {
+  LEDGER_LABELS,
   Cat21MintOrchestrator,
   Cat21Service,
   ContentScanPort,
@@ -280,6 +281,21 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     await m.until(() => !m.cta().disabled, 'CTA enabled');
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
     expect(row?.querySelector('[data-testid="utxo-recommended"]')).not.toBeNull();
+  });
+
+  // SEAM TEST, load-bearing: the ledger's row labels are the SDK's LEDGER_LABELS,
+  // the one set ordpool.space, cat21.space and cubes share (HQ FORM-CONCEPT
+  // "Cost line"). The SDK proves the strings; only this page proves it renders them.
+  it('the ledger rows and "Paid from" carry the SDK\'s LEDGER_LABELS', async () => {
+    const coin = fundingCoin(30_000, 0x6b);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    await m.connect(testWallet(), 'asset-notice');
+    await m.until(() => m.q('cost-ledger') !== null, 'ledger rendered');
+    const ledger = m.q('cost-ledger');
+    const labels = [...(ledger?.querySelectorAll('.cost-row > th') ?? [])].map((th) => th.textContent?.trim());
+    expect(labels).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.change]);
+    expect(ledger?.querySelector('.cost-paid-from-label')?.textContent?.trim()).toBe(LEDGER_LABELS.paidFrom);
   });
 
   /* jscpd:ignore-start -- the per-consumer B1 seam tests (mint/transfer/make-offer)

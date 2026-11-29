@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd } from 'ordpool-sdk';
+import { formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { ShortenString } from '../shorten-string';
@@ -17,7 +17,7 @@ export interface CostRow {
 
 /**
  * The cost of a spending form in one line (HQ FORM-CONCEPT.md "Cost line"):
- * "You pay N sat (~$x)", and one "Details" disclosure with the breakdown and
+ * "You pay N sat ($x)", and one "Details" disclosure with the breakdown and
  * the coin it is paid from, whose "Change" opens the coin list. The amounts
  * come from the page's simulation; this component only lays them out.
  */
@@ -30,6 +30,9 @@ export interface CostRow {
 })
 export class CostLine {
   private price = inject(PriceService);
+
+  /** The family's ledger row labels, from the SDK. */
+  protected readonly labels = LEDGER_LABELS;
 
   /** What leaves the payment address: fees plus every output the person funds. */
   readonly totalSats = input.required<number>();

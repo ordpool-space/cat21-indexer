@@ -21,7 +21,7 @@
         <tr class="cost-paid-from">
           <td colspan="4">
             <span class="cost-paid-from-line">
-              <span class="cost-paid-from-label">Paid from</span>
+              <span class="cost-paid-from-label">{{ labels.paidFrom }}</span>
               <span class="cost-paid-from-coin">
                 <code class="short-id" data-testid="cost-paid-from" [title]="coin.txid + ':' + coin.vout">{{ coin.txid | shortenString }}:{{ coin.vout }}</code>
                 &ngsp;<button type="button" class="c21-link" (click)="change.emit()" data-testid="cost-change-coin">Change</button>

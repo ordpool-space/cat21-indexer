@@ -245,13 +245,18 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       expect(fee(u, 500, 154).feeLine).toBe('Fee\u00a0500\u00a0sat, including\u00a0154\u00a0sat of change too small to send back');
     });
 
-    it('UNAVAILABLE: not pickable, and the card says why', () => {
+    it('UNAVAILABLE: not pickable, the card says why, and offers no Check (a scan does not make it pickable)', () => {
       const u = utxo('cc'.repeat(32), 0, 200);
       const r = fee(u, null, null);
       expect(r.disabled).toBe(true);
       expect(r.disabledReason).toBe(`Can’t be picked: too small at\u00a0${formatFeeRateLabel(5)}.`);
       expect(r.feeLine).toBeNull();
       expect(r.outpointLine).toBe(`${shortenIdentifier(u.txid)}:0`);
+      // Unscanned, yet no scan button: the SDK's coinCardView drops scanAction on
+      // a coin that cannot be picked. A pickable unscanned coin keeps "Check"
+      // (the not-scanned test below).
+      expect(textOf(card(u)?.querySelector('[data-testid="utxo-status"]'))).toBe('Not scanned');
+      expect(r.scanLabel).toBeNull();
     });
 
     it('OVERPAY-UNKNOWN: the fee, and no claim about change', () => {

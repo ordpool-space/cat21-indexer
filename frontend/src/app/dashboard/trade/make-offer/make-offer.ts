@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
+  LEDGER_LABELS,
   COIN_LIST_TITLE,
   expertRequiredListLine,
   formatSatAmount,
@@ -331,8 +332,8 @@ export class MakeOffer {
         // The sats the cat sits on go to the seller with the price (ord's
         // offers). Short, so the ledger row stays one line on a phone.
         { label: "Cat's own sats", sats: target.value },
-        { label: 'Network fee', sats: sim.feeSats, vsize: sim.vsize },
-        { label: 'Change back to you', sats: sim.changeSats },
+        { label: LEDGER_LABELS.networkFee, sats: sim.feeSats, vsize: sim.vsize },
+        { label: LEDGER_LABELS.change, sats: sim.changeSats },
       ],
     };
   });

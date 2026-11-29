@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
+  LEDGER_LABELS,
   COIN_LIST_TITLE,
   expertRequiredListLine,
   formatSatAmount,
@@ -367,9 +368,9 @@ export class Mint {
       // The size the SDK simulated for this coin; never estimated here.
       vsize: sel.simulation.vsize,
       rows: [
-        { label: 'Network fee', sats: fee, vsize: sel.simulation.vsize },
-        { label: 'Your new cat', sats: cat },
-        { label: 'Change back to you', sats: change, note: change === 0 ? 'too small to return, goes to the fee' : undefined },
+        { label: LEDGER_LABELS.networkFee, sats: fee, vsize: sel.simulation.vsize },
+        { label: LEDGER_LABELS.newAsset('cat'), sats: cat },
+        { label: LEDGER_LABELS.change, sats: change, note: change === 0 ? 'too small to return, goes to the fee' : undefined },
       ],
     };
   });

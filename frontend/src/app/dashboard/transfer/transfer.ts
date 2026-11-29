@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, firstValueFrom } from 'rxjs';
 import * as btc from '@scure/btc-signer';
 import {
+  LEDGER_LABELS,
   COIN_LIST_TITLE,
   expertRequiredListLine,
   formatSatAmount,
@@ -255,8 +256,8 @@ export class Transfer {
       totalSats: sim.feeSats,
       vsize: sim.vsize,
       rows: [
-        { label: 'Network fee', sats: sim.feeSats, vsize: sim.vsize },
-        { label: 'Change back to you', sats: sim.changeSats },
+        { label: LEDGER_LABELS.networkFee, sats: sim.feeSats, vsize: sim.vsize },
+        { label: LEDGER_LABELS.change, sats: sim.changeSats },
       ],
     };
   });
