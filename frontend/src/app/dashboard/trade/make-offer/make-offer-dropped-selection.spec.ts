@@ -28,6 +28,7 @@ import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
 import {
+  LEDGER_LABELS,
   BuyOfferTargetCat,
   Cat21CreateOfferOrchestrator,
   Cat21Service,
@@ -287,6 +288,10 @@ describe('MakeOffer: a replaced pick is named (droppedSelection)', () => {
     // The label carries the price at the new rate.
     const total = m.component.offerCost()!.totalSats;
     expect(m.cta().textContent?.trim()).toBe(`Sign offer for ${formatSatAmount(total)}`);
+    // SEAM TEST, load-bearing: the bid's ledger rows carry the SDK's labels
+    // (price, the cat's coin the buyer receives with the cat, fee, change).
+    expect(m.component.offerCost()?.rows.map((r) => r.label)).toEqual(
+      [LEDGER_LABELS.price, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.networkFee, LEDGER_LABELS.change]);
   });
 
   // The SDK's guard refuses a create-offer click while a dropped pin is still

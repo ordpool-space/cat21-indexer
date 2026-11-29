@@ -172,7 +172,7 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       expect(rendered(assetCoin).badge).toBeNull();
       expect(rendered(assetCoin).feeLine).toBe('Fee\u00a01\u00a0050\u00a0sat, including\u00a0246\u00a0sat of change too small to send back');
       expect(rendered(assetCoin).outpointLine).toBe(`${shortenIdentifier(assetCoin.txid)}:1`);
-      expect(rendered(assetCoin).contentLines.map((l) => l.text)).toEqual([`Inscription\u00a0${shortenIdentifier(content.inscriptionIds[0])}`, 'Uncommon sat from block\u00a06']);
+      expect(rendered(assetCoin).contentLines.map((l) => l.text)).toEqual([`Inscription ${shortenIdentifier(content.inscriptionIds[0])}`, 'Uncommon sat from block\u00a06']);
       expect(textOf(card(assetCoin)?.querySelector('[data-testid="utxo-status"]'))).toBe('Unconfirmed');
       expect(rendered(failedCoin).contentLines.map((l) => l.text)).toEqual(['What it carries could not be checked.']);
       expect(rendered(tiny).disabledReason).toBe(`Can’t be picked: too small at\u00a0${formatFeeRateLabel(5)}.`);

@@ -568,3 +568,41 @@ describe('Mint: a retry scan on a pinned coin reaches the recommendation', () =>
     expect(io!.broadcasts).toEqual([]);
   });
 });
+
+// SEAM TEST, load-bearing: change below the dust floor is shown as the SDK's
+// "Leftover to the miners" with the amount the SDK reports absorbed into the
+// fee (CandidateFeeRow.absorbedSubDustSats), never as a "Change back to you"
+// row (FORM-CONCEPT "Cost line"). The coin is sized from the page's own first
+// answer: the cat's 546, the network fee with a change output (F1) and 100 sat,
+// a change below every address's dust floor, which the SDK counts in the fee.
+describe('Mint: change too small to send back is the leftover to the miners', () => {
+  it('a coin of 546 + the with-change fee + 100 sat shows "Leftover to the miners" with the SDK\'s absorbed amount', async () => {
+    const big = fundingCoin(200_000, 0x71);
+    const first = await mount({ coins: [big] });
+    io!.setOutput(outpointKey(big), cleanOutputFixture());
+    await first.connect(testWallet(), 'auto');
+    await first.until(() => first.fixture.componentInstance.mintCost() !== null, 'cost with change');
+    const withChange = first.fixture.componentInstance.mintCost();
+    if (!withChange) throw new Error('no cost line for the large coin');
+    // Premise: the large coin returns change, so its fee is the with-change fee.
+    expect(withChange.rows.map((r) => r.label)).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.change]);
+    const feeWithChange = withChange.rows[0].sats;
+
+    io!.restore();
+    TestBed.resetTestingModule();
+    const exact = fundingCoin(546 + feeWithChange + 100, 0x72);
+    const m = await mount({ coins: [exact] });
+    io!.setOutput(outpointKey(exact), cleanOutputFixture());
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => m.fixture.componentInstance.mintCost() !== null, 'cost without change');
+    const cost = m.fixture.componentInstance.mintCost();
+    const absorbed = m.fixture.componentInstance.feeByOutpoint().get(outpointKey(exact))?.absorbedSubDustSats;
+    if (!cost || absorbed == null) throw new Error('no cost line or no absorbed amount for the exact coin');
+    expect(absorbed).toBe(100);
+    expect(cost.rows.map((r) => r.label)).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.leftoverToMiners]);
+    expect(cost.rows[2].sats).toBe(absorbed);
+    // The network fee is the whole coin minus the cat: the leftover is counted in it.
+    expect(cost.rows[0].sats).toBe(exact.value - 546);
+  });
+});
+

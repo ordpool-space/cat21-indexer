@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, of } from 'rxjs';
-import { BITCOIN_MIN_RELAY_FEE_SAT_PER_VBYTE, Cat21Service, RecommendedFees } from 'ordpool-sdk';
+import { BITCOIN_MIN_RELAY_FEE_SAT_PER_VBYTE, Cat21Service, RecommendedFees, FEE_TIER_LABELS } from 'ordpool-sdk';
 
 type Tier = 'fastest' | 'halfHour' | 'hour' | 'economy';
 
@@ -12,14 +12,17 @@ interface TierOption {
   payloadKey: keyof Pick<RecommendedFees, 'fastestFee' | 'halfHourFee' | 'hourFee' | 'economyFee'>;
 }
 
-// The mempool's recommended rates, slowest to fastest, named as ordpool.space's
-// CAT-21 mint has named them since 2024 (HQ FORM-CONCEPT.md "Fee rate").
-const TIERS: readonly TierOption[] = [
-  { key: 'economy', label: 'No priority', payloadKey: 'economyFee' },
-  { key: 'hour',    label: 'Low',        payloadKey: 'hourFee' },
-  { key: 'halfHour', label: 'Medium',     payloadKey: 'halfHourFee' },
-  { key: 'fastest', label: 'High',       payloadKey: 'fastestFee' },
-] as const;
+/** The segment's short key, used in its test id (`fees-picker-tier-<key>`). */
+const TIER_KEY: Record<TierOption['payloadKey'], Tier> = {
+  economyFee: 'economy',
+  hourFee: 'hour',
+  halfHourFee: 'halfHour',
+  fastestFee: 'fastest',
+};
+
+// The mempool's recommended rates, slowest to fastest, with the family's
+// labels from the SDK (HQ FORM-CONCEPT.md "Fee rate").
+const TIERS: readonly TierOption[] = FEE_TIER_LABELS.map((t) => ({ key: TIER_KEY[t.key], label: t.label, payloadKey: t.key }));
 
 /**
  * The fee rate: one field "Fee rate [n] sat/vB" and beside it the mempool's

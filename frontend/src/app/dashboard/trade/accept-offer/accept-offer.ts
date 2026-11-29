@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, firstValueFrom } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  LEDGER_LABELS,
   AcceptOfferSnapshot,
   CapabilitySupport,
   Cat21AcceptOfferOrchestrator,
@@ -118,10 +119,9 @@ export class AcceptOffer implements OnInit {
     return {
       totalSats: offer.pricePaidSats,
       rows: [
-        { label: 'The price', sats: offer.pricePaidSats },
-        // The sats the cat sits on come back to you with the price. Short, so
-        // the ledger row stays one line on a phone.
-        { label: "Your cat's sats", sats: offer.postageSats },
+        { label: LEDGER_LABELS.price, sats: offer.pricePaidSats },
+        // The sats the cat sits on come back to you with the price.
+        { label: LEDGER_LABELS.catSatsBack, sats: offer.postageSats },
       ],
     };
   });

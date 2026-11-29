@@ -63,9 +63,9 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
     const el = render();
     const runes = [...el.querySelectorAll('[data-testid="notice-rune"]')].map((n) => textOf(n));
     expect(runes).toEqual([
-      'Rune\u00a0UNCOMMON•GOODS\u00a01\u00a0⧉',
-      'Rune\u00a0DIVISIBLE•RUNE\u00a0123.45\u00a0¤',
-      'Rune\u00a0UNREADABLE•RUNE, amount unknown',
+      'Rune UNCOMMON•GOODS 1\u00a0⧉',
+      'Rune DIVISIBLE•RUNE 123.45\u00a0¤',
+      'Rune UNREADABLE•RUNE, amount unknown',
     ]);
   });
 

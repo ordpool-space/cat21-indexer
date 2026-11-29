@@ -46,7 +46,7 @@ import { rescanFundingCoin } from '../../../shared/rescan-funding-coin';
 import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice/wallet-capability-notice';
 import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
-import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
+import { CostLine, CostRow, ledgerChangeRow } from '../../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
 import { CoinListRequest } from '../../../shared/coin-list-request';
 
@@ -324,16 +324,17 @@ export class MakeOffer {
     const price = this.priceSats();
     const target = this.targetCat();
     if (!sim || price === null || !target) return null;
+    const funding = this.resolvedFundingUtxo();
     return {
       totalSats: price + target.value + sim.feeSats,
       vsize: sim.vsize,
       rows: [
-        { label: 'Your price', sats: price },
-        // The sats the cat sits on go to the seller with the price (ord's
-        // offers). Short, so the ledger row stays one line on a phone.
-        { label: "Cat's own sats", sats: target.value },
+        { label: LEDGER_LABELS.price, sats: price },
+        // The buyer pays the value of the coin the seller's cat sits on and
+        // receives it with the cat (ord's offers).
+        { label: LEDGER_LABELS.newAsset('cat'), sats: target.value },
         { label: LEDGER_LABELS.networkFee, sats: sim.feeSats, vsize: sim.vsize },
-        { label: LEDGER_LABELS.change, sats: sim.changeSats },
+        ledgerChangeRow(sim.changeSats, funding ? this.feeByOutpoint().get(outpointKey(funding)) : undefined),
       ],
     };
   });

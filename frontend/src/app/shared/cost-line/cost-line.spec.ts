@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { formatFiatAmount, formatSatAmount } from 'ordpool-sdk';
+import { formatFiatAmount, formatSatAmount, LEDGER_LABELS } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
-import { CostLine, CostRow } from './cost-line';
+import { CostLine, CostRow, ledgerChangeRow } from './cost-line';
 
 /**
  * SEAM TEST, load-bearing: the ledger under "Details" (HQ FORM-CONCEPT.md
@@ -53,5 +53,18 @@ describe('CostLine: the ledger table', () => {
     const el = render(65_000);
     expect(el.querySelector('[data-testid="cost-total"]')?.textContent?.trim()).toBe('1\u00a0311\u00a0sat ($0.85)');
     expect(el.querySelector('[data-testid="cost-vsize"]')?.textContent?.trim()).toBe('153\u00a0vB');
+  });
+});
+
+describe('ledgerChangeRow: change back, or the leftover the SDK absorbed into the fee', () => {
+  it('a positive absorbedSubDustSats is "Leftover to the miners" with that amount', () => {
+    expect(ledgerChangeRow(0, { absorbedSubDustSats: 154 })).toEqual({ label: LEDGER_LABELS.leftoverToMiners, sats: 154 });
+  });
+  it('no absorbed change is "Change back to you" with the change', () => {
+    expect(ledgerChangeRow(198_689, { absorbedSubDustSats: 0 })).toEqual({ label: LEDGER_LABELS.change, sats: 198_689 });
+  });
+  it('an unknown fold (null, or no fee row for the coin) is "Change back to you"', () => {
+    expect(ledgerChangeRow(0, { absorbedSubDustSats: null })).toEqual({ label: LEDGER_LABELS.change, sats: 0 });
+    expect(ledgerChangeRow(5_000, undefined)).toEqual({ label: LEDGER_LABELS.change, sats: 5_000 });
   });
 });

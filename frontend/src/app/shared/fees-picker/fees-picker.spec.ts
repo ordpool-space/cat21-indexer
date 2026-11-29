@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
-import { Cat21Service, RecommendedFees } from 'ordpool-sdk';
+import { Cat21Service, FEE_TIER_LABELS, RecommendedFees } from 'ordpool-sdk';
 
 import { FeesPicker } from './fees-picker';
 
@@ -25,6 +25,16 @@ function create(recommendedFees$: Observable<RecommendedFees>): ComponentFixture
 }
 
 describe('FeesPicker', () => {
+  // SEAM TEST, load-bearing: the strip's segments are the SDK's FEE_TIER_LABELS,
+  // in their order, each showing the rate under its own key.
+  it('renders the SDK\'s FEE_TIER_LABELS in order, each with the rate of its key', () => {
+    const fixture = create(of(FEES));
+    fixture.detectChanges();
+    const segs = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.fee-segment')];
+    expect(segs.map((s) => s.querySelector('.fee-segment-label')?.textContent?.trim())).toEqual(FEE_TIER_LABELS.map((t) => t.label));
+    expect(segs.map((s) => s.querySelector('.fee-segment-rate')?.textContent?.trim())).toEqual(FEE_TIER_LABELS.map((t) => String(FEES[t.key])));
+  });
+
   it('renders the tier presets when the fee stream emits', () => {
     const fixture = create(of(FEES));
     fixture.detectChanges();

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS } from 'ordpool-sdk';
+import { CandidateFeeRow, formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { ShortenString } from '../shorten-string';
@@ -13,6 +13,20 @@ export interface CostRow {
   note?: string;
   /** The transaction's size in vbytes, on the row that is the transaction (the network fee). */
   vsize?: number;
+}
+
+/**
+ * The ledger row for what is left of the funding coin: "Leftover to the
+ * miners" with the amount the SDK reports as absorbed into the fee (change
+ * below the dust floor, counted in the network fee row above it), otherwise
+ * "Change back to you". The SDK's candidate fee row for the coin being spent
+ * decides; nothing is derived here.
+ */
+export function ledgerChangeRow(changeSats: number, fundingFee: Pick<CandidateFeeRow, 'absorbedSubDustSats'> | undefined): CostRow {
+  const absorbed = fundingFee?.absorbedSubDustSats ?? null;
+  return absorbed !== null && absorbed > 0
+    ? { label: LEDGER_LABELS.leftoverToMiners, sats: absorbed }
+    : { label: LEDGER_LABELS.change, sats: changeSats };
 }
 
 /**
