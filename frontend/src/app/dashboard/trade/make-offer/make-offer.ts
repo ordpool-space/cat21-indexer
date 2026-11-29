@@ -328,7 +328,9 @@ export class MakeOffer {
       vsize: sim.vsize,
       rows: [
         { label: 'Your price', sats: price },
-        { label: "The cat's own sats, to the seller", sats: target.value },
+        // The sats the cat sits on go to the seller with the price (ord's
+        // offers). Short, so the ledger row stays one line on a phone.
+        { label: "Cat's own sats", sats: target.value },
         { label: 'Network fee', sats: sim.feeSats, vsize: sim.vsize },
         { label: 'Change back to you', sats: sim.changeSats },
       ],

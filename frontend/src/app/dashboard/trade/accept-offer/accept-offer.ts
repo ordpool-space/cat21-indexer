@@ -119,7 +119,9 @@ export class AcceptOffer implements OnInit {
       totalSats: offer.pricePaidSats,
       rows: [
         { label: 'The price', sats: offer.pricePaidSats },
-        { label: "Your cat's own sats, back to you", sats: offer.postageSats },
+        // The sats the cat sits on come back to you with the price. Short, so
+        // the ledger row stays one line on a phone.
+        { label: "Your cat's sats", sats: offer.postageSats },
       ],
     };
   });

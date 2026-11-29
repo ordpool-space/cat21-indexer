@@ -294,7 +294,7 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
   await page.locator('[data-testid="mint-summary-section"] .cost-summary').click();
   const minerFeeVal2 = page.locator(
     '[data-testid="mint-summary-section"] .cost-row',
-  ).filter({ hasText: /Network fee/ }).locator('dd');
+  ).filter({ hasText: /Network fee/ }).getByTestId('cost-ledger-sat');
   await expect(minerFeeVal2).toBeVisible();
   const baseFeeStr = (await minerFeeVal2.textContent())!.trim();
   const baseFee = Number(baseFeeStr.replace(/[^\d]/g, ''));
@@ -605,7 +605,7 @@ test('fee picker: tier clicks update the manual input + active state', async () 
   await page.locator('[data-testid="mint-summary-section"] .cost-summary').click();
   const minerFeeVal = page.locator(
     '[data-testid="mint-summary-section"] .cost-row',
-  ).filter({ hasText: /Network fee/ }).locator('dd');
+  ).filter({ hasText: /Network fee/ }).getByTestId('cost-ledger-sat');
   await expect(minerFeeVal).toBeVisible();
   const feeAt1Text = (await minerFeeVal.textContent())!.trim();
   const feeAt1 = Number(feeAt1Text.replace(/[^\d]/g, ''));
