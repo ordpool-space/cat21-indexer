@@ -65,7 +65,7 @@
       }
       @if (bidPublishState() === 'success' && bidPublishedRow(); as row) {
         <p role="status" data-testid="make-offer-post-bazaar-success">
-          Your bid on cat #{{ row.headlineCatNumber }} for {{ formatSats(row.bidSats) }} sat is on the Bazaar.
+          Your bid on cat #{{ row.headlineCatNumber }} for {{ formatSatAmount(row.bidSats) }} is on the Bazaar.
         </p>
       }
       @if (bidPublishState() === 'error' && bidPublishError(); as err) {
@@ -163,7 +163,7 @@
           <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
           @if (sellerReceivesSats(); as sellerGets) {
             <p class="c21-hint" data-testid="make-offer-seller-receives">
-              The seller receives {{ formatSats(sellerGets) }} sat at <code class="c21-address">{{ sellerPaymentAddress() }}</code>
+              The seller receives {{ formatSatAmount(sellerGets) }} at <code class="c21-address">{{ sellerPaymentAddress() }}</code>
             </p>
           }
         </section>
@@ -175,13 +175,12 @@
       @if (coinListOpen() || !offerCost()) {
       <section data-testid="make-offer-funding-picker-section" aria-label="Coins">
         <details class="coin-list-panel" [open]="coinListOpen()" (toggle)="onCoinListToggle($event)" data-testid="make-offer-coin-list">
-          <summary data-testid="make-offer-coin-list-summary">Choose a coin</summary>
+          <summary data-testid="make-offer-coin-list-summary">{{ coinListTitle }}</summary>
           <app-utxo-picker
             [utxos]="fundingUtxos()"
             [selected]="resolvedFundingUtxo()"
             [feeByOutpoint]="feeByOutpoint()"
-            [recommendedOutpoint]="recommendedOutpoint()"
-            [bestFitOutpoint]="bestFitOutpoint()"
+            [recommendation]="buyerFundingRecommendation()"
             [minScanValueSat]="fundingRequirementSats()"
             [feeRate]="feeRate()"
             [rescan]="rescanCoin"
@@ -259,7 +258,7 @@
                longer holds and the button stays disabled until it does. -->
           Checking…
         } @else if (offerCost(); as cost) {
-          Sign offer for {{ formatSats(cost.totalSats) }} sat
+          Sign offer for {{ formatSatAmount(cost.totalSats) }}
         } @else {
           Sign offer
         }

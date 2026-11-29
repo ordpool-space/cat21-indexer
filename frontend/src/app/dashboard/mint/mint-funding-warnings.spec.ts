@@ -42,6 +42,7 @@ import {
   isFundingBlockedError,
   notIndexedOutputFixture,
   outpointKey,
+  shortenIdentifier,
 } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
@@ -430,6 +431,12 @@ describe('Mint: cats on a funding coin are named by number', () => {
       href: a.getAttribute('href'),
     }));
 
+  /** The cat lines of a coin card: the SDK's coinAssetLines, rendered as links. */
+  const cardCatLinks = (row: Element | null) =>
+    Array.from(row?.querySelectorAll('[data-testid="utxo-content-line"] a') ?? [])
+      .map((a) => ({ label: text(a), href: a.getAttribute('href') }))
+      .filter((l) => l.label?.startsWith('Cat ') ?? false);
+
   it('the asset notice and the picker row name the cat as "Cat #2", linked to /cat/2', async () => {
     const coin = fundingCoin(30_000, 0x80);
     const m = await mount({ coins: [coin] });
@@ -438,7 +445,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
     await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
     expect(catLinks(m.el, 'mint-asset-notice-cat')).toEqual([{ label: 'Cat #2', href: '/cat/2' }]);
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
-    expect(catLinks(row, 'utxo-asset-cat')).toEqual([{ label: 'Cat #2', href: '/cat/2' }]);
+    expect(cardCatLinks(row)).toEqual([{ label: 'Cat #2', href: 'https://cat21.space/cat/2' }]);
   });
 
   it('the expert-required warning (one-address wallet) names the cat as "Cat #2"', async () => {
@@ -476,7 +483,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
     await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
     expect(catLinks(m.el, 'mint-asset-notice-cat')).toEqual([{ label: 'Cat #0', href: '/cat/0' }]);
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
-    expect(catLinks(row, 'utxo-asset-cat')).toEqual([{ label: 'Cat #0', href: '/cat/0' }]);
+    expect(cardCatLinks(row)).toEqual([{ label: 'Cat #0', href: 'https://cat21.space/cat/0' }]);
   });
 
   it('a cat whose number cat21-ord cannot give falls back to the sat page, on the notice and the picker', async () => {
@@ -489,8 +496,10 @@ describe('Mint: cats on a funding coin are named by number', () => {
     const [notice] = catLinks(m.el, 'mint-asset-notice-cat');
     expect(notice.label).toBe('CAT-21 cat');
     expect(notice.href).toMatch(/^https:\/\/cat21\.space\/sat\/\d+$/);
+    // The card names the cat by its shortened id (coinCardView) and links the
+    // same sat page as the notice.
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
-    expect(catLinks(row, 'utxo-asset-cat')).toEqual([notice]);
+    expect(cardCatLinks(row)).toEqual([{ label: `Cat ${shortenIdentifier(CAT_ID)}`, href: notice.href }]);
   });
 });
 

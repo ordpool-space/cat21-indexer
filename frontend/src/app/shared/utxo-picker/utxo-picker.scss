@@ -1,6 +1,7 @@
 // The coin list as cards, in the shape of the cat21-wallet picker (HQ
-// FORM-CONCEPT.md "The coin list"): a radio and the amount, a muted fee line,
-// one line for what the coin carries, "Recommended" as muted text. No chips.
+// FORM-CONCEPT.md "The coin list"): a radio and the amount, the muted fee and
+// outpoint line, one line for what the coin carries, "Recommended" as muted
+// text, the muted notes. No chips.
 // Colours from the form palette in styles.scss.
 .coin-list {
   list-style: none;
@@ -8,11 +9,6 @@
   margin: 0;
   display: grid;
   gap: var(--c21-gap-sm);
-}
-
-.coin-empty {
-  margin: 0;
-  color: var(--c21-muted);
 }
 
 .coin-card {
@@ -29,7 +25,7 @@
   }
 
   // A coin that cannot pay at this rate stays in the list, dimmed and not
-  // selectable, with its reason in its fee line.
+  // selectable, with its reason on the card.
   &.utxo-row-unavailable {
     opacity: 0.55;
   }
@@ -55,8 +51,9 @@
   accent-color: var(--c21-ink);
 }
 
+// The amount in normal weight (HQ FORM-CONCEPT.md "The coin list").
 .coin-amount {
-  font-weight: 700;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -86,19 +83,21 @@
   color: var(--c21-muted-on-surface);
 }
 
-.coin-meta {
-  font-size: var(--c21-fs-small);
-}
-
-// The assets a coin carries, in the attention colour: one per line.
-.coin-assets {
+// What a coin carries, one line each: muted ("Plain bitcoin", what could not
+// be checked or named), or the named assets in the attention colour.
+.coin-content {
   list-style: none;
   margin: 0;
   padding: 0 0 0 1.7rem;
-  color: var(--c21-attention-ink);
+  color: var(--c21-muted-on-surface);
   font-size: var(--c21-fs-small);
   display: grid;
   gap: 0.1rem;
+  min-width: 0;
 
   a { color: inherit; }
+}
+
+.coin-assets {
+  color: var(--c21-attention-ink);
 }

@@ -217,6 +217,13 @@ async function runTransferNoticeCell(): Promise<void> {
     'transfer-cta must be ENABLED on asset-notice (notice-and-proceed); a disabled CTA here is the old dead-end',
   ).toBeEnabled();
 
+  // On asset-notice the coin list rests closed (the notice names the coin):
+  // the form shows the cost line, whose "Change" is the way in, and no list
+  // of its own. The person opens it through "Change" to see the alternatives.
+  await expect(page.locator('.cost-summary')).toBeVisible();
+  await expect(page.getByTestId('transfer-coin-list')).toHaveCount(0);
+  await openCoinList(page, 'transfer-coin-list');
+
   // The three fee states from the spread, asserted by STATE not by number.
   const states = await page.locator('[data-testid^="utxo-row-"]')
     .evaluateAll((rows) => rows.map((r) => r.getAttribute('data-fee-state')));
@@ -225,37 +232,33 @@ async function runTransferNoticeCell(): Promise<void> {
   expect(states, `${found} — no OVER-PAY row: the dirty-coin spread missed [fundingRequirementSats, fundingPreferredSats); widen/densify it`).toContain('overpay');
   expect(states, `${found} — no UNAVAILABLE row: add a dirty coin strictly below fundingRequirementSats`).toContain('unavailable');
 
-  // Contrast of the ACTIONABLE cost-column labels, MEASURED on the rendered page
-  // against the orange body (not "we used filled badges"). This panel's contrast
-  // regressed twice; a filled badge whose text colour is later dropped goes
-  // near-white and a source check misses it. `.utxo-overpay` rides the 'overpay'
-  // state asserted above; `.utxo-recommended` is the best-fit pick badge, tied to
-  // no fee-state, so assert it is present in its own right before measuring it,
-  // or a missing recommendation reads as a generic contrast timeout.
-  // On asset-notice the coin list rests closed (the notice names the coin):
-  // the form shows the cost line, whose "Change" is the way in, and no list
-  // of its own. The person opens it through "Change" to see the alternatives.
-  await expect(page.locator('.cost-summary')).toBeVisible();
-  await expect(page.getByTestId('transfer-coin-list')).toHaveCount(0);
-  await openCoinList(page, 'transfer-coin-list');
-  const overpayRatio = await measuredTextContrast(page, '.utxo-overpay');
-  expect(overpayRatio, `over-pays badge contrast ${overpayRatio.toFixed(2)}:1 on the orange body (WCAG AA needs 4.5)`).toBeGreaterThanOrEqual(4.5);
+  // Contrast of the card lines a person acts on, MEASURED on the rendered page
+  // (not "we used a dark colour"). This panel's contrast regressed twice; a
+  // text colour dropped later goes near-white and a source check misses it.
+  // The over-pay coin's meta line names the change folded into the fee (the
+  // 'overpay' state asserted above); "Recommended" is tied to no fee-state, so
+  // assert it is present in its own right before measuring it, or a missing
+  // recommendation reads as a generic contrast timeout.
+  const overpayMeta = '[data-fee-state="overpay"] [data-testid="utxo-meta"]';
+  await expect(page.locator(overpayMeta).first()).toContainText('of change too small to send back');
+  const overpayRatio = await measuredTextContrast(page, overpayMeta);
+  expect(overpayRatio, `over-pay meta line contrast ${overpayRatio.toFixed(2)}:1 on the card (WCAG AA needs 4.5)`).toBeGreaterThanOrEqual(4.5);
   await expect(
-    page.locator('.utxo-recommended'),
+    page.getByTestId('utxo-recommended'),
     'no RECOMMENDED coin badge rendered: the picker must surface a best-fit pick',
-  ).toBeVisible();
-  const recRatio = await measuredTextContrast(page, '.utxo-recommended');
+  ).toHaveText('Recommended');
+  const recRatio = await measuredTextContrast(page, '[data-testid="utxo-recommended"]');
   expect(recRatio, `recommended badge contrast ${recRatio.toFixed(2)}:1 (WCAG AA needs 4.5)`).toBeGreaterThanOrEqual(4.5);
   console.log(`[${tag}] contrast: overpay=${overpayRatio.toFixed(2)}:1 recommended=${recRatio.toFixed(2)}:1`);
 
   // The UNAVAILABLE row is DELIBERATELY dimmed (opacity 0.55, a disabled/de-
   // emphasised state WCAG AA exempts), so its badge is NOT held to 4.5:1 and
   // measuredTextContrast REFUSES a dimmed element. Assert the intended state
-  // instead: the row is dimmed AND names the rate as the reason.
+  // instead: the row is dimmed AND says why it cannot be picked.
   const unavailRow = page.locator('.utxo-row-unavailable').first();
   const rowOpacity = await unavailRow.evaluate((el) => Number(getComputedStyle(el).opacity));
   expect(rowOpacity, `unavailable row opacity ${rowOpacity} (deliberate de-emphasis, expected < 1)`).toBeLessThan(1);
-  await expect(unavailRow.locator('.utxo-fee-unavailable')).toHaveText(/Too small at /);
+  await expect(unavailRow.getByTestId('utxo-disabled-reason')).toHaveText(/^Can’t be picked: too small at /);
 
   await shot(page, 'transfer-notice-three-states');
 

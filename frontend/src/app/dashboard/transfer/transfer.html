@@ -130,13 +130,12 @@
       @if (coinListOpen() || !transferCost()) {
       <section data-testid="transfer-funding-picker-section" aria-label="Coins">
         <details class="coin-list-panel" [open]="coinListOpen()" (toggle)="onCoinListToggle($event)" data-testid="transfer-coin-list">
-          <summary data-testid="transfer-coin-list-summary">Choose a coin</summary>
+          <summary data-testid="transfer-coin-list-summary">{{ coinListTitle }}</summary>
           <app-utxo-picker
             [utxos]="fundingUtxos()"
             [selected]="resolvedFundingUtxo()"
             [feeByOutpoint]="feeByOutpoint()"
-            [recommendedOutpoint]="recommendedOutpoint()"
-            [bestFitOutpoint]="bestFitOutpoint()"
+            [recommendation]="fundingRecommendation()"
             [minScanValueSat]="fundingRequirementSats()"
             [feeRate]="feeRate()"
             [rescan]="rescanCoin"
@@ -207,7 +206,7 @@
                longer holds and the button stays disabled until it does. -->
           Checking…
         } @else if (transferCost(); as cost) {
-          Send cat for {{ formatSats(cost.totalSats) }} sat
+          Send cat for {{ formatSatAmount(cost.totalSats) }}
         } @else {
           Send cat
         }

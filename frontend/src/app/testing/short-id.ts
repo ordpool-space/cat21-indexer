@@ -1,10 +1,10 @@
 /**
- * What `ShortenString` shows for `id` at its default length: the first six
- * characters, an ellipsis, the last six. Built from the full value, so a spec
+ * What `ShortenString` shows for `id` at its default length: the first eight
+ * characters, an ellipsis, the last eight (the SDK's `shortenIdentifier`). Built from the full value, so a spec
  * pins the shortening rule rather than echoing the pipe's own output.
  */
 export function shortId(id: string): string {
-  return id.length <= 12 ? id : `${id.slice(0, 6)}…${id.slice(-6)}`;
+  return id.length <= 16 ? id : `${id.slice(0, 8)}…${id.slice(-8)}`;
 }
 
 /** A shortened identifier as the page renders it: the short text, the full value in `title`. */

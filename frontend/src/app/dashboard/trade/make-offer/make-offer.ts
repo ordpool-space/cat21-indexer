@@ -3,7 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
-  formatSats,
+  COIN_LIST_TITLE,
+  formatSatAmount,
   buildAcceptOfferQueryParams,
   CandidateFeeRow,
   CapabilitySupport,
@@ -45,7 +46,6 @@ import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
-import { bestFitOutpointOf } from '../../../shared/funding-outpoints';
 import { CoinListRequest } from '../../../shared/coin-list-request';
 
 interface MakeOfferDraft {
@@ -281,17 +281,6 @@ export class MakeOffer {
    *  the picker skips scanning them. */
   readonly fundingRequirementSats = computed(() => this.snap().fundingRequirementSats);
 
-  /**
-   * `outpointKey` of the coin the picker marks ★ recommended, in place (never a
-   * re-sort). Only on `auto` and `asset-notice`, the two statuses where the SDK
-   * itself would spend that coin; on `expert-required` its best-fit coin is the
-   * one it refuses to spend, and a star there would contradict the warning.
-   */
-  readonly recommendedOutpoint = computed<string | null>(() => {
-    const rec = this.buyerFundingRecommendation();
-    if (rec.status !== 'auto' && rec.status !== 'asset-notice') return null;
-    return rec.recommended ? outpointKey(rec.recommended) : null;
-  });
 
   /**
    * What the seller actually receives if this offer is accepted: the
@@ -310,8 +299,6 @@ export class MakeOffer {
     return price + target.value;
   });
 
-  /** On `expert-required`, the SDK's best fit it refuses to spend: "Best fit, not picked". */
-  readonly bestFitOutpoint = computed(() => bestFitOutpointOf(this.buyerFundingRecommendation()));
 
   /**
    * The coin list opens by itself on `expert-required` and on a replaced pick;
@@ -321,6 +308,8 @@ export class MakeOffer {
   private readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.buyerFundingExpertRequired() || !!this.droppedSelection() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
+  /** The coin list's title, the SDK's ("Pay from"). */
+  readonly coinListTitle = COIN_LIST_TITLE;
   readonly onCoinListToggle = this.coinList.onToggle;
 
   /**
@@ -345,7 +334,7 @@ export class MakeOffer {
   });
 
   /** Sats in the family's money shape, the same grouping as the cost line. */
-  readonly formatSats = formatSats;
+  readonly formatSatAmount = formatSatAmount;
 
   // ---------- Local form state ----------
 

@@ -49,13 +49,12 @@
          cost line to carry "Change". -->
     @if (viableRows().length > 0 && (coinListOpen() || !mintCost())) {
       <details class="coin-list-panel" [open]="coinListOpen()" (toggle)="onCoinListToggle($event)" data-testid="mint-expert">
-        <summary data-testid="mint-expert-summary">Choose a coin</summary>
+        <summary data-testid="mint-expert-summary">{{ coinListTitle }}</summary>
         <app-utxo-picker
           [utxos]="pickerUtxos()"
           [selected]="resolvedFundingUtxo()"
           [feeByOutpoint]="feeByOutpoint()"
-          [recommendedOutpoint]="recommendedOutpoint()"
-          [bestFitOutpoint]="bestFitOutpoint()"
+          [recommendation]="fundingRecommendation()"
           [minScanValueSat]="fundingRequirementSats()"
           [feeRate]="feeRate()"
           [rescan]="rescanCoin"
@@ -93,7 +92,7 @@
 
     @if (viableRows().length === 0 && state() === 'ready') {
       <p class="c21-reason mint-no-utxos" data-testid="mint-no-utxos">
-        You need {{ formatSats(recommendedFundingSats()) }} sat at {{ feeRate() ?? 1 }} sat/vB. Send bitcoin to
+        You need {{ formatSatAmount(recommendedFundingSats()) }} at {{ feeRate() ?? 1 }} sat/vB. Send bitcoin to
         <code class="c21-address">{{ connectedWallet()?.paymentAddress }}</code>
       </p>
     } @else if (selectedRow(); as sel) {
@@ -115,7 +114,7 @@
                             actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       } @else if (sel.bucket === 'unscanned') {
         <p class="c21-reason" data-testid="unscanned-info">
-          This coin is above {{ formatSats(autoScanThreshold) }} sat and very likely plain bitcoin. It is not checked yet.
+          This coin is above {{ formatSatAmount(autoScanThreshold) }} and very likely plain bitcoin. It is not checked yet.
           <button type="button" class="c21-link" (click)="scanRow(sel)">Check it</button>
         </p>
       } @else if (sel.bucket === 'scanning') {
@@ -151,7 +150,7 @@
              longer holds and the button stays disabled until it does. -->
         Checking…
       } @else if (mintCost(); as cost) {
-        Mint for {{ formatSats(cost.totalSats) }} sat
+        Mint for {{ formatSatAmount(cost.totalSats) }}
       } @else {
         Mint
       }

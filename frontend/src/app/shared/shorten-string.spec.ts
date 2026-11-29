@@ -1,3 +1,5 @@
+import { shortenIdentifier } from 'ordpool-sdk';
+
 import { ShortenString } from './shorten-string';
 
 describe('ShortenString pipe', () => {
@@ -19,7 +21,9 @@ describe('ShortenString pipe', () => {
     expect(pipe.transform('abcdefghijklmnop', 12)).toBe('abcdef…klmnop');
   });
 
-  it('defaults the length to 12 when omitted', () => {
-    expect(pipe.transform('abcdefghijklmnop')).toBe('abcdef…klmnop');
+  it('defaults to the SDK short form, 8 + 8 around the ellipsis, when the length is omitted', () => {
+    expect(pipe.transform('abcdefghijklmnopqrstuvwxyz')).toBe('abcdefgh…stuvwxyz');
+    expect(pipe.transform('abcdefghijklmnopqrstuvwxyz')).toBe(shortenIdentifier('abcdefghijklmnopqrstuvwxyz'));
+    expect(pipe.transform('abcdefghijklmnop')).toBe('abcdefghijklmnop'); // 16 chars: nothing to hide
   });
 });

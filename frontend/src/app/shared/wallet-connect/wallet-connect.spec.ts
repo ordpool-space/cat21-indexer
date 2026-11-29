@@ -11,10 +11,10 @@ import { WalletConnect } from './wallet-connect';
 /**
  * Round-2 §7.2: the login screen shows exactly one diagnostic line, "No wallet
  * detected in this browser.", when no real provider is reachable here — and
- * NOT when one is. The component derives that state from the SDK rows via
- * `noWalletDetected = pickerRows().every(r => r.action !== 'connect')`: the
- * always-present watch-only row (`connect-xpub`) and the Install rows must not
- * count as a detected wallet, or the line would never show.
+ * NOT when one is. The SDK's `walletPickerView` decides it (`noWalletLine`)
+ * and the component renders it: the always-present watch-only row
+ * (`connect-xpub`) and the Install rows must not count as a detected wallet,
+ * or the line would never show.
  *
  * We drive the SDK's real detection at its IO boundary — `isUnisatInstalled`
  * reads `!!win.unisat` — by toggling the stub provider on the global `window`
@@ -57,9 +57,10 @@ describe('WalletConnect — empty-state (§7.2)', () => {
   it('reports the empty state when no provider is reachable (rows are all install / watch-only)', () => {
     // No provider stubbed → every row is `install` or the `connect-xpub`
     // watch-only row; none is `connect`.
-    expect(component.pickerRows().some((r) => r.action === 'connect')).toBe(false);
-    expect(component.pickerRows().some((r) => r.action === 'connect-xpub')).toBe(true); // watch-only IS present
-    expect(component.noWalletDetected()).toBe(true);
+    const view = component.pickerView();
+    expect(view.here.some((r) => r.action === 'connect')).toBe(false);
+    expect(view.here.some((r) => r.action === 'connect-xpub')).toBe(true); // watch-only IS present
+    expect(view.noWalletLine).toBe('No wallet detected in this browser.');
   });
 
   it('is NOT the empty state once a real provider (UniSat) is reachable', () => {
@@ -67,8 +68,9 @@ describe('WalletConnect — empty-state (§7.2)', () => {
     fixture = TestBed.createComponent(WalletConnect); // re-create so the computed reads the stubbed window
     component = fixture.componentInstance;
 
-    expect(component.pickerRows().some((r) => r.action === 'connect')).toBe(true); // UniSat -> Connect row
-    expect(component.noWalletDetected()).toBe(false);
+    const view = component.pickerView();
+    expect(view.here.some((r) => r.action === 'connect')).toBe(true); // UniSat -> Connect row
+    expect(view.noWalletLine).toBeNull();
   });
 });
 
@@ -198,6 +200,14 @@ describe('WalletConnect — dialog groups and the form button', () => {
     expect(document.querySelector('[data-testid="wallet-other-platform-heading"]')?.textContent?.trim()).toBe('Also supported on mobile');
     expect(rowNames(other)).toEqual(['Phantom', 'Binance Web3 Wallet']);
     expect(other?.querySelectorAll('.wallet-pick').length).toBe(0);
+
+    // Seam: the dialog renders the SDK's walletPickerView, its heading, rows
+    // and empty-state line verbatim.
+    const view = fixture.componentInstance.pickerView();
+    expect(document.querySelector('[data-testid="wallet-other-platform-heading"]')?.textContent?.trim()).toBe(view.otherPlatform?.heading);
+    expect(rowNames(other)).toEqual(view.otherPlatform?.rows.map((r) => r.label));
+    expect(rowNames(here)).toEqual(view.here.map((r) => r.label));
+    expect(document.querySelector('[data-testid="wallet-no-wallet-line"]')?.textContent?.trim()).toBe(view.noWalletLine);
 
     // Every row above the heading has its one button.
     expect(rowNames(here)).toEqual(['CAT-21 wallet', 'Xverse', 'Leather', 'UniSat', 'Wizz', 'OKX', 'Alby', 'Watch-only (xpub)']);

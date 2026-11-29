@@ -3,7 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
-  formatSats,
+  COIN_LIST_TITLE,
+  formatSatAmount,
   AUTO_SCAN_MAX_VALUE_SAT,
   CandidateFeeRow,
   Cat21MintOrchestrator,
@@ -48,7 +49,6 @@ import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
-import { bestFitOutpointOf } from '../../shared/funding-outpoints';
 import { CoinListRequest } from '../../shared/coin-list-request';
 
 interface ViableUtxoRow {
@@ -104,7 +104,7 @@ export class Mint {
   readonly txLinkBase = 'https://ordpool.space/tx/';
 
   /** Sats in the family's money shape, the same grouping as the cost line. */
-  readonly formatSats = formatSats;
+  readonly formatSatAmount = formatSatAmount;
 
   /** In-family review link for an inscription found on a funding UTXO (shared). */
   readonly inscriptionReviewLink = inscriptionReviewLink;
@@ -183,7 +183,7 @@ export class Mint {
    * (which would adopt an unscanned or scan-failed coin). One implementation in
    * the SDK so ordpool + cat21.space + the wallet can't drift.
    */
-  private readonly fundingRecommendation = computed(() => this.snap().fundingRecommendation);
+  protected readonly fundingRecommendation = computed(() => this.snap().fundingRecommendation);
 
   /** True when no content-clean coin covers the mint and the SDK blocks, so
    *  the picker must surface for a deliberate override. */
@@ -293,26 +293,7 @@ export class Mint {
    *  the picker skips scanning them. */
   readonly fundingRequirementSats = computed(() => this.snap().fundingRequirementSats);
 
-  /**
-   * `outpointKey` of the coin the picker marks ★ recommended, in place (never a
-   * re-sort). Only on `auto` and `asset-notice`, the two statuses where the SDK
-   * itself would spend that coin. On `expert-required` the SDK still names a
-   * best-fit coin, but it is the one it refuses to spend: a star on it would
-   * recommend exactly what the warning above it advises against.
-   */
-  readonly recommendedOutpoint = computed<string | null>(() => {
-    const rec = this.fundingRecommendation();
-    if (rec?.status !== 'auto' && rec?.status !== 'asset-notice') return null;
-    return rec.recommended ? outpointKey(rec.recommended) : null;
-  });
 
-  /**
-   * On `expert-required` the SDK still names its best-fit coin, the one it
-   * refuses to spend. The card says so ("Best fit, not picked", HQ
-   * FORM-CONCEPT.md "The coin list"): a hint for the deliberate choice that
-   * does not make it, never the recommendation's star.
-   */
-  readonly bestFitOutpoint = computed(() => bestFitOutpointOf(this.fundingRecommendation()));
 
   /**
    * The mint proceeds when a fee rate is set, the orchestrator is idle, and the
@@ -364,6 +345,8 @@ export class Mint {
   private readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.pickerOpenByDefault() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
+  /** The coin list's title, the SDK's ("Pay from"). */
+  readonly coinListTitle = COIN_LIST_TITLE;
   readonly onCoinListToggle = this.coinList.onToggle;
 
   /**

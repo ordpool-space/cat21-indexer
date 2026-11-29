@@ -19,9 +19,9 @@
          right edge, and every row one height. Rows, logos and labels come
          from the SDK's walletPickerRows(). -->
     <div class="wallet-picker">
-      @if (hereRows().length > 0) {
+      @if (pickerView().here.length > 0) {
         <ul class="wallet-list" data-testid="wallet-list-here">
-          @for (row of hereRows(); track row.wallet) {
+          @for (row of pickerView().here; track row.wallet) {
             <li class="wallet-row" [attr.data-testid]="'wallet-row-' + row.wallet">
               <img class="wallet-logo" [src]="row.logo" alt="" aria-hidden="true" width="22" height="22" />
               <span class="wallet-name">{{ row.label }}</span>
@@ -57,12 +57,12 @@
         </ul>
       }
 
-      @if (otherPlatformRows().length > 0) {
+      @if (pickerView().otherPlatform; as other) {
         <!-- Wallets that work on the other kind of device: discovery, not an
              affordance. Same row layout, muted, no button. -->
-        <p class="wallet-group-heading" data-testid="wallet-other-platform-heading">{{ otherPlatformHeading() }}</p>
+        <p class="wallet-group-heading" data-testid="wallet-other-platform-heading">{{ other.heading }}</p>
         <ul class="wallet-list wallet-list-other" data-testid="wallet-list-other">
-          @for (row of otherPlatformRows(); track row.wallet) {
+          @for (row of other.rows; track row.wallet) {
             <li class="wallet-row" [attr.data-testid]="'wallet-row-' + row.wallet">
               <img class="wallet-logo" [src]="row.logo" alt="" aria-hidden="true" width="22" height="22" />
               <span class="wallet-name">{{ row.label }}</span>
@@ -72,12 +72,10 @@
       }
     </div>
 
-    @if (noWalletDetected()) {
-      <!-- Empty state: one diagnostic line, nothing after it (round-2 §7.2).
-           "We looked and found none", not a second list of options — every
-           Install row already says Install, and the mobile Open-in button is
-           its own message. -->
-      <p class="no-wallet-detected">No wallet detected in this browser.</p>
+    @if (pickerView().noWalletLine; as line) {
+      <!-- Empty state: one diagnostic line, nothing after it. "We looked and
+           found none": every Install row already says Install. -->
+      <p class="no-wallet-detected" data-testid="wallet-no-wallet-line">{{ line }}</p>
     }
 
     <!-- Watch-only (xpub): a paste flow, revealed by the connect-xpub row's

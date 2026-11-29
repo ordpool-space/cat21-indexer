@@ -2,17 +2,21 @@ import { describe, it, expect, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
+  bucketOf,
   CandidateFeeRow,
+  coinCardView,
+  outpointKey,
+  shortenIdentifier,
+  toAssetDetail,
   TxnOutput,
   UtxoContentScanner,
-  outpointKey,
+  UtxoScanState,
 } from 'ordpool-sdk';
 
 import { electrsConfirmedUtxoFixture, electrsUnconfirmedUtxoFixture } from 'ordpool-sdk/testing';
 
 import { UtxoPicker } from './utxo-picker';
 import { ScannerStub } from '../../testing/scanner.fixtures';
-import { shortId } from '../../testing/short-id';
 
 /** An electrs `/address/<a>/utxo` row (captured from regtest, ordpool-sdk/testing) with this outpoint and value. */
 function utxo(txid: string, vout: number, value: number, confirmed = true): TxnOutput {
@@ -52,138 +56,208 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     fixture.detectChanges();
   });
 
-  // Re-pointed from mint.spec's MATRIX-I21(B): the tooltip helper moved from the
-  // mint page onto this shared picker in the convergence. Same assertion, new
-  // (correct) subject.
-  it('bucketTooltip returns a non-empty string for every bucket kind', () => {
-    const buckets = ['clean', 'unscanned', 'assets', 'scanning', 'failed'] as const;
-    for (const b of buckets) {
-      const tip = component.bucketTooltip(b);
-      expect(typeof tip).toBe('string');
-      expect(tip.length).toBeGreaterThan(0);
+  const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const card = (u: TxnOutput) => el().querySelector(`[data-testid="utxo-row-${u.txid}-${u.vout}"]`);
+  const textOf = (node: Element | null | undefined): string | null =>
+    node ? (node.textContent ?? '').replace(/\s+/g, ' ').trim() : null;
+
+  /** Everything a card shows, read off the DOM, in the shape of the SDK's view. */
+  function rendered(u: TxnOutput) {
+    const c = card(u);
+    const lines = [...(c?.querySelectorAll('[data-testid="utxo-content-line"]') ?? [])].map((li) => {
+      const target = li.firstElementChild;
+      return { text: textOf(li), title: target?.getAttribute('title') ?? null, href: target?.getAttribute('href') ?? null };
+    });
+    return {
+      amountLabel: textOf(c?.querySelector('[data-testid="utxo-amount"]')),
+      badge: textOf(c?.querySelector('[data-testid="utxo-recommended"], [data-testid="utxo-best-fit"]')),
+      metaLine: textOf(c?.querySelector('[data-testid="utxo-meta"]')),
+      outpointTitle: c?.querySelector('[data-testid="utxo-meta"]')?.getAttribute('title') ?? null,
+      contentLines: lines,
+      disabledReason: textOf(c?.querySelector('[data-testid="utxo-disabled-reason"]')),
+      picked: (c?.querySelector('input[type="radio"]') as HTMLInputElement | null)?.checked ?? null,
+      disabled: (c?.querySelector('input[type="radio"]') as HTMLInputElement | null)?.disabled ?? null,
+    };
+  }
+
+  // SEAM TEST, load-bearing: the SDK's coinCardView is the one source of every
+  // card string across the sites and the wallet (HQ FORM-CONCEPT.md "One
+  // family, one kit"). The SDK's suite proves the view; only this consumer can
+  // prove its card renders that view and nothing else. Do not delete it as
+  // redundant with the SDK's coin-card.spec.
+  describe('seam: the rendered card is exactly coinCardView(...)', () => {
+    const rarity = { sat: '30000000000', block: 6, rarity: 'uncommon' };
+    const big = utxo('a1'.repeat(32), 0, 200_000);
+    const assetCoin = utxo('b2'.repeat(32), 1, 20_000, false);
+    const failedCoin = utxo('c3'.repeat(32), 0, 12_000);
+    const tiny = utxo('d4'.repeat(32), 2, 546);
+    const content = {
+      outpoint: outpointKey(assetCoin),
+      inscriptionIds: ['e5'.repeat(32) + 'i0'],
+      runes: null,
+      catIds: [],
+      cats: [],
+      catSat: null,
+      rareSat: rarity,
+    };
+    const scans: [string, UtxoScanState][] = [
+      [outpointKey(big), { kind: 'scanned-clean' }],
+      [outpointKey(assetCoin), { kind: 'scanned-with-assets', content }],
+      [outpointKey(failedCoin), { kind: 'scan-failed', message: 'ord did not answer' }],
+    ];
+    const fees = new Map([
+      [outpointKey(big), feeRow(big.txid, 0, 765, 0)],
+      [outpointKey(assetCoin), feeRow(assetCoin.txid, 1, 1_050, 246)],
+      [outpointKey(tiny), feeRow(tiny.txid, 2, null, null)],
+    ]);
+    const recommendation = { status: 'expert-required' as const, recommended: { txid: assetCoin.txid, vout: 1 } };
+
+    beforeEach(() => {
+      scanner.setStates(scans);
+      fixture.componentRef.setInput('utxos', [tiny, failedCoin, assetCoin, big]);
+      fixture.componentRef.setInput('feeByOutpoint', fees);
+      fixture.componentRef.setInput('recommendation', recommendation);
+      fixture.componentRef.setInput('selected', { txid: big.txid, vout: 0 });
+      fixture.componentRef.setInput('feeRate', 5);
+      fixture.detectChanges();
+    });
+
+    for (const [name, coin] of [['clean', big], ['named assets, unconfirmed, over-pay, best fit', assetCoin], ['scan failed', failedCoin], ['too small at this rate', tiny]] as const) {
+      it(`${name}: every string on the card is the view's`, () => {
+        const scan = scans.find(([k]) => k === outpointKey(coin))?.[1] ?? { kind: 'not-scanned' as const };
+        const view = coinCardView(
+          {
+            txid: coin.txid,
+            vout: coin.vout,
+            value: coin.value,
+            bucket: bucketOf(scan),
+            assets: scan.kind === 'scanned-with-assets' ? toAssetDetail(scan.content) : undefined,
+            status: coin.status,
+          },
+          {
+            feeRate: 5,
+            recommendation,
+            pickedOutpoint: outpointKey(big),
+            fee: fees.get(outpointKey(coin)) ?? null,
+            runeBalances: scan.kind === 'scanned-with-assets' ? scan.content.runes : null,
+          },
+        );
+        const r = rendered(coin);
+        expect(r.amountLabel).toBe(view.amountLabel);
+        expect(r.badge).toBe(view.badge);
+        expect(r.metaLine).toBe(view.metaLine);
+        expect(r.outpointTitle).toBe(view.outpointTitle);
+        expect(r.contentLines).toEqual(view.contentLines);
+        expect(r.disabledReason).toBe(view.disabledReason);
+        expect(r.picked).toBe(view.picked);
+        expect(r.disabled).toBe(view.disabledReason !== null);
+        const notes = textOf(card(coin)?.querySelector('[data-testid="utxo-status"]')) ?? '';
+        expect(notes.startsWith(view.statusNotes.join(' · '))).toBe(true);
+      });
     }
+
+    it('the four fixtures cover the card states they name', () => {
+      // A guard on the fixture, so the loop above cannot pass on four plain cards.
+      expect(rendered(assetCoin).badge).toBe('Best fit, not picked');
+      expect(rendered(assetCoin).metaLine).toBe(`Fee 1 050 sat, including 246 sat of change too small to send back · ${shortenIdentifier(assetCoin.txid)}:1`);
+      expect(rendered(assetCoin).contentLines.map((l) => l.text)).toEqual([`Inscription ${shortenIdentifier(content.inscriptionIds[0])}`, 'Rare sat · uncommon · block 6']);
+      expect(textOf(card(assetCoin)?.querySelector('[data-testid="utxo-status"]'))).toBe('Unconfirmed');
+      expect(rendered(failedCoin).contentLines.map((l) => l.text)).toEqual(['What it carries could not be checked.']);
+      expect(rendered(tiny).disabledReason).toBe('Can’t be picked: too small at 5 sat/vB.');
+      expect(rendered(big).contentLines.map((l) => l.text)).toEqual(['Plain bitcoin']);
+      expect(rendered(big).picked).toBe(true);
+    });
   });
 
-  it('a row shows the outpoint shortened, with the full outpoint in its title', () => {
+  // Re-pointed from `bucketTooltip`: the card's own words for each scan state
+  // now come from coinCardView; an unchecked or unnamed coin stays pickable
+  // (HQ FORM-CONCEPT.md 61759e3).
+  it('a coin that is not scanned or could not be checked stays pickable, and the card says what it knows', () => {
+    const unscanned = utxo('f1'.repeat(32), 0, 80_000);
+    const failed = utxo('f2'.repeat(32), 0, 9_000);
+    scanner.setStates([[outpointKey(failed), { kind: 'scan-failed', message: 'ord did not answer' }]]);
+    fixture.componentRef.setInput('utxos', [unscanned, failed]);
+    fixture.detectChanges();
+    expect(textOf(card(unscanned)?.querySelector('[data-testid="utxo-status"]'))).toBe('Not scanned · Check');
+    expect(rendered(failed).contentLines.map((l) => l.text)).toEqual(['What it carries could not be checked.']);
+    expect(rendered(unscanned).disabled).toBe(false);
+    expect(rendered(failed).disabled).toBe(false);
+  });
+
+  it('a card shows the outpoint shortened in its meta line, with the full outpoint in its title', () => {
     const txid = 'ab'.repeat(32);
     fixture.componentRef.setInput('utxos', [utxo(txid, 3, 5000)]);
     fixture.detectChanges();
-    const code = (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="utxo-row-${txid}-3"] .utxo-id`);
-    expect(code?.textContent?.trim()).toBe(`${shortId(txid)}:3`);
-    expect(code?.getAttribute('title')).toBe(`${txid}:3`);
+    expect(rendered(utxo(txid, 3, 5000)).metaLine).toBe(`${shortenIdentifier(txid)}:3`);
+    expect(rendered(utxo(txid, 3, 5000)).outpointTitle).toBe(`${txid}:3`);
   });
 
-  // HQ FORM-CONCEPT.md "One family, one kit": one number shape on a form, the
-  // SDK's space-grouped formatSats, on the card's amount as on its fee.
-  it('a card reads its amount and its over-pay space-grouped, like the fee line', () => {
-    const u = utxo('ce'.repeat(32), 0, 200_000);
-    fixture.componentRef.setInput('utxos', [u]);
-    fixture.componentRef.setInput('feeByOutpoint', new Map([[outpointKey(u), feeRow(u.txid, 0, 1_050, 1_234)]]));
-    fixture.detectChanges();
-    const card = (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="utxo-row-${u.txid}-0"]`);
-    expect(card?.querySelector('.coin-amount')?.textContent?.trim()).toBe('200 000 sat');
-    expect(card?.querySelector('.utxo-overpay')?.textContent?.trim()).toBe('over-pays 1 234 sat');
-  });
-
-  // The card names a rare sat by rarity and block; the sat number, its
-  // identity, rides in the link's title and target, so the line stays short.
-  it('a rare sat on a card reads "Rare sat · <rarity> · block <n>", the sat number in the link', () => {
-    const u = utxo('cf'.repeat(32), 0, 6_000);
-    scanner.setStates([[outpointKey(u), {
-      kind: 'scanned-with-assets',
-      content: { outpoint: outpointKey(u), inscriptionIds: [], runes: null, catIds: [], cats: [], catSat: null, rareSat: { sat: '30000000000', block: 6, rarity: 'uncommon' } },
-    }]]);
-    fixture.componentRef.setInput('utxos', [u]);
-    fixture.detectChanges();
-    const line = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="utxo-asset-raresat"]');
-    expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Rare sat · uncommon · block 6');
-    const link = line?.querySelector('a');
-    expect(link?.getAttribute('title')).toBe('sat 30000000000');
-    expect(link?.getAttribute('href')).toBe('/sat/30000000000');
-  });
-
-  describe('displayRows: the fee states from absorbedSubDustSats', () => {
-    it('NORMAL: finalFeeSats set + absorbedSubDustSats 0 -> normal, money rendered, no over-pay', () => {
-      const u = utxo('aa', 0, 5000);
+  // Re-pointed from `displayRows`: the fee states now reach the card as the
+  // SDK's meta line and disabled reason.
+  describe('the fee states from absorbedSubDustSats, on the card', () => {
+    const fee = (u: TxnOutput, finalFeeSats: number | null, absorbed: number | null) => {
       fixture.componentRef.setInput('utxos', [u]);
-      fixture.componentRef.setInput('feeByOutpoint', new Map([[outpointKey(u), feeRow('aa', 0, 300, 0)]]));
+      fixture.componentRef.setInput('feeRate', 5);
+      fixture.componentRef.setInput('feeByOutpoint', new Map([[outpointKey(u), feeRow(u.txid, 0, finalFeeSats, absorbed)]]));
       fixture.detectChanges();
-      const d = component.displayRows().find((x) => x.row.utxo.txid === 'aa')!;
-      expect(d.fee?.state).toBe('normal');
-      expect(d.fee?.money).toContain('300');
-      expect(d.fee?.money).not.toContain('$'); // no rate in test -> fiat half omitted
-      expect(d.fee?.overpaySats).toBe(0);
+      return rendered(u);
+    };
+
+    it('NORMAL: the fee, then the outpoint; pickable', () => {
+      const u = utxo('aa'.repeat(32), 0, 5000);
+      const r = fee(u, 300, 0);
+      expect(r.metaLine).toBe(`Fee 300 sat · ${shortenIdentifier(u.txid)}:0`);
+      expect(r.disabled).toBe(false);
     });
 
-    it('OVER-PAY: absorbedSubDustSats > 0 -> overpay state carrying the folded sats', () => {
-      const u = utxo('bb', 0, 700);
-      fixture.componentRef.setInput('utxos', [u]);
-      fixture.componentRef.setInput('feeByOutpoint', new Map([[outpointKey(u), feeRow('bb', 0, 500, 154)]]));
-      fixture.detectChanges();
-      const d = component.displayRows().find((x) => x.row.utxo.txid === 'bb')!;
-      expect(d.fee?.state).toBe('overpay');
-      expect(d.fee?.overpaySats).toBe(154);
-      expect(d.fee?.money).toContain('500');
+    it('OVER-PAY: the fee names the change too small to send back', () => {
+      const u = utxo('bb'.repeat(32), 0, 700);
+      expect(fee(u, 500, 154).metaLine).toBe(`Fee 500 sat, including 154 sat of change too small to send back · ${shortenIdentifier(u.txid)}:0`);
     });
 
-    it('UNAVAILABLE: finalFeeSats null -> unavailable, no money string', () => {
-      const u = utxo('cc', 0, 200);
-      fixture.componentRef.setInput('utxos', [u]);
-      fixture.componentRef.setInput('feeByOutpoint', new Map([[outpointKey(u), feeRow('cc', 0, null, null)]]));
-      fixture.detectChanges();
-      const d = component.displayRows().find((x) => x.row.utxo.txid === 'cc')!;
-      expect(d.fee?.state).toBe('unavailable');
-      expect(d.fee?.money).toBe('');
+    it('UNAVAILABLE: not pickable, and the card says why', () => {
+      const u = utxo('cc'.repeat(32), 0, 200);
+      const r = fee(u, null, null);
+      expect(r.disabled).toBe(true);
+      expect(r.disabledReason).toBe('Can’t be picked: too small at 5 sat/vB.');
+      expect(r.metaLine).toBe(`${shortenIdentifier(u.txid)}:0`);
     });
 
-    it('OVERPAY-UNKNOWN: finalFeeSats set + absorbedSubDustSats null -> not `normal`, fee shown, no over-pay claim', () => {
-      // A null fold is not a zero fold. `?? 0` would render `normal` (change
-      // emitted) for a coin whose fold status the SDK did not report; the coin
-      // is fundable and pickable, but we must claim nothing about over-pay.
-      const u = utxo('ee', 0, 5000);
-      fixture.componentRef.setInput('utxos', [u]);
-      fixture.componentRef.setInput('feeByOutpoint', new Map([[outpointKey(u), feeRow('ee', 0, 300, null)]]));
-      fixture.detectChanges();
-      const d = component.displayRows().find((x) => x.row.utxo.txid === 'ee')!;
-      expect(d.fee?.state).toBe('overpay-unknown');
-      expect(d.fee?.state).not.toBe('normal');
-      expect(d.fee?.money).toContain('300');
-      expect(d.fee?.overpaySats).toBe(0);
+    it('OVERPAY-UNKNOWN: the fee, and no claim about change', () => {
+      // A null fold is not a zero fold: the coin pays, and nothing is said about over-pay.
+      const u = utxo('ee'.repeat(32), 0, 5000);
+      expect(fee(u, 300, null).metaLine).toBe(`Fee 300 sat · ${shortenIdentifier(u.txid)}:0`);
     });
 
-    it('no fee entry for a row -> fee null (column absent, e.g. an unwired surface)', () => {
-      const u = utxo('dd', 0, 5000);
+    it('no fee entry for a coin: the meta line is the outpoint alone', () => {
+      const u = utxo('dd'.repeat(32), 0, 5000);
       fixture.componentRef.setInput('utxos', [u]);
       fixture.componentRef.setInput('feeByOutpoint', new Map());
       fixture.detectChanges();
-      expect(component.displayRows().find((x) => x.row.utxo.txid === 'dd')!.fee).toBeNull();
+      expect(rendered(u).metaLine).toBe(`${shortenIdentifier(u.txid)}:0`);
     });
   });
 
-  describe('recommendedOutpoint marks in place (never re-sorts)', () => {
-    it('marks exactly the matching row and leaves the value-desc order intact', () => {
-      const big = utxo('aa', 0, 9000);
-      const small = utxo('bb', 0, 5000);
-      fixture.componentRef.setInput('utxos', [small, big]); // deliberately out of order
-      fixture.componentRef.setInput('recommendedOutpoint', outpointKey(small));
-      fixture.detectChanges();
-      const rows = component.displayRows();
-      expect(rows.find((r) => r.row.utxo.txid === 'bb')!.isRecommended).toBe(true);
-      expect(rows.find((r) => r.row.utxo.txid === 'aa')!.isRecommended).toBe(false);
-      // Marked in place: the recommendation is NOT hoisted to the top. Value-desc
-      // sort holds, so the bigger coin still leads and the cost comparison the
-      // column exists for stays readable.
-      expect(rows[0].row.utxo.txid).toBe('aa');
-    });
+  it('"Recommended" marks the recommended coin in place and leaves the value-desc order intact', () => {
+    const big = utxo('aa'.repeat(32), 0, 9000);
+    const small = utxo('bb'.repeat(32), 0, 5000);
+    fixture.componentRef.setInput('utxos', [small, big]); // deliberately out of order
+    fixture.componentRef.setInput('recommendation', { status: 'auto', recommended: { txid: small.txid, vout: 0 } });
+    fixture.detectChanges();
+    expect(rendered(small).badge).toBe('Recommended');
+    expect(rendered(big).badge).toBeNull();
+    // Marked in place: the bigger coin still leads.
+    const order = [...el().querySelectorAll('[data-testid^="utxo-row-"]')].map((n) => n.getAttribute('data-testid'));
+    expect(order).toEqual([`utxo-row-${big.txid}-0`, `utxo-row-${small.txid}-0`]);
   });
 
-  it('confirmed status rides through from the TxnOutput', () => {
-    const conf = utxo('aa', 0, 5000, true);
-    const unconf = utxo('bb', 0, 4000, false);
+  it('an unconfirmed coin says so; a confirmed one carries no note', () => {
+    const conf = utxo('aa'.repeat(32), 0, 5000, true);
+    const unconf = utxo('bb'.repeat(32), 0, 4000, false);
+    scanner.setStates([[outpointKey(conf), { kind: 'scanned-clean' }], [outpointKey(unconf), { kind: 'scanned-clean' }]]);
     fixture.componentRef.setInput('utxos', [conf, unconf]);
     fixture.detectChanges();
-    const rows = component.displayRows();
-    expect(rows.find((r) => r.row.utxo.txid === 'aa')!.confirmed).toBe(true);
-    expect(rows.find((r) => r.row.utxo.txid === 'bb')!.confirmed).toBe(false);
+    expect(textOf(card(unconf)?.querySelector('[data-testid="utxo-status"]'))).toBe('Unconfirmed');
+    expect(card(conf)?.querySelector('[data-testid="utxo-status"]')).toBeNull();
   });
 });

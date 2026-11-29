@@ -9,10 +9,10 @@ import {
   KnownOrdinalWalletType,
   KnownOrdinalWallets,
   WalletCapability,
-  WalletPickerRow,
+  WalletPickerView,
   WalletService,
   WatchOnlyScriptType,
-  walletPickerRows,
+  walletPickerView,
 } from 'ordpool-sdk';
 
 import { PendingCats } from '../pending-cats/pending-cats';
@@ -67,69 +67,25 @@ export class WalletConnect {
   readonly variant = input<'header' | 'form'>('header');
 
   /**
-   * The picker rows, straight from the SDK's `walletPickerRows()`: the single
-   * source of truth for row shape, button label, logo and reachability, so the
-   * three sites cannot drift. One row per reachable wallet (logo + name + one
-   * button); the watch-only entry arrives as a `connect-xpub` action row.
-   * `capability` action-scopes the list (incapable wallets are absent).
+   * The connect dialog as the SDK groups it (`walletPickerView`): the rows
+   * usable on this device, the other platform's wallets under their heading,
+   * and the "No wallet detected" line. Row shape, button label, logo,
+   * reachability, the heading and the line all come from there, so the three
+   * sites cannot drift. `capability` action-scopes the list (incapable wallets
+   * are absent).
    */
-  readonly pickerRows = computed<WalletPickerRow[]>(() => {
+  readonly pickerView = computed<WalletPickerView>(() => {
     this.detectedWallets(); // re-run when runtime wallet detection re-emits
     // Pass `win` and let the SDK derive the platform from the DEVICE
     // (detectWalletPlatform(win): user-agent + iPad touch count), never the
     // viewport. A desktop browser dragged narrow keeps its extensions, so the
-    // list must not change with window width (round-2 §7.9).
-    return walletPickerRows({
+    // list must not change with window width.
+    return walletPickerView({
       win: typeof window !== 'undefined' ? window : undefined,
       capability: this.capability(),
       currentUrl: typeof window !== 'undefined' ? window.location.href : undefined,
     });
   });
-
-  /**
-   * `true` when no real wallet provider is reachable in this browser: no row
-   * carries the `connect` action (installs, the mobile in-app bounce, and the
-   * always-present watch-only paste flow are not detected providers). Drives
-   * the one diagnostic line "No wallet detected in this browser." (round-2
-   * §7.2) so a person whose wallet is installed-but-unreachable (disabled
-   * extension, wrong profile, fresh container) reads that we looked and found
-   * none, rather than that the site is broken.
-   *
-   * The line's wording assumes the list still OFFERS wallets (each Install
-   * row), i.e. the empty-of-`connect` state is a detection miss, never a
-   * genuinely empty picker. That holds because watch-only backstops six of the
-   * seven capabilities and is reachable on both platforms, and the injected
-   * wallets carry the seventh (SignMessage), so every (capability, platform)
-   * pair yields at least one row. If a future matrix ever left a capability
-   * with no reachable wallet, `pickerRows()` could come back empty and this
-   * line would then mislead (it implies installable wallets exist); that case
-   * needs its own copy, not this one.
-   */
-  /** Rows a person can act on in this browser: connect, install, open in the app, watch-only. */
-  readonly hereRows = computed<WalletPickerRow[]>(() =>
-    this.pickerRows().filter((row) => row.action !== 'use-on-mobile' && row.action !== 'use-on-desktop'),
-  );
-
-  /** Wallets that work only on the other kind of device: listed under their own heading, without a button. */
-  readonly otherPlatformRows = computed<WalletPickerRow[]>(() =>
-    this.pickerRows().filter((row) => row.action === 'use-on-mobile' || row.action === 'use-on-desktop'),
-  );
-
-  /**
-   * The heading of the other-device group, "Also supported on mobile" or
-   * "Also supported on desktop". The pinned SDK names the group only per row
-   * (`use-on-mobile` / `use-on-desktop`), not with a heading, so the heading
-   * is derived from that action here; it belongs to the SDK's picker view.
-   */
-  readonly otherPlatformHeading = computed<string>(() =>
-    this.otherPlatformRows().some((row) => row.action === 'use-on-desktop')
-      ? 'Also supported on desktop'
-      : 'Also supported on mobile',
-  );
-
-  readonly noWalletDetected = computed<boolean>(() =>
-    this.pickerRows().every((row) => row.action !== 'connect'),
-  );
 
   // --- Watch-only (xpub) paste flow ---
   readonly xpubMode = signal(false);                 // paste form open?

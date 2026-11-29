@@ -139,7 +139,7 @@
         @if (state() === 'accepting') {
           Confirm in your wallet…
         } @else if (acceptProceeds(); as proceeds) {
-          Accept for {{ formatSats(proceeds.totalSats) }} sat
+          Accept for {{ formatSatAmount(proceeds.totalSats) }}
         } @else {
           Accept offer
         }

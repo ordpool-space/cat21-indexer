@@ -10,7 +10,7 @@ import {
   Cat21Service,
   WalletCapability,
   capabilityOf,
-  formatSats,
+  formatSatAmount,
   parseAcceptOfferQueryParams,
   toPaymentAddress,
   WalletService,
@@ -125,7 +125,7 @@ export class AcceptOffer implements OnInit {
   });
 
   /** Sats in the family's money shape, the same grouping as the cost line. */
-  readonly formatSats = formatSats;
+  readonly formatSatAmount = formatSatAmount;
 
   // ---------- Cat picker + local form state ----------
 

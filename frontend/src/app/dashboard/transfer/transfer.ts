@@ -3,7 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, firstValueFrom } from 'rxjs';
 import * as btc from '@scure/btc-signer';
 import {
-  formatSats,
+  COIN_LIST_TITLE,
+  formatSatAmount,
   CandidateFeeRow,
   Cat21Holding,
   Cat21Service,
@@ -37,7 +38,6 @@ import { rxResourceFixed } from '../../shared/rx-resource-fixed';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
-import { bestFitOutpointOf } from '../../shared/funding-outpoints';
 import { CoinListRequest } from '../../shared/coin-list-request';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
@@ -231,20 +231,7 @@ export class Transfer {
    *  so the picker skips scanning them. */
   readonly fundingRequirementSats = computed(() => this.snap().fundingRequirementSats);
 
-  /**
-   * `outpointKey` of the coin the picker marks ★ recommended, in place (never a
-   * re-sort). Only on `auto` and `asset-notice`, the two statuses where the SDK
-   * itself would spend that coin; on `expert-required` its best-fit coin is the
-   * one it refuses to spend, and a star there would contradict the warning.
-   */
-  readonly recommendedOutpoint = computed<string | null>(() => {
-    const rec = this.fundingRecommendation();
-    if (rec.status !== 'auto' && rec.status !== 'asset-notice') return null;
-    return rec.recommended ? outpointKey(rec.recommended) : null;
-  });
 
-  /** On `expert-required`, the SDK's best fit it refuses to spend: "Best fit, not picked". */
-  readonly bestFitOutpoint = computed(() => bestFitOutpointOf(this.fundingRecommendation()));
 
   /**
    * The coin list opens by itself on `expert-required` and on a replaced pick;
@@ -254,6 +241,8 @@ export class Transfer {
   private readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.fundingExpertRequired() || !!this.droppedSelection() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
+  /** The coin list's title, the SDK's ("Pay from"). */
+  readonly coinListTitle = COIN_LIST_TITLE;
   readonly onCoinListToggle = this.coinList.onToggle;
 
   /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
@@ -271,7 +260,7 @@ export class Transfer {
   });
 
   /** Sats in the family's money shape, the same grouping as the cost line. */
-  readonly formatSats = formatSats;
+  readonly formatSatAmount = formatSatAmount;
 
   // ---------- My cats — async load ----------
 
