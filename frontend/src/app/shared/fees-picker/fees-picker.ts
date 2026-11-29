@@ -107,6 +107,13 @@ export class FeesPicker {
   /** Local mirror of the manual-input field, syncs from feeRate input. */
   readonly manualInput = signal<number | null>(null);
 
+  /**
+   * Whether the person is in the fee rate field. The first-fees seed waits
+   * while they are: a value set under their caret joins what they type ("5"
+   * and a typed "100" became "5100" in a regtest lane, run 46286144023).
+   */
+  private readonly editing = signal(false);
+
   constructor() {
     // Keep the input's displayed value aligned with the parent's
     // canonical fee rate whenever it changes (e.g. tier click).
@@ -122,10 +129,11 @@ export class FeesPicker {
     // orchestrator downstream gates its simulation on feeRate, so
     // without this seed a freshly-connected wallet would render "no
     // viable UTXOs" until the user manually clicked a tier, even when
-    // their UTXOs are fine.
+    // their UTXOs are fine. Never while the person is in the field; if
+    // they leave it without a rate, the seed follows.
     effect(() => {
       const fees = this.fees();
-      if (fees && this.feeRate() === null && fees.fastestFee > 0) {
+      if (fees && !this.editing() && this.feeRate() === null && fees.fastestFee > 0) {
         this.feeRateChange.emit(fees.fastestFee);
       }
     });
@@ -152,6 +160,14 @@ export class FeesPicker {
       this.clickedTier.set(t);
       this.feeRateChange.emit(rate);
     }
+  }
+
+  onManualInputFocus(): void {
+    this.editing.set(true);
+  }
+
+  onManualInputBlur(): void {
+    this.editing.set(false);
   }
 
   onManualInputChange(value: number | null): void {

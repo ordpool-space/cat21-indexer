@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { Cat21Service, FEE_TIER_LABELS, RecommendedFees } from 'ordpool-sdk';
 
 import { FeesPicker } from './fees-picker';
@@ -59,6 +59,26 @@ describe('FeesPicker', () => {
     expect(host.querySelector('[data-testid="fees-picker"]')).not.toBeNull();
     // The manual sat/vB input stays available as the degraded entry path.
     expect(host.querySelector('[data-testid="fees-picker-manual-input"]')).not.toBeNull();
+  });
+
+  // Regression: regtest run 46286144023 typed "100" while the first fees
+  // arrived; the seed put "5" under the caret and the field read "5100".
+  it('the first-fees seed waits while the person is in the fee rate field, and follows when they leave it empty', () => {
+    const fees$ = new Subject<RecommendedFees>();
+    const fixture = create(fees$);
+    fixture.detectChanges();
+    const emitted: number[] = [];
+    fixture.componentInstance.feeRateChange.subscribe((r) => emitted.push(r));
+    const field = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="fees-picker-manual-input"]') as HTMLInputElement;
+
+    field.dispatchEvent(new Event('focus'));
+    fees$.next(FEES);
+    fixture.detectChanges();
+    expect(emitted).toEqual([]);
+
+    field.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(emitted).toEqual([FEES.fastestFee]);
   });
 
   it('passes a decimal rate down to the minimum relay fee and refuses one below it', () => {

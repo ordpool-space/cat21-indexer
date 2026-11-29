@@ -27,6 +27,8 @@
       inputmode="decimal"
       [ngModel]="manualInput()"
       (ngModelChange)="onManualInputChange($event)"
+      (focus)="onManualInputFocus()"
+      (blur)="onManualInputBlur()"
       [attr.aria-label]="'Fee rate in sat/vB'"
       data-testid="fees-picker-manual-input"
     >
