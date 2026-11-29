@@ -64,6 +64,14 @@ export class CostLine {
     return v === null ? null : `${formatSats(v)}\u00a0vB`;
   });
 
+  /**
+   * Whether the ledger has a fiat column: only while a live rate prices the
+   * rows. Without one the column is left out, not left empty, because an
+   * empty cell keeps its padding and the numbers before it stop short of the
+   * column's right edge.
+   */
+  readonly showFiat = computed(() => this.rows().some((r) => this.fiatText(r.sats) !== ''));
+
   satText(sats: number): string {
     return formatSatAmount(sats);
   }

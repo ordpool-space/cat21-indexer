@@ -6,14 +6,17 @@
   <!-- The ledger (HQ FORM-CONCEPT.md "Cost line"): one table, the columns
        label, sat, fiat and vB, every row on one line. vB sits only on the
        transaction's row and its column is hidden below 576 px, where the
-       cost line above carries the size. Fiat is empty without a live rate. -->
+       cost line above carries the size. Without a live rate there is no fiat
+       column at all. -->
   <table class="cost-rows" data-testid="cost-ledger">
     <tbody>
       @for (r of rows(); track r.label) {
         <tr class="cost-row">
           <th scope="row" [attr.title]="r.note ?? null">{{ r.label }}</th>
           <td class="cost-sat" data-testid="cost-ledger-sat">{{ satText(r.sats) }}</td>
-          <td class="cost-fiat" data-testid="cost-ledger-fiat">{{ fiatText(r.sats) }}</td>
+          @if (showFiat()) {
+            <td class="cost-fiat" data-testid="cost-ledger-fiat">{{ fiatText(r.sats) }}</td>
+          }
           <td class="cost-vb" data-testid="cost-ledger-vb">{{ r.vsize != null ? vbText(r.vsize) : '' }}</td>
         </tr>
       }

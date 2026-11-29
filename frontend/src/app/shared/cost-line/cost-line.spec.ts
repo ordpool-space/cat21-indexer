@@ -9,7 +9,8 @@ import { CostLine, CostRow } from './cost-line';
  * SEAM TEST, load-bearing: the ledger under "Details" (HQ FORM-CONCEPT.md
  * "Cost line") is one table, label, sat, fiat and vB; the fiat column is the
  * SDK's formatFiatAmount at the live rate in parentheses, empty without a
- * rate, never guessed; vB only on the transaction's row. The SDK proves the
+ * rate, no column at all without one (an empty cell keeps its padding and
+ * pushes the numbers off the right edge), never guessed; vB only on the transaction's row. The SDK proves the
  * formatter; only this consumer proves the column renders it.
  */
 describe('CostLine: the ledger table', () => {
@@ -41,9 +42,10 @@ describe('CostLine: the ledger table', () => {
     expect(el.querySelectorAll('.cost-row > th').length).toBe(2);
   });
 
-  it('without a rate: the fiat column is empty, the sats stay', () => {
+  it('without a rate: no fiat column at all, each row is label, sat and vB', () => {
     const el = render(null);
-    expect(cells(el, 'cost-ledger-fiat')).toEqual(['', '']);
+    const columns = [...el.querySelectorAll('.cost-row')].map((row) => [...row.children].map((c) => c.className));
+    expect(columns).toEqual([['', 'cost-sat', 'cost-vb'], ['', 'cost-sat', 'cost-vb']]);
     expect(cells(el, 'cost-ledger-sat')).toEqual(['765\u00a0sat', '546\u00a0sat']);
   });
 
