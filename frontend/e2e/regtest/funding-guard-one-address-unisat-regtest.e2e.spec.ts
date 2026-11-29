@@ -171,7 +171,7 @@ async function assertOneAddressBlock(
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await expectSingleLine(inscription, `${opts.prefix}: the warning's inscription id at 390 px`);
-  await expectSingleLine(row.getByTestId('utxo-meta'), `${opts.prefix}: the picker row's fee and outpoint line at 390 px`);
+  await expectSingleLine(row.getByTestId('utxo-meta').locator('.short-id'), `${opts.prefix}: the picker row's outpoint at 390 px`);
   await warning.scrollIntoViewIfNeeded();
   await shot(page, `${opts.prefix}-04-warning-390`, false);
   await row.scrollIntoViewIfNeeded();

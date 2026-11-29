@@ -27,16 +27,16 @@
         }
       </label>
 
-      <p class="coin-line coin-muted coin-meta" data-testid="utxo-meta" [title]="card.view.outpointTitle">{{ card.view.metaLine }}</p>
+      <p class="coin-line coin-muted coin-meta" data-testid="utxo-meta" [title]="card.view.outpointTitle">@for (part of textParts(card.view.metaLine); track $index) {@if (part.id) {<span class="short-id">{{ part.text }}</span>} @else {{{ part.text }}}}</p>
 
       @if (card.view.contentLines.length > 0) {
         <ul class="coin-content" [class.coin-assets]="card.bucket === 'assets' && card.view.contentLines[0].href !== null" data-testid="utxo-content">
           @for (line of card.view.contentLines; track line.text) {
             <li data-testid="utxo-content-line">
               @if (line.href; as href) {
-                <a [href]="href" target="_blank" rel="noopener" [attr.title]="line.title">{{ line.text }}</a>
+                <a [href]="href" target="_blank" rel="noopener" [attr.title]="line.title">@for (part of textParts(line.text); track $index) {@if (part.id) {<span class="short-id">{{ part.text }}</span>} @else {{{ part.text }}}}</a>
               } @else {
-                <span [attr.title]="line.title">{{ line.text }}</span>
+                <span [attr.title]="line.title">@for (part of textParts(line.text); track $index) {@if (part.id) {<span class="short-id">{{ part.text }}</span>} @else {{{ part.text }}}}</span>
               }
             </li>
           }

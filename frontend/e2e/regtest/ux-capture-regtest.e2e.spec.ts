@@ -153,6 +153,25 @@ async function expectAligned(page: Page, name: string, width: number, kind: 'for
 }
 
 /**
+ * Identifiers and the "Paid from" label never break inside (HQ FORM-CONCEPT.md
+ * "How a screen is accepted": every identifier on one line). Counts the lines
+ * the text itself occupies, so a block element that wraps is seen too.
+ */
+async function expectWholeIdentifiers(page: Page, name: string, width: number): Promise<void> {
+  const broken = await page.evaluate(() => {
+    const lineCount = (el: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    };
+    return [...document.querySelectorAll('.c21-form .short-id, .c21-form .cost-paid-from dt')]
+      .filter((el) => el.getClientRects().length > 0 && lineCount(el) > 1)
+      .map((el) => `"${(el.textContent ?? '').trim()}"`);
+  });
+  expect.soft(broken, `${name} at ${width} px breaks inside: ${broken.join(', ')}`).toEqual([]);
+}
+
+/**
  * Photograph the current state at both widths: the viewport scrolled to
  * `focus`, and the whole page when `full`. At 390 px it first asserts that
  * nothing scrolls sideways; with `align` it checks the form's or the dialog's
@@ -164,6 +183,7 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     await page.setViewportSize(vp);
     if (vp.width === 390) await expectNoSidewaysScroll(page, name);
     if (opts.align) await expectAligned(page, name, vp.width, opts.align);
+    if (opts.align === 'form') await expectWholeIdentifiers(page, name, vp.width);
     if (opts.focus) await opts.focus.scrollIntoViewIfNeeded();
     else await page.evaluate(() => window.scrollTo(0, 0));
     // The resting state: no element keeps the focus the lane's own typing left.

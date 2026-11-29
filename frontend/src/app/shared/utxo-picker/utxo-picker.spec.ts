@@ -167,6 +167,14 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       expect(rendered(big).contentLines.map((l) => l.text)).toEqual(['Plain bitcoin']);
       expect(rendered(big).picked).toBe(true);
     });
+
+    // An identifier never breaks after its ellipsis: each shortened one is its
+    // own nowrap `.short-id`, inside the SDK's unchanged line.
+    it('each shortened identifier on a card is one unbreakable .short-id', () => {
+      const ids = (u: TxnOutput) => [...(card(u)?.querySelectorAll('.short-id') ?? [])].map((n) => n.textContent);
+      expect(ids(big)).toEqual([`${shortenIdentifier(big.txid)}:0`]);
+      expect(ids(assetCoin)).toEqual([`${shortenIdentifier(assetCoin.txid)}:1`, shortenIdentifier(content.inscriptionIds[0])]);
+    });
   });
 
   // Re-pointed from `bucketTooltip`: the card's own words for each scan state
