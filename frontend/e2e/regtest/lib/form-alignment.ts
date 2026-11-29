@@ -187,6 +187,30 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       for (const last of rows.values()) check(`right of ${describe(last)}`, inner, last.getBoundingClientRect().right);
     }
 
+    // Headroom inside each fee segment (FORM-CONCEPT 08bec19): its content
+    // box is at least 4 px wider than the widest thing it holds at its
+    // narrowest (label broken between words, the rate whole). A segment at
+    // exactly its min-content has none, which is where a wider rate or a
+    // different font rendering starts to clip.
+    const HEADROOM = 4;
+    for (const seg of all('.fee-segment')) {
+      const cs = getComputedStyle(seg);
+      const content = seg.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+        - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+      const need = Math.max(...[...seg.children].map((child) => {
+        const probe = child.cloneNode(true) as HTMLElement;
+        probe.style.cssText = 'position:absolute;visibility:hidden;width:min-content';
+        seg.appendChild(probe);
+        const w = probe.getBoundingClientRect().width;
+        probe.remove();
+        return w;
+      }));
+      measured++;
+      if (content - need < HEADROOM) {
+        mismatches.push({ what: `headroom inside ${describe(seg)} (at least ${HEADROOM} px)`, expected: HEADROOM, actual: Math.round((content - need) * 10) / 10 });
+      }
+    }
+
     // The column keeps the page gutter on both sides (16 px on a phone, where
     // the column fills the width), and nothing in the form reaches past its
     // right edge: a number glued to the screen edge or a card running under a

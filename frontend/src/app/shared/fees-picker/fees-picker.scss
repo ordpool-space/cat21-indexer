@@ -1,26 +1,20 @@
-// The fee rate field beside the recommended-rate bar; on a phone the bar sits
-// above the field. Colours from the form palette in styles.scss.
+// The recommended-rate bar above the fee rate field, at every width: the
+// form column is at most 640 px, too narrow for both side by side
+// (FORM-CONCEPT point 3). Colours from the form palette in styles.scss.
 .fees-picker {
   display: grid;
-  // The bar takes at least the width its labels need; the field shrinks to
-  // the rest, so the pair always ends on the column's right edge.
-  grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr);
-  grid-template-areas: "field bar";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "bar" "field";
   gap: var(--c21-gap-sm);
   align-items: stretch;
-
-  @media (max-width: 575px) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "bar" "field";
-  }
 }
 
 .fee-bar {
   grid-area: bar;
   display: grid;
-  // Each segment at least as wide as its longest word ("priority"), the rest
-  // shared evenly.
-  grid-template-columns: repeat(4, minmax(min-content, 1fr));
+  // Four segments of one width ("same element, same size"); the headroom
+  // check in the UX lane catches a segment its content no longer fits.
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border: 2px solid var(--c21-ink);
 }
 
@@ -98,13 +92,17 @@
   &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: -3px; }
 }
 
-// Below 390 px the four segments do not fit one row with room to spare
-// (FORM-CONCEPT 3a73317: the widest real rates, at least 4 px per segment).
-// Measured with the rates 0.12 / 8.76 / 10.12 / 12.34: -1.8 px per segment
-// at 360, +4.5 at 385, +5.7 at 390, the narrowest width that stays one row.
-// The bar then takes two rows of two, font and padding unchanged.
-@media (max-width: 389.98px) {
-  .fee-bar { grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
+// Below 470 px the four segments take two rows (FORM-CONCEPT 08bec19: at
+// least 4 px of headroom in each). Measured with the widest real rates
+// (0.12 / 8.76 / 10.12 / 12.34) at the phone type size: the word "priority"
+// plus padding and headroom needs a 106.4 px track, so one row holds from a
+// 461.6 px viewport, with 4.1 px left in "No priority" at 462. The threshold
+// sits at 470 (about 6 px there) so a font rendered a hair wider on another
+// machine does not clip. From 576 px the larger type needs a 119.2 px track,
+// which the wider column gives (19.8 px of headroom at 576). Two rows of two
+// equal segments, font and padding unchanged.
+@media (max-width: 469.98px) {
+  .fee-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fee-bar > .fee-segment:nth-child(odd) { border-left: 0; }
   .fee-bar > .fee-segment:nth-child(n + 3) { border-top: 2px solid var(--c21-ink); }
 }

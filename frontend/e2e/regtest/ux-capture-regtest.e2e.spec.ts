@@ -89,6 +89,14 @@ const DIRTY_MINT_SATS = 20_000;
 const DIRTY_TRANSFER_SATS = 12_000;
 const DIRTY_OFFER_SATS = 6_000;
 
+/**
+ * The fee bar's tiers for the whole lane: the widest real rates, decimals
+ * included (FORM-CONCEPT 3a73317), so the bar is measured at the width real
+ * mempool rates give it, not at regtest's whole numbers. Set on the fee stub
+ * (fees-electrs-stub `POST /admin/fees`); every form still prices at FEE_RATE.
+ */
+const WIDEST_REAL_FEES = { economyFee: 0.12, hourFee: 8.76, halfHourFee: 10.12, fastestFee: 12.34 };
+
 /** The clean coin of the happy path: covers every action at FEE_RATE several times. */
 const CLEAN_FUNDING_BTC = 0.002;
 
@@ -145,15 +153,18 @@ async function expectNoSidewaysScroll(page: Page, name: string, width: number): 
  */
 /**
  * The ledger's "Paid from" row (FORM-CONCEPT "One left edge", ca79d38): one
- * line at 1280 px; at 390, 360 and 320 px the outpoint and "Change" move under the
+ * line at 1280, 470 and 469 px; at 390, 385, 360 and 320 px the outpoint and "Change" move under the
  * label as one unit, so exactly two lines. At every width "Change" ends on the
  * column's right edge and never wraps away from the outpoint. Nothing to check
  * while the ledger is closed.
  */
-const PAID_FROM_LINES: Record<number, number> = { 1280: 1, 390: 2, 360: 2, 320: 2 };
+const PAID_FROM_LINES: Record<number, number> = { 1280: 1, 470: 1, 469: 1, 390: 2, 385: 2, 360: 2, 320: 2 };
 
-/** Phone widths below the photographed 390 px, checked for overflow and alignment (FORM-CONCEPT 8c90564). */
-const NARROW_WIDTHS = [360, 320] as const;
+/**
+ * Phone widths checked for overflow and alignment, not photographed (FORM-CONCEPT 8c90564):
+ * 470 and 469 on either side of the fee bar's two-row threshold, then 385, 360 and 320.
+ */
+const NARROW_WIDTHS = [470, 469, 385, 360, 320] as const;
 
 async function expectPaidFrom(page: Page, name: string, width: number): Promise<void> {
   const m = await measurePaidFrom(page);
@@ -392,6 +403,15 @@ test.beforeAll(async () => {
   for (const [label, ext] of [['cat21-wallet', CAT21WALLET_EXT_PATH], ['Unisat', UNISAT_EXT_PATH]] as const) {
     if (!fs.existsSync(path.join(ext, 'manifest.json'))) throw new Error(`${label} extension not unpacked at ${ext}.`);
   }
+  const feesStub = regtestServiceUrls().feesStub;
+  const set = await fetch(`${feesStub}/admin/fees`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(WIDEST_REAL_FEES) });
+  if (!set.ok) throw new Error(`fee stub refused POST /admin/fees: ${set.status}`);
+  // Premise: the fee endpoint the app polls now answers these rates.
+  const served = (await (await fetch(`${feesStub}/api/v1/fees/recommended`)).json()) as Record<string, number>;
+  for (const [key, rate] of Object.entries(WIDEST_REAL_FEES)) {
+    if (served[key] !== rate) throw new Error(`fee stub serves ${key}=${served[key]}, expected ${rate}`);
+  }
+
   const tip = Number(rpc('getblockcount').trim());
   if (tip < 101) throw new Error(`regtest tip is ${tip} (<101). The consumer bootstrap should have matured coinbase.`);
 
@@ -407,6 +427,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await context?.close();
+  await fetch(`${regtestServiceUrls().feesStub}/admin/fees/reset`, { method: 'POST' });
 });
 
 test('no wallet: mint, transfer, make-offer and accept show their inputs and "Connect a wallet" in the button slot', async () => {
