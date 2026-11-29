@@ -3,6 +3,9 @@
 
 :host { display: inline-flex; }
 
+// In a form's button slot it is the form's full-width primary button.
+:host(.wallet-connect-form) { display: block; }
+
 .wallet-button {
   font-family: "Public Pixel", sans-serif;
   font-size: var(--fs-sm);
@@ -30,19 +33,18 @@
   &:hover { background: #f5f5f5; }
 }
 
-// Disconnected connect button: the site's primary CTA, so it is FILLED white
-// (the wallet button's own convention — the connected state is filled too) and
-// its content is dark ink #282828. Two reasons for the dark ink, not the white
-// the surrounding header chrome uses: the wallet icon is a non-text element
-// owing 3:1, and white on the orange body is 2.14:1 (fails), while dark ink on
-// this white fill is ~15:1; and a white-filled dark block is what makes this
-// control impossible to miss in a header that is otherwise white outlines.
+// Disconnected connect button: a frame button in the site's skin, the same
+// on every width (the sister sites draw it the same way). Ink frame and ink
+// label on the orange ground, no fill: ink on #FF9900 is 6.89:1, white on it
+// is 2.14:1, so the label and the wallet glyph (a non-text element owing 3:1)
+// both read.
 .wallet-button-connect {
-  background: white;
-  border-color: white;
-  color: #282828;
+  background: transparent;
+  border-color: var(--c21-ink);
+  color: var(--c21-ink);
 
-  &:hover { background: #f5f5f5; }
+  &:hover { background: rgba(0, 0, 0, 0.08); }
+  &:focus-visible { outline-color: var(--c21-ink); }
 }
 
 // The pixelated wallet glyph. cat21.space draws its own (the family shares the
@@ -72,73 +74,91 @@
 }
 
 // --- Modal: wallet picker ---
+// One grid for both groups: logo, name, button. Each list and each row is a
+// subgrid of it, so the button column is the widest label in the dialog and
+// every row button has that width and one right edge.
+.wallet-picker {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) max-content;
+  column-gap: 0.75rem;
+  row-gap: var(--c21-gap-sm);
+  margin: 0 0 1rem 0;
+}
+
 .wallet-list {
   list-style: none;
   padding: 0;
-  margin: 0 0 1rem 0;
-
-  li { margin-top: 0.5rem; }
-  li:first-child { margin-top: 0; }
+  margin: 0;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: var(--c21-gap-sm);
 }
 
-// The row's action button (Connect / Download / Open in <wallet> /
-// Connect (xpub)). The wallet name sits in its own `.wallet-name`
-// element, so this is the trailing action only.
+// One height for every row, with or without a button: the button's height.
+.wallet-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+// The other-device group: a muted heading, then rows without a button whose
+// name may use the button's column too.
+.wallet-group-heading {
+  grid-column: 1 / -1;
+  margin: var(--c21-gap-sm) 0 0;
+  font-family: "Public Pixel", sans-serif;
+  font-size: var(--c21-fs-small);
+  opacity: 0.75;
+}
+
+.wallet-list-other {
+  opacity: 0.75;
+
+  .wallet-name { grid-column: 2 / -1; }
+}
+
+// The row's action button (Connect / Install / Open in <wallet>). The wallet
+// name sits in its own `.wallet-name` element, so this is the trailing
+// action only, stretched to the column's width.
 .wallet-pick {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.9rem;
+  align-self: stretch;
+  padding: 0.5rem 0.9rem;
   background: transparent;
   border: 2px solid white;
   color: white;
   font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-base);
+  font-size: var(--c21-fs-body);
   cursor: pointer;
   text-align: center;
   text-decoration: none;
   white-space: nowrap;
   image-rendering: pixelated;
 
-  &:hover:not(:disabled) { background: rgba(0, 0, 0, 0.15); }
+  &:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
   &:disabled { opacity: 0.5; cursor: progress; }
 }
 
-// Ranking: the row a person can actually act on (their installed wallet) is
-// the primary action, so Connect is FILLED while Install / Connect (xpub) stay
-// outline. Both read as clickable; the eye lands on the wallet you have.
+// Ranking: the row a person can act on right now (their installed wallet,
+// watch-only, the in-app bounce) is filled; Install stays outline. Both read
+// as clickable; the eye lands on the wallet you have.
 .wallet-pick-primary {
   background: white;
   border-color: white;
-  color: #FF9900;
+  color: var(--c21-ink);
 
   &:hover:not(:disabled) { background: #f5f5f5; }
 }
 
-// Mobile in-app-browser bounce — filled to read as the primary action.
-.wallet-pick-deeplink {
-  background: white;
-  border-color: #FF9900;
-  color: #FF9900;
-
-  &:hover { background: #f5f5f5; }
-}
-
-// Wallet row: name + one action button, nothing else (round-2 §7.2).
-.wallet-row {
-  display: flex;
-  align-items: stretch;
-  gap: 0.4rem;
-
-  .wallet-name { flex: 1 1 auto; }
-  .wallet-pick { flex: 0 0 auto; }
-}
-
-// The one line above the list saying what the site is for (round-2 §7.2).
+// The one line above the list saying what the site is for.
 .modal-lead {
   font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-base);
+  font-size: var(--c21-fs-body);
   line-height: 1.35;
   margin: 0 0 1rem 0;
 }
@@ -147,19 +167,15 @@
 // leave image-rendering at the browser default rather than the site's
 // `pixelated`.
 .wallet-logo {
-  flex: 0 0 auto;
   width: 22px;
   height: 22px;
-  align-self: center;
   object-fit: contain;
 }
 
 .wallet-name {
-  display: flex;
-  align-items: center;
-  padding: 0.3rem 0.2rem;
+  min-width: 0;
   font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-base);
+  font-size: var(--c21-fs-body);
   color: white;
   line-height: 1.2;
 }
@@ -229,11 +245,11 @@
 // Empty-state diagnostic line (round-2 §7.2): "No wallet detected in this
 // browser." Sits below the list, one line, nothing after it.
 .no-wallet-detected {
-  margin: 0.25rem 0 0;
+  margin: 0;
   font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-sm);
+  font-size: var(--c21-fs-small);
   line-height: 1.35;
-  opacity: 0.85;
+  opacity: 0.75;
 }
 
 .connect-error {

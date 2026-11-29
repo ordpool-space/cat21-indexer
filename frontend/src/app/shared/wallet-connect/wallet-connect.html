@@ -14,47 +14,63 @@
       <p class="connect-error" role="alert">Connection failed: {{ err }}</p>
     }
 
-    @if (pickerRows().length > 0) {
-      <!-- One plain list; each row is logo + name + one button. Row shape,
-           button label, logo and reachability all come from the SDK's
-           walletPickerRows() so the three sites cannot drift (round-2 §7.2). -->
-      <ul class="wallet-list">
-        @for (row of pickerRows(); track row.wallet) {
-          <li class="wallet-row">
-            <img class="wallet-logo" [src]="row.logo" alt="" aria-hidden="true" width="22" height="22" />
-            <span class="wallet-name">{{ row.label }}</span>
+    <!-- One grid for every row: logo, name, button. The button column is as
+         wide as the widest label, so every row button has one width and one
+         right edge, and every row one height. Rows, logos and labels come
+         from the SDK's walletPickerRows(). -->
+    <div class="wallet-picker">
+      @if (hereRows().length > 0) {
+        <ul class="wallet-list" data-testid="wallet-list-here">
+          @for (row of hereRows(); track row.wallet) {
+            <li class="wallet-row" [attr.data-testid]="'wallet-row-' + row.wallet">
+              <img class="wallet-logo" [src]="row.logo" alt="" aria-hidden="true" width="22" height="22" />
+              <span class="wallet-name">{{ row.label }}</span>
 
-            @switch (row.action) {
-              @case ('connect') {
-                <button class="wallet-pick wallet-pick-primary" [attr.data-testid]="'wallet-pick-' + row.wallet" [disabled]="connectButtonDisabled()" (click)="connectWallet(row.wallet)">
-                  {{ row.actionLabel }}
-                </button>
+              @switch (row.action) {
+                @case ('connect') {
+                  <button class="wallet-pick wallet-pick-primary" [attr.data-testid]="'wallet-pick-' + row.wallet" [disabled]="connectButtonDisabled()" (click)="connectWallet(row.wallet)">
+                    {{ row.actionLabel }}
+                  </button>
+                }
+                @case ('install') {
+                  <a class="wallet-pick" [attr.data-testid]="'wallet-install-' + row.wallet" [href]="row.installUrl" target="_blank" rel="noopener">
+                    {{ row.actionLabel }}
+                  </a>
+                }
+                @case ('open-in-app') {
+                  <!-- Mobile in-app-browser bounce: the button IS the message. -->
+                  <a class="wallet-pick wallet-pick-primary" [attr.data-testid]="'wallet-open-' + row.wallet" [href]="row.deepLink" rel="noopener">
+                    {{ row.actionLabel }}
+                  </a>
+                }
+                @case ('connect-xpub') {
+                  <!-- Watch-only needs no install, so it works right now in this
+                       browser: solid primary, like Connect. In the empty state
+                       it is the only actionable row. -->
+                  <button class="wallet-pick wallet-pick-primary" data-testid="wallet-pick-xpub" [attr.aria-expanded]="xpubMode()" (click)="toggleXpubMode()">
+                    {{ row.actionLabel }}
+                  </button>
+                }
               }
-              @case ('install') {
-                <a class="wallet-pick" [attr.data-testid]="'wallet-install-' + row.wallet" [href]="row.installUrl" target="_blank" rel="noopener">
-                  {{ row.actionLabel }}
-                </a>
-              }
-              @case ('open-in-app') {
-                <!-- Mobile in-app-browser bounce: the button IS the message. -->
-                <a class="wallet-pick wallet-pick-deeplink" [attr.data-testid]="'wallet-open-' + row.wallet" [href]="row.deepLink" rel="noopener">
-                  {{ row.actionLabel }}
-                </a>
-              }
-              @case ('connect-xpub') {
-                <!-- Watch-only needs no install, so it works right now in this
-                     browser: solid primary, like Connect (round-2 §7.2). In the
-                     empty state it is the only actionable row, so it should be
-                     what the eye lands on. -->
-                <button class="wallet-pick wallet-pick-primary" data-testid="wallet-pick-xpub" [attr.aria-expanded]="xpubMode()" (click)="toggleXpubMode()">
-                  {{ row.actionLabel }}
-                </button>
-              }
-            }
-          </li>
-        }
-      </ul>
-    }
+            </li>
+          }
+        </ul>
+      }
+
+      @if (otherPlatformRows().length > 0) {
+        <!-- Wallets that work on the other kind of device: discovery, not an
+             affordance. Same row layout, muted, no button. -->
+        <p class="wallet-group-heading" data-testid="wallet-other-platform-heading">{{ otherPlatformHeading() }}</p>
+        <ul class="wallet-list wallet-list-other" data-testid="wallet-list-other">
+          @for (row of otherPlatformRows(); track row.wallet) {
+            <li class="wallet-row" [attr.data-testid]="'wallet-row-' + row.wallet">
+              <img class="wallet-logo" [src]="row.logo" alt="" aria-hidden="true" width="22" height="22" />
+              <span class="wallet-name">{{ row.label }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </div>
 
     @if (noWalletDetected()) {
       <!-- Empty state: one diagnostic line, nothing after it (round-2 §7.2).
@@ -112,7 +128,13 @@
   </div>
 </ng-template>
 
-@if (connectedWallet(); as wallet) {
+@if (variant() === 'form') {
+  @if (!connectedWallet()) {
+    <!-- The button slot of a form before a wallet is connected: the form's own
+         primary button, opening the same dialog as the header's Connect. -->
+    <button type="button" class="c21-btn" data-testid="wallet-connect-form-btn" (click)="open()">{{ panelHeading }}</button>
+  }
+} @else if (connectedWallet(); as wallet) {
   <button
     #walletPopover="ngbPopover"
     type="button"

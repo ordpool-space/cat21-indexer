@@ -208,8 +208,8 @@ async function navigateViaHeaderToMint(page: Page): Promise<void> {
 }
 
 /**
- * First-time connect flow: goto the mint page while disconnected, click
- * the `mint-cta` connect card, pick CAT-21 wallet in the modal, approve
+ * First-time connect flow: goto the mint page while disconnected (the
+ * `mint-cta` connect button is shown), click Connect, pick CAT-21 wallet in the modal, approve
  * the get-addresses popup, extract the payment address. Returns the
  * bcrt1q… regtest payment address; the persistent context carries the
  * connect state to every subsequent test's page.

@@ -44,7 +44,6 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  styleUrl: './transfer.scss',
   imports: [FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

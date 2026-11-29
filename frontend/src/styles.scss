@@ -310,12 +310,39 @@ a.btn {
 
 // ---------------------------------------------------------------------------
 // FORM PIECES shared by mint, transfer, make-offer and accept (HQ
-// FORM-CONCEPT.md "Anatomy"): the one-sentence lede, the label-above field,
-// the primary button, the reason line above a disabled button, the error
-// line, the success panel. Pages compose these; they do not restyle them.
+// FORM-CONCEPT.md "One family, one kit"): the field, the button, the reason
+// line, the notice, the success panel, the connect dialog's rows. Pages
+// compose these classes and add no spacing or size of their own.
+//
+// Two gaps and three sizes, nothing else:
+//   --c21-gap      between sections (title block, each input, fee rate, cost
+//                  block, notice, button)
+//   --c21-gap-sm   inside a section (label to field, field to its hint line)
+//   --c21-fs-title the page title
+//   --c21-fs-body  labels, values, the cost line, the button
+//   --c21-fs-small the hint under a field, "Details", ledger rows, "Paid
+//                  from", a coin card's meta line
+// On a phone the body and small steps go down one notch together, so the
+// cost line and the button label stay on one line and keep their ratio to
+// the labels.
 // ---------------------------------------------------------------------------
+:root {
+  --c21-gap: 1.25rem;
+  --c21-gap-sm: 0.5rem;
+  --c21-fs-title: var(--fs-2xl);
+  --c21-fs-body: var(--fs-base);
+  --c21-fs-small: var(--fs-sm);
+}
 
-// The form column: one column, at most ~640px, centred on a desktop.
+@media (max-width: 575.98px) {
+  :root {
+    --c21-fs-body: var(--fs-sm);
+    --c21-fs-small: var(--fs-xs);
+  }
+}
+
+// The form column: one column, at most ~640px, centred on a desktop. Every
+// direct child starts on its left edge and ends on its right edge.
 .c21-form {
   max-width: 640px;
   margin: 0 auto;
@@ -323,7 +350,26 @@ a.btn {
   // One column no wider than the screen: a long unbroken string (an address,
   // a node's reject reason) wraps inside it instead of widening the page.
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
+  gap: var(--c21-gap);
+  font-size: var(--c21-fs-body);
+
+  > header {
+    display: grid;
+    gap: var(--c21-gap-sm);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: var(--c21-fs-title);
+  }
+}
+
+// A section with more than one line (the cost line and its hint, the coin
+// list): its parts sit one small gap apart.
+.c21-group {
+  display: grid;
+  gap: var(--c21-gap-sm);
+  min-width: 0;
 }
 
 .c21-lede {
@@ -331,11 +377,20 @@ a.btn {
   color: var(--c21-muted);
 }
 
+// The quiet line under a field or under the cost line.
+.c21-hint {
+  margin: 0;
+  font-size: var(--c21-fs-small);
+  color: var(--c21-muted);
+  overflow-wrap: anywhere;
+}
+
 .c21-field {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--c21-gap-sm);
+  min-width: 0;
 
-  > label { font-weight: 700; }
+  > label { font-weight: 700; margin: 0; }
 
   input, textarea, select {
     width: 100%;
@@ -346,8 +401,25 @@ a.btn {
     border-radius: 0;
     padding: 0.5rem 0.6rem;
     font-family: "Public Pixel", sans-serif;
-    font-size: var(--fs-base);
+    font-size: var(--c21-fs-body);
   }
+
+  select:disabled {
+    background: transparent;
+    border-style: dashed;
+    opacity: 1;
+  }
+}
+
+// A field and its own button on one row (the cat number and "Look up"); the
+// field shrinks so the button stays inside a phone's width.
+.c21-input-row {
+  display: flex;
+  gap: var(--c21-gap-sm);
+  align-items: stretch;
+
+  > input { flex: 1 1 auto; min-width: 0; }
+  > .c21-btn { width: auto; flex: 0 0 auto; }
 }
 
 // The primary button names the action and the amount. Enabled: a white fill
@@ -364,7 +436,7 @@ a.btn {
   border: 2px solid var(--c21-ink);
   border-radius: 0;
   font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-base);
+  font-size: var(--c21-fs-body);
   font-weight: 700;
   text-align: center;
   cursor: pointer;
@@ -372,12 +444,11 @@ a.btn {
   &:hover:not(:disabled) { background: #f5f5f5; }
   &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: 2px; }
 
-  // Narrow screens: a smaller label and less side padding keep "Sign offer for
-  // N sat" on one line for everyday amounts; a very long amount still wraps
-  // rather than overflow the button.
+  // Narrow screens: less side padding keeps "Sign offer for N sat" on one
+  // line for everyday amounts; a very long amount still wraps rather than
+  // overflow the button.
   @media (max-width: 575.98px) {
     padding: 0.75rem 0.5rem;
-    font-size: var(--fs-sm);
   }
 
   &:disabled {
@@ -412,6 +483,12 @@ a.btn {
   overflow-wrap: anywhere;
 }
 
+// An address the person sends to or checks before signing: in full, wrapping
+// on a phone.
+.c21-address {
+  word-break: break-all;
+}
+
 // The one funding notice: amber, directly above the button.
 .c21-notice {
   background: var(--c21-attention-bg);
@@ -419,27 +496,23 @@ a.btn {
   border: 2px solid var(--c21-ink);
   padding: 0.75rem 0.9rem;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--c21-gap-sm);
 
   p { margin: 0; }
   .c21-notice-title { font-weight: 700; }
 }
 
-// The card a form shows until a wallet is connected.
-.connect-card {
-  border: 2px solid var(--c21-ink);
-  padding: 1rem;
-  display: grid;
-  gap: 0.75rem;
+// A fold inside a form (the coin list under the cost line, Accept's lowest
+// price): its toggle on the column's left edge, one small gap above what it
+// opens.
+.coin-list-panel {
+  > summary {
+    cursor: pointer;
+    text-decoration: underline;
+    width: fit-content;
+  }
 
-  p { margin: 0; }
-}
-
-// The coin list's own toggle, under the cost line.
-.coin-list-panel > summary {
-  cursor: pointer;
-  text-decoration: underline;
-  margin-bottom: 0.5rem;
+  &[open] > summary { margin-bottom: var(--c21-gap-sm); }
 }
 
 // After success the form is replaced by this panel.
@@ -449,10 +522,18 @@ a.btn {
   border: 2px solid var(--c21-ink);
   padding: 1rem 1.1rem;
   display: grid;
-  gap: 0.75rem;
+  gap: var(--c21-gap-sm);
 
-  h2 { margin: 0; font-size: var(--fs-lg); }
+  h2 { margin: 0; font-size: var(--c21-fs-body); }
   p { margin: 0; }
+}
+
+// A row of follow-up actions (a link and a text button) after success.
+.c21-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c21-gap-sm) var(--c21-gap);
+  align-items: center;
 }
 
 // Identifiers: the text colour in a monospace face, never Bootstrap's pink.

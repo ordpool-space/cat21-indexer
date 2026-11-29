@@ -213,9 +213,9 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
   await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
   await shot(page, '02-page-loaded');
 
-  // cat21.space renders the connect CTA card with data-testid="mint-cta"
-  // when no wallet is connected. The card embeds <app-wallet-connect>
-  // which renders a "Connect" button that opens an ngb-modal picker.
+  // Before a wallet is connected the mint form's button slot holds "Connect a
+  // wallet" (data-testid="mint-cta"); it and the header's "Connect" open the
+  // same ngb-modal picker.
   const cta = page.getByTestId('mint-cta');
   await expect(cta).toBeVisible();
 

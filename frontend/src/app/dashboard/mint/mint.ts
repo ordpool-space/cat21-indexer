@@ -62,7 +62,6 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  styleUrl: './mint.scss',
   imports: [DecimalPipe, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

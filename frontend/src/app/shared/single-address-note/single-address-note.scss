@@ -8,13 +8,13 @@
 // note into fine print, and do not switch it to white on the orange panel.
 //
 // No left border / left padding: the note aligns flush with the surrounding
-// flow content instead of an accent bar jutting into the margin. Vertical
-// margin matches the section rhythm so it reads as a calm line beside the
-// action, not a box bolted on.
+// flow content instead of an accent bar jutting into the margin. No margin of
+// its own: the form's section gap places it, so it reads as a calm line
+// beside the action, not a box bolted on.
 .single-address-note {
-  margin: 1.25rem 0;
+  margin: 0;
   color: #282828;
-  font-size: var(--fs-sm);
+  font-size: var(--c21-fs-small);
   line-height: 1.5;
   max-width: 56ch;
   text-align: left;

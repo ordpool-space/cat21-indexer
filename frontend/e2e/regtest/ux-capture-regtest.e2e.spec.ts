@@ -42,6 +42,7 @@ import {
 } from 'ordpool-sdk/e2e';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
+import { AlignmentReport, measureDialogAlignment, measureFormAlignment } from './lib/form-alignment';
 
 /**
  * E2E (regtest): the UX capture lane.
@@ -137,15 +138,31 @@ async function expectNoSidewaysScroll(page: Page, name: string): Promise<void> {
 }
 
 /**
+ * The form (or the connect dialog) keeps one left edge, one right edge and the
+ * two gap tokens (HQ FORM-CONCEPT.md "One family, one kit"). Soft, like the
+ * sideways-scroll check, so one run reports every state that is off the line.
+ */
+async function expectAligned(page: Page, name: string, width: number, kind: 'form' | 'dialog'): Promise<void> {
+  const report: AlignmentReport = kind === 'form' ? await measureFormAlignment(page) : await measureDialogAlignment(page);
+  expect.soft(report.measured, `${name} at ${width} px: the alignment check measured too few pieces to mean anything`).toBeGreaterThanOrEqual(8);
+  expect.soft(
+    report.mismatches,
+    `${name} at ${width} px is off the line: ${report.mismatches.map((m) => `${m.what} is ${m.actual}, expected ${m.expected}`).join('; ')}`,
+  ).toEqual([]);
+}
+
+/**
  * Photograph the current state at both widths: the viewport scrolled to
  * `focus`, and the whole page when `full`. At 390 px it first asserts that
- * nothing scrolls sideways. Restores the desktop width.
+ * nothing scrolls sideways; with `align` it checks the form's or the dialog's
+ * alignment at each width. Restores the desktop width.
  */
-async function capture(page: Page, name: string, opts: { focus?: Locator; full?: boolean } = {}): Promise<void> {
+async function capture(page: Page, name: string, opts: { focus?: Locator; full?: boolean; align?: 'form' | 'dialog' } = {}): Promise<void> {
   fs.mkdirSync(CAPTURE_DIR, { recursive: true });
   for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
     if (vp.width === 390) await expectNoSidewaysScroll(page, name);
+    if (opts.align) await expectAligned(page, name, vp.width, opts.align);
     if (opts.focus) await opts.focus.scrollIntoViewIfNeeded();
     else await page.evaluate(() => window.scrollTo(0, 0));
     // The resting state: no element keeps the focus the lane's own typing left.
@@ -278,6 +295,21 @@ async function openMakeOffer(): Promise<Page> {
   return page;
 }
 
+/**
+ * Open the cost line's ledger under `section`. "Paid from" ends with "Change"
+ * on the same line, when the ledger names a coin.
+ */
+async function openCostDetails(page: Page, section: Locator): Promise<void> {
+  await section.locator('.cost-summary').click();
+  await expect(section.locator('.cost-rows')).toBeVisible();
+  const paidFrom = section.getByTestId('cost-paid-from');
+  if ((await paidFrom.count()) > 0) {
+    const coin = await paidFrom.boundingBox();
+    const change = await section.getByTestId('cost-change-coin').boundingBox();
+    expect(coin && change && Math.abs(coin.y + coin.height / 2 - (change.y + change.height / 2)) < 2, '"Change" sits on the "Paid from" line').toBe(true);
+  }
+}
+
 /** Open the summary picker on a page whose funding `<details>` sits under `section`. */
 async function openPicker(page: Page, section: Locator): Promise<Locator> {
   const details = section.locator('details').first();
@@ -308,18 +340,19 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test('no wallet: mint, transfer, make-offer and accept show their connect card', async () => {
+test('no wallet: mint, transfer, make-offer and accept show their inputs and "Connect a wallet" in the button slot', async () => {
   const page = await context.newPage();
-  for (const [screen, route, testid] of [
-    ['mint', MINT_PATH, 'mint-cta'],
-    ['transfer', TRANSFER_PATH, 'transfer-cta'],
-    ['make-offer', MAKE_OFFER_PATH, 'make-offer-cta'],
-    ['accept', ACCEPT_PATH, 'accept-offer-cta'],
+  for (const [screen, route, testid, hasFeeRate] of [
+    ['mint', MINT_PATH, 'mint-cta', true],
+    ['transfer', TRANSFER_PATH, 'transfer-cta', true],
+    ['make-offer', MAKE_OFFER_PATH, 'make-offer-cta', true],
+    ['accept', ACCEPT_PATH, 'accept-offer-cta', false],
   ] as const) {
     await page.goto(`${FRONTEND_URL}${route}`, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId(testid)).toBeVisible();
+    await expect(page.getByTestId(testid).getByTestId('wallet-connect-form-btn')).toHaveText('Connect a wallet');
     await expect(page.getByTestId('wallet-connected-btn')).toHaveCount(0);
-    await capture(page, `${screen}-no-wallet`);
+    if (hasFeeRate) await expect(page.getByTestId('fees-picker-manual-input')).toBeVisible();
+    await capture(page, `${screen}-no-wallet`, { align: 'form' });
   }
   await page.close();
 });
@@ -329,10 +362,11 @@ test('connect: the wallet dialog, then cat21-wallet connected with no funds', as
   await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('mint-cta')).toBeVisible();
   const knownBeforeConnect = new Set(context.pages());
-  await page.getByTestId('wallet-connect-btn').first().click();
+  // The form's own "Connect a wallet" opens the same dialog as the header's Connect.
+  await page.getByTestId('mint-cta').getByTestId('wallet-connect-form-btn').click();
   const pick = page.getByTestId('wallet-pick-cat21wallet').first();
   await expect(pick).toBeVisible();
-  await capture(page, 'wallet-connect-dialog-open');
+  await capture(page, 'wallet-connect-dialog-open', { align: 'dialog' });
   await pick.click();
   await approveCat21WalletConnectPopup(context, knownBeforeConnect);
   await expect(page.getByTestId('mint-cta')).toBeHidden();
@@ -492,30 +526,36 @@ test('clean coin: connected, picker open and summary on mint, transfer and make-
   expect(disabledMintButton, 'the disabled mint button was measured in the one-address cell').not.toBeNull();
   expect(enabledMintButton.background, 'enabled and disabled mint buttons differ by fill').not.toBe(disabledMintButton?.background);
   console.log(`[ux-capture] mint button: enabled ${enabledMintButton.contrast.toFixed(2)}:1 on ${enabledMintButton.background}, disabled ${disabledMintButton?.contrast.toFixed(2)}:1 on ${disabledMintButton?.background}`);
-  await capture(mint, 'mint-connected-clean');
+  await capture(mint, 'mint-connected-clean', { align: 'form' });
   await capture(mint, 'mint-summary', { focus: mint.getByTestId('mint-summary-section'), full: true });
+  await openCostDetails(mint, mint.getByTestId('mint-summary-section'));
+  await capture(mint, 'mint-details-open', { focus: mint.getByTestId('mint-summary-section'), align: 'form' });
   await mint.getByTestId('mint-expert-summary').click();
   const mintList = mint.getByTestId('utxo-picker-list');
   await expect(mintList).toBeVisible();
-  await capture(mint, 'mint-picker-open', { focus: mintList, full: true });
+  await capture(mint, 'mint-picker-open', { focus: mintList, full: true, align: 'form' });
   await mint.close();
 
   const transfer = await openTransfer(ownCat);
   await expect(transfer.getByTestId('transfer-cta')).toBeEnabled();
   await expect(transfer.getByTestId('transfer-summary-section')).toBeVisible();
-  await capture(transfer, 'transfer-connected-clean');
+  await capture(transfer, 'transfer-connected-clean', { align: 'form' });
   await capture(transfer, 'transfer-summary', { focus: transfer.getByTestId('transfer-summary-section'), full: true });
+  await openCostDetails(transfer, transfer.getByTestId('transfer-summary-section'));
+  await capture(transfer, 'transfer-details-open', { focus: transfer.getByTestId('transfer-summary-section'), align: 'form' });
   const transferList = await openPicker(transfer, transfer.getByTestId('transfer-funding-picker-section'));
-  await capture(transfer, 'transfer-picker-open', { focus: transferList, full: true });
+  await capture(transfer, 'transfer-picker-open', { focus: transferList, full: true, align: 'form' });
   await transfer.close();
 
   const offer = await openMakeOffer();
   await expect(offer.getByTestId('make-offer-cta')).toBeEnabled();
   await expect(offer.getByTestId('make-offer-summary-section')).toBeVisible();
-  await capture(offer, 'make-offer-connected-clean');
+  await capture(offer, 'make-offer-connected-clean', { align: 'form' });
   await capture(offer, 'make-offer-summary', { focus: offer.getByTestId('make-offer-summary-section'), full: true });
+  await openCostDetails(offer, offer.getByTestId('make-offer-summary-section'));
+  await capture(offer, 'make-offer-details-open', { focus: offer.getByTestId('make-offer-summary-section'), align: 'form' });
   const offerList = await openPicker(offer, offer.getByTestId('make-offer-funding-picker-section'));
-  await capture(offer, 'make-offer-picker-open', { focus: offerList, full: true });
+  await capture(offer, 'make-offer-picker-open', { focus: offerList, full: true, align: 'form' });
   await offer.close();
 });
 
@@ -670,8 +710,10 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   await expect(refused.getByTestId('accept-offer-cat-from-url')).toBeVisible();
   const refusedCta = refused.getByTestId('accept-offer-sign-cta');
   await expect(refusedCta).toBeEnabled();
-  await capture(refused, 'accept-loaded');
+  await capture(refused, 'accept-loaded', { align: 'form' });
   await capture(refused, 'accept-summary', { focus: refused.getByTestId('accept-offer-summary-section'), full: true });
+  await openCostDetails(refused, refused.getByTestId('accept-offer-summary-section'));
+  await capture(refused, 'accept-details-open', { focus: refused.getByTestId('accept-offer-summary-section'), align: 'form' });
   await signWithCat21Wallet(refused, refusedCta);
   await expect(refused.getByTestId('accept-offer-error')).toHaveText(FEE_REFUSAL_SENTENCE);
   await capture(refused, 'accept-error-broadcast', { focus: refused.getByTestId('accept-offer-error') });

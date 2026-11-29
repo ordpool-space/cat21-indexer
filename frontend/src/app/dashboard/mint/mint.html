@@ -8,7 +8,7 @@
   [attr.data-recommended-outpoint]="debugFunding().recommendedOutpoint"
   [attr.data-candidates]="debugFunding().candidates"
   [attr.data-pay-eq-ord]="debugFunding().payEqOrd"
-  style="display: none;"></span>
+  hidden></span>
 
 <!-- One column in the order of HQ FORM-CONCEPT.md "Anatomy": title and one
      sentence, fee rate, cost line, at most one notice, the button. -->
@@ -18,20 +18,21 @@
     <p class="c21-lede">Reveal a new cat. It goes to your ordinals address once the transaction confirms.</p>
   </header>
 
+  @if (state() !== 'success') {
+    <section data-testid="mint-fee-section" aria-label="Fee rate">
+      <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
+    </section>
+  }
+
   @if (!connectedWallet()) {
-    <div class="connect-card" data-testid="mint-cta">
-      <p>Connect a wallet to mint. It costs only the network fee.</p>
-      <app-wallet-connect />
-    </div>
+    <!-- Before a wallet is connected the button slot holds "Connect a wallet";
+         the cost line waits for the wallet's real coins. -->
+    <app-wallet-connect variant="form" data-testid="mint-cta" />
   } @else if (state() === 'loading-utxos') {
     <p class="c21-reason" aria-live="polite" data-testid="mint-loading">Checking your coins…</p>
   } @else if (utxoError(); as err) {
     <p class="c21-error" role="alert">{{ err }}</p>
   } @else if (state() !== 'success') {
-    <section data-testid="mint-fee-section" aria-label="Fee rate">
-      <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
-    </section>
-
     @if (selectedRow(); as sel) {
       @if (mintCost(); as cost) {
         <section data-testid="mint-summary-section" [attr.data-bucket]="sel.bucket" aria-label="Cost">
@@ -90,7 +91,7 @@
     @if (viableRows().length === 0 && state() === 'ready') {
       <p class="c21-reason mint-no-utxos" data-testid="mint-no-utxos">
         You need {{ recommendedFundingSats() | number }} sat at {{ feeRate() ?? 1 }} sat/vB. Send bitcoin to
-        <code class="mint-address">{{ connectedWallet()?.paymentAddress }}</code>
+        <code class="c21-address">{{ connectedWallet()?.paymentAddress }}</code>
       </p>
     } @else if (selectedRow(); as sel) {
       @if (fundingReconfirm(); as reason) {
@@ -163,7 +164,7 @@
           <a [href]="txLinkBase + txid" target="_blank" rel="noopener" [title]="txid" class="short-id">↗ {{ txid | shortenString }}</a>
         </p>
       }
-      <p class="mint-success-actions">
+      <p class="c21-actions">
         <a routerLink="/dashboard/cats">Open my cats →</a>
         <button type="button" class="c21-link" (click)="mintAnother()">Mint another cat</button>
       </p>

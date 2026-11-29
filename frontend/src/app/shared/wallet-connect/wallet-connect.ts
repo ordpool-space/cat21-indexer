@@ -33,6 +33,7 @@ import { WatchOnlyConnectService } from '../watch-only-connect.service';
   styleUrl: './wallet-connect.scss',
   imports: [RouterLink, NgbPopoverModule, PendingCats],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.wallet-connect-form]': "variant() === 'form'" },
 })
 export class WalletConnect {
   private walletService = inject(WalletService);
@@ -55,6 +56,15 @@ export class WalletConnect {
    * reachable on the platform.
    */
   readonly capability = input<WalletCapability | undefined>(undefined);
+
+  /**
+   * Where this control sits. `header`: the site header's Connect button and,
+   * once connected, the wallet button with its popover. `form`: the button
+   * slot of a spending form before a wallet is connected, the form's own
+   * primary button reading "Connect a wallet"; it opens the same dialog and
+   * renders nothing once a wallet is connected.
+   */
+  readonly variant = input<'header' | 'form'>('header');
 
   /**
    * The picker rows, straight from the SDK's `walletPickerRows()`: the single
@@ -95,6 +105,28 @@ export class WalletConnect {
    * line would then mislead (it implies installable wallets exist); that case
    * needs its own copy, not this one.
    */
+  /** Rows a person can act on in this browser: connect, install, open in the app, watch-only. */
+  readonly hereRows = computed<WalletPickerRow[]>(() =>
+    this.pickerRows().filter((row) => row.action !== 'use-on-mobile' && row.action !== 'use-on-desktop'),
+  );
+
+  /** Wallets that work only on the other kind of device: listed under their own heading, without a button. */
+  readonly otherPlatformRows = computed<WalletPickerRow[]>(() =>
+    this.pickerRows().filter((row) => row.action === 'use-on-mobile' || row.action === 'use-on-desktop'),
+  );
+
+  /**
+   * The heading of the other-device group, "Also supported on mobile" or
+   * "Also supported on desktop". The pinned SDK names the group only per row
+   * (`use-on-mobile` / `use-on-desktop`), not with a heading, so the heading
+   * is derived from that action here; it belongs to the SDK's picker view.
+   */
+  readonly otherPlatformHeading = computed<string>(() =>
+    this.otherPlatformRows().some((row) => row.action === 'use-on-desktop')
+      ? 'Also supported on desktop'
+      : 'Also supported on mobile',
+  );
+
   readonly noWalletDetected = computed<boolean>(() =>
     this.pickerRows().every((row) => row.action !== 'connect'),
   );

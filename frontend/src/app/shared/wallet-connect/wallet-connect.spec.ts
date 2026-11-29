@@ -131,3 +131,76 @@ describe('WalletConnect — connect button (round-5)', () => {
     expect(accessibleName.length).toBeGreaterThan(visibleLabel.length);
   });
 });
+
+/**
+ * HQ FORM-CONCEPT.md "The connect dialog" and "A form before a wallet is
+ * connected". The dialog lists the wallets usable in this browser as rows with
+ * a button, then the wallets of the other kind of device under their own
+ * heading, without a button. The form variant is the form's own primary
+ * button "Connect a wallet" and opens that same dialog.
+ */
+describe('WalletConnect — dialog groups and the form button', () => {
+  let fixture: ComponentFixture<WalletConnect>;
+
+  beforeEach(() => {
+    delete (window as unknown as Record<string, unknown>)['unisat'];
+    TestBed.configureTestingModule({
+      imports: [WalletConnect],
+      providers: [
+        provideHttpClient(),
+        // Every request goes to the testing backend; afterEach fails on any.
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: WalletService, useValue: new WalletServiceStub() },
+        {
+          provide: cat21Config,
+          useValue: {
+            mempoolApiUrl: 'https://api.ordpool.space',
+            cat21ApiUrl: 'https://backend2.cat21.space',
+            ordApiUrl: 'https://ord.ordpool.space',
+            cat21OrdApiUrl: 'https://ord.cat21.space',
+          },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(WalletConnect);
+  });
+
+  afterEach(() => {
+    document.querySelectorAll('ngb-modal-window, ngb-modal-backdrop').forEach((el) => el.remove());
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  const rowNames = (list: Element | null): string[] =>
+    [...(list?.querySelectorAll('.wallet-row .wallet-name') ?? [])].map((el) => (el.textContent ?? '').trim());
+
+  it('the form variant renders "Connect a wallet" as the form button, and it opens the dialog', () => {
+    fixture.componentRef.setInput('variant', 'form');
+    fixture.detectChanges();
+
+    const formButton = fixture.nativeElement.querySelector('[data-testid="wallet-connect-form-btn"]') as HTMLButtonElement;
+    expect(formButton.textContent?.trim()).toBe('Connect a wallet');
+    expect(formButton.className).toBe('c21-btn');
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="wallet-connect-btn"]').length).toBe(0);
+
+    formButton.click();
+    fixture.detectChanges();
+    expect(document.querySelector('.wallet-connect-modal #wallet-connect-title')?.textContent?.trim()).toBe('Connect a wallet');
+  });
+
+  it('lists the mobile-only wallets under "Also supported on mobile", in rows without a button', () => {
+    fixture.detectChanges();
+    fixture.componentInstance.open();
+    fixture.detectChanges();
+
+    const here = document.querySelector('[data-testid="wallet-list-here"]');
+    const other = document.querySelector('[data-testid="wallet-list-other"]');
+    expect(document.querySelector('[data-testid="wallet-other-platform-heading"]')?.textContent?.trim()).toBe('Also supported on mobile');
+    expect(rowNames(other)).toEqual(['Phantom', 'Binance Web3 Wallet']);
+    expect(other?.querySelectorAll('.wallet-pick').length).toBe(0);
+
+    // Every row above the heading has its one button.
+    expect(rowNames(here)).toEqual(['CAT-21 wallet', 'Xverse', 'Leather', 'UniSat', 'Wizz', 'OKX', 'Alby', 'Watch-only (xpub)']);
+    expect(here?.querySelectorAll('.wallet-row .wallet-pick').length).toBe(8);
+  });
+});

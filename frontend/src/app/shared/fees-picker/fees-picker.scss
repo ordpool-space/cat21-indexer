@@ -2,9 +2,11 @@
 // above the field. Colours from the form palette in styles.scss.
 .fees-picker {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  // The bar takes at least the width its labels need; the field shrinks to
+  // the rest, so the pair always ends on the column's right edge.
+  grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr);
   grid-template-areas: "field bar";
-  gap: 0.6rem;
+  gap: var(--c21-gap-sm);
   align-items: stretch;
 
   @media (max-width: 575px) {
@@ -47,12 +49,12 @@
 }
 
 .fee-segment-label {
-  font-size: var(--fs-xs);
+  font-size: var(--c21-fs-small);
   line-height: 1.2;
 }
 
 .fee-segment-rate {
-  font-size: var(--fs-base);
+  font-size: var(--c21-fs-body);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -73,7 +75,7 @@
   background: var(--c21-ink);
   color: var(--c21-surface);
   padding: 0.5rem 0.6rem;
-  font-size: var(--fs-sm);
+  font-size: var(--c21-fs-small);
   display: flex;
   align-items: center;
   white-space: nowrap;
@@ -87,7 +89,7 @@
   color: var(--c21-ink);
   padding: 0.5rem 0.6rem;
   font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-lg);
+  font-size: var(--c21-fs-body);
   font-weight: 700;
   appearance: textfield;
 

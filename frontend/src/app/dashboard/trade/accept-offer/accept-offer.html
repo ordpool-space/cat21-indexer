@@ -9,14 +9,9 @@
     <p class="c21-lede"><a routerLink="/dashboard/trade">← Back to trade</a></p>
   </header>
 
-  @if (!connectedWallet()) {
-    <div class="connect-card" data-testid="accept-offer-cta">
-      <p>Connect the wallet that holds the cat.</p>
-      <app-wallet-connect [capability]="offerAcceptCapability" />
-    </div>
-  } @else if (walletBlocksAccept()) {
-    <div class="connect-card" data-testid="accept-offer-blocked">
-      <p><strong>This wallet can't accept offers.</strong></p>
+  @if (connectedWallet() && walletBlocksAccept()) {
+    <div class="c21-group" data-testid="accept-offer-blocked">
+      <p class="c21-error">This wallet can't accept offers.</p>
       @if (connectedWallet(); as wallet) {
         <app-wallet-capability-notice [wallet]="wallet.type" [capability]="offerAcceptCapability" />
       }
@@ -31,7 +26,19 @@
   } @else {
     <section class="c21-field" data-testid="accept-offer-cat-section">
       <label for="accept-offer-cat">Your cat</label>
-      @if (urlCatHolding(); as held) {
+      @if (!connectedWallet()) {
+        <!-- The cats come from the wallet: until one is connected the field
+             shows the cat the buyer's link names, or an empty pick. -->
+        @if (urlCatOutpoint(); as fromUrl) {
+          <p class="c21-reason" data-testid="accept-offer-cat-from-url-unchecked">
+            The cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>, from the buyer's link.
+          </p>
+        } @else {
+          <select id="accept-offer-cat" disabled data-testid="accept-offer-cat-picker-empty">
+            <option>Choose a cat</option>
+          </select>
+        }
+      } @else if (urlCatHolding(); as held) {
         <!-- The buyer's link committed a cat outpoint AND it resolves to a cat
              this wallet holds, so no pick is needed; the list below still
              overrides it. -->
@@ -48,7 +55,9 @@
           </p>
         }
       }
-      @if (myHoldings().length === 0 && !holdingsResource.isLoading()) {
+      @if (!connectedWallet()) {
+        <!-- Nothing more until the wallet's cats are known. -->
+      } @else if (myHoldings().length === 0 && !holdingsResource.isLoading()) {
         <p class="c21-reason" data-testid="accept-offer-no-cats">
           No cats at this wallet's ordinals address. You can only accept an offer for a cat you hold.
         </p>
@@ -66,7 +75,7 @@
           }
         </select>
         @if (selectedHolding(); as h) {
-          <p class="c21-reason" data-testid="accept-offer-cat-detail">
+          <p class="c21-hint" data-testid="accept-offer-cat-detail">
             Cat #{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
           </p>
         }
@@ -87,7 +96,7 @@
         data-testid="accept-offer-paste-textarea"></textarea>
     </section>
 
-    <details data-testid="accept-offer-floor-section">
+    <details class="coin-list-panel" data-testid="accept-offer-floor-section">
       <summary>Advanced: a lowest price</summary>
       <div class="c21-field">
         <label for="accept-offer-floor">Refuse offers below (sat)</label>
@@ -103,33 +112,38 @@
       </div>
     </details>
 
-    @if (state() === 'parsed' && acceptProceeds(); as proceeds) {
-      <section data-testid="accept-offer-summary-section" aria-label="What you receive">
-        <app-cost-line lead="You receive" [totalSats]="proceeds.totalSats" [rows]="proceeds.rows" />
-        <p class="c21-reason accept-offer-hint">The buyer has already paid the network fee.</p>
-      </section>
-    } @else if (state() === 'invalid' && humanRejection(); as rej) {
-      <p class="c21-error" role="alert" data-testid="accept-offer-invalid">{{ rej }}</p>
-    }
-
-    @if (errorLine(); as err) {
-      <p class="c21-error" role="alert" data-testid="accept-offer-error">{{ err }}</p>
-    }
-
-    <button
-      type="button"
-      class="c21-btn"
-      data-testid="accept-offer-sign-cta"
-      [disabled]="!canAccept() || state() === 'accepting'"
-      [attr.aria-busy]="state() === 'accepting'"
-      (click)="onAcceptClick()">
-      @if (state() === 'accepting') {
-        Confirm in your wallet…
-      } @else if (acceptProceeds(); as proceeds) {
-        Accept for {{ formatSats(proceeds.totalSats) }} sat
-      } @else {
-        Accept offer
+    @if (!connectedWallet()) {
+      <!-- Before a wallet is connected the button slot holds "Connect a wallet". -->
+      <app-wallet-connect variant="form" [capability]="offerAcceptCapability" data-testid="accept-offer-cta" />
+    } @else {
+      @if (state() === 'parsed' && acceptProceeds(); as proceeds) {
+        <section class="c21-group" data-testid="accept-offer-summary-section" aria-label="What you receive">
+          <app-cost-line lead="You receive" [totalSats]="proceeds.totalSats" [rows]="proceeds.rows" />
+          <p class="c21-hint">The buyer has already paid the network fee.</p>
+        </section>
+      } @else if (state() === 'invalid' && humanRejection(); as rej) {
+        <p class="c21-error" role="alert" data-testid="accept-offer-invalid">{{ rej }}</p>
       }
-    </button>
+
+      @if (errorLine(); as err) {
+        <p class="c21-error" role="alert" data-testid="accept-offer-error">{{ err }}</p>
+      }
+
+      <button
+        type="button"
+        class="c21-btn"
+        data-testid="accept-offer-sign-cta"
+        [disabled]="!canAccept() || state() === 'accepting'"
+        [attr.aria-busy]="state() === 'accepting'"
+        (click)="onAcceptClick()">
+        @if (state() === 'accepting') {
+          Confirm in your wallet…
+        } @else if (acceptProceeds(); as proceeds) {
+          Accept for {{ formatSats(proceeds.totalSats) }} sat
+        } @else {
+          Accept offer
+        }
+      </button>
+    }
   }
 </div>

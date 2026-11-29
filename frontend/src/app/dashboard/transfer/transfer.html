@@ -14,7 +14,7 @@
   [attr.data-wallet-pay-address]="connectedWallet()?.paymentAddress ?? ''"
   [attr.data-wallet-pay-pubkey]="connectedWallet()?.paymentPublicKey ?? ''"
   [attr.data-wallet-type]="connectedWallet()?.type ?? ''"
-  style="display: none;"></span>
+  hidden></span>
 
 <!-- One column in the order of HQ FORM-CONCEPT.md "Anatomy": title and one
      sentence, the cat and the recipient, fee rate, cost line, at most one
@@ -25,14 +25,7 @@
     <p class="c21-lede">Send one of your cats to another address. You pay only the network fee.</p>
   </header>
 
-  @if (!connectedWallet()) {
-    <div class="connect-card" data-testid="transfer-cta">
-      <p>Connect the wallet that holds the cat.</p>
-      <app-wallet-connect [capability]="transferCapability" />
-    </div>
-  } @else if (state() === 'loading-utxos' || holdingsResource.isLoading()) {
-    <p class="c21-reason" aria-live="polite" data-testid="transfer-loading">Checking your cats and coins…</p>
-  } @else if (state() === 'success' && safeSuccessTxId(); as txid) {
+  @if (state() === 'success' && safeSuccessTxId(); as txid) {
     <div class="c21-success" data-testid="transfer-success">
       <h2>✓ Your cat is on its way</h2>
       <p>The new owner sees it once a block confirms the transaction.</p>
@@ -42,7 +35,21 @@
   } @else {
     <section class="c21-field" data-testid="transfer-cat-section">
       <label for="transfer-cat">Cat</label>
-      @if (urlCatOutpoint(); as fromUrl) {
+      @if (!connectedWallet()) {
+        <!-- The cats come from the wallet: until one is connected the field
+             shows the cat the link names, or an empty pick. -->
+        @if (urlCatOutpoint(); as fromUrl) {
+          <p class="c21-reason" data-testid="transfer-cat-from-url-unchecked">
+            The cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
+          </p>
+        } @else {
+          <select id="transfer-cat" disabled data-testid="transfer-cat-picker-empty">
+            <option>Choose a cat</option>
+          </select>
+        }
+      } @else if (holdingsResource.isLoading() || state() === 'loading-utxos') {
+        <p class="c21-reason" aria-live="polite" data-testid="transfer-loading">Checking your cats and coins…</p>
+      } @else if (urlCatOutpoint(); as fromUrl) {
         <!-- Deep-link supplied the cat outpoint, but it is untrusted: only
              pre-select it once the wallet's holdings confirm you hold it. A
              link to a cat you don't hold must SAY so rather than leave the
@@ -76,7 +83,7 @@
           }
         </select>
         @if (selectedHolding(); as h) {
-          <p class="c21-reason transfer-cat-detail" data-testid="transfer-cat-detail">
+          <p class="c21-hint" data-testid="transfer-cat-detail">
             Cat #{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
           </p>
         }
@@ -106,94 +113,100 @@
       <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
     </section>
 
-    @if (transferCost(); as cost) {
-      <section data-testid="transfer-summary-section" aria-label="Cost">
-        <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
+    @if (!connectedWallet()) {
+      <!-- Before a wallet is connected the button slot holds "Connect a wallet";
+           the cost line waits for the wallet's real coins. -->
+      <app-wallet-connect variant="form" [capability]="transferCapability" data-testid="transfer-cta" />
+    } @else {
+      @if (transferCost(); as cost) {
+        <section data-testid="transfer-summary-section" aria-label="Cost">
+          <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
+        </section>
+      }
+
+      <section data-testid="transfer-funding-picker-section" aria-label="Coins">
+        <details class="coin-list-panel" [open]="coinListOpen()" data-testid="transfer-coin-list">
+          <summary data-testid="transfer-coin-list-summary">Choose a coin</summary>
+          <app-utxo-picker
+            [utxos]="fundingUtxos()"
+            [selected]="resolvedFundingUtxo()"
+            [feeByOutpoint]="feeByOutpoint()"
+            [recommendedOutpoint]="recommendedOutpoint()"
+            [bestFitOutpoint]="bestFitOutpoint()"
+            [minScanValueSat]="fundingRequirementSats()"
+            [feeRate]="feeRate()"
+            [rescan]="rescanCoin"
+            (selectionChange)="onFundingUtxoSelectionChange($event)"
+            data-testid="transfer-funding-picker" />
+        </details>
       </section>
-    }
 
-    <section data-testid="transfer-funding-picker-section" aria-label="Coins">
-      <details class="coin-list-panel" [open]="coinListOpen()" data-testid="transfer-coin-list">
-        <summary data-testid="transfer-coin-list-summary">Choose a coin</summary>
-        <app-utxo-picker
-          [utxos]="fundingUtxos()"
-          [selected]="resolvedFundingUtxo()"
-          [feeByOutpoint]="feeByOutpoint()"
-          [recommendedOutpoint]="recommendedOutpoint()"
-          [bestFitOutpoint]="bestFitOutpoint()"
-          [minScanValueSat]="fundingRequirementSats()"
-          [feeRate]="feeRate()"
-          [rescan]="rescanCoin"
-          (selectionChange)="onFundingUtxoSelectionChange($event)"
-          data-testid="transfer-funding-picker" />
-      </details>
-    </section>
-
-    <!-- The line directly above the button: at most one notice or reason. -->
-    @switch (expertCause()) {
-      @case ('named-assets') {
-        @if (expertAssets(); as assets) {
-          <app-funding-notice data-testid="transfer-funding-expert-required" data-cause="named-assets"
-                              [assets]="assets" testidPrefix="transfer-funding-expert-required"
-                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+      <!-- The line directly above the button: at most one notice or reason. -->
+      @switch (expertCause()) {
+        @case ('named-assets') {
+          @if (expertAssets(); as assets) {
+            <app-funding-notice data-testid="transfer-funding-expert-required" data-cause="named-assets"
+                                [assets]="assets" testidPrefix="transfer-funding-expert-required"
+                                actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+          }
+        }
+        @case ('unnamed-assets') {
+          <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unnamed-assets">
+            <span data-testid="transfer-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
+          </p>
+        }
+        @case ('unknown-content') {
+          <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unknown-content">
+            <span data-testid="transfer-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
+          </p>
         }
       }
-      @case ('unnamed-assets') {
-        <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unnamed-assets">
-          <span data-testid="transfer-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
+      @if (noticeAssets(); as assets) {
+        <app-funding-notice data-testid="transfer-asset-notice" [assets]="assets" testidPrefix="transfer-asset-notice"
+                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+      }
+      @if (droppedSelection(); as dropped) {
+        <p class="c21-reason" role="status" data-testid="transfer-dropped-selection" [attr.data-reason]="dropped.reason">
+          <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
         </p>
       }
-      @case ('unknown-content') {
-        <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unknown-content">
-          <span data-testid="transfer-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
+      @if (fundingReconfirm(); as reason) {
+        <p class="c21-reason" role="alert" data-testid="transfer-funding-reconfirm">
+          {{ reason }} Nothing was signed. Press Send again to confirm, or pick another coin.
         </p>
       }
-    }
-    @if (noticeAssets(); as assets) {
-      <app-funding-notice data-testid="transfer-asset-notice" [assets]="assets" testidPrefix="transfer-asset-notice"
-                          actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
-    }
-    @if (droppedSelection(); as dropped) {
-      <p class="c21-reason" role="status" data-testid="transfer-dropped-selection" [attr.data-reason]="dropped.reason">
-        <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
-      </p>
-    }
-    @if (fundingReconfirm(); as reason) {
-      <p class="c21-reason" role="alert" data-testid="transfer-funding-reconfirm">
-        {{ reason }} Nothing was signed. Press Send again to confirm, or pick another coin.
-      </p>
-    }
-    @if (fundingPreviewRetry(); as hint) {
-      <p class="c21-reason" role="status" data-testid="transfer-funding-preview-retry">{{ hint }}</p>
-    }
-    @if (!simulation() && insufficient()) {
-      <p class="c21-reason" data-testid="transfer-insufficient">
-        Not enough bitcoin in your payment address to pay the fee at this rate.
-      </p>
-    }
-
-    @if (userMessage(); as err) {
-      <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
-    }
-
-    <button
-      type="button"
-      class="c21-btn"
-      data-testid="transfer-cta"
-      [disabled]="!canTransfer() || state() === 'transferring'"
-      [attr.aria-busy]="state() === 'transferring'"
-      (click)="onTransferClick()">
-      @if (state() === 'transferring') {
-        Confirm in your wallet…
-      } @else if (resolvedFundingStatus() === 'scanning') {
-        <!-- A new fee rate, coin or input is being priced; the old price no
-             longer holds and the button stays disabled until it does. -->
-        Checking…
-      } @else if (transferCost(); as cost) {
-        Send cat for {{ formatSats(cost.totalSats) }} sat
-      } @else {
-        Send cat
+      @if (fundingPreviewRetry(); as hint) {
+        <p class="c21-reason" role="status" data-testid="transfer-funding-preview-retry">{{ hint }}</p>
       }
-    </button>
+      @if (!simulation() && insufficient()) {
+        <p class="c21-reason" data-testid="transfer-insufficient">
+          Not enough bitcoin in your payment address to pay the fee at this rate.
+        </p>
+      }
+
+      @if (userMessage(); as err) {
+        <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
+      }
+
+      <button
+        type="button"
+        class="c21-btn"
+        data-testid="transfer-cta"
+        [disabled]="!canTransfer() || state() === 'transferring'"
+        [attr.aria-busy]="state() === 'transferring'"
+        (click)="onTransferClick()">
+        @if (state() === 'transferring') {
+          Confirm in your wallet…
+        } @else if (resolvedFundingStatus() === 'scanning') {
+          <!-- A new fee rate, coin or input is being priced; the old price no
+               longer holds and the button stays disabled until it does. -->
+          Checking…
+        } @else if (transferCost(); as cost) {
+          Send cat for {{ formatSats(cost.totalSats) }} sat
+        } @else {
+          Send cat
+        }
+      </button>
+    }
   }
 </div>

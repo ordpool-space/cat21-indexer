@@ -23,14 +23,9 @@
     </p>
   }
 
-  @if (!connectedWallet()) {
-    <div class="connect-card" data-testid="make-offer-cta">
-      <p>Connect the wallet you want to pay from.</p>
-      <app-wallet-connect [capability]="offerCreateCapability" />
-    </div>
-  } @else if (walletBlocksOffer()) {
-    <div class="connect-card" data-testid="make-offer-blocked">
-      <p><strong>This wallet can't create offers.</strong></p>
+  @if (connectedWallet() && walletBlocksOffer()) {
+    <div class="c21-group" data-testid="make-offer-blocked">
+      <p class="c21-error">This wallet can't create offers.</p>
       @if (connectedWallet(); as wallet) {
         <app-wallet-capability-notice [wallet]="wallet.type" [capability]="offerCreateCapability" />
       }
@@ -52,7 +47,7 @@
 
       <!-- Post to the CAT-21 Bazaar: the same signed offer, published so any
            current owner of the cat can accept and broadcast it. -->
-      <p class="make-offer-bazaar">
+      <p>
         <button type="button" class="c21-link" [disabled]="!canPostToBazaar()" (click)="onPostToBazaarClick()" data-testid="make-offer-post-bazaar-cta">
           @switch (bidPublishState()) {
             @case ('idle') { Or post it to the Bazaar }
@@ -92,12 +87,10 @@
 
       <p><button type="button" class="c21-link" (click)="onResetClick()" data-testid="make-offer-another-cta">Make another offer</button></p>
     </div>
-  } @else if (state() === 'loading-utxos') {
-    <p class="c21-reason" aria-live="polite" data-testid="make-offer-loading">Checking your coins…</p>
   } @else {
     <section class="c21-field" data-testid="make-offer-target-section">
       <label for="make-offer-cat-number">Cat number</label>
-      <div class="make-offer-lookup-row">
+      <div class="c21-input-row">
         <input
           id="make-offer-cat-number"
           type="text"
@@ -109,7 +102,7 @@
           data-testid="make-offer-cat-number-input" />
         <button
           type="button"
-          class="c21-btn make-offer-lookup-btn"
+          class="c21-btn"
           (click)="onLookupCatClick()"
           [disabled]="lookupState() === 'loading' || !draft().catNumberInput.trim()"
           data-testid="make-offer-lookup-cta">
@@ -136,7 +129,7 @@
         [value]="draft().sellerPaymentAddressInput"
         (input)="onSellerPaymentAddressChange($any($event.target).value)"
         data-testid="make-offer-seller-payment-input" />
-      <p class="c21-reason make-offer-hint">
+      <p class="c21-hint">
         @if (draft().sellerPaymentAddressInput) { From the seller's link. } @else { Ask the seller for it. }
       </p>
     </section>
@@ -158,111 +151,119 @@
       <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
     </section>
 
-    @if (offerCost(); as cost) {
-      <section data-testid="make-offer-summary-section" aria-label="Cost">
-        <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
-        @if (sellerReceivesSats(); as sellerGets) {
-          <p class="c21-reason make-offer-hint" data-testid="make-offer-seller-receives">
-            The seller receives {{ formatSats(sellerGets) }} sat at <code>{{ sellerPaymentAddress() }}</code>
+    @if (!connectedWallet()) {
+      <!-- Before a wallet is connected the button slot holds "Connect a wallet";
+           the cost line waits for the wallet's real coins. -->
+      <app-wallet-connect variant="form" [capability]="offerCreateCapability" data-testid="make-offer-cta" />
+    } @else if (state() === 'loading-utxos') {
+      <p class="c21-reason" aria-live="polite" data-testid="make-offer-loading">Checking your coins…</p>
+    } @else {
+      @if (offerCost(); as cost) {
+        <section class="c21-group" data-testid="make-offer-summary-section" aria-label="Cost">
+          <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
+          @if (sellerReceivesSats(); as sellerGets) {
+            <p class="c21-hint" data-testid="make-offer-seller-receives">
+              The seller receives {{ formatSats(sellerGets) }} sat at <code class="c21-address">{{ sellerPaymentAddress() }}</code>
+            </p>
+          }
+        </section>
+      }
+
+      <section data-testid="make-offer-funding-picker-section" aria-label="Coins">
+        <details class="coin-list-panel" [open]="coinListOpen()" data-testid="make-offer-coin-list">
+          <summary data-testid="make-offer-coin-list-summary">Choose a coin</summary>
+          <app-utxo-picker
+            [utxos]="fundingUtxos()"
+            [selected]="resolvedFundingUtxo()"
+            [feeByOutpoint]="feeByOutpoint()"
+            [recommendedOutpoint]="recommendedOutpoint()"
+            [bestFitOutpoint]="bestFitOutpoint()"
+            [minScanValueSat]="fundingRequirementSats()"
+            [feeRate]="feeRate()"
+            [rescan]="rescanCoin"
+            (selectionChange)="onFundingUtxoSelectionChange($event)"
+            data-testid="make-offer-funding-picker" />
+        </details>
+      </section>
+
+      <!-- The line directly above the button: at most one notice or reason. -->
+      @switch (buyerExpertCause()) {
+        @case ('named-assets') {
+          @if (buyerExpertAssets(); as assets) {
+            <app-funding-notice data-testid="make-offer-funding-expert-required" data-cause="named-assets"
+                                [assets]="assets" testidPrefix="make-offer-funding-expert-required"
+                                actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+          }
+        }
+        @case ('unnamed-assets') {
+          <p class="c21-reason" data-testid="make-offer-funding-expert-required" data-cause="unnamed-assets">
+            <span data-testid="make-offer-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
           </p>
         }
-      </section>
-    }
-
-    <section data-testid="make-offer-funding-picker-section" aria-label="Coins">
-      <details class="coin-list-panel" [open]="coinListOpen()" data-testid="make-offer-coin-list">
-        <summary data-testid="make-offer-coin-list-summary">Choose a coin</summary>
-        <app-utxo-picker
-          [utxos]="fundingUtxos()"
-          [selected]="resolvedFundingUtxo()"
-          [feeByOutpoint]="feeByOutpoint()"
-          [recommendedOutpoint]="recommendedOutpoint()"
-          [bestFitOutpoint]="bestFitOutpoint()"
-          [minScanValueSat]="fundingRequirementSats()"
-          [feeRate]="feeRate()"
-          [rescan]="rescanCoin"
-          (selectionChange)="onFundingUtxoSelectionChange($event)"
-          data-testid="make-offer-funding-picker" />
-      </details>
-    </section>
-
-    <!-- The line directly above the button: at most one notice or reason. -->
-    @switch (buyerExpertCause()) {
-      @case ('named-assets') {
-        @if (buyerExpertAssets(); as assets) {
-          <app-funding-notice data-testid="make-offer-funding-expert-required" data-cause="named-assets"
-                              [assets]="assets" testidPrefix="make-offer-funding-expert-required"
-                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+        @case ('unknown-content') {
+          <p class="c21-reason" data-testid="make-offer-funding-expert-required" data-cause="unknown-content">
+            <span data-testid="make-offer-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
+          </p>
         }
       }
-      @case ('unnamed-assets') {
-        <p class="c21-reason" data-testid="make-offer-funding-expert-required" data-cause="unnamed-assets">
-          <span data-testid="make-offer-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
+      @if (buyerNoticeAssets(); as assets) {
+        <app-funding-notice data-testid="make-offer-asset-notice" [assets]="assets" testidPrefix="make-offer-asset-notice"
+                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+      }
+      @if (droppedSelection(); as dropped) {
+        <p class="c21-reason" role="status" data-testid="make-offer-dropped-selection" [attr.data-reason]="dropped.reason">
+          <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
         </p>
       }
-      @case ('unknown-content') {
-        <p class="c21-reason" data-testid="make-offer-funding-expert-required" data-cause="unknown-content">
-          <span data-testid="make-offer-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
+      @if (fundingReconfirm(); as reason) {
+        <p class="c21-reason" role="alert" data-testid="make-offer-funding-reconfirm">
+          {{ reason }} Nothing was signed. Press the button again to confirm, or pick another coin.
         </p>
       }
-    }
-    @if (buyerNoticeAssets(); as assets) {
-      <app-funding-notice data-testid="make-offer-asset-notice" [assets]="assets" testidPrefix="make-offer-asset-notice"
-                          actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
-    }
-    @if (droppedSelection(); as dropped) {
-      <p class="c21-reason" role="status" data-testid="make-offer-dropped-selection" [attr.data-reason]="dropped.reason">
-        <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
-      </p>
-    }
-    @if (fundingReconfirm(); as reason) {
-      <p class="c21-reason" role="alert" data-testid="make-offer-funding-reconfirm">
-        {{ reason }} Nothing was signed. Press the button again to confirm, or pick another coin.
-      </p>
-    }
-    @if (fundingPreviewRetry(); as hint) {
-      <p class="c21-reason" role="status" data-testid="make-offer-funding-preview-retry">{{ hint }}</p>
-    }
-    @if (resolvedSellerAddress(); as resolved) {
-      @if (offerCost() && resolved !== sellerPaymentAddress()) {
-        <p class="c21-reason" data-testid="make-offer-address-override-warning">
-          ⚠ The payment goes to an address other than the cat's owner (<code class="short-id" [title]="resolved">{{ resolved | shortenString }}</code>). Check it is the seller's.
+      @if (fundingPreviewRetry(); as hint) {
+        <p class="c21-reason" role="status" data-testid="make-offer-funding-preview-retry">{{ hint }}</p>
+      }
+      @if (resolvedSellerAddress(); as resolved) {
+        @if (offerCost() && resolved !== sellerPaymentAddress()) {
+          <p class="c21-reason" data-testid="make-offer-address-override-warning">
+            ⚠ The payment goes to an address other than the cat's owner (<code class="short-id" [title]="resolved">{{ resolved | shortenString }}</code>). Check it is the seller's.
+          </p>
+        }
+      }
+      @if (!simulation() && insufficient()) {
+        <p class="c21-reason" data-testid="make-offer-insufficient">
+          Not enough bitcoin in your payment address for the price and the fee at this rate.
         </p>
       }
-    }
-    @if (!simulation() && insufficient()) {
-      <p class="c21-reason" data-testid="make-offer-insufficient">
-        Not enough bitcoin in your payment address for the price and the fee at this rate.
-      </p>
-    }
 
-    @if (userMessage(); as err) {
-      <p class="c21-error" role="alert" data-testid="make-offer-error">{{ err }}</p>
-    }
-
-    <button
-      type="button"
-      class="c21-btn"
-      data-testid="make-offer-cta"
-      [disabled]="!canCreateOffer() || state() === 'creating'"
-      [attr.aria-busy]="state() === 'creating'"
-      (click)="onCreateOfferClick()">
-      @if (state() === 'creating') {
-        Confirm in your wallet…
-      } @else if (resolvedFundingStatus() === 'scanning') {
-        <!-- A new fee rate, coin or input is being priced; the old price no
-             longer holds and the button stays disabled until it does. -->
-        Checking…
-      } @else if (offerCost(); as cost) {
-        Sign offer for {{ formatSats(cost.totalSats) }} sat
-      } @else {
-        Sign offer
+      @if (userMessage(); as err) {
+        <p class="c21-error" role="alert" data-testid="make-offer-error">{{ err }}</p>
       }
-    </button>
-    @if (offerCost()) {
-      <p class="c21-reason make-offer-hint">Once you sign, the seller can complete the sale at any time.</p>
-    }
 
-    <app-single-address-note />
+      <button
+        type="button"
+        class="c21-btn"
+        data-testid="make-offer-cta"
+        [disabled]="!canCreateOffer() || state() === 'creating'"
+        [attr.aria-busy]="state() === 'creating'"
+        (click)="onCreateOfferClick()">
+        @if (state() === 'creating') {
+          Confirm in your wallet…
+        } @else if (resolvedFundingStatus() === 'scanning') {
+          <!-- A new fee rate, coin or input is being priced; the old price no
+               longer holds and the button stays disabled until it does. -->
+          Checking…
+        } @else if (offerCost(); as cost) {
+          Sign offer for {{ formatSats(cost.totalSats) }} sat
+        } @else {
+          Sign offer
+        }
+      </button>
+      @if (offerCost()) {
+        <p class="c21-hint">Once you sign, the seller can complete the sale at any time.</p>
+      }
+
+      <app-single-address-note />
+    }
   }
 </div>

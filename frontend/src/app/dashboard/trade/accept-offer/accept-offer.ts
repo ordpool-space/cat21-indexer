@@ -29,7 +29,6 @@ import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 @Component({
   selector: 'app-accept-offer',
   templateUrl: './accept-offer.html',
-  styleUrl: './accept-offer.scss',
   imports: [RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

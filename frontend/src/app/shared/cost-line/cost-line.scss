@@ -1,3 +1,6 @@
+// The cost line (HQ FORM-CONCEPT.md "One family, one kit"): the total on one
+// line, "Details" under it on the column's left edge, and the ledger it
+// opens: labels on the left edge, numbers right-aligned on the right edge.
 :host {
   display: block;
 }
@@ -5,14 +8,13 @@
 .cost-line {
   border-top: 2px solid var(--c21-ink);
   border-bottom: 2px solid var(--c21-ink);
-  padding: 0.6rem 0;
+  padding: var(--c21-gap-sm) 0;
 }
 
 .cost-summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
+  display: grid;
+  justify-items: start;
+  gap: var(--c21-gap-sm);
   cursor: pointer;
   list-style: none;
 
@@ -21,6 +23,10 @@
   // A ring for keyboard focus only, never after a click.
   &:focus { outline: none; }
   &:focus-visible { outline: 2px solid var(--c21-ink); outline-offset: 2px; }
+}
+
+.cost-amount {
+  font-size: var(--c21-fs-body);
 }
 
 .cost-total {
@@ -34,56 +40,36 @@
   white-space: nowrap;
 }
 
-// Narrow screens: the amount line takes the full width, Details sits
-// right-aligned on its own line beneath it.
-@media (max-width: 575.98px) {
-  .cost-summary {
-    flex-wrap: wrap;
-    gap: 0.2rem 1rem;
-  }
-
-  // A step smaller so the amount and its size share one line at phone width
-  // for everyday amounts; the size still wraps whole beside a fiat value.
-  .cost-amount {
-    flex: 1 1 100%;
-    font-size: var(--fs-sm);
-  }
-
-  .cost-vsize {
-    font-size: var(--fs-xs);
-  }
-
-  .cost-details-label {
-    margin-left: auto;
-  }
+.cost-vsize {
+  color: var(--c21-muted);
+  font-size: var(--c21-fs-small);
 }
 
 .cost-details-label {
   text-decoration: underline;
-  font-size: var(--fs-sm);
+  font-size: var(--c21-fs-small);
   white-space: nowrap;
 }
 
 .cost-rows {
-  margin: 0.6rem 0 0;
+  margin: var(--c21-gap-sm) 0 0;
   display: grid;
-  gap: 0.3rem;
+  gap: var(--c21-gap-sm);
 }
 
 .cost-row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 1rem;
-  font-size: var(--fs-sm);
+  gap: var(--c21-gap);
+  font-size: var(--c21-fs-small);
 
   dt { font-weight: 400; color: var(--c21-muted); }
   dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-  small { color: var(--c21-muted); font-size: var(--fs-xs); }
+  small { color: var(--c21-muted); font-size: inherit; }
 }
 
-.cost-vsize {
-  color: var(--c21-muted);
-  font-size: var(--fs-sm);
+// "Paid from", the coin and "Change" read as one line; "Change" ends it.
+.cost-paid-from dd {
   white-space: nowrap;
 }

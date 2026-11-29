@@ -7,7 +7,7 @@
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--c21-gap-sm);
 }
 
 .coin-empty {
@@ -64,7 +64,7 @@
 .coin-recommended {
   margin-left: auto;
   color: var(--c21-muted-on-surface);
-  font-size: var(--fs-sm);
+  font-size: var(--c21-fs-small);
   white-space: nowrap;
 
   // On a narrow card it is its own line under the amount, aligned with the
@@ -78,7 +78,7 @@
 .coin-line {
   margin: 0;
   padding-left: 1.7rem;
-  font-size: var(--fs-sm);
+  font-size: var(--c21-fs-small);
   min-width: 0;
 }
 
@@ -87,7 +87,7 @@
 }
 
 .coin-meta {
-  font-size: var(--fs-xs);
+  font-size: var(--c21-fs-small);
 }
 
 // The assets a coin carries, in the attention colour: one per line.
@@ -96,7 +96,7 @@
   margin: 0;
   padding: 0 0 0 1.7rem;
   color: var(--c21-attention-ink);
-  font-size: var(--fs-sm);
+  font-size: var(--c21-fs-small);
   display: grid;
   gap: 0.1rem;
 

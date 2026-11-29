@@ -1,0 +1,191 @@
+import { Page } from '@playwright/test';
+
+/**
+ * The alignment of a spending form, MEASURED in the browser (HQ
+ * FORM-CONCEPT.md "One family, one kit": one left edge, one right edge, two
+ * gaps). Each entry names what was measured and both numbers, so a failure
+ * says which element left the line and by how much.
+ *
+ * - `left`: every piece on the column's left edge (title, sentence, labels,
+ *   fields, fee rate, cost line, "Details", ledger labels, the coin list's
+ *   toggle and cards, the notice, the reason and error lines, the button).
+ * - `right`: every full-width piece ends on the column's right edge (fields,
+ *   fee rate, cost line, ledger numbers, coin cards, notice, button).
+ * - `gaps`: between two sections the `--c21-gap` token; inside a field or a
+ *   group the `--c21-gap-sm` token.
+ *
+ * A tolerance of half a pixel absorbs sub-pixel layout; a piece pushed by a
+ * whole pixel or more is a mismatch.
+ */
+export interface AlignmentMismatch {
+  what: string;
+  expected: number;
+  actual: number;
+}
+
+export interface AlignmentReport {
+  /** How many pieces were measured, so a report over an empty form cannot pass. */
+  measured: number;
+  mismatches: AlignmentMismatch[];
+}
+
+export async function measureFormAlignment(page: Page): Promise<AlignmentReport> {
+  return page.evaluate(() => {
+    const TOLERANCE = 0.5;
+    const form = document.querySelector('.c21-form');
+    if (!form) throw new Error('measureFormAlignment: no .c21-form on the page');
+
+    const tokenPx = (token: string): number => {
+      const probe = document.createElement('div');
+      probe.style.cssText = `position:absolute;visibility:hidden;height:var(${token})`;
+      document.body.appendChild(probe);
+      const px = probe.getBoundingClientRect().height;
+      probe.remove();
+      return px;
+    };
+    const gap = tokenPx('--c21-gap');
+    const gapSm = tokenPx('--c21-gap-sm');
+
+    const visible = (el: Element): boolean => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    };
+    const describe = (el: Element): string => {
+      const id = el.getAttribute('data-testid');
+      const cls = el.getAttribute('class');
+      const text = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
+      return `<${el.tagName.toLowerCase()}${id ? ` data-testid="${id}"` : ''}${cls ? ` class="${cls}"` : ''}> "${text}"`;
+    };
+    const all = (selector: string): Element[] =>
+      [...form.querySelectorAll(selector)].filter(visible).filter((el) => !el.closest('.c21-success'));
+
+    // Where a line of text starts: the first glyph, not the element's box, so
+    // padding that pushes the words off the edge is seen. A `<summary>` is
+    // measured by its box, which starts at its disclosure marker; so is the
+    // fee field, a box whose label sits inside its dark cell.
+    const textLeft = (el: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      return r.width > 0 ? r.left : el.getBoundingClientRect().left;
+    };
+    const TEXT = 'h1, p, label, dt, .cost-details-label';
+
+    const box = form.getBoundingClientRect();
+    const mismatches: AlignmentMismatch[] = [];
+    let measured = 0;
+    const check = (what: string, expected: number, actual: number): void => {
+      measured++;
+      if (Math.abs(expected - actual) > TOLERANCE) {
+        mismatches.push({ what, expected: Math.round(expected * 10) / 10, actual: Math.round(actual * 10) / 10 });
+      }
+    };
+
+    const LEFT = [
+      ':scope > header > *',
+      '.c21-field > label',
+      '.c21-field > input, .c21-field > select, .c21-field > textarea, .c21-field > .c21-input-row, .c21-field > p',
+      '[data-testid="fees-picker"], .fee-field',
+      '.cost-line',
+      '.cost-details-label',
+      '.cost-row > dt',
+      '.coin-list-panel > summary',
+      '.coin-list > .coin-card',
+      '.c21-notice',
+      ':scope > .c21-reason, :scope > .c21-error, :scope > .c21-hint, .c21-group > .c21-hint, .c21-group > .c21-reason, .c21-group > .c21-error',
+      ':scope > .c21-btn, app-wallet-connect > .c21-btn',
+      'app-single-address-note > p',
+    ];
+    for (const selector of LEFT) {
+      for (const el of all(selector)) {
+        check(`left of ${describe(el)}`, box.left, el.getBoundingClientRect().left);
+        if (el.matches(TEXT) && !el.matches('.fee-field')) check(`text start of ${describe(el)}`, box.left, textLeft(el));
+      }
+    }
+
+    const RIGHT = [
+      '.c21-field > input, .c21-field > select, .c21-field > textarea, .c21-field > .c21-input-row',
+      '[data-testid="fees-picker"], .fee-bar',
+      '.cost-line',
+      '.cost-row > dd',
+      '.coin-list > .coin-card',
+      '.c21-notice',
+      ':scope > .c21-btn, app-wallet-connect > .c21-btn',
+    ];
+    for (const selector of RIGHT) {
+      for (const el of all(selector)) check(`right of ${describe(el)}`, box.right, el.getBoundingClientRect().right);
+    }
+    // The last fee segment ends on the bar's inner edge: segments wider than
+    // the bar spill past its frame while the bar's own box stays inside.
+    for (const bar of all('.fee-bar')) {
+      const last = bar.lastElementChild;
+      if (!last) continue;
+      const inner = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).borderRightWidth);
+      check(`right of ${describe(last)}`, inner, last.getBoundingClientRect().right);
+    }
+
+    // Consecutive boxes of one container, top to bottom, sit `expected` apart.
+    const gapsBetween = (children: Element[], expected: number, label: string): void => {
+      const shown = children.filter(visible);
+      for (let i = 1; i < shown.length; i++) {
+        const above = shown[i - 1].getBoundingClientRect();
+        const below = shown[i].getBoundingClientRect();
+        check(`${label} gap above ${describe(shown[i])}`, expected, below.top - above.bottom);
+      }
+    };
+    gapsBetween([...form.children], gap, 'section');
+    for (const container of all(':scope > header, .c21-field, .c21-group')) {
+      gapsBetween([...container.children], gapSm, 'inner');
+    }
+
+    return { measured, mismatches };
+  });
+}
+
+/**
+ * The connect dialog's rows (HQ FORM-CONCEPT.md "The connect dialog"): every
+ * row one height, every row button one width and one right edge, logos and
+ * the text lines on one left edge.
+ */
+export async function measureDialogAlignment(page: Page): Promise<AlignmentReport> {
+  return page.evaluate(() => {
+    const TOLERANCE = 0.5;
+    const modal = document.querySelector('.wallet-connect-modal .modal-body');
+    if (!modal) throw new Error('measureDialogAlignment: the connect dialog is not open');
+    const mismatches: { what: string; expected: number; actual: number }[] = [];
+    let measured = 0;
+    const check = (what: string, expected: number, actual: number): void => {
+      measured++;
+      if (Math.abs(expected - actual) > TOLERANCE) {
+        mismatches.push({ what, expected: Math.round(expected * 10) / 10, actual: Math.round(actual * 10) / 10 });
+      }
+    };
+    const rect = (el: Element) => el.getBoundingClientRect();
+    const name = (el: Element) => (el.closest('.wallet-row')?.querySelector('.wallet-name')?.textContent ?? '').trim();
+
+    const rows = [...modal.querySelectorAll('.wallet-row')];
+    const buttons = [...modal.querySelectorAll('.wallet-row .wallet-pick')];
+    const logos = [...modal.querySelectorAll('.wallet-row .wallet-logo')];
+    if (rows.length === 0 || buttons.length === 0) throw new Error('measureDialogAlignment: no wallet rows or no row buttons');
+
+    for (const row of rows) check(`height of the ${name(row)} row`, rect(rows[0]).height, rect(row).height);
+    for (const button of buttons) {
+      check(`width of the ${name(button)} button`, rect(buttons[0]).width, rect(button).width);
+      check(`right of the ${name(button)} button`, rect(buttons[0]).right, rect(button).right);
+    }
+    const textLeft = (el: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().left;
+    };
+    const left = rect(logos[0]).left;
+    for (const logo of logos) check(`left of the ${name(logo)} logo`, left, rect(logo).left);
+    for (const line of modal.querySelectorAll('.modal-lead, .wallet-group-heading, .no-wallet-detected')) {
+      check(`text start of "${(line.textContent ?? '').trim()}"`, left, textLeft(line));
+    }
+    // The names start on one line too, after the logo column.
+    const names = [...modal.querySelectorAll('.wallet-row .wallet-name')];
+    for (const n of names) check(`text start of the ${name(n)} name`, textLeft(names[0]), textLeft(n));
+    return { measured, mismatches };
+  });
+}
