@@ -101,3 +101,17 @@
 .coin-assets {
   color: var(--c21-attention-ink);
 }
+
+// A phone: the card's lines start under the radio rather than after it, so an
+// unbreakable "Inscription <8…8>" (the SDK joins it with a no-break space)
+// fits the card at 390 px instead of running past it.
+@media (max-width: 575.98px) {
+  .coin-line,
+  .coin-content {
+    padding-left: 0;
+  }
+
+  .coin-recommended {
+    margin-left: 0;
+  }
+}
