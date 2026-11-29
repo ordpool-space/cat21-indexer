@@ -38,6 +38,7 @@ import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { bestFitOutpointOf } from '../../shared/funding-outpoints';
+import { CoinListRequest } from '../../shared/coin-list-request';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
@@ -250,12 +251,10 @@ export class Transfer {
    * otherwise when the person asks ("Change" in the cost line, or the notice's
    * action). On asset-notice it stays closed: the notice names the coin.
    */
-  readonly coinListRequested = signal(false);
-  readonly coinListOpen = computed(() => this.fundingExpertRequired() || !!this.droppedSelection() || this.coinListRequested());
-
-  openCoinList(): void {
-    this.coinListRequested.set(true);
-  }
+  private readonly coinList = new CoinListRequest();
+  readonly coinListOpen = computed(() => this.fundingExpertRequired() || !!this.droppedSelection() || this.coinList.requested());
+  readonly openCoinList = this.coinList.open;
+  readonly onCoinListToggle = this.coinList.onToggle;
 
   /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
   readonly transferCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {

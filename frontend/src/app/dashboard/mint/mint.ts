@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
@@ -41,7 +40,6 @@ import { FundingAssetList } from '../../shared/funding-asset-list/funding-asset-
 import { FeesPicker } from '../../shared/fees-picker/fees-picker';
 import { UtxoPicker } from '../../shared/utxo-picker/utxo-picker';
 import { PsbtExportBridgeService } from '../../shared/psbt-export-bridge/psbt-export-bridge.service';
-import { rareSatLabel } from '../../shared/rare-sat-label';
 import { inscriptionReviewLink, runeEtchingReviewLink } from '../../shared/funding-asset-links';
 import { runeRowLabel } from '../../shared/rune-row-label';
 import { RuneEtchingService } from '../../shared/rune-etching.service';
@@ -51,6 +49,7 @@ import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { bestFitOutpointOf } from '../../shared/funding-outpoints';
+import { CoinListRequest } from '../../shared/coin-list-request';
 
 interface ViableUtxoRow {
   utxo: TxnOutput;
@@ -62,7 +61,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [DecimalPipe, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
+  imports: [RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -113,8 +112,6 @@ export class Mint {
   /** Shared rune-row balance formatter (formatRunePile + name); same on the picker. */
   readonly runeRowLabel = runeRowLabel;
 
-  /** Shared rare-sat identity line (see rare-sat-label.ts); same on the picker. */
-  readonly rareSatLabel = rareSatLabel;
 
   /** [name, balance-value] pairs on a scanned UTXO, for the rune rows. */
   runeEntries(content: UtxoContent): [string, unknown][] {
@@ -364,12 +361,10 @@ export class Mint {
    * The coin list is open when the page opens it by default (above) or the
    * person asked for it: "Change" in the cost line, or the notice's action.
    */
-  readonly coinListRequested = signal(false);
-  readonly coinListOpen = computed(() => this.pickerOpenByDefault() || this.coinListRequested());
-
-  openCoinList(): void {
-    this.coinListRequested.set(true);
-  }
+  private readonly coinList = new CoinListRequest();
+  readonly coinListOpen = computed(() => this.pickerOpenByDefault() || this.coinList.requested());
+  readonly openCoinList = this.coinList.open;
+  readonly onCoinListToggle = this.coinList.onToggle;
 
   /**
    * The cost line (HQ FORM-CONCEPT.md "Cost line"): what leaves the payment

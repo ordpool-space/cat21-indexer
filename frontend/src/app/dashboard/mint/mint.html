@@ -44,8 +44,11 @@
       }
     }
 
-    @if (viableRows().length > 0) {
-      <details class="coin-list-panel" [open]="coinListOpen()" data-testid="mint-expert">
+    <!-- "Change" in the cost line is the way into the coin list. The fold
+         shows only while the list is open, or as the way in when there is no
+         cost line to carry "Change". -->
+    @if (viableRows().length > 0 && (coinListOpen() || !mintCost())) {
+      <details class="coin-list-panel" [open]="coinListOpen()" (toggle)="onCoinListToggle($event)" data-testid="mint-expert">
         <summary data-testid="mint-expert-summary">Choose a coin</summary>
         <app-utxo-picker
           [utxos]="pickerUtxos()"
@@ -90,7 +93,7 @@
 
     @if (viableRows().length === 0 && state() === 'ready') {
       <p class="c21-reason mint-no-utxos" data-testid="mint-no-utxos">
-        You need {{ recommendedFundingSats() | number }} sat at {{ feeRate() ?? 1 }} sat/vB. Send bitcoin to
+        You need {{ formatSats(recommendedFundingSats()) }} sat at {{ feeRate() ?? 1 }} sat/vB. Send bitcoin to
         <code class="c21-address">{{ connectedWallet()?.paymentAddress }}</code>
       </p>
     } @else if (selectedRow(); as sel) {
@@ -112,7 +115,7 @@
                             actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       } @else if (sel.bucket === 'unscanned') {
         <p class="c21-reason" data-testid="unscanned-info">
-          This coin is above {{ autoScanThreshold | number }} sat and very likely plain bitcoin. It is not checked yet.
+          This coin is above {{ formatSats(autoScanThreshold) }} sat and very likely plain bitcoin. It is not checked yet.
           <button type="button" class="c21-link" (click)="scanRow(sel)">Check it</button>
         </p>
       } @else if (sel.bucket === 'scanning') {

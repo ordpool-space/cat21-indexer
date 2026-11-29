@@ -43,6 +43,7 @@ import {
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
 import { AlignmentReport, measureDialogAlignment, measureFormAlignment } from './lib/form-alignment';
+import { openCoinList } from './lib/open-coin-list';
 
 /**
  * E2E (regtest): the UX capture lane.
@@ -310,15 +311,6 @@ async function openCostDetails(page: Page, section: Locator): Promise<void> {
   }
 }
 
-/** Open the summary picker on a page whose funding `<details>` sits under `section`. */
-async function openPicker(page: Page, section: Locator): Promise<Locator> {
-  const details = section.locator('details').first();
-  if ((await details.getAttribute('open')) === null) await details.locator('summary').first().click();
-  const list = section.getByTestId('utxo-picker-list');
-  await expect(list).toBeVisible();
-  return list;
-}
-
 test.beforeAll(async () => {
   for (const [label, ext] of [['cat21-wallet', CAT21WALLET_EXT_PATH], ['Unisat', UNISAT_EXT_PATH]] as const) {
     if (!fs.existsSync(path.join(ext, 'manifest.json'))) throw new Error(`${label} extension not unpacked at ${ext}.`);
@@ -530,7 +522,7 @@ test('clean coin: connected, picker open and summary on mint, transfer and make-
   await capture(mint, 'mint-summary', { focus: mint.getByTestId('mint-summary-section'), full: true });
   await openCostDetails(mint, mint.getByTestId('mint-summary-section'));
   await capture(mint, 'mint-details-open', { focus: mint.getByTestId('mint-summary-section'), align: 'form' });
-  await mint.getByTestId('mint-expert-summary').click();
+  await openCoinList(mint, 'mint-expert');
   const mintList = mint.getByTestId('utxo-picker-list');
   await expect(mintList).toBeVisible();
   await capture(mint, 'mint-picker-open', { focus: mintList, full: true, align: 'form' });
@@ -543,7 +535,9 @@ test('clean coin: connected, picker open and summary on mint, transfer and make-
   await capture(transfer, 'transfer-summary', { focus: transfer.getByTestId('transfer-summary-section'), full: true });
   await openCostDetails(transfer, transfer.getByTestId('transfer-summary-section'));
   await capture(transfer, 'transfer-details-open', { focus: transfer.getByTestId('transfer-summary-section'), align: 'form' });
-  const transferList = await openPicker(transfer, transfer.getByTestId('transfer-funding-picker-section'));
+  await openCoinList(transfer, 'transfer-coin-list');
+  const transferList = transfer.getByTestId('utxo-picker-list');
+  await expect(transferList).toBeVisible();
   await capture(transfer, 'transfer-picker-open', { focus: transferList, full: true, align: 'form' });
   await transfer.close();
 
@@ -554,7 +548,9 @@ test('clean coin: connected, picker open and summary on mint, transfer and make-
   await capture(offer, 'make-offer-summary', { focus: offer.getByTestId('make-offer-summary-section'), full: true });
   await openCostDetails(offer, offer.getByTestId('make-offer-summary-section'));
   await capture(offer, 'make-offer-details-open', { focus: offer.getByTestId('make-offer-summary-section'), align: 'form' });
-  const offerList = await openPicker(offer, offer.getByTestId('make-offer-funding-picker-section'));
+  await openCoinList(offer, 'make-offer-coin-list');
+  const offerList = offer.getByTestId('utxo-picker-list');
+  await expect(offerList).toBeVisible();
   await capture(offer, 'make-offer-picker-open', { focus: offerList, full: true, align: 'form' });
   await offer.close();
 });

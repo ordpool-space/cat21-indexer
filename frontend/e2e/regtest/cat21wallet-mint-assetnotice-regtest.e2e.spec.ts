@@ -27,6 +27,7 @@ import {
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
 import { measuredTextContrast } from './lib/measured-text-contrast';
+import { openCoinList } from './lib/open-coin-list';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
 
@@ -278,9 +279,8 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   // re-photographs.
   if (asset === 'inscription') {
     // The coin list opens by default for an asset-bucket selection; open it
-    // when it is not.
-    const coinList = page.getByTestId('mint-expert');
-    if ((await coinList.getAttribute('open')) === null) await page.getByTestId('mint-expert-summary').click();
+    // through "Change" when it is not.
+    await openCoinList(page, 'mint-expert');
     // The card's amount (the pick's label) and the assets line (the coin's one
     // signal, in the attention colour) on the white card.
     const amountRatio = await measuredTextContrast(page, '[data-bucket="assets"] .coin-amount');

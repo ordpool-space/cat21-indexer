@@ -146,11 +146,24 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring }) {
     await until(() => component.buyerFundingRecommendation().status === status, `funding status ${status}`);
   }
 
-  const q = (testid: string) => el.querySelector(`[data-testid="${testid}"]`);
+  /**
+   * Open the coin list the way a person does: "Change" in the cost line (the
+   * list's one way in while a coin is spent). A no-op when the list is open.
+   */
+  const openList = (): void => {
+    if (el.querySelector('[data-testid="utxo-picker-list"]')) return;
+    (el.querySelector('[data-testid="cost-change-coin"]') as HTMLButtonElement | null)?.click();
+    fixture.detectChanges();
+  };
+  /** An element of the page; one of the coin list (`utxo-…`) is reached through `openList`. */
+  const q = (testid: string) => {
+    if (testid.startsWith('utxo-')) openList();
+    return el.querySelector(`[data-testid="${testid}"]`);
+  };
   const cta = () => el.querySelector('button[data-testid="make-offer-cta"]') as HTMLButtonElement;
-  const star = () => el.querySelector('[data-testid="utxo-recommended"]');
+  const star = () => (openList(), el).querySelector('[data-testid="utxo-recommended"]');
 
-  return { fixture, component, el, orch, until, connect, q, cta, star };
+  return { fixture, component, el, orch, until, connect, q, cta, star, openList };
 }
 
 describe('MakeOffer: the expert-required warning names its cause', () => {
@@ -269,6 +282,8 @@ describe('MakeOffer: the asset notice (separate-address wallet, named assets) st
     await t.connect(testWallet(), 'asset-notice');
     await t.until(() => t.q('make-offer-asset-notice') !== null, 'notice rendered');
     expectShortId(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_A);
+
+    t.openList();
 
     (t.el.querySelector(`input[data-testid="utxo-pick-override-${picked.txid}"]`) as HTMLButtonElement).click();
     await t.until(

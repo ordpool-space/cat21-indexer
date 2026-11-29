@@ -126,11 +126,24 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
     await until(() => fixture.componentInstance.debugFunding().status === status, `funding status ${status}`);
   }
 
-  const q = (testid: string) => el.querySelector(`[data-testid="${testid}"]`);
+  /**
+   * Open the coin list the way a person does: "Change" in the cost line (the
+   * list's one way in while a coin is spent). A no-op when the list is open.
+   */
+  const openList = (): void => {
+    if (el.querySelector('[data-testid="utxo-picker-list"]')) return;
+    (el.querySelector('[data-testid="cost-change-coin"]') as HTMLButtonElement | null)?.click();
+    fixture.detectChanges();
+  };
+  /** An element of the page; one of the coin list (`utxo-…`) is reached through `openList`. */
+  const q = (testid: string) => {
+    if (testid.startsWith('utxo-')) openList();
+    return el.querySelector(`[data-testid="${testid}"]`);
+  };
   const cta = () => q('mint-btn') as HTMLButtonElement;
-  const star = () => el.querySelector('[data-testid="utxo-recommended"]');
+  const star = () => (openList(), el).querySelector('[data-testid="utxo-recommended"]');
 
-  return { fixture, el, orch, until, connect, q, cta, star };
+  return { fixture, el, orch, until, connect, q, cta, star, openList };
 }
 
 describe('Mint: the expert-required warning names its cause', () => {
@@ -284,6 +297,8 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     await m.until(() => m.q('mint-asset-notice') !== null, 'notice rendered');
     expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_A);
 
+    m.openList();
+
     (m.el.querySelector(`input[data-testid="utxo-pick-override-${picked.txid}"]`) as HTMLButtonElement).click();
     await m.until(
       () => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === picked.txid
@@ -321,6 +336,7 @@ describe('Mint: deliberately picking an asset coin while a clean coin covers (au
     expect(m.q('asset-found-warning')).toBeNull();
 
     // The person picks the big asset coin.
+    m.openList();
     (m.el.querySelector(`input[data-testid="utxo-pick-override-${bigAsset.txid}"]`) as HTMLButtonElement).click();
     await m.until(
       () => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === bigAsset.txid
@@ -444,6 +460,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
     await m.connect(testWallet(), 'auto');
     const row = m.q(`utxo-row-${catCoin.txid}-${catCoin.vout}`);
     await m.until(() => row?.getAttribute('data-bucket') === 'assets', 'cat coin scanned to assets');
+    m.openList();
     (m.el.querySelector(`input[data-testid="utxo-pick-override-${catCoin.txid}"]`) as HTMLButtonElement).click();
     await m.until(() => m.q('asset-found-warning-cat') !== null, 'asset-found-warning cat rendered');
     expect(catLinks(m.el, 'asset-found-warning-cat')).toEqual([{ label: 'Cat #2', href: '/cat/2' }]);
@@ -499,6 +516,7 @@ describe('Mint: a retry scan on a pinned coin reaches the recommendation', () =>
     await m.until(() => row()?.getAttribute('data-bucket') === 'failed', 'flaky coin shows scan failed');
 
     // The person pins the coin whose scan failed.
+    m.openList();
     (m.el.querySelector(`input[data-testid="utxo-pick-${flaky.txid}"]`) as HTMLButtonElement).click();
     await m.until(() => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === flaky.txid, 'flaky coin pinned');
 

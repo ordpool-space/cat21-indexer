@@ -12,6 +12,7 @@
 import { test, expect, BrowserContext, Page } from '@playwright/test';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { openCoinList } from './lib/open-coin-list';
 
 import {
   onboardCat21Wallet,
@@ -153,12 +154,9 @@ test('capture cat21.space mint funding-state screenshots', async () => {
 
   // ── CASE 4: EXPERT — the funding picker, recommended coin labelled + assets named ──
   // On asset-notice the coin list stays closed (the notice names the coin);
-  // open it only if its rows are not already visible, so the toggle never
-  // closes it.
+  // "Change" opens it, and an already open list stays open.
+  await openCoinList(page, 'mint-expert');
   const anyRow = page.locator('[data-testid^="utxo-row-"]').first();
-  if (!(await anyRow.isVisible())) {
-    await page.getByTestId('mint-expert-summary').click();
-  }
   await anyRow.scrollIntoViewIfNeeded();
   await shot(page, 'case4-expert-picker');
   console.log('[screenshots] case4-expert-picker captured');
@@ -184,12 +182,9 @@ test('capture cat21.space mint funding-state screenshots', async () => {
   await fundCommonSats(payment, 1_500 / 1e8);
   await reloadMint(page);
   await setFee(page, 5);
-  // A clean coin auto-covers here, so the expert picker is collapsed by default;
-  // open it explicitly via the summary (the isVisible-first-row heuristic works
-  // only when the picker is already open, as in the asset-bucket case4).
-  if ((await page.locator('details[data-testid="mint-expert"][open]').count()) === 0) {
-    await page.getByTestId('mint-expert-summary').click();
-  }
+  // A clean coin auto-covers here, so the coin list is closed; "Change" in the
+  // cost line opens it.
+  await openCoinList(page, 'mint-expert');
   // ASSERT the over-pay state actually rendered (not just capture a frame): the
   // [data-fee-state="overpay"] row exists only when absorbedSubDustSats > 0. If
   // the coin sizing missed the band, this reds instead of shipping a wrong shot.

@@ -102,7 +102,7 @@
           data-testid="make-offer-cat-number-input" />
         <button
           type="button"
-          class="c21-btn"
+          class="c21-btn c21-btn-secondary"
           (click)="onLookupCatClick()"
           [disabled]="lookupState() === 'loading' || !draft().catNumberInput.trim()"
           data-testid="make-offer-lookup-cta">
@@ -169,8 +169,12 @@
         </section>
       }
 
+      <!-- "Change" in the cost line is the way into the coin list. The fold
+           shows only while the list is open, or as the way in when there is no
+           cost line to carry "Change". -->
+      @if (coinListOpen() || !offerCost()) {
       <section data-testid="make-offer-funding-picker-section" aria-label="Coins">
-        <details class="coin-list-panel" [open]="coinListOpen()" data-testid="make-offer-coin-list">
+        <details class="coin-list-panel" [open]="coinListOpen()" (toggle)="onCoinListToggle($event)" data-testid="make-offer-coin-list">
           <summary data-testid="make-offer-coin-list-summary">Choose a coin</summary>
           <app-utxo-picker
             [utxos]="fundingUtxos()"
@@ -185,6 +189,7 @@
             data-testid="make-offer-funding-picker" />
         </details>
       </section>
+      }
 
       <!-- The line directly above the button: at most one notice or reason. -->
       @switch (buyerExpertCause()) {

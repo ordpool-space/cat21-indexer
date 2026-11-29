@@ -124,6 +124,15 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       check(`right of ${describe(last)}`, inner, last.getBoundingClientRect().right);
     }
 
+    // A field and its own button ("Look up") are one height.
+    for (const row of all('.c21-input-row')) {
+      const height = row.getBoundingClientRect().height;
+      for (const part of [...row.children].filter(visible)) {
+        check(`height of ${describe(part)}`, height, part.getBoundingClientRect().height);
+        check(`top of ${describe(part)}`, row.getBoundingClientRect().top, part.getBoundingClientRect().top);
+      }
+    }
+
     // Consecutive boxes of one container, top to bottom, sit `expected` apart.
     const gapsBetween = (children: Element[], expected: number, label: string): void => {
       const shown = children.filter(visible);

@@ -419,7 +419,7 @@ a.btn {
   align-items: stretch;
 
   > input { flex: 1 1 auto; min-width: 0; }
-  > .c21-btn { width: auto; flex: 0 0 auto; }
+  > .c21-btn { flex: 0 0 auto; }
 }
 
 // The primary button names the action and the amount. Enabled: a white fill
@@ -455,6 +455,24 @@ a.btn {
     background: transparent;
     border-style: dashed;
     cursor: not-allowed;
+  }
+}
+
+// A secondary button beside a field (the cat number's "Look up"): no fill,
+// a solid ink frame, the field's padding and size, so it is exactly as tall
+// as the field. Disabled keeps the solid frame and quiets the label; the
+// dashed outline belongs to the primary button alone.
+.c21-btn.c21-btn-secondary {
+  width: auto;
+  padding: 0.5rem 0.9rem;
+  background: transparent;
+  font-weight: 400;
+
+  &:hover:not(:disabled) { background: rgba(0, 0, 0, 0.08); }
+
+  &:disabled {
+    border-style: solid;
+    color: var(--c21-muted);
   }
 }
 

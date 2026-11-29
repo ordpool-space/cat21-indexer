@@ -120,13 +120,26 @@ async function mount(coins: TxnOutput[]) {
     throw new Error(`never reached: ${what} (resolved status ${component.resolvedFundingStatus()})`);
   }
 
-  const q = (testid: string) => el.querySelector(`[data-testid="${testid}"]`);
+  /**
+   * Open the coin list the way a person does: "Change" in the cost line (the
+   * list's one way in while a coin is spent). A no-op when the list is open.
+   */
+  const openList = (): void => {
+    if (el.querySelector('[data-testid="utxo-picker-list"]')) return;
+    (el.querySelector('[data-testid="cost-change-coin"]') as HTMLButtonElement | null)?.click();
+    fixture.detectChanges();
+  };
+  /** An element of the page; one of the coin list (`utxo-…`) is reached through `openList`. */
+  const q = (testid: string) => {
+    if (testid.startsWith('utxo-')) openList();
+    return el.querySelector(`[data-testid="${testid}"]`);
+  };
   const cta = () => el.querySelector('button[data-testid="transfer-cta"]') as HTMLButtonElement;
   const spends = (c: TxnOutput) => component.resolvedFundingUtxo()?.txid === c.txid && component.resolvedFundingStatus() === 'ready';
   /** The outpoint the summary's Funding UTXO row shows. */
   const summarySource = () => text(q('cost-paid-from'));
   /** The txid of the picker row marked ✓. */
-  const checkedRow = () => el.querySelector('.utxo-row-selected')?.getAttribute('data-testid') ?? null;
+  const checkedRow = () => (openList(), el).querySelector('.utxo-row-selected')?.getAttribute('data-testid') ?? null;
 
   /** Connect `w`, answer its holdings, set the cat and a recipient, and wait for the SDK to settle on a coin. */
   async function connect(w: WalletInfo, first: TxnOutput): Promise<void> {
@@ -142,6 +155,7 @@ async function mount(coins: TxnOutput[]) {
 
   /** Click the picker's Pick button on `c`, as the person does. */
   async function pick(c: TxnOutput): Promise<void> {
+    openList();
     (el.querySelector(`input[data-testid="utxo-pick-${c.txid}"]`) as HTMLButtonElement).click();
     await until(() => orch.getSnapshot().selectedFundingUtxo?.txid === c.txid && component.resolvedFundingStatus() !== 'scanning', `picked ${c.value}`);
   }
@@ -159,7 +173,7 @@ async function mount(coins: TxnOutput[]) {
     await until(() => component.feeRate() === rate && component.resolvedFundingStatus() !== 'scanning', `rate ${rate}`);
   }
 
-  return { fixture, component, el, orch, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, checkedRow };
+  return { fixture, component, el, orch, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, checkedRow, openList };
 }
 
 describe('Transfer: a replaced pick is named (droppedSelection)', () => {

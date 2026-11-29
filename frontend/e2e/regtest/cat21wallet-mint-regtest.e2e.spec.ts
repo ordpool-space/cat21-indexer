@@ -52,6 +52,7 @@ import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
+import { openCoinList } from './lib/open-coin-list';
 
 // Fixed buyer-ordinals key for the bid's session token: this taproot address
 // only receives the cat and anchors the session, signing no PSBT input, so a
@@ -526,12 +527,8 @@ test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on C
   });
   await navigateViaHeaderToMint(page);
 
-  // Expand picker if not auto-open.
-  const pickerSummary = page.getByTestId('mint-expert-summary').first();
-  await expect(pickerSummary).toBeVisible();
-  if ((await page.locator('details[data-testid="mint-expert"][open]').count()) === 0) {
-    await pickerSummary.click();
-  }
+  // Open the coin list if it is not open on its own.
+  await openCoinList(page, 'mint-expert');
 
   // Asset row + override. Find by IDENTITY (outpoint test-id), then explicitly
   // assert the bucket flipped to `assets` — the old bucket-keyed test-id proved

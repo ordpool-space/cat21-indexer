@@ -108,7 +108,20 @@ async function mount(coins: TxnOutput[]) {
     throw new Error(`never reached: ${what} (resolved status ${component.resolvedFundingStatus()})`);
   }
 
-  const q = (testid: string) => el.querySelector(`[data-testid="${testid}"]`);
+  /**
+   * Open the coin list the way a person does: "Change" in the cost line (the
+   * list's one way in while a coin is spent). A no-op when the list is open.
+   */
+  const openList = (): void => {
+    if (el.querySelector('[data-testid="utxo-picker-list"]')) return;
+    (el.querySelector('[data-testid="cost-change-coin"]') as HTMLButtonElement | null)?.click();
+    fixture.detectChanges();
+  };
+  /** An element of the page; one of the coin list (`utxo-…`) is reached through `openList`. */
+  const q = (testid: string) => {
+    if (testid.startsWith('utxo-')) openList();
+    return el.querySelector(`[data-testid="${testid}"]`);
+  };
   const cta = () => q('mint-btn') as HTMLButtonElement;
   const spends = (c: TxnOutput) => component.resolvedFundingUtxo()?.txid === c.txid && component.resolvedFundingStatus() === 'ready';
   /** The outpoint the summary's Source row shows. */
@@ -116,7 +129,7 @@ async function mount(coins: TxnOutput[]) {
   const summarySourceTitle = () =>
     el.querySelector('[data-testid="cost-paid-from"]')?.getAttribute('title') ?? null;
   /** The txid of the picker row marked ✓. */
-  const checkedRow = () => el.querySelector('.utxo-row-selected')?.getAttribute('data-testid') ?? null;
+  const checkedRow = () => (openList(), el).querySelector('.utxo-row-selected')?.getAttribute('data-testid') ?? null;
 
   /** Connect `w` and wait for the SDK to settle on a coin at the seeded rate. */
   async function connect(w: WalletInfo, first: TxnOutput): Promise<void> {
@@ -126,6 +139,7 @@ async function mount(coins: TxnOutput[]) {
 
   /** Click the picker's Pick button on `c`, as the person does. */
   async function pick(c: TxnOutput): Promise<void> {
+    openList();
     (el.querySelector(`input[data-testid="utxo-pick-${c.txid}"]`) as HTMLButtonElement).click();
     await until(() => component.selectedUtxo()?.txid === c.txid && component.resolvedFundingStatus() !== 'scanning', `picked ${c.value}`);
   }
@@ -143,8 +157,35 @@ async function mount(coins: TxnOutput[]) {
     await until(() => component.feeRate() === rate && component.resolvedFundingStatus() !== 'scanning', `rate ${rate}`);
   }
 
-  return { fixture, component, el, orch, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, summarySourceTitle, checkedRow };
+  return { fixture, component, el, orch, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, summarySourceTitle, checkedRow, openList };
 }
+
+// HQ FORM-CONCEPT.md: "Change" in the cost line is the one way into the coin
+// list while a clean coin pays. The form shows no fold of its own until then,
+// and folding the list away takes it off the form again.
+describe('Mint: the coin list opens through "Change"', () => {
+  it('a clean coin pays: no coin-list fold; "Change" opens the list; folding it away removes it', async () => {
+    const m = await mount([SMALL, LARGE]);
+    await m.connect(testWallet(), SMALL);
+
+    const folds = () => m.el.querySelectorAll('details.coin-list-panel');
+    const change = m.el.querySelector('[data-testid="cost-change-coin"]') as HTMLButtonElement;
+    expect(change.textContent?.trim()).toBe('Change');
+    expect(folds().length).toBe(0);
+
+    change.click();
+    m.fixture.detectChanges();
+    const list = m.el.querySelector('[data-testid="mint-expert"]') as HTMLDetailsElement;
+    expect(list.open).toBe(true);
+    expect(m.el.querySelectorAll('[data-testid="utxo-picker-list"] .coin-card').length).toBe(2);
+
+    list.open = false;
+    list.dispatchEvent(new Event('toggle'));
+    m.fixture.detectChanges();
+    expect(folds().length).toBe(0);
+    expect(io!.unexpected).toEqual([]);
+  });
+});
 
 describe('Mint: a replaced pick is named (droppedSelection)', () => {
 

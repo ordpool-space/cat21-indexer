@@ -42,6 +42,7 @@ import {
 
 import { cleanOutputFixture, recommendedFeesFixture } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
+import { openCoinList } from './lib/open-coin-list';
 
 // Canonical clean `/output` body (indexed, carries nothing), merged across the
 // two ord surfaces the scanner reads (full ord: inscriptions/runes/sat_ranges;
@@ -455,15 +456,9 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
   await shot(page, 'as-01-page-loaded');
 
 
-  // Expand the funding-source picker.
-  const pickerSummary = page.getByTestId('mint-expert-summary').first();
-  await expect(pickerSummary).toBeVisible();
-  // If pickerOpenByDefault() returned true the details is already open;
-  // clicking would collapse it. Toggle only if needed.
-  const expanded = await page.locator('details[data-testid="mint-expert"][open]').count();
-  if (expanded === 0) {
-    await pickerSummary.click();
-  }
+  // Open the coin list: it is already open when pickerOpenByDefault() holds,
+  // otherwise "Change" in the cost line opens it.
+  await openCoinList(page, 'mint-expert');
   await shot(page, 'as-02-picker-open');
 
   // Find the cat-mocked row by IDENTITY (its outpoint test-id), then assert its

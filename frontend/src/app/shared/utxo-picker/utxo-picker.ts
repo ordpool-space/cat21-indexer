@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -7,6 +6,7 @@ import {
   CandidateFeeRow,
   CandidateFeeState,
   classifyCandidateFee,
+  formatSats,
   formatSatsWithUsd,
   outpointKey,
   runeNamesFromContent,
@@ -19,7 +19,6 @@ import {
 
 import { PriceService } from '../price.service';
 import { catAssetLinks } from '../cat-asset-links';
-import { rareSatLabel } from '../rare-sat-label';
 import { inscriptionReviewLink, runeEtchingReviewLink } from '../funding-asset-links';
 import { runeRowLabel } from '../rune-row-label';
 import { RuneEtchingService } from '../rune-etching.service';
@@ -82,7 +81,7 @@ export interface UtxoDisplayRow {
   selector: 'app-utxo-picker',
   templateUrl: './utxo-picker.html',
   styleUrl: './utxo-picker.scss',
-  imports: [DecimalPipe, ShortenString],
+  imports: [ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UtxoPicker {
@@ -279,7 +278,7 @@ export class UtxoPicker {
   /** Shared funding-row helpers; identical to the mint panel so the two can't drift. */
   readonly inscriptionReviewLink = inscriptionReviewLink;
   readonly runeRowLabel = runeRowLabel;
-  readonly rareSatLabel = rareSatLabel;
+  readonly formatSats = formatSats;
 
   bucketTooltip(bucket: UtxoScanBucket): string {
     switch (bucket) {
@@ -288,7 +287,7 @@ export class UtxoPicker {
       case 'assets':
         return 'This UTXO holds an inscription, rune, CAT-21 cat, or rare sat. Spending it moves the asset: depending on where they sit in it, they go to whoever this transaction pays, back to you as change, or to the miners.';
       case 'unscanned':
-        return `Above the auto-scan threshold (${this.autoScanThreshold.toLocaleString()} sat) and very likely a plain payment. Click "Scan" to verify.`;
+        return `Above the auto-scan threshold (${formatSats(this.autoScanThreshold)} sat) and very likely a plain payment. Click "Scan" to verify.`;
       case 'scanning':
         return 'Checking ord and cat21-ord.';
       case 'failed':

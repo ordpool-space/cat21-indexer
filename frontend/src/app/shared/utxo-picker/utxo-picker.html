@@ -25,7 +25,7 @@
                  [disabled]="d.fee?.state === 'unavailable'"
                  (click)="onPick(d.row)"
                  [attr.data-testid]="(d.row.bucket === 'assets' ? 'utxo-pick-override-' : 'utxo-pick-') + d.row.utxo.txid">
-          <span class="coin-amount utxo-val">{{ d.row.utxo.value | number }} sat</span>
+          <span class="coin-amount utxo-val">{{ formatSats(d.row.utxo.value) }} sat</span>
           @if (d.isRecommended) {
             <span class="coin-recommended utxo-recommended" data-testid="utxo-recommended"
                   title="The smallest coin that covers, clean whenever a clean coin covers.">Recommended</span>
@@ -45,7 +45,7 @@
             @case ('overpay') {
               <p class="coin-line coin-muted utxo-fee" [attr.data-testid]="'utxo-fee-' + d.row.utxo.txid"
                  title="Its change would fall below the dust floor, so those sats go to the fee instead of back to you.">
-                Fee {{ fee.money }} · <span class="utxo-overpay">over-pays {{ fee.overpaySats | number }} sat</span>
+                Fee {{ fee.money }} · <span class="utxo-overpay">over-pays {{ formatSats(fee.overpaySats) }} sat</span>
               </p>
             }
             @default {
@@ -78,7 +78,9 @@
                   <li><a [href]="cat.href" target="_blank" rel="noopener" data-testid="utxo-asset-cat">{{ cat.label }}</a></li>
                 }
                 @if (d.row.scan.content.rareSat; as rare) {
-                  <li>Rare sat · {{ rareSatLabel(rare) }}</li>
+                  <!-- Rarity and block on the card; the sat number is the
+                       identity and sits in the link's title and target. -->
+                  <li data-testid="utxo-asset-raresat">Rare sat · <a [href]="'/sat/' + rare.sat" target="_blank" rel="noopener" [title]="'sat ' + rare.sat">{{ rare.rarity }}</a> · block {{ rare.block }}</li>
                 }
               </ul>
             }

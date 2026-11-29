@@ -73,6 +73,35 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     expect(code?.getAttribute('title')).toBe(`${txid}:3`);
   });
 
+  // HQ FORM-CONCEPT.md "One family, one kit": one number shape on a form, the
+  // SDK's space-grouped formatSats, on the card's amount as on its fee.
+  it('a card reads its amount and its over-pay space-grouped, like the fee line', () => {
+    const u = utxo('ce'.repeat(32), 0, 200_000);
+    fixture.componentRef.setInput('utxos', [u]);
+    fixture.componentRef.setInput('feeByOutpoint', new Map([[outpointKey(u), feeRow(u.txid, 0, 1_050, 1_234)]]));
+    fixture.detectChanges();
+    const card = (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="utxo-row-${u.txid}-0"]`);
+    expect(card?.querySelector('.coin-amount')?.textContent?.trim()).toBe('200 000 sat');
+    expect(card?.querySelector('.utxo-overpay')?.textContent?.trim()).toBe('over-pays 1 234 sat');
+  });
+
+  // The card names a rare sat by rarity and block; the sat number, its
+  // identity, rides in the link's title and target, so the line stays short.
+  it('a rare sat on a card reads "Rare sat · <rarity> · block <n>", the sat number in the link', () => {
+    const u = utxo('cf'.repeat(32), 0, 6_000);
+    scanner.setStates([[outpointKey(u), {
+      kind: 'scanned-with-assets',
+      content: { outpoint: outpointKey(u), inscriptionIds: [], runes: null, catIds: [], cats: [], catSat: null, rareSat: { sat: '30000000000', block: 6, rarity: 'uncommon' } },
+    }]]);
+    fixture.componentRef.setInput('utxos', [u]);
+    fixture.detectChanges();
+    const line = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="utxo-asset-raresat"]');
+    expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Rare sat · uncommon · block 6');
+    const link = line?.querySelector('a');
+    expect(link?.getAttribute('title')).toBe('sat 30000000000');
+    expect(link?.getAttribute('href')).toBe('/sat/30000000000');
+  });
+
   describe('displayRows: the fee states from absorbedSubDustSats', () => {
     it('NORMAL: finalFeeSats set + absorbedSubDustSats 0 -> normal, money rendered, no over-pay', () => {
       const u = utxo('aa', 0, 5000);

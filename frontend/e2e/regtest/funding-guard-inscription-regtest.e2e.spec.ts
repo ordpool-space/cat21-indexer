@@ -24,6 +24,7 @@ import {
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
 import { shortId } from './lib/short-id';
+import { openCoinList } from './lib/open-coin-list';
 
 /**
  * E2E (regtest) — cat21.space funding-safety guard, proven REAL, no /output mock.
@@ -169,12 +170,8 @@ test('funding-safety guard refuses an inscribed coin as a mint fee (real ord, no
   // ─── 4. Reload mint; the scan now runs against the real ords ─────
   await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
 
-  // Expand the expert picker and find the seeded coin's row.
-  const pickerSummary = page.getByTestId('mint-expert-summary').first();
-  await expect(pickerSummary).toBeVisible();
-  if ((await page.locator('details[data-testid="mint-expert"][open]').count()) === 0) {
-    await pickerSummary.click();
-  }
+  // Open the coin list and find the seeded coin's row.
+  await openCoinList(page, 'mint-expert');
   // The shared picker keys each row by IDENTITY (data-testid utxo-row-<txid>-<vout>).
   const seededRow = page.getByTestId(`utxo-row-${inscribed.txid}-${inscribed.vout}`);
   await expect(seededRow).toBeVisible();
