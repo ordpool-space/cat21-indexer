@@ -60,32 +60,53 @@
 }
 
 .cost-rows {
+  width: 100%;
   margin: var(--c21-gap-sm) 0 0;
-  display: grid;
+  border-collapse: collapse;
+  font-size: var(--c21-fs-small);
+  font-variant-numeric: tabular-nums;
+
+  th, td {
+    padding: calc(var(--c21-gap-sm) / 2) 0;
+    white-space: nowrap;
+    vertical-align: baseline;
+  }
+
+  // Label on the left edge; every number right-aligned in its column, a
+  // small gap before each column.
+  th { font-weight: 400; color: var(--c21-muted); text-align: left; width: 100%; }
+  td { text-align: right; padding-left: var(--c21-gap-sm); }
+  .cost-fiat, .cost-vb { color: var(--c21-muted); }
+
+  // A phone: the cost line above carries the size, so the vB column goes.
+  @media (max-width: 575.98px) {
+    .cost-vb { display: none; }
+  }
+}
+
+// "Paid from" spans every column: the label on the left edge, then the coin
+// and "Change" as one unit that "Change" ends. Where the column is too narrow
+// for both (a phone, the pixel face), the unit moves under the label,
+// right-aligned, the small gap apart; neither breaks inside.
+.cost-paid-from > td {
+  padding-left: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.cost-paid-from-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   gap: var(--c21-gap-sm);
 }
 
-.cost-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--c21-gap);
-  font-size: var(--c21-fs-small);
-
-  dt { font-weight: 400; color: var(--c21-muted); }
-  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-  small { color: var(--c21-muted); font-size: inherit; }
+.cost-paid-from-label {
+  color: var(--c21-muted);
+  white-space: nowrap;
 }
 
-// "Paid from", then the coin and "Change" as one unit that "Change" ends.
-// Where the column is too narrow for all three (a phone, the pixel face),
-// the unit moves under the label, right-aligned and whole; neither the label
-// nor the coin breaks inside.
-.cost-paid-from {
-  flex-wrap: wrap;
-  column-gap: var(--c21-gap-sm);
-  row-gap: var(--c21-gap-sm);
-
-  dt, dd { white-space: nowrap; }
-  dd { margin-left: auto; }
+.cost-paid-from-coin {
+  margin-left: auto;
+  white-space: nowrap;
 }

@@ -4,6 +4,7 @@ import { EMPTY, firstValueFrom } from 'rxjs';
 import * as btc from '@scure/btc-signer';
 import {
   COIN_LIST_TITLE,
+  expertRequiredListLine,
   formatSatAmount,
   CandidateFeeRow,
   Cat21Holding,
@@ -243,6 +244,8 @@ export class Transfer {
   readonly openCoinList = this.coinList.open;
   /** The coin list's title, the SDK's ("Pay from"). */
   readonly coinListTitle = COIN_LIST_TITLE;
+  /** The muted line over the list on expert-required, the SDK's words for why nothing is picked (expertRequiredListLine). */
+  readonly expertListLine = computed(() => expertRequiredListLine(this.fundingRecommendation()));
 
   /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
   readonly transferCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
@@ -252,7 +255,7 @@ export class Transfer {
       totalSats: sim.feeSats,
       vsize: sim.vsize,
       rows: [
-        { label: 'Network fee', sats: sim.feeSats },
+        { label: 'Network fee', sats: sim.feeSats, vsize: sim.vsize },
         { label: 'Change back to you', sats: sim.changeSats },
       ],
     };

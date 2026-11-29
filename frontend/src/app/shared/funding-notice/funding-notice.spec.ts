@@ -63,16 +63,16 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
     const el = render();
     const runes = [...el.querySelectorAll('[data-testid="notice-rune"]')].map((n) => textOf(n));
     expect(runes).toEqual([
-      'Rune UNCOMMON•GOODS 1 ⧉',
-      'Rune DIVISIBLE•RUNE 123.45 ¤',
-      'Rune UNREADABLE•RUNE, amount unknown',
+      'Rune\u00a0UNCOMMON•GOODS\u00a01\u00a0⧉',
+      'Rune\u00a0DIVISIBLE•RUNE\u00a0123.45\u00a0¤',
+      'Rune\u00a0UNREADABLE•RUNE, amount unknown',
     ]);
   });
 
   it('the rare sat reads by rarity and block, the full sat number in its title, linked to its sat page here', () => {
     const el = render();
     const sat = el.querySelector('[data-testid="notice-raresat"]');
-    expect(textOf(sat)).toBe('Mythic sat from block 6929999');
+    expect(textOf(sat)).toBe('Mythic sat from block\u00a06929999');
     expect(sat?.getAttribute('title')).toContain('2099999997689999');
     expect(sat?.getAttribute('href')).toBe('/sat/2099999997689999');
   });

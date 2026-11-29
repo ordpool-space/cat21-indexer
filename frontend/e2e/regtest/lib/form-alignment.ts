@@ -69,7 +69,7 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       const r = range.getBoundingClientRect();
       return r.width > 0 ? r.left : el.getBoundingClientRect().left;
     };
-    const TEXT = 'h1, p, label, dt, .cost-details-label';
+    const TEXT = 'h1, p, label, th, .cost-paid-from-label, .cost-details-label';
 
     const box = form.getBoundingClientRect();
     const mismatches: AlignmentMismatch[] = [];
@@ -88,7 +88,7 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       '[data-testid="fees-picker"], .fee-field',
       '.cost-line',
       '.cost-details-label',
-      '.cost-row > dt',
+      '.cost-row > th, .cost-paid-from-label',
       '.coin-list-panel > summary',
       '.coin-list > .coin-card',
       '.c21-notice',
@@ -107,7 +107,6 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       '.c21-field > input, .c21-field > select, .c21-field > textarea, .c21-field > .c21-input-row',
       '[data-testid="fees-picker"], .fee-bar',
       '.cost-line',
-      '.cost-row > dd',
       '.coin-list > .coin-card',
       '.c21-notice',
       ':scope > .c21-btn, app-wallet-connect > .c21-btn',
@@ -115,6 +114,22 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
     for (const selector of RIGHT) {
       for (const el of all(selector)) check(`right of ${describe(el)}`, box.right, el.getBoundingClientRect().right);
     }
+    // The ledger: each row's last shown column ends on the column's right
+    // edge, and every cell holds one line (FORM-CONCEPT "Cost line").
+    const lineCount = (el: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    };
+    for (const row of all('.cost-row')) {
+      const cells = [...row.children].filter(visible);
+      const last = cells[cells.length - 1];
+      if (last) check(`right of the last column of ${describe(row)}`, box.right, last.getBoundingClientRect().right);
+      for (const cell of cells) {
+        if ((cell.textContent ?? '').trim() !== '') check(`lines of ${describe(cell)}`, 1, lineCount(cell));
+      }
+    }
+
     // The last fee segment ends on the bar's inner edge: segments wider than
     // the bar spill past its frame while the bar's own box stays inside.
     for (const bar of all('.fee-bar')) {

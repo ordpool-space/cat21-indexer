@@ -51,6 +51,9 @@
     @if (viableRows().length > 0 && coinListOpen()) {
       <section class="c21-group" data-testid="mint-expert" aria-labelledby="mint-coin-list-title">
         <h2 class="c21-list-title" id="mint-coin-list-title">{{ coinListTitle }}</h2>
+        @if (expertListLine(); as line) {
+          <p class="c21-hint" data-testid="mint-expert-list-line">{{ line }}</p>
+        }
         <app-utxo-picker
           [utxos]="pickerUtxos()"
           [selected]="resolvedFundingUtxo()"

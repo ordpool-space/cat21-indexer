@@ -252,7 +252,7 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
     // shows as "1000 @". The literal below is that reading.
     const entry = (await getStockOrdOutput(dirty.outpoint)).runes?.[dirty.assetId];
     expect(entry, `ord's /output for ${dirty.outpoint} must carry the seeded rune balance`).toEqual({ amount: 100000, divisibility: 2, symbol: '@' });
-    const runeLine = `Rune ${dirty.assetId}\u00a01000\u00a0@`;
+    const runeLine = `Rune\u00a0${dirty.assetId}\u00a01000\u00a0@`;
     // textContent, not toHaveText: the SDK's no-break spaces are part of the
     // line, and toHaveText collapses them.
     const exactText = (l: Locator) => l.evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim());

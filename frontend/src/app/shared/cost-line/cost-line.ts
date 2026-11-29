@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { formatSats, formatSatsWithUsd } from 'ordpool-sdk';
+import { formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { ShortenString } from '../shorten-string';
@@ -9,8 +9,10 @@ import { ShortenString } from '../shorten-string';
 export interface CostRow {
   label: string;
   sats: number;
-  /** A short note after the amount, e.g. why change is zero. */
+  /** Why the amount is what it is (e.g. why change is zero), the label's title: every row stays one line. */
   note?: string;
+  /** The transaction's size in vbytes, on the row that is the transaction (the network fee). */
+  vsize?: number;
 }
 
 /**
@@ -59,7 +61,17 @@ export class CostLine {
     return v === null ? null : `${formatSats(v)}\u00a0vB`;
   });
 
-  money(sats: number): string {
-    return formatSatsWithUsd(sats, this.btcUsd());
+  satText(sats: number): string {
+    return formatSatAmount(sats);
+  }
+
+  /** "($0.78)" at the live rate; empty without one, never a guessed figure. */
+  fiatText(sats: number): string {
+    const fiat = formatFiatAmount(sats, this.btcUsd(), { currency: 'USD' });
+    return fiat === null ? '' : `(${fiat})`;
+  }
+
+  vbText(vsize: number): string {
+    return `${formatSats(vsize)}\u00a0vB`;
   }
 }

@@ -198,6 +198,7 @@ describe('Mint: the expert-required warning names its cause', () => {
     await m.connect(testWallet(), 'expert-required');
 
     expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
+    expect(text(m.q('mint-expert-list-line'))).toBe('No plain coin covers this. Pick one of the coins below to pay with it anyway, or send plain bitcoin to your payment address.');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe(
       'The coins that cover this carry assets we could not name. Pick one above only if you know what it ' +
         'holds, or send plain bitcoin to your wallet.',
@@ -222,6 +223,8 @@ describe('Mint: the expert-required warning names its cause', () => {
     await m.connect(testWallet(), 'expert-required');
 
     expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unknown-content');
+    // The SDK's muted line over the list (expertRequiredListLine).
+    expect(text(m.q('mint-expert-list-line'))).toBe('What these coins carry could not be checked. Check again, or pick one below to pay with it anyway.');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe("We couldn't check your coins for assets.");
     expect(text(m.q('mint-funding-retry-scan'))).toBe('Try again');
     expect(text(m.q('mint-funding-expert-required'))).toBe("We couldn't check your coins for assets. Try again");

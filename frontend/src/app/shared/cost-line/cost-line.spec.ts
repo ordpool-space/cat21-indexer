@@ -1,0 +1,55 @@
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { formatFiatAmount, formatSatAmount } from 'ordpool-sdk';
+
+import { PriceService } from '../price.service';
+import { CostLine, CostRow } from './cost-line';
+
+/**
+ * SEAM TEST, load-bearing: the ledger under "Details" (HQ FORM-CONCEPT.md
+ * "Cost line") is one table, label, sat, fiat and vB; the fiat column is the
+ * SDK's formatFiatAmount at the live rate in parentheses, empty without a
+ * rate, never guessed; vB only on the transaction's row. The SDK proves the
+ * formatter; only this consumer proves the column renders it.
+ */
+describe('CostLine: the ledger table', () => {
+  const ROWS: CostRow[] = [
+    { label: 'Network fee', sats: 765, vsize: 153 },
+    { label: 'Your new cat', sats: 546 },
+  ];
+
+  function render(btcUsd: number | null): HTMLElement {
+    TestBed.configureTestingModule({ providers: [{ provide: PriceService, useValue: { getBtcUsd: () => of(btcUsd) } }] });
+    const fixture = TestBed.createComponent(CostLine);
+    fixture.componentRef.setInput('totalSats', 1_311);
+    fixture.componentRef.setInput('vsize', 153);
+    fixture.componentRef.setInput('rows', ROWS);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const cells = (el: HTMLElement, testid: string) =>
+    [...el.querySelectorAll(`[data-testid="${testid}"]`)].map((n) => (n.textContent ?? '').trim());
+
+  it('with a live rate: sat, "(fiat)" and vB per row, the fiat cell exactly the SDK formatter', () => {
+    const el = render(65_000);
+    expect(cells(el, 'cost-ledger-sat')).toEqual(ROWS.map((r) => formatSatAmount(r.sats)));
+    expect(cells(el, 'cost-ledger-fiat')).toEqual(ROWS.map((r) => `(${formatFiatAmount(r.sats, 65_000, { currency: 'USD' })})`));
+    // 765 sat at $65 000 per BTC is $0.497, shown to the cent.
+    expect(cells(el, 'cost-ledger-fiat')[0]).toBe('($0.50)');
+    expect(cells(el, 'cost-ledger-vb')).toEqual(['153\u00a0vB', '']);
+    expect(el.querySelectorAll('.cost-row > th').length).toBe(2);
+  });
+
+  it('without a rate: the fiat column is empty, the sats stay', () => {
+    const el = render(null);
+    expect(cells(el, 'cost-ledger-fiat')).toEqual(['', '']);
+    expect(cells(el, 'cost-ledger-sat')).toEqual(['765\u00a0sat', '546\u00a0sat']);
+  });
+
+  it('the total line reads "You pay N sat ($x)" with the size beside it', () => {
+    const el = render(65_000);
+    expect(el.querySelector('[data-testid="cost-total"]')?.textContent?.trim()).toBe('1\u00a0311\u00a0sat ($0.85)');
+    expect(el.querySelector('[data-testid="cost-vsize"]')?.textContent?.trim()).toBe('153\u00a0vB');
+  });
+});

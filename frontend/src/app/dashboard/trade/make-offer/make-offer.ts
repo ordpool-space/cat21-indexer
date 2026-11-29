@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
   COIN_LIST_TITLE,
+  expertRequiredListLine,
   formatSatAmount,
   buildAcceptOfferQueryParams,
   CandidateFeeRow,
@@ -310,6 +311,8 @@ export class MakeOffer {
   readonly openCoinList = this.coinList.open;
   /** The coin list's title, the SDK's ("Pay from"). */
   readonly coinListTitle = COIN_LIST_TITLE;
+  /** The muted line over the list on expert-required, the SDK's words for why nothing is picked (expertRequiredListLine). */
+  readonly expertListLine = computed(() => expertRequiredListLine(this.buyerFundingRecommendation()));
 
   /**
    * The cost line: the buyer funds the price, the sats the cat sits on (they
@@ -326,7 +329,7 @@ export class MakeOffer {
       rows: [
         { label: 'Your price', sats: price },
         { label: "The cat's own sats, to the seller", sats: target.value },
-        { label: 'Network fee', sats: sim.feeSats },
+        { label: 'Network fee', sats: sim.feeSats, vsize: sim.vsize },
         { label: 'Change back to you', sats: sim.changeSats },
       ],
     };

@@ -164,7 +164,7 @@ async function expectWholeIdentifiers(page: Page, name: string, width: number): 
       range.selectNodeContents(el);
       return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
     };
-    const wrapped = [...document.querySelectorAll('.c21-form .short-id, .c21-form .cost-paid-from dt')]
+    const wrapped = [...document.querySelectorAll('.c21-form .short-id, .c21-form .cost-paid-from-label')]
       .filter((el) => el.getClientRects().length > 0 && lineCount(el) > 1)
       .map((el) => `"${(el.textContent ?? '').trim()}"`);
 

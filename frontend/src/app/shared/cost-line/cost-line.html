@@ -3,21 +3,33 @@
     <span class="cost-amount"><span class="cost-unit">{{ lead() }} <strong class="cost-total" data-testid="cost-total">{{ totalText() }}</strong></span>@if (vsizeText(); as size) {<span class="cost-vsize" data-testid="cost-vsize">{{ size }}</span>}</span>
     <span class="cost-details-label">Details</span>
   </summary>
-  <dl class="cost-rows">
-    @for (r of rows(); track r.label) {
-      <div class="cost-row">
-        <dt>{{ r.label }}</dt>
-        <dd>{{ money(r.sats) }}@if (r.note) {&ngsp;<small>{{ r.note }}</small>}</dd>
-      </div>
-    }
-    @if (paidFrom(); as coin) {
-      <div class="cost-row cost-paid-from">
-        <dt>Paid from</dt>
-        <dd>
-          <code class="short-id" data-testid="cost-paid-from" [title]="coin.txid + ':' + coin.vout">{{ coin.txid | shortenString }}:{{ coin.vout }}</code>
-          &ngsp;<button type="button" class="c21-link" (click)="change.emit()" data-testid="cost-change-coin">Change</button>
-        </dd>
-      </div>
-    }
-  </dl>
+  <!-- The ledger (HQ FORM-CONCEPT.md "Cost line"): one table, the columns
+       label, sat, fiat and vB, every row on one line. vB sits only on the
+       transaction's row and its column is hidden below 576 px, where the
+       cost line above carries the size. Fiat is empty without a live rate. -->
+  <table class="cost-rows" data-testid="cost-ledger">
+    <tbody>
+      @for (r of rows(); track r.label) {
+        <tr class="cost-row">
+          <th scope="row" [attr.title]="r.note ?? null">{{ r.label }}</th>
+          <td class="cost-sat" data-testid="cost-ledger-sat">{{ satText(r.sats) }}</td>
+          <td class="cost-fiat" data-testid="cost-ledger-fiat">{{ fiatText(r.sats) }}</td>
+          <td class="cost-vb" data-testid="cost-ledger-vb">{{ r.vsize != null ? vbText(r.vsize) : '' }}</td>
+        </tr>
+      }
+      @if (paidFrom(); as coin) {
+        <tr class="cost-paid-from">
+          <td colspan="4">
+            <span class="cost-paid-from-line">
+              <span class="cost-paid-from-label">Paid from</span>
+              <span class="cost-paid-from-coin">
+                <code class="short-id" data-testid="cost-paid-from" [title]="coin.txid + ':' + coin.vout">{{ coin.txid | shortenString }}:{{ coin.vout }}</code>
+                &ngsp;<button type="button" class="c21-link" (click)="change.emit()" data-testid="cost-change-coin">Change</button>
+              </span>
+            </span>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
 </details>

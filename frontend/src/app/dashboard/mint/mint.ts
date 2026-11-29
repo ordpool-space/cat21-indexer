@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
   COIN_LIST_TITLE,
+  expertRequiredListLine,
   formatSatAmount,
   AUTO_SCAN_MAX_VALUE_SAT,
   CandidateFeeRow,
@@ -347,6 +348,8 @@ export class Mint {
   readonly openCoinList = this.coinList.open;
   /** The coin list's title, the SDK's ("Pay from"). */
   readonly coinListTitle = COIN_LIST_TITLE;
+  /** The muted line over the list on expert-required, the SDK's words for why nothing is picked (expertRequiredListLine). */
+  readonly expertListLine = computed(() => expertRequiredListLine(this.fundingRecommendation()));
 
   /**
    * The cost line (HQ FORM-CONCEPT.md "Cost line"): what leaves the payment
@@ -364,7 +367,7 @@ export class Mint {
       // The size the SDK simulated for this coin; never estimated here.
       vsize: sel.simulation.vsize,
       rows: [
-        { label: 'Network fee', sats: fee },
+        { label: 'Network fee', sats: fee, vsize: sel.simulation.vsize },
         { label: 'Your new cat', sats: cat },
         { label: 'Change back to you', sats: change, note: change === 0 ? 'too small to return, goes to the fee' : undefined },
       ],

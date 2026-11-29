@@ -175,6 +175,9 @@
       <section class="c21-group" data-testid="make-offer-funding-picker-section" aria-labelledby="make-offer-coin-list-title">
         <div class="c21-group" data-testid="make-offer-coin-list">
           <h2 class="c21-list-title" id="make-offer-coin-list-title">{{ coinListTitle }}</h2>
+          @if (expertListLine(); as line) {
+            <p class="c21-hint" data-testid="make-offer-expert-list-line">{{ line }}</p>
+          }
           <app-utxo-picker
             [utxos]="fundingUtxos()"
             [selected]="resolvedFundingUtxo()"
