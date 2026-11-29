@@ -129,6 +129,18 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
         if ((cell.textContent ?? '').trim() !== '') check(`lines of ${describe(cell)}`, 1, lineCount(cell));
       }
     }
+    // The ledger's text, not only its boxes: the rightmost glyph of the
+    // ledger ends on the column's right edge. An empty column (fiat without a
+    // live rate) still keeps its padding, so its box reaches the edge while
+    // the numbers before it stop short; only the text shows that.
+    let textRight = -Infinity;
+    for (const cell of all('.cost-row > td')) {
+      if ((cell.textContent ?? '').trim() === '') continue;
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      textRight = Math.max(textRight, range.getBoundingClientRect().right);
+    }
+    if (textRight > -Infinity) check('right of the ledger\'s rightmost text', box.right, textRight);
 
     // The last fee segment ends on the bar's inner edge: segments wider than
     // the bar spill past its frame while the bar's own box stays inside.
