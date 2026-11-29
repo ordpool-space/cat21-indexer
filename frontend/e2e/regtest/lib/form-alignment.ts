@@ -181,6 +181,44 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
   });
 }
 
+/** The ledger's "Paid from" row, measured: see measurePaidFrom. */
+export interface PaidFromMeasure {
+  /** Lines the row takes: 1 with the coin beside the label, 2 with it under the label. */
+  lines: number;
+  /** Lines the unit of outpoint and "Change" takes: 1, or "Change" wrapped on its own. */
+  coinLines: number;
+  /** The column's right edge and the right edge of "Change", in px. */
+  columnRight: number;
+  changeRight: number;
+}
+
+/**
+ * The ledger's "Paid from" row (FORM-CONCEPT "One left edge", ca79d38): one
+ * line where the column holds the label, the outpoint and "Change" side by
+ * side; otherwise outpoint and "Change" move under the label as a unit, flush
+ * right. Null when the ledger is closed or shows no coin.
+ */
+export async function measurePaidFrom(page: Page): Promise<PaidFromMeasure | null> {
+  return page.evaluate(() => {
+    const form = document.querySelector('.c21-form');
+    const line = form?.querySelector('.cost-paid-from-line');
+    const coin = line?.querySelector('.cost-paid-from-coin');
+    const change = line?.querySelector('[data-testid="cost-change-coin"]');
+    if (!form || !line || !coin || !change || line.getBoundingClientRect().height === 0) return null;
+    const lines = (el: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    };
+    return {
+      lines: lines(line),
+      coinLines: lines(coin),
+      columnRight: form.getBoundingClientRect().right,
+      changeRight: change.getBoundingClientRect().right,
+    };
+  });
+}
+
 /**
  * The connect dialog's rows (HQ FORM-CONCEPT.md "The connect dialog"): every
  * row one height, every row button one width and one right edge, logos and

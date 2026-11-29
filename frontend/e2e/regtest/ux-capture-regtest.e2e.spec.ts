@@ -42,7 +42,7 @@ import {
 } from 'ordpool-sdk/e2e';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
-import { AlignmentReport, measureDialogAlignment, measureFormAlignment } from './lib/form-alignment';
+import { AlignmentReport, measureDialogAlignment, measureFormAlignment, measurePaidFrom } from './lib/form-alignment';
 import { openCoinList } from './lib/open-coin-list';
 
 /**
@@ -143,6 +143,23 @@ async function expectNoSidewaysScroll(page: Page, name: string): Promise<void> {
  * two gap tokens (HQ FORM-CONCEPT.md "One family, one kit"). Soft, like the
  * sideways-scroll check, so one run reports every state that is off the line.
  */
+/**
+ * The ledger's "Paid from" row (FORM-CONCEPT "One left edge", ca79d38): one
+ * line at 1280 px; at 390 and 320 px the outpoint and "Change" move under the
+ * label as one unit, so exactly two lines. At every width "Change" ends on the
+ * column's right edge and never wraps away from the outpoint. Nothing to check
+ * while the ledger is closed.
+ */
+const PAID_FROM_LINES: Record<number, number> = { 1280: 1, 390: 2, 320: 2 };
+
+async function expectPaidFrom(page: Page, name: string, width: number): Promise<void> {
+  const m = await measurePaidFrom(page);
+  if (!m) return;
+  expect.soft(m.lines, `${name} at ${width} px: "Paid from" takes ${m.lines} lines`).toBe(PAID_FROM_LINES[width]);
+  expect.soft(m.coinLines, `${name} at ${width} px: outpoint and "Change" break apart`).toBe(1);
+  expect.soft(Math.abs(m.changeRight - m.columnRight), `${name} at ${width} px: "Change" ends at ${m.changeRight}, the column at ${m.columnRight}`).toBeLessThanOrEqual(0.5);
+}
+
 async function expectAligned(page: Page, name: string, width: number, kind: 'form' | 'dialog'): Promise<void> {
   const report: AlignmentReport = kind === 'form' ? await measureFormAlignment(page) : await measureDialogAlignment(page);
   expect.soft(report.measured, `${name} at ${width} px: the alignment check measured too few pieces to mean anything`).toBeGreaterThanOrEqual(8);
@@ -209,12 +226,18 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     if (vp.width === 390) await expectNoSidewaysScroll(page, name);
     if (opts.align) await expectAligned(page, name, vp.width, opts.align);
     if (opts.align === 'form') await expectWholeIdentifiers(page, name, vp.width);
+    if (opts.align === 'form') await expectPaidFrom(page, name, vp.width);
     if (opts.focus) await opts.focus.scrollIntoViewIfNeeded();
     else await page.evaluate(() => window.scrollTo(0, 0));
     // The resting state: no element keeps the focus the lane's own typing left.
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
     await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}.png`) });
     if (opts.full) await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}-full.png`), fullPage: true });
+  }
+  // The narrowest phone: checked, not photographed.
+  if (opts.align === 'form') {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expectPaidFrom(page, name, 320);
   }
   await page.setViewportSize(VIEWPORTS[0]);
   await page.evaluate(() => {
