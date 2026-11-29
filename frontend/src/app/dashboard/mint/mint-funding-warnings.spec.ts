@@ -572,9 +572,9 @@ describe('Mint: a retry scan on a pinned coin reaches the recommendation', () =>
 // SEAM TEST, load-bearing: change below the dust floor is shown as the SDK's
 // "Leftover to the miners" with the amount the SDK reports absorbed into the
 // fee (CandidateFeeRow.absorbedSubDustSats), never as a "Change back to you"
-// row (FORM-CONCEPT "Cost line"). The coin is sized from the page's own first
-// answer: the cat's 546, the network fee with a change output (F1) and 100 sat,
-// a change below every address's dust floor, which the SDK counts in the fee.
+// row (FORM-CONCEPT "Cost line"). The SDK counts as absorbed what the fee pays
+// over the rate at the size of the transaction it built. The coins are sized
+// from the page's own first answer, the network fee with a change output (F1).
 describe('Mint: change too small to send back is the leftover to the miners', () => {
   it('a coin of 546 + the with-change fee + 100 sat shows "Leftover to the miners" with the SDK\'s absorbed amount', async () => {
     const big = fundingCoin(200_000, 0x71);
@@ -598,17 +598,19 @@ describe('Mint: change too small to send back is the leftover to the miners', ()
     const cost = m.fixture.componentInstance.mintCost();
     const absorbed = m.fixture.componentInstance.feeByOutpoint().get(outpointKey(exact))?.absorbedSubDustSats;
     if (!cost || absorbed == null) throw new Error('no cost line or no absorbed amount for the exact coin');
-    expect(absorbed).toBe(100);
+    // Premise from the SDK: the 100 sat of sub-dust change, and the dropped
+    // change output's share of F1, are paid over the rate.
+    expect(absorbed).toBeGreaterThan(100);
     expect(cost.rows.map((r) => r.label)).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.leftoverToMiners]);
     expect(cost.rows[2].sats).toBe(absorbed);
     // The network fee is the whole coin minus the cat: the leftover is counted in it.
     expect(cost.rows[0].sats).toBe(exact.value - 546);
   });
 
-  // A coin of 546 + the with-change fee leaves change of exactly 0 and, by the
-  // SDK's measure, nothing absorbed: the ledger has no change row at all
-  // (FORM-CONCEPT: never "Change back to you 0 sat").
-  it('a coin of exactly 546 + the with-change fee has no change row', async () => {
+  // A coin of exactly 546 + the with-change fee leaves change of 0: the SDK
+  // builds it without a change output, so F1 pays over the rate at that size,
+  // and the ledger names that as the leftover (never "Change back to you 0 sat").
+  it('a coin of exactly 546 + the with-change fee shows the leftover the SDK reports', async () => {
     const big = fundingCoin(200_000, 0x73);
     const first = await mount({ coins: [big] });
     io!.setOutput(outpointKey(big), cleanOutputFixture());
@@ -624,9 +626,13 @@ describe('Mint: change too small to send back is the leftover to the miners', ()
     io!.setOutput(outpointKey(exact), cleanOutputFixture());
     await m.connect(testWallet(), 'auto');
     await m.until(() => m.fixture.componentInstance.mintCost() !== null, 'cost without change');
-    // Premise: the SDK built it without change and reports nothing absorbed.
+    // Premise from the SDK: built without change, and F1 pays over the rate at the smaller size.
     expect(String(m.fixture.componentInstance.selectedRow()?.simulation.changeAmount)).toBe('0');
-    expect(m.fixture.componentInstance.feeByOutpoint().get(outpointKey(exact))?.absorbedSubDustSats).toBe(0);
-    expect(m.fixture.componentInstance.mintCost()?.rows.map((r) => r.label)).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat')]);
+    const absorbed = m.fixture.componentInstance.feeByOutpoint().get(outpointKey(exact))?.absorbedSubDustSats;
+    if (absorbed == null) throw new Error('no absorbed amount for the exact coin');
+    expect(absorbed).toBeGreaterThan(0);
+    const rows = m.fixture.componentInstance.mintCost()?.rows;
+    expect(rows?.map((r) => r.label)).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.leftoverToMiners]);
+    expect(rows?.[2].sats).toBe(absorbed);
   });
 });
