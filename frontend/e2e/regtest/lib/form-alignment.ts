@@ -185,6 +185,10 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
     }
     if (textRight > -Infinity) check('right of the ledger\'s rightmost text', box.right, textRight);
 
+    // The transaction size beside the total ends on the column's right edge,
+    // on the total's line or moved under it as a unit (FORM-CONCEPT point 4).
+    for (const size of all('.cost-vsize')) check(`right of ${describe(size)}`, box.right, size.getBoundingClientRect().right);
+
     // The last fee segment of each row ends on the bar's inner edge: segments
     // wider than the bar spill past its frame while the bar's own box stays
     // inside. One row on a wide column, two rows of two on a narrow phone.

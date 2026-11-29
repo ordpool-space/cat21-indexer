@@ -132,10 +132,14 @@ export class CostLine {
     return formatSatAmount(sats);
   }
 
-  /** "($0.78)" at the live rate; empty without one, never a guessed figure. */
+  /**
+   * A ledger row's fiat amount at the live rate, "$0.78", exactly the SDK's
+   * formatFiatAmount: no parentheses in the ledger, only in the cost line'"'"'s
+   * inline "N sat ($x)" (FORM-CONCEPT after 795434a). Empty without a rate,
+   * never a guessed figure.
+   */
   fiatText(sats: number): string {
-    const fiat = formatFiatAmount(sats, this.btcUsd(), { currency: 'USD' });
-    return fiat === null ? '' : `(${fiat})`;
+    return formatFiatAmount(sats, this.btcUsd(), { currency: 'USD' }) ?? '';
   }
 
   vbText(vsize: number): string {

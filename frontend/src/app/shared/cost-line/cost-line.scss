@@ -54,6 +54,9 @@
 .cost-vsize {
   color: var(--c21-muted);
   font-size: var(--c21-fs-small);
+  // On the right edge whether it shares the total's line or moves under it
+  // (FORM-CONCEPT point 4): a lone item on a wrapped flex line would start left.
+  margin-left: auto;
 }
 
 .cost-details-label {

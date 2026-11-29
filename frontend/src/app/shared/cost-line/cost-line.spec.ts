@@ -32,12 +32,12 @@ describe('CostLine: the ledger table', () => {
   const cells = (el: HTMLElement, testid: string) =>
     [...el.querySelectorAll(`[data-testid="${testid}"]`)].map((n) => (n.textContent ?? '').trim());
 
-  it('with a live rate: sat, "(fiat)" and vB per row, the fiat cell exactly the SDK formatter', () => {
+  it('with a live rate: sat, fiat and vB per row, the fiat cell exactly the SDK formatter, no parentheses', () => {
     const el = render(65_000);
     expect(cells(el, 'cost-ledger-sat')).toEqual(ROWS.map((r) => formatSatAmount(r.sats)));
-    expect(cells(el, 'cost-ledger-fiat')).toEqual(ROWS.map((r) => `(${formatFiatAmount(r.sats, 65_000, { currency: 'USD' })})`));
-    // 765 sat at $65 000 per BTC is $0.497, shown to the cent.
-    expect(cells(el, 'cost-ledger-fiat')[0]).toBe('($0.50)');
+    expect(cells(el, 'cost-ledger-fiat')).toEqual(ROWS.map((r) => formatFiatAmount(r.sats, 65_000, { currency: 'USD' })));
+    // 765 sat at $65 000 per BTC is $0.497, shown to the cent; parentheses only in the cost line.
+    expect(cells(el, 'cost-ledger-fiat')[0]).toBe('$0.50');
     expect(cells(el, 'cost-ledger-vb')).toEqual(['153\u00a0vB', '']);
     expect(el.querySelectorAll('.cost-row > th').length).toBe(2);
   });
