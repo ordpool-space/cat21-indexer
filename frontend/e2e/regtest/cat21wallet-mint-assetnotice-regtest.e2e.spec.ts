@@ -291,7 +291,7 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   await page.setViewportSize({ width: 390, height: 844 });
   await expectSingleLine(source, `${asset}: the summary's source outpoint at 390 px`);
   if (asset === 'inscription') {
-    await expectSingleLine(notice.getByTestId('mint-asset-notice-inscription'), 'the notice inscription id at 390 px');
+    await expectSingleLine(notice.getByTestId('mint-asset-notice-inscription').locator('.short-id'), 'the notice inscription id at 390 px');
   }
   await notice.scrollIntoViewIfNeeded();
   await shot(page, `${asset}-notice-390`);

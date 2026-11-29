@@ -523,6 +523,9 @@ a.btn {
   border: 2px solid var(--c21-ink);
   padding: 0.75rem 0.9rem;
   display: grid;
+  // One column no wider than the box: an unbreakable line wraps or ends at
+  // the box, it never widens the page.
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--c21-gap-sm);
 
   p { margin: 0; }

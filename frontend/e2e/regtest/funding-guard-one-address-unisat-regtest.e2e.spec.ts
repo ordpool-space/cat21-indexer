@@ -144,7 +144,7 @@ async function assertOneAddressBlock(
   await expect(
     inscription,
     `${opts.prefix}: the warning must name the seeded inscription ${opts.inscriptionId}, shortened`,
-  ).toHaveText(shortId(opts.inscriptionId));
+  ).toHaveText(`Inscription ${shortId(opts.inscriptionId)}`);
   await expect(inscription).toHaveAttribute('title', opts.inscriptionId);
   const warningBox = await warning.boundingBox();
   const ctaBox = await cta.boundingBox();
@@ -170,7 +170,7 @@ async function assertOneAddressBlock(
   // On a phone the shortened ids stay on one line.
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expectSingleLine(inscription, `${opts.prefix}: the warning's inscription id at 390 px`);
+  await expectSingleLine(inscription.locator('.short-id'), `${opts.prefix}: the warning's inscription id at 390 px`);
   await expectSingleLine(row.getByTestId('utxo-outpoint').locator('.short-id'), `${opts.prefix}: the picker row's outpoint at 390 px`);
   await warning.scrollIntoViewIfNeeded();
   await shot(page, `${opts.prefix}-04-warning-390`, false);

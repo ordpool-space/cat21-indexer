@@ -205,7 +205,7 @@ test('funding-safety guard refuses an inscribed coin as a mint fee (real ord, no
   // coin's rare sat. That red is the guard's proof.
   await expect(notice).toContainText('Inscription');
   const inscriptionLink = notice.getByTestId('mint-asset-notice-inscription');
-  await expect(inscriptionLink).toHaveText(shortId(inscribed.inscriptionId));
+  await expect(inscriptionLink).toHaveText(`Inscription ${shortId(inscribed.inscriptionId)}`);
   await expect(inscriptionLink).toHaveAttribute('title', inscribed.inscriptionId);
 
 });

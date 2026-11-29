@@ -3,6 +3,11 @@
 }
 
 .asset-lines {
+  // The small size, as the same lines on a coin card: "Inscription <8…8>" is
+  // one unbreakable unit (the SDK joins it with a no-break space) and must fit
+  // the notice at 390 px.
+  font-size: var(--c21-fs-small);
+  min-width: 0;
   list-style: none;
   margin: 0;
   padding: 0;
