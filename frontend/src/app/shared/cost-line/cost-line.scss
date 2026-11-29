@@ -86,9 +86,21 @@
   .cost-row-sub > th { padding-left: var(--c21-gap-sm); }
   .cost-row-sub > td { color: var(--c21-muted); }
 
-  // A phone: the cost line above carries the size, so the vB column goes.
+  // The fiat amount has its own column on a wide screen; the line under the
+  // sat amount is for a phone only.
+  .cost-fiat-under { display: none; }
+
+  // A phone: the cost line above carries the size, so the vB column goes; the
+  // fiat amount moves under the sat amount in the same cell, right-aligned,
+  // small and muted (FORM-CONCEPT cb61a73). Side by side, sat and fiat ran
+  // 30 px past a 320 px column at today's rate.
   @media (max-width: 575.98px) {
-    .cost-vb { display: none; }
+    .cost-vb, .cost-fiat { display: none; }
+    .cost-fiat-under {
+      display: block;
+      font-size: var(--c21-fs-small);
+      color: var(--c21-muted);
+    }
   }
 }
 

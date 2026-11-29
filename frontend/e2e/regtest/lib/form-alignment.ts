@@ -158,7 +158,15 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       if (label) check(`words broken inside ${describe(label)}: ${wordsBroken(label).join(', ')}`, 0, wordsBroken(label).length);
       for (const cell of cells) {
         if (cell === label || (cell.textContent ?? '').trim() === '') continue;
-        check(`lines of ${describe(cell)}`, 1, lineCount(cell));
+        // Each amount on one line: the cell itself, or each of its amount
+        // lines where a phone stacks the fiat amount under the sat amount.
+        const parts = [...cell.querySelectorAll('.cost-amount-line')].filter(visible);
+        for (const part of parts.length > 0 ? parts : [cell]) check(`lines of ${describe(part)}`, 1, lineCount(part));
+        // The stacked fiat amount: under the sat amount, right-aligned with it.
+        if (parts.length === 2) {
+          check(`right of ${describe(parts[1])} (under the sat amount)`, parts[0].getBoundingClientRect().right, parts[1].getBoundingClientRect().right);
+          check(`${describe(parts[1])} below the sat amount`, 1, parts[1].getBoundingClientRect().top >= parts[0].getBoundingClientRect().bottom - 0.5 ? 1 : 0);
+        }
         const amount = firstLine(cell);
         // On the label's first line: the two line boxes overlap vertically.
         if (labelLine && amount) check(`${describe(cell)} on the first line of its label`, 1, amount.top < labelLine.bottom && amount.bottom > labelLine.top ? 1 : 0);

@@ -42,11 +42,18 @@ describe('CostLine: the ledger table', () => {
     expect(el.querySelectorAll('.cost-row > th').length).toBe(2);
   });
 
+  it('with a live rate: each sat cell also carries its fiat amount, the line a phone shows under the sat amount', () => {
+    const el = render(65_000);
+    expect(cells(el, 'cost-ledger-fiat-under')).toEqual(cells(el, 'cost-ledger-fiat'));
+    expect([...el.querySelectorAll('.cost-sat')].map((td) => td.querySelector('[data-testid="cost-ledger-fiat-under"]') !== null)).toEqual([true, true]);
+  });
+
   it('without a rate: no fiat column at all, each row is label, sat and vB', () => {
     const el = render(null);
     const columns = [...el.querySelectorAll('.cost-row')].map((row) => [...row.children].map((c) => c.className));
     expect(columns).toEqual([['', 'cost-sat', 'cost-vb'], ['', 'cost-sat', 'cost-vb']]);
     expect(cells(el, 'cost-ledger-sat')).toEqual(['765\u00a0sat', '546\u00a0sat']);
+    expect(el.querySelectorAll('[data-testid="cost-ledger-fiat-under"]').length).toBe(0);
   });
 
   it('a sub-row renders indented under its row: class cost-row-sub, label one small gap further in', () => {
