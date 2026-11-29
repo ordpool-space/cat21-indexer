@@ -13,39 +13,49 @@ export interface CostRow {
   note?: string;
   /** The transaction's size in vbytes, on the row that is the transaction (the network fee). */
   vsize?: number;
+  /**
+   * A part of the row above it, shown indented, small and muted, and never
+   * added to the total ("Leftover to the miners" under the fee that contains it).
+   */
+  sub?: true;
+  /** What comes back to the person ("Change back to you", "Cat’s sats back to you"): not part of the total. */
+  back?: true;
 }
 
 /**
- * The ledger row for what is left of the funding coin, if anything: "Leftover
- * to the miners" with the amount the SDK reports as absorbed into the fee
- * (change below the dust floor, counted in the network fee row above it);
- * otherwise "Change back to you" with the change; no row when the change is 0
- * and nothing was absorbed (FORM-CONCEPT: no "Change back to you 0 sat"). The
- * SDK's candidate fee row for the coin being spent decides; nothing is
- * derived here. Spread into the rows: zero or one entry.
+ * What is left of the funding coin, split by where it goes in the ledger:
+ * `leftover` is "Leftover to the miners" with the amount the SDK reports as
+ * absorbed (what the fee pays over the chosen rate), a sub-row placed directly
+ * under the fee row that already contains it (FORM-CONCEPT afbbcac); `change`
+ * is "Change back to you" with the change, or nothing when the change is 0 (no
+ * "Change back to you 0 sat"). The SDK's candidate fee row for the coin being
+ * spent decides; nothing is derived here.
  */
-export function ledgerChangeRows(changeSats: number, fundingFee: Pick<CandidateFeeRow, 'absorbedSubDustSats'> | undefined): CostRow[] {
+export function ledgerRemainder(
+  changeSats: number,
+  fundingFee: Pick<CandidateFeeRow, 'absorbedSubDustSats'> | undefined,
+): { leftover: CostRow[]; change: CostRow[] } {
   const absorbed = fundingFee?.absorbedSubDustSats ?? null;
-  if (absorbed !== null && absorbed > 0) return [{ label: LEDGER_LABELS.leftoverToMiners, sats: absorbed }];
-  return changeSats > 0 ? [{ label: LEDGER_LABELS.change, sats: changeSats }] : [];
+  return {
+    leftover: absorbed !== null && absorbed > 0 ? [{ label: LEDGER_LABELS.leftoverToMiners, sats: absorbed, sub: true }] : [],
+    change: changeSats > 0 ? [{ label: LEDGER_LABELS.change, sats: changeSats, back: true }] : [],
+  };
 }
 
 /**
  * The rows a single transaction adds to the ledger: its network fee with its
- * size, then the change or the leftover of the coin it spends (ledgerChangeRows),
- * read from the page's per-coin fee rows (the SDK's candidateFees) for the
- * funding coin. Shared by every form whose SDK simulation reports fee, size
- * and change as numbers (transfer, make-offer).
+ * size, the leftover under it, then the change (ledgerRemainder), read from
+ * the page's per-coin fee rows (the SDK's candidateFees) for the funding coin.
+ * Shared by every form whose SDK simulation reports fee, size and change as
+ * numbers (transfer, make-offer).
  */
 export function transactionRows(
   sim: { feeSats: number; vsize: number; changeSats: number },
   feeByOutpoint: ReadonlyMap<string, Pick<CandidateFeeRow, 'absorbedSubDustSats'>>,
   funding: { txid: string; vout: number } | null,
 ): CostRow[] {
-  return [
-    { label: LEDGER_LABELS.networkFee, sats: sim.feeSats, vsize: sim.vsize },
-    ...ledgerChangeRows(sim.changeSats, funding ? feeByOutpoint.get(outpointKey(funding)) : undefined),
-  ];
+  const { leftover, change } = ledgerRemainder(sim.changeSats, funding ? feeByOutpoint.get(outpointKey(funding)) : undefined);
+  return [{ label: LEDGER_LABELS.networkFee, sats: sim.feeSats, vsize: sim.vsize }, ...leftover, ...change];
 }
 
 /**

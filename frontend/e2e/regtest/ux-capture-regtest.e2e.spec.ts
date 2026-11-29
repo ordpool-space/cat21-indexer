@@ -41,6 +41,7 @@ import {
   waitForOrdSync,
   seedRuneCoin,
   getStockOrdOutput,
+  rpcRawTransaction,
 } from 'ordpool-sdk/e2e';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
@@ -887,6 +888,45 @@ test('long rune names: the coin cards keep them inside the column at every width
       .map((li) => `${(li.textContent ?? '').trim()} (${li.scrollWidth} > ${li.clientWidth})`));
     expect.soft(overflowing, `asset lines wider than their box at ${width} px`).toEqual([]);
   }
+  await mint.close();
+});
+
+/**
+ * "Leftover to the miners" as the one indented sub-row of the ledger
+ * (FORM-CONCEPT afbbcac). The lane reads the fee with a change output (F1)
+ * from the page's own ledger, sends a clean coin of exactly 546 + F1 sat, and
+ * picks it: after F1 nothing is left for change, the SDK builds the mint
+ * without a change output and reports what the fee pays over the rate, which
+ * the ledger shows under the fee row. capture() checks the indent at every
+ * width (measureFormAlignment: the sub-row label starts one small gap in).
+ */
+test('leftover to the miners: an indented sub-row under the network fee', async () => {
+  const first = await openMint();
+  await openCoinList(first, 'mint-expert');
+  const feeCell = first.getByTestId('cost-ledger-sat').first();
+  await expect(feeCell).toHaveText(/^\d[\d\u00a0]*\u00a0sat$/);
+  const feeWithChange = Number(((await feeCell.textContent()) ?? '').replace(/\D/g, ''));
+  expect(feeWithChange, 'the fee with a change output, read from the ledger').toBeGreaterThan(0);
+  await first.close();
+
+  const sats = 546 + feeWithChange;
+  const txid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', paymentAddress, (sats / 1e8).toFixed(8)).trim();
+  await settleChain();
+  const out = rpcRawTransaction(txid).vout.find((o) => Math.round(o.value * 1e8) === sats);
+  if (!out) throw new Error(`no ${sats} sat output in ${txid}`);
+
+  const mint = await openMint();
+  const list = await openCoinList(mint, 'mint-expert');
+  await list.getByTestId(`utxo-pick-${txid}`).check();
+  const leftover = mint.locator('.cost-row-sub');
+  await expect(leftover).toHaveCount(1);
+  // The ledger open, so the alignment check measures the sub-row, not an empty set.
+  if ((await mint.locator('details.cost-line').getAttribute('open')) === null) await mint.locator('.cost-summary').click();
+  await expect(leftover).toBeVisible();
+  await expect(leftover.locator('th')).toHaveText('Leftover to the miners');
+  // Directly under the fee row it is part of.
+  await expect(mint.locator('.cost-row').nth(1)).toHaveClass(/cost-row-sub/);
+  await capture(mint, 'mint-leftover-subrow', { focus: mint.getByTestId('mint-summary-section'), align: 'form' });
   await mint.close();
 });
 

@@ -81,6 +81,11 @@
   td { text-align: right; padding-left: var(--c21-gap-sm); }
   .cost-fiat, .cost-vb { color: var(--c21-muted); }
 
+  // A part of the row above (the leftover under the fee): the one indent of
+  // the form, one small gap in, and muted like the other secondary text.
+  .cost-row-sub > th { padding-left: var(--c21-gap-sm); }
+  .cost-row-sub > td { color: var(--c21-muted); }
+
   // A phone: the cost line above carries the size, so the vB column goes.
   @media (max-width: 575.98px) {
     .cost-vb { display: none; }

@@ -3,7 +3,7 @@ import { of } from 'rxjs';
 import { formatFiatAmount, formatSatAmount, LEDGER_LABELS } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
-import { CostLine, CostRow, ledgerChangeRows, transactionRows } from './cost-line';
+import { CostLine, CostRow, ledgerRemainder, transactionRows } from './cost-line';
 
 /**
  * SEAM TEST, load-bearing: the ledger under "Details" (HQ FORM-CONCEPT.md
@@ -49,6 +49,21 @@ describe('CostLine: the ledger table', () => {
     expect(cells(el, 'cost-ledger-sat')).toEqual(['765\u00a0sat', '546\u00a0sat']);
   });
 
+  it('a sub-row renders indented under its row: class cost-row-sub, label one small gap further in', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: PriceService, useValue: { getBtcUsd: () => of(null) } }] });
+    const fixture = TestBed.createComponent(CostLine);
+    fixture.componentRef.setInput('totalSats', 852);
+    fixture.componentRef.setInput('rows', [
+      { label: LEDGER_LABELS.networkFee, sats: 306, vsize: 122 },
+      { label: LEDGER_LABELS.leftoverToMiners, sats: 61, sub: true },
+      { label: LEDGER_LABELS.newAsset('cat'), sats: 546 },
+    ]);
+    fixture.detectChanges();
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.cost-row')];
+    expect(rows.map((r) => r.classList.contains('cost-row-sub'))).toEqual([false, true, false]);
+    expect(rows[1].querySelector('th')?.textContent?.trim()).toBe(LEDGER_LABELS.leftoverToMiners);
+  });
+
   it('rows without a transaction size (a sale): no vB column at all', () => {
     TestBed.configureTestingModule({ providers: [{ provide: PriceService, useValue: { getBtcUsd: () => of(null) } }] });
     const fixture = TestBed.createComponent(CostLine);
@@ -66,17 +81,17 @@ describe('CostLine: the ledger table', () => {
   });
 });
 
-describe('ledgerChangeRows: change back, the leftover the SDK absorbed into the fee, or nothing', () => {
-  it('a positive absorbedSubDustSats is "Leftover to the miners" with that amount', () => {
-    expect(ledgerChangeRows(0, { absorbedSubDustSats: 154 })).toEqual([{ label: LEDGER_LABELS.leftoverToMiners, sats: 154 }]);
+describe('ledgerRemainder: the leftover under the fee, the change back, or nothing', () => {
+  it('a positive absorbedSubDustSats is "Leftover to the miners", a sub-row, and no change', () => {
+    expect(ledgerRemainder(0, { absorbedSubDustSats: 154 })).toEqual({ leftover: [{ label: LEDGER_LABELS.leftoverToMiners, sats: 154, sub: true }], change: [] });
   });
-  it('change without absorbed sats is "Change back to you" with the change', () => {
-    expect(ledgerChangeRows(198_689, { absorbedSubDustSats: 0 })).toEqual([{ label: LEDGER_LABELS.change, sats: 198_689 }]);
-    expect(ledgerChangeRows(5_000, undefined)).toEqual([{ label: LEDGER_LABELS.change, sats: 5_000 }]);
+  it('change without absorbed sats is "Change back to you", which comes back and is not paid', () => {
+    expect(ledgerRemainder(198_689, { absorbedSubDustSats: 0 })).toEqual({ leftover: [], change: [{ label: LEDGER_LABELS.change, sats: 198_689, back: true }] });
+    expect(ledgerRemainder(5_000, undefined)).toEqual({ leftover: [], change: [{ label: LEDGER_LABELS.change, sats: 5_000, back: true }] });
   });
   it('change of 0 with nothing absorbed (or the fold unknown) is no row at all', () => {
-    expect(ledgerChangeRows(0, { absorbedSubDustSats: 0 })).toEqual([]);
-    expect(ledgerChangeRows(0, { absorbedSubDustSats: null })).toEqual([]);
+    expect(ledgerRemainder(0, { absorbedSubDustSats: 0 })).toEqual({ leftover: [], change: [] });
+    expect(ledgerRemainder(0, { absorbedSubDustSats: null })).toEqual({ leftover: [], change: [] });
   });
 });
 
@@ -86,13 +101,13 @@ describe('transactionRows: a transaction\'s fee with its size, then what is left
   it('reads the funding coin\'s fee row: fee and size, then the leftover', () => {
     expect(transactionRows({ feeSats: 306, vsize: 122, changeSats: 0 }, fees, coin)).toEqual([
       { label: LEDGER_LABELS.networkFee, sats: 306, vsize: 122 },
-      { label: LEDGER_LABELS.leftoverToMiners, sats: 61 },
+      { label: LEDGER_LABELS.leftoverToMiners, sats: 61, sub: true },
     ]);
   });
   it('without a funding coin: fee and size, then the change', () => {
     expect(transactionRows({ feeSats: 765, vsize: 153, changeSats: 5_000 }, fees, null)).toEqual([
       { label: LEDGER_LABELS.networkFee, sats: 765, vsize: 153 },
-      { label: LEDGER_LABELS.change, sats: 5_000 },
+      { label: LEDGER_LABELS.change, sats: 5_000, back: true },
     ]);
   });
 });

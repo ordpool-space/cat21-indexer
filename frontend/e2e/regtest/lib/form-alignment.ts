@@ -88,7 +88,7 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       '[data-testid="fees-picker"], .fee-field',
       '.cost-line',
       '.cost-details-label',
-      '.cost-row > th, .cost-paid-from-label',
+      '.cost-row:not(.cost-row-sub) > th, .cost-paid-from-label',
       '.coin-list-panel > summary',
       '.coin-list > .coin-card',
       '.c21-notice',
@@ -102,6 +102,10 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
         if (el.matches(TEXT) && !el.matches('.fee-field')) check(`text start of ${describe(el)}`, box.left, textLeft(el));
       }
     }
+
+    // The one indent of the form: a ledger sub-row's label starts one small
+    // gap in (FORM-CONCEPT "One left edge").
+    for (const th of all('.cost-row-sub > th')) check(`text start of ${describe(th)} (sub-row)`, box.left + gapSm, textLeft(th));
 
     const RIGHT = [
       '.c21-field > input, .c21-field > select, .c21-field > textarea, .c21-field > .c21-input-row',

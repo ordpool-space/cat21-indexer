@@ -601,10 +601,14 @@ describe('Mint: change too small to send back is the leftover to the miners', ()
     // Premise from the SDK: the 100 sat of sub-dust change, and the dropped
     // change output's share of F1, are paid over the rate.
     expect(absorbed).toBeGreaterThan(100);
-    expect(cost.rows.map((r) => r.label)).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.leftoverToMiners]);
-    expect(cost.rows[2].sats).toBe(absorbed);
+    // The leftover is a sub-row directly under the fee that contains it.
+    expect(cost.rows.map((r) => [r.label, r.sub ?? false])).toEqual([
+      [LEDGER_LABELS.networkFee, false], [LEDGER_LABELS.leftoverToMiners, true], [LEDGER_LABELS.newAsset('cat'), false]]);
+    expect(cost.rows[1].sats).toBe(absorbed);
     // The network fee is the whole coin minus the cat: the leftover is counted in it.
     expect(cost.rows[0].sats).toBe(exact.value - 546);
+    // The rows the person pays add up to "You pay"; the sub-row is not added again.
+    expect(cost.rows.filter((r) => !r.sub && !r.back).reduce((a, r) => a + r.sats, 0)).toBe(cost.totalSats);
   });
 
   // A coin of exactly 546 + the with-change fee leaves change of 0: the SDK
@@ -632,7 +636,9 @@ describe('Mint: change too small to send back is the leftover to the miners', ()
     if (absorbed == null) throw new Error('no absorbed amount for the exact coin');
     expect(absorbed).toBeGreaterThan(0);
     const rows = m.fixture.componentInstance.mintCost()?.rows;
-    expect(rows?.map((r) => r.label)).toEqual([LEDGER_LABELS.networkFee, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.leftoverToMiners]);
-    expect(rows?.[2].sats).toBe(absorbed);
+    expect(rows?.map((r) => [r.label, r.sub ?? false])).toEqual([
+      [LEDGER_LABELS.networkFee, false], [LEDGER_LABELS.leftoverToMiners, true], [LEDGER_LABELS.newAsset('cat'), false]]);
+    expect(rows?.[1].sats).toBe(absorbed);
+    expect(rows?.filter((r) => !r.sub && !r.back).reduce((a, r) => a + r.sats, 0)).toBe(m.fixture.componentInstance.mintCost()?.totalSats);
   });
 });

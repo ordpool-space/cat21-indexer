@@ -121,7 +121,7 @@ export class AcceptOffer implements OnInit {
       rows: [
         { label: LEDGER_LABELS.price, sats: offer.pricePaidSats },
         // The sats the cat sits on come back to you with the price.
-        { label: LEDGER_LABELS.catSatsBack, sats: offer.postageSats },
+        { label: LEDGER_LABELS.catSatsBack, sats: offer.postageSats, back: true },
       ],
     };
   });
