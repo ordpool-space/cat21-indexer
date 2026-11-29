@@ -115,7 +115,7 @@ test.describe.configure({ mode: 'serial' });
  * message names the elements whose right edge passes the viewport, deepest
  * first, so the cause is in the report and not only in a picture.
  */
-async function expectNoSidewaysScroll(page: Page, name: string): Promise<void> {
+async function expectNoSidewaysScroll(page: Page, name: string, width: number): Promise<void> {
   const overflow = await page.evaluate(() => {
     const doc = document.documentElement;
     const width = doc.clientWidth;
@@ -134,7 +134,7 @@ async function expectNoSidewaysScroll(page: Page, name: string): Promise<void> {
   // fails at its end, so one run reports every state that scrolls sideways.
   expect.soft(
     overflow.scrollWidth,
-    `${name} at 390 px scrolls sideways (scrollWidth ${overflow.scrollWidth} > clientWidth ${overflow.clientWidth}): ${overflow.offenders.join('; ')}`,
+    `${name} at ${width} px scrolls sideways (scrollWidth ${overflow.scrollWidth} > clientWidth ${overflow.clientWidth}): ${overflow.offenders.join('; ')}`,
   ).toBeLessThanOrEqual(overflow.clientWidth);
 }
 
@@ -226,7 +226,7 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     await page.evaluate((phone) => {
       document.documentElement.style.scrollbarWidth = phone ? 'none' : '';
     }, vp.width === 390);
-    if (vp.width === 390) await expectNoSidewaysScroll(page, name);
+    if (vp.width === 390) await expectNoSidewaysScroll(page, name, 390);
     if (opts.align) await expectAligned(page, name, vp.width, opts.align);
     if (opts.align === 'form') await expectWholeIdentifiers(page, name, vp.width);
     if (opts.align === 'form') await expectPaidFrom(page, name, vp.width);
@@ -241,7 +241,7 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
   // from the 390 px pass, so the layout gets the full width.
   for (const width of NARROW_WIDTHS) {
     await page.setViewportSize({ width, height: 844 });
-    await expectNoSidewaysScroll(page, `${name} at ${width} px`);
+    await expectNoSidewaysScroll(page, name, width);
     if (opts.align) await expectAligned(page, name, width, opts.align);
     if (opts.align === 'form') await expectPaidFrom(page, name, width);
   }
