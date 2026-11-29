@@ -216,11 +216,28 @@ export async function measurePaidFrom(page: Page): Promise<PaidFromMeasure | nul
     const line = form?.querySelector('.cost-paid-from-line');
     const coin = line?.querySelector('.cost-paid-from-coin');
     const change = line?.querySelector('[data-testid="cost-change-coin"]');
-    if (!form || !line || !coin || !change || line.getBoundingClientRect().height === 0) return null;
+    if (!form || !line || !coin || !change || line.closest('details:not([open])')) return null;
+    // Lines of text, read off the glyphs: the rects of every text node, one
+    // line per run of rects that overlap vertically. Element boxes are left
+    // out, and tops are not compared directly: the code face and the button
+    // face sit at different heights on one and the same line.
     const lines = (el: Element): number => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+      const rects: DOMRect[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if ((n.textContent ?? '').trim() === '') continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        rects.push(...[...range.getClientRects()].filter((r) => r.width > 0));
+      }
+      rects.sort((a, b) => a.top - b.top);
+      let count = 0;
+      let bottom = -Infinity;
+      for (const r of rects) {
+        if (r.top >= bottom - 1) count++;
+        bottom = Math.max(r.top >= bottom - 1 ? r.bottom : bottom, r.bottom);
+      }
+      return count;
     };
     return {
       lines: lines(line),
