@@ -310,7 +310,12 @@ export async function measureDialogAlignment(page: Page): Promise<AlignmentRepor
     const logos = [...modal.querySelectorAll('.wallet-row .wallet-logo')];
     if (rows.length === 0 || buttons.length === 0) throw new Error('measureDialogAlignment: no wallet rows or no row buttons');
 
-    for (const row of rows) check(`height of the ${name(row)} row`, rect(rows[0]).height, rect(row).height);
+    // One height per group, the tallest row's (FORM-CONCEPT cd770fd): the
+    // install/connect rows together, the other-device rows together.
+    for (const list of modal.querySelectorAll('.wallet-list')) {
+      const groupRows = [...list.querySelectorAll(':scope > .wallet-row')];
+      for (const row of groupRows) check(`height of the ${name(row)} row`, rect(groupRows[0]).height, rect(row).height);
+    }
     for (const button of buttons) {
       check(`width of the ${name(button)} button`, rect(buttons[0]).width, rect(button).width);
       check(`right of the ${name(button)} button`, rect(buttons[0]).right, rect(button).right);
@@ -327,6 +332,21 @@ export async function measureDialogAlignment(page: Page): Promise<AlignmentRepor
     }
     // The names start on one line too, after the logo column.
     const names = [...modal.querySelectorAll('.wallet-row .wallet-name')];
+    // A name breaks between words or after a hyphen ("Watch-" / "only"), never
+    // inside a word.
+    for (const nameEl of names) {
+      const broken: string[] = [];
+      const walker = document.createTreeWalker(nameEl, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        for (const m of (n.textContent ?? '').matchAll(/[^\s-]+-?/g)) {
+          const range = document.createRange();
+          range.setStart(n, m.index ?? 0);
+          range.setEnd(n, (m.index ?? 0) + m[0].length);
+          if (new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size > 1) broken.push(m[0]);
+        }
+      }
+      check(`words broken inside the ${name(nameEl)} name: ${broken.join(', ')}`, 0, broken.length);
+    }
     for (const n of names) check(`text start of the ${name(n)} name`, textLeft(names[0]), textLeft(n));
     return { measured, mismatches };
   });

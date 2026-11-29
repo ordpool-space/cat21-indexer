@@ -98,10 +98,15 @@
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: subgrid;
+  // Equal row tracks: every row takes the height of the tallest, so a name
+  // that needs a third line on a narrow phone ("Watch-only (xpub)" at 320 px)
+  // grows all rows alike instead of standing out.
+  grid-auto-rows: 1fr;
   row-gap: var(--c21-gap-sm);
 }
 
-// One height for every row, with or without a button: the button's height.
+// One height for every row, with or without a button: at least the button's
+// height, and the tallest row's where a name needs more.
 .wallet-row {
   grid-column: 1 / -1;
   display: grid;
