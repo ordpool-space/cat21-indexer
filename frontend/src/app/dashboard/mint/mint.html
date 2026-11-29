@@ -15,7 +15,9 @@
 <div class="c21-form">
   <header>
     <h1 data-testid="mint-heading">Mint a cat</h1>
-    <p class="c21-lede">Reveal a new cat. It goes to your ordinals address once the transaction confirms.</p>
+    <!-- The family's mint sentence, as on ordpool.space; the explanation and
+         where the cat lands sit behind "Why?". -->
+    <div class="c21-lede" data-testid="mint-lede">Mint a cat for only the network fee.&ngsp;<details class="c21-why" data-testid="mint-why"><summary>Why?</summary>&ngsp;Every Bitcoin transaction with nLockTime&nbsp;21 reveals a cat, so your wallet signs one small transaction to yourself and pays the miners, nobody else. The cat goes to your ordinals address once the transaction confirms.</details></div>
   </header>
 
   @if (state() !== 'success') {

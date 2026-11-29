@@ -160,6 +160,21 @@ async function mount(coins: TxnOutput[]) {
   return { fixture, component, el, orch, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, summarySourceTitle, checkedRow, openList };
 }
 
+// The family's mint sentence (ordpool.space reads the same): one sentence,
+// then "Why?", behind which the explanation and where the cat lands.
+describe('Mint: the lede', () => {
+  it('reads "Mint a cat for only the network fee. Why?", the ordinals-address sentence behind "Why?"', async () => {
+    const m = await mount([SMALL]);
+    const lede = m.el.querySelector('[data-testid="mint-lede"]');
+    const why = m.el.querySelector('[data-testid="mint-why"]') as HTMLDetailsElement;
+    expect(why.open).toBe(false);
+    expect(text(why.querySelector('summary'))).toBe('Why?');
+    expect(text(lede)?.startsWith('Mint a cat for only the network fee. Why?')).toBe(true);
+    expect(text(why)).toContain('The cat goes to your ordinals address once the transaction confirms.');
+    expect(text(why)).toContain('reveals a cat, so your wallet signs one small transaction to yourself and pays the miners, nobody else.');
+  });
+});
+
 // HQ FORM-CONCEPT.md: "Change" in the cost line is the one way into the coin
 // list while a clean coin pays. The form shows no list and no fold until then;
 // the list opens under a small heading ("Pay from"), with no fold of its own.

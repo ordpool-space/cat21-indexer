@@ -11,7 +11,11 @@ name: UX capture (regtest — cat21-wallet + Unisat)
 on:
   workflow_dispatch:
   push:
+    # Every change to what a visitor sees runs the capture lane: its checks
+    # (alignment, gutter, sideways scroll, identifiers on one line) are the
+    # only ones that measure the rendered forms at 390 px.
     paths:
+      - 'frontend/src/**'
       - 'frontend/e2e/regtest/ux-capture-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'scripts/e2e-lane.sh'

@@ -392,6 +392,18 @@ a.btn {
   color: var(--c21-muted);
 }
 
+// "Why?" inside a sentence (the mint lede): an inline disclosure whose
+// explanation continues the sentence when opened, as on ordpool.space.
+.c21-why {
+  display: inline;
+
+  > summary {
+    display: inline;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}
+
 // The quiet line under a field or under the cost line.
 .c21-hint {
   margin: 0;
