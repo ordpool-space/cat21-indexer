@@ -68,13 +68,16 @@
 
   th, td {
     padding: calc(var(--c21-gap-sm) / 2) 0;
-    white-space: nowrap;
     vertical-align: baseline;
   }
 
   // Label on the left edge; every number right-aligned in its column, a
-  // small gap before each column.
-  th { font-weight: 400; color: var(--c21-muted); text-align: left; width: 100%; }
+  // small gap before each column. A row is one line wherever the column
+  // holds it; where it does not (320 px), the label breaks between words and
+  // the amounts stay whole on its first line, right-aligned (FORM-CONCEPT
+  // "One left edge", 8c90564): `baseline` puts them on the first line.
+  th { font-weight: 400; color: var(--c21-muted); text-align: left; width: 100%; white-space: normal; }
+  td { white-space: nowrap; }
   td { text-align: right; padding-left: var(--c21-gap-sm); }
   .cost-fiat, .cost-vb { color: var(--c21-muted); }
 

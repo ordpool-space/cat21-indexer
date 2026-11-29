@@ -145,12 +145,15 @@ async function expectNoSidewaysScroll(page: Page, name: string): Promise<void> {
  */
 /**
  * The ledger's "Paid from" row (FORM-CONCEPT "One left edge", ca79d38): one
- * line at 1280 px; at 390 and 320 px the outpoint and "Change" move under the
+ * line at 1280 px; at 390, 360 and 320 px the outpoint and "Change" move under the
  * label as one unit, so exactly two lines. At every width "Change" ends on the
  * column's right edge and never wraps away from the outpoint. Nothing to check
  * while the ledger is closed.
  */
-const PAID_FROM_LINES: Record<number, number> = { 1280: 1, 390: 2, 320: 2 };
+const PAID_FROM_LINES: Record<number, number> = { 1280: 1, 390: 2, 360: 2, 320: 2 };
+
+/** Phone widths below the photographed 390 px, checked for overflow and alignment (FORM-CONCEPT 8c90564). */
+const NARROW_WIDTHS = [360, 320] as const;
 
 async function expectPaidFrom(page: Page, name: string, width: number): Promise<void> {
   const m = await measurePaidFrom(page);
@@ -234,10 +237,13 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}.png`) });
     if (opts.full) await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}-full.png`), fullPage: true });
   }
-  // The narrowest phone: checked, not photographed.
-  if (opts.align === 'form') {
-    await page.setViewportSize({ width: 320, height: 844 });
-    await expectPaidFrom(page, name, 320);
+  // The narrow phones: checked, not photographed. The scrollbar stays hidden
+  // from the 390 px pass, so the layout gets the full width.
+  for (const width of NARROW_WIDTHS) {
+    await page.setViewportSize({ width, height: 844 });
+    await expectNoSidewaysScroll(page, `${name} at ${width} px`);
+    if (opts.align) await expectAligned(page, name, width, opts.align);
+    if (opts.align === 'form') await expectPaidFrom(page, name, width);
   }
   await page.setViewportSize(VIEWPORTS[0]);
   await page.evaluate(() => {

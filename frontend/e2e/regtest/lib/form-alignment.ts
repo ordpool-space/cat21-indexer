@@ -121,12 +121,43 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       range.selectNodeContents(el);
       return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
     };
+    // A label may break between words where the column is too narrow for its
+    // row (FORM-CONCEPT "One left edge", 8c90564); every amount stays whole on
+    // the label's first line.
+    const wordsBroken = (el: Element): string[] => {
+      const broken: string[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const text = n.textContent ?? '';
+        for (const m of text.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(n, m.index ?? 0);
+          range.setEnd(n, (m.index ?? 0) + m[0].length);
+          if (new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size > 1) broken.push(m[0]);
+        }
+      }
+      return broken;
+    };
+    const firstLine = (el: Element): DOMRect | null => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0).sort((a, b) => a.top - b.top);
+      return rects[0] ?? null;
+    };
+    for (const table of all('.cost-rows')) check(`right of ${describe(table)}`, box.right, table.getBoundingClientRect().right);
     for (const row of all('.cost-row')) {
       const cells = [...row.children].filter(visible);
       const last = cells[cells.length - 1];
       if (last) check(`right of the last column of ${describe(row)}`, box.right, last.getBoundingClientRect().right);
+      const label = row.querySelector('th');
+      const labelLine = label ? firstLine(label) : null;
+      if (label) check(`words broken inside ${describe(label)}: ${wordsBroken(label).join(', ')}`, 0, wordsBroken(label).length);
       for (const cell of cells) {
-        if ((cell.textContent ?? '').trim() !== '') check(`lines of ${describe(cell)}`, 1, lineCount(cell));
+        if (cell === label || (cell.textContent ?? '').trim() === '') continue;
+        check(`lines of ${describe(cell)}`, 1, lineCount(cell));
+        const amount = firstLine(cell);
+        // On the label's first line: the two line boxes overlap vertically.
+        if (labelLine && amount) check(`${describe(cell)} on the first line of its label`, 1, amount.top < labelLine.bottom && amount.bottom > labelLine.top ? 1 : 0);
       }
     }
     // The ledger's text, not only its boxes: the rightmost glyph of the
