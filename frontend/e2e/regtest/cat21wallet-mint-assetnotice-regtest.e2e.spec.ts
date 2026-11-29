@@ -219,19 +219,29 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   // and asserted against the rendered text — never an id read back from the page.
   // A cat is named by its number ("Cat #N", linked to /cat/N); N comes from the
   // regtest cat21-ord for the seeded cat id, not from the page. An inscription id
-  // shows shortened, the full id in the link's title.
+  // shows shortened, the full id in the link's title. A rare sat reads
+  // "<Rarity> sat from block <n>" (FORM-CONCEPT 86edf13); its number, the seed's
+  // identity, sits in the line's title.
   const expectedName =
     asset === 'cat'
       ? `Cat #${await seededCatNumber(dirty.assetId)}`
       : asset === 'inscription'
         ? shortId(dirty.assetId)
-        : dirty.assetId;
+        : asset === 'rareSat'
+          ? 'sat from block'
+          : dirty.assetId;
   await expect(
     notice,
     `asset-notice for ${asset} did not name the seeded asset ${expectedName} (${dirty.assetId})`,
   ).toContainText(expectedName);
   if (asset === 'inscription') {
     await expect(notice.getByTestId('mint-asset-notice-inscription')).toHaveAttribute('title', dirty.assetId);
+  }
+  if (asset === 'rareSat') {
+    await expect(
+      notice.getByTestId('mint-asset-notice-raresat'),
+      `asset-notice for rareSat must carry the seeded sat ${dirty.assetId} in its title`,
+    ).toHaveAttribute('title', `sat ${dirty.assetId}`);
   }
   if (asset === 'cat') {
     await expect(
