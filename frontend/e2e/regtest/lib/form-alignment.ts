@@ -187,6 +187,24 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       for (const last of rows.values()) check(`right of ${describe(last)}`, inner, last.getBoundingClientRect().right);
     }
 
+    // The rates of one row of the fee bar stand on one line (within 1 px),
+    // also where a label takes two lines: each rate sits at the bottom of a
+    // segment the row stretches to one height.
+    for (const bar of all('.fee-bar')) {
+      const byRow = new Map<number, number[]>();
+      for (const seg of [...bar.children].filter(visible)) {
+        const rate = seg.querySelector('.fee-segment-rate');
+        if (!rate) continue;
+        const top = Math.round(seg.getBoundingClientRect().top);
+        byRow.set(top, [...(byRow.get(top) ?? []), rate.getBoundingClientRect().bottom]);
+      }
+      for (const bottoms of byRow.values()) {
+        measured++;
+        const spread = Math.max(...bottoms) - Math.min(...bottoms);
+        if (spread > 1) mismatches.push({ what: `the rates of one fee bar row stand on one line (spread at most 1 px)`, expected: 1, actual: Math.round(spread * 10) / 10 });
+      }
+    }
+
     // Headroom inside each fee segment (FORM-CONCEPT 08bec19): its content
     // box is at least 4 px wider than the widest thing it holds at its
     // narrowest (label broken between words, the rate whole). A segment at
