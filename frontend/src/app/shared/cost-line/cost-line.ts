@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { CandidateFeeRow, formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS } from 'ordpool-sdk';
+import { CandidateFeeRow, formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS, outpointKey } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { ShortenString } from '../shorten-string';
@@ -28,6 +28,24 @@ export function ledgerChangeRows(changeSats: number, fundingFee: Pick<CandidateF
   const absorbed = fundingFee?.absorbedSubDustSats ?? null;
   if (absorbed !== null && absorbed > 0) return [{ label: LEDGER_LABELS.leftoverToMiners, sats: absorbed }];
   return changeSats > 0 ? [{ label: LEDGER_LABELS.change, sats: changeSats }] : [];
+}
+
+/**
+ * The rows a single transaction adds to the ledger: its network fee with its
+ * size, then the change or the leftover of the coin it spends (ledgerChangeRows),
+ * read from the page's per-coin fee rows (the SDK's candidateFees) for the
+ * funding coin. Shared by every form whose SDK simulation reports fee, size
+ * and change as numbers (transfer, make-offer).
+ */
+export function transactionRows(
+  sim: { feeSats: number; vsize: number; changeSats: number },
+  feeByOutpoint: ReadonlyMap<string, Pick<CandidateFeeRow, 'absorbedSubDustSats'>>,
+  funding: { txid: string; vout: number } | null,
+): CostRow[] {
+  return [
+    { label: LEDGER_LABELS.networkFee, sats: sim.feeSats, vsize: sim.vsize },
+    ...ledgerChangeRows(sim.changeSats, funding ? feeByOutpoint.get(outpointKey(funding)) : undefined),
+  ];
 }
 
 /**

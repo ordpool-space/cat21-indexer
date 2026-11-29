@@ -3,7 +3,7 @@ import { of } from 'rxjs';
 import { formatFiatAmount, formatSatAmount, LEDGER_LABELS } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
-import { CostLine, CostRow, ledgerChangeRows } from './cost-line';
+import { CostLine, CostRow, ledgerChangeRows, transactionRows } from './cost-line';
 
 /**
  * SEAM TEST, load-bearing: the ledger under "Details" (HQ FORM-CONCEPT.md
@@ -79,3 +79,21 @@ describe('ledgerChangeRows: change back, the leftover the SDK absorbed into the 
     expect(ledgerChangeRows(0, { absorbedSubDustSats: null })).toEqual([]);
   });
 });
+
+describe('transactionRows: a transaction\'s fee with its size, then what is left of its coin', () => {
+  const coin = { txid: 'ab'.repeat(32), vout: 1 };
+  const fees = new Map([[`${coin.txid}:${coin.vout}`, { absorbedSubDustSats: 61 }]]);
+  it('reads the funding coin\'s fee row: fee and size, then the leftover', () => {
+    expect(transactionRows({ feeSats: 306, vsize: 122, changeSats: 0 }, fees, coin)).toEqual([
+      { label: LEDGER_LABELS.networkFee, sats: 306, vsize: 122 },
+      { label: LEDGER_LABELS.leftoverToMiners, sats: 61 },
+    ]);
+  });
+  it('without a funding coin: fee and size, then the change', () => {
+    expect(transactionRows({ feeSats: 765, vsize: 153, changeSats: 5_000 }, fees, null)).toEqual([
+      { label: LEDGER_LABELS.networkFee, sats: 765, vsize: 153 },
+      { label: LEDGER_LABELS.change, sats: 5_000 },
+    ]);
+  });
+});
+
