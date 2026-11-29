@@ -41,9 +41,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-// The amount and the size each stay whole: when both do not fit on one line
-// the size moves under the amount as a unit, never split mid-number.
-.cost-unit,
+// The total breaks only where the column does not hold it, and only between
+// its units: "You pay 1 311 sat" stays whole, "($0.79)" follows whole on the
+// next line, and the size moves as a unit (FORM-CONCEPT point 4). At today'"'"'s
+// rate "You pay 1 311 sat ($0.79)" is 320 px wide against a 288 px column at
+// 320 px.
+.cost-keep,
 .cost-vsize {
   white-space: nowrap;
 }

@@ -1,6 +1,6 @@
 <details class="cost-line">
   <summary class="cost-summary">
-    <span class="cost-amount"><span class="cost-unit">{{ lead() }} <strong class="cost-total" data-testid="cost-total">{{ totalText() }}</strong></span>@if (vsizeText(); as size) {<span class="cost-vsize" data-testid="cost-vsize">{{ size }}</span>}</span>
+    <span class="cost-amount"><span class="cost-unit"><span class="cost-keep">{{ lead() }}</span>&nbsp;<strong class="cost-total" data-testid="cost-total"><span class="cost-keep">{{ totalSatText() }}</span>@if (totalFiatText(); as fiat) {&ngsp;<span class="cost-keep">({{ fiat }})</span>}</strong></span>@if (vsizeText(); as size) {<span class="cost-vsize" data-testid="cost-vsize">{{ size }}</span>}</span>
     <span class="cost-details-label">Details</span>
   </summary>
   <!-- The ledger (HQ FORM-CONCEPT.md "Cost line"): one table, the columns

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { formatFiatAmount, formatSatAmount, LEDGER_LABELS } from 'ordpool-sdk';
+import { formatFiatAmount, formatSatAmount, formatSatsWithUsd, LEDGER_LABELS } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { CostLine, CostRow, ledgerRemainder, transactionRows } from './cost-line';
@@ -79,6 +79,19 @@ describe('CostLine: the ledger table', () => {
     fixture.detectChanges();
     const columns = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.cost-row')].map((row) => [...row.children].map((c) => c.className));
     expect(columns).toEqual([['', 'cost-sat'], ['', 'cost-sat']]);
+  });
+
+  // SEAM TEST, load-bearing: the total is built from two units so it can
+  // break between them; together they must read exactly the SDK's
+  // formatSatsWithUsd, with a rate and without one.
+  it('the total in its two units reads exactly formatSatsWithUsd, with and without a rate', () => {
+    for (const rate of [65_000, 6_000_000, null]) {
+      TestBed.resetTestingModule();
+      const el = render(rate);
+      const total = el.querySelector('[data-testid="cost-total"]');
+      expect(total?.textContent?.trim()).toBe(formatSatsWithUsd(1_311, rate));
+      expect([...(total?.querySelectorAll('.cost-keep') ?? [])].length).toBe(rate === null ? 1 : 2);
+    }
   });
 
   it('the total line reads "You pay N sat ($x)" with the size beside it', () => {

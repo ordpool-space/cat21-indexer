@@ -100,7 +100,13 @@ export class CostLine {
 
   private readonly btcUsd = toSignal(this.price.getBtcUsd(), { initialValue: null });
 
-  readonly totalText = computed(() => formatSatsWithUsd(this.totalSats(), this.btcUsd()));
+  /**
+   * The total in two units, so the line can break between them where the
+   * column does not hold it ("You pay 1 311 sat" whole, "($0.79)" whole under
+   * it; FORM-CONCEPT point 4). Together they read exactly formatSatsWithUsd.
+   */
+  readonly totalSatText = computed(() => formatSatAmount(this.totalSats()));
+  readonly totalFiatText = computed(() => formatFiatAmount(this.totalSats(), this.btcUsd(), { currency: 'USD' }));
 
   readonly vsizeText = computed(() => {
     const v = this.vsize();
