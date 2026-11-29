@@ -57,7 +57,7 @@ import {
   oneAddressTestWallet,
   testWallet,
 } from '../../testing/test-wallet.fixtures';
-import { shortId, expectShortId } from '../../testing/short-id';
+import { shortId, expectShortId, expectInscriptionLine } from '../../testing/short-id';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 
@@ -164,7 +164,7 @@ describe('Mint: the expert-required warning names its cause', () => {
     );
     expect(text(m.q('mint-funding-expert-required-choose'))).toBe('Choose a coin');
     const link = m.q('mint-funding-expert-required-inscription') as HTMLAnchorElement;
-    expectShortId(link, INSCRIPTION_ID);
+    expectInscriptionLine(link, INSCRIPTION_ID);
     expect(text(link.closest('li'))).toBe(`Inscription ${shortId(INSCRIPTION_ID)}`);
     expect(link.getAttribute('href')).toBe(`https://ordpool.space/tx/${'e'.repeat(64)}?artifact=${INSCRIPTION_ID}`);
     expect(m.q('mint-asset-notice')).toBeNull();
@@ -265,7 +265,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null, 'notice rendered');
-    expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_ID);
+    expectInscriptionLine(m.q('mint-asset-notice-inscription'), INSCRIPTION_ID);
     expect(m.q('mint-funding-expert-required')).toBeNull();
   });
 
@@ -296,7 +296,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null, 'notice rendered');
-    expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_A);
+    expectInscriptionLine(m.q('mint-asset-notice-inscription'), INSCRIPTION_A);
 
     m.openList();
 
@@ -306,7 +306,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
         && m.fixture.componentInstance.resolvedFundingStatus() !== 'scanning',
       'picked coin resolved',
     );
-    expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_B);
+    expectInscriptionLine(m.q('mint-asset-notice-inscription'), INSCRIPTION_B);
   });
   /* jscpd:ignore-end */
 });
@@ -378,9 +378,9 @@ describe('Mint: a blocked mint renders the facts the FundingBlockedError carries
       vout: coin.vout,
       value: 30_000,
       bucket: 'assets',
-      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null },
+      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, runeBalances: null },
     });
-    expectShortId(m.q('mint-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
+    expectInscriptionLine(m.q('mint-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
     expect(m.cta().disabled).toBe(true);
     expect(provider.requests).toEqual([]);
     expect(io!.broadcasts).toEqual([]);
@@ -396,7 +396,7 @@ describe('Mint: the asset notice proceeds to a mint with the noticed coin', () =
     provider = installFakeCat21Provider();
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null && !m.cta().disabled, 'notice beside an enabled CTA');
-    expectShortId(m.q('mint-asset-notice-inscription'), INSCRIPTION_ID);
+    expectInscriptionLine(m.q('mint-asset-notice-inscription'), INSCRIPTION_ID);
 
     m.cta().click();
     await m.until(() => m.q('mint-success') !== null, 'mint success');
@@ -445,7 +445,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
     await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
     expect(catLinks(m.el, 'mint-asset-notice-cat')).toEqual([{ label: 'Cat #2', href: '/cat/2' }]);
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
-    expect(cardCatLinks(row)).toEqual([{ label: 'Cat #2', href: 'https://cat21.space/cat/2' }]);
+    expect(cardCatLinks(row)).toEqual([{ label: 'Cat #2', href: '/cat/2' }]);
   });
 
   it('the expert-required warning (one-address wallet) names the cat as "Cat #2"', async () => {
@@ -483,7 +483,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
     await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
     expect(catLinks(m.el, 'mint-asset-notice-cat')).toEqual([{ label: 'Cat #0', href: '/cat/0' }]);
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
-    expect(cardCatLinks(row)).toEqual([{ label: 'Cat #0', href: 'https://cat21.space/cat/0' }]);
+    expect(cardCatLinks(row)).toEqual([{ label: 'Cat #0', href: '/cat/0' }]);
   });
 
   it('a cat whose number cat21-ord cannot give falls back to the sat page, on the notice and the picker', async () => {
@@ -494,10 +494,10 @@ describe('Mint: cats on a funding coin are named by number', () => {
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
     const [notice] = catLinks(m.el, 'mint-asset-notice-cat');
-    expect(notice.label).toBe('CAT-21 cat');
-    expect(notice.href).toMatch(/^https:\/\/cat21\.space\/sat\/\d+$/);
-    // The card names the cat by its shortened id (coinCardView) and links the
-    // same sat page as the notice.
+    // Notice and card read the SDK's line: the cat by its shortened id, linked
+    // to its sat page on this site.
+    expect(notice.label).toBe(`Cat ${shortenIdentifier(CAT_ID)}`);
+    expect(notice.href).toMatch(/^\/sat\/\d+$/);
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
     expect(cardCatLinks(row)).toEqual([{ label: `Cat ${shortenIdentifier(CAT_ID)}`, href: notice.href }]);
   });

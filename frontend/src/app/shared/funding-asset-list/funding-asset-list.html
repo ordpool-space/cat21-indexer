@@ -1,25 +1,13 @@
-@let a = assets();
-<!-- One asset per line, as the funding notice names them (HQ FORM-CONCEPT.md
-     "The funding states"): "Inscription 6fb976…i0", "Rune …", "Cat #1385",
-     "Uncommon sat from block 73". -->
 <ul class="asset-lines">
-  @for (id of a.inscriptionIds; track id) {
-    <li>Inscription&ngsp;<a [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener"
-         [title]="id" [attr.data-testid]="testidPrefix() + '-inscription'" class="short-id">{{ id | shortenString }}</a></li>
-  }
-  @for (name of a.runeNames; track name) {
-    <li>Rune&ngsp;
-      @if (runeEtchingHref(name); as href) {
-        <a [href]="href" target="_blank" rel="noopener" [attr.data-testid]="testidPrefix() + '-rune'">{{ name }}</a>
+  @for (line of lines(); track $index) {
+    <li>
+      @if (line.href; as href) {
+        <a [href]="href" target="_blank" rel="noopener" [attr.title]="line.title"
+           [attr.data-testid]="testidPrefix() + '-' + kinds()[$index]">@for (part of textParts(line.text); track $index) {@if (part.id) {<span class="short-id">{{ part.text }}</span>} @else {{{ part.text }}}}</a>
       } @else {
-        <span [attr.data-testid]="testidPrefix() + '-rune'">{{ name }}</span>
+        <span [attr.title]="line.title"
+              [attr.data-testid]="testidPrefix() + '-' + kinds()[$index]">@for (part of textParts(line.text); track $index) {@if (part.id) {<span class="short-id">{{ part.text }}</span>} @else {{{ part.text }}}}</span>
       }
     </li>
-  }
-  @for (cat of catLinks(); track cat.key) {
-    <li><a [href]="cat.href" target="_blank" rel="noopener" [attr.data-testid]="testidPrefix() + '-cat'">{{ cat.label }}</a></li>
-  }
-  @if (a.rareSat; as rare) {
-    <li><span [attr.data-testid]="testidPrefix() + '-raresat'" [title]="'sat ' + rare.sat">{{ rareSatLabel(rare) }}</span></li>
   }
 </ul>

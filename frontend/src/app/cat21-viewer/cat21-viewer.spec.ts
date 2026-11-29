@@ -34,13 +34,13 @@ describe('Cat21Viewer mint price', () => {
     // 546 + 40834 = 41380 sat = 0.0004138 BTC; at $65 000 that is $26.90.
     // Reading fee alone (40834) gives "40 834 sat (~$26.54)"; reading feeRate
     // (231.68) gives "231.68 sat (~$0.15)". Both fail this.
-    expect(component.mintPrice()).toBe('41 380 sat (~$26.90)');
+    expect(component.mintPrice()).toBe('41\u00a0380\u00a0sat (~$26.90)');
   });
 
   it('hides the USD suffix when no price is available (null)', () => {
     fixture.componentRef.setInput('cat', cat);
     fixture.componentRef.setInput('btcUsd', null);
-    expect(component.mintPrice()).toBe('41 380 sat');
+    expect(component.mintPrice()).toBe('41\u00a0380\u00a0sat');
   });
 
   it('is empty with no cat', () => {

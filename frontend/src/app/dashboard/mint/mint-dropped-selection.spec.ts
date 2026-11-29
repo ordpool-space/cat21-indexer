@@ -32,7 +32,7 @@ import {
   cleanOutputFixture,
   inscribedOutputFixture,
   outpointKey,
-  formatSats,
+  formatSatAmount,
 } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
@@ -289,7 +289,7 @@ describe('Mint: a replaced pick is named (droppedSelection)', () => {
     expect(m.cta().disabled).toBe(false);
     // The label carries the price at the new rate.
     const total = m.component.mintCost()!.totalSats;
-    expect(m.cta().textContent?.replace(/\s+/g, ' ').trim()).toBe(`Mint for ${formatSats(total)} sat`);
+    expect(m.cta().textContent?.trim()).toBe(`Mint for ${formatSatAmount(total)}`);
   });
 
   // The SDK's guard (assertPinnedFundingResolved) REFUSES a mint click while a

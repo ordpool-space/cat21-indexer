@@ -5,6 +5,7 @@ import {
   bucketOf,
   CandidateFeeRow,
   coinCardView,
+  formatFeeRateLabel,
   outpointKey,
   shortenIdentifier,
   toAssetDetail,
@@ -16,6 +17,7 @@ import {
 import { electrsConfirmedUtxoFixture, electrsUnconfirmedUtxoFixture } from 'ordpool-sdk/testing';
 
 import { UtxoPicker } from './utxo-picker';
+import { cat21CoinLink } from '../coin-links';
 import { ScannerStub } from '../../testing/scanner.fixtures';
 
 /** An electrs `/address/<a>/utxo` row (captured from regtest, ordpool-sdk/testing) with this outpoint and value. */
@@ -58,8 +60,10 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const card = (u: TxnOutput) => el().querySelector(`[data-testid="utxo-row-${u.txid}-${u.vout}"]`);
+  // Collapses the template's layout whitespace and keeps the SDK's no-break
+  // spaces, so a string compares exactly with the view's.
   const textOf = (node: Element | null | undefined): string | null =>
-    node ? (node.textContent ?? '').replace(/\s+/g, ' ').trim() : null;
+    node ? (node.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim() : null;
 
   /** Everything a card shows, read off the DOM, in the shape of the SDK's view. */
   function rendered(u: TxnOutput) {
@@ -71,8 +75,10 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     return {
       amountLabel: textOf(c?.querySelector('[data-testid="utxo-amount"]')),
       badge: textOf(c?.querySelector('[data-testid="utxo-recommended"], [data-testid="utxo-best-fit"]')),
-      metaLine: textOf(c?.querySelector('[data-testid="utxo-meta"]')),
-      outpointTitle: c?.querySelector('[data-testid="utxo-meta"]')?.getAttribute('title') ?? null,
+      feeLine: textOf(c?.querySelector('[data-testid="utxo-fee"]')),
+      outpointLine: textOf(c?.querySelector('[data-testid="utxo-outpoint"]')),
+      outpointTitle: c?.querySelector('[data-testid="utxo-outpoint"] .short-id')?.getAttribute('title') ?? null,
+      scanLabel: textOf(c?.querySelector('[data-testid^="utxo-scan-"]')),
       contentLines: lines,
       disabledReason: textOf(c?.querySelector('[data-testid="utxo-disabled-reason"]')),
       picked: (c?.querySelector('input[type="radio"]') as HTMLInputElement | null)?.checked ?? null,
@@ -122,7 +128,7 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       fixture.detectChanges();
     });
 
-    for (const [name, coin] of [['clean', big], ['named assets, unconfirmed, over-pay, best fit', assetCoin], ['scan failed', failedCoin], ['too small at this rate', tiny]] as const) {
+    for (const [name, coin] of [['clean', big], ['named assets, unconfirmed, over-pay', assetCoin], ['scan failed', failedCoin], ['too small at this rate', tiny]] as const) {
       it(`${name}: every string on the card is the view's`, () => {
         const scan = scans.find(([k]) => k === outpointKey(coin))?.[1] ?? { kind: 'not-scanned' as const };
         const view = coinCardView(
@@ -139,14 +145,18 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
             recommendation,
             pickedOutpoint: outpointKey(big),
             fee: fees.get(outpointKey(coin)) ?? null,
-            runeBalances: scan.kind === 'scanned-with-assets' ? scan.content.runes : null,
+            // The page's links: relative cat and sat pages, no rune etching resolved here.
+            runeEtchingTxid: () => null,
+            linkFor: cat21CoinLink(() => null),
           },
         );
         const r = rendered(coin);
         expect(r.amountLabel).toBe(view.amountLabel);
         expect(r.badge).toBe(view.badge);
-        expect(r.metaLine).toBe(view.metaLine);
+        expect(r.feeLine).toBe(view.feeLine);
+        expect(r.outpointLine).toBe(view.outpointLine);
         expect(r.outpointTitle).toBe(view.outpointTitle);
+        expect(r.scanLabel).toBe(view.scanAction?.label ?? null);
         expect(r.contentLines).toEqual(view.contentLines);
         expect(r.disabledReason).toBe(view.disabledReason);
         expect(r.picked).toBe(view.picked);
@@ -156,19 +166,24 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       });
     }
 
-    // The SDK's current strings still join parts with a middle dot, written
-    // here as \u00b7; the SDK's own rewording (FORM-CONCEPT 86edf13) replaces
-    // these literals with the bump.
+    // A guard on the fixture, so the loop above cannot pass on four plain cards.
     it('the four fixtures cover the card states they name', () => {
-      // A guard on the fixture, so the loop above cannot pass on four plain cards.
-      expect(rendered(assetCoin).badge).toBe('Best fit, not picked');
-      expect(rendered(assetCoin).metaLine).toBe(`Fee 1 050 sat, including 246 sat of change too small to send back \u00b7 ${shortenIdentifier(assetCoin.txid)}:1`);
-      expect(rendered(assetCoin).contentLines.map((l) => l.text)).toEqual([`Inscription ${shortenIdentifier(content.inscriptionIds[0])}`, 'Rare sat \u00b7 uncommon \u00b7 block 6']);
+      // The best-fit hint clears once a coin is picked (the big one is).
+      expect(rendered(assetCoin).badge).toBeNull();
+      expect(rendered(assetCoin).feeLine).toBe('Fee\u00a01\u00a0050\u00a0sat, including\u00a0246\u00a0sat of change too small to send back');
+      expect(rendered(assetCoin).outpointLine).toBe(`${shortenIdentifier(assetCoin.txid)}:1`);
+      expect(rendered(assetCoin).contentLines.map((l) => l.text)).toEqual([`Inscription\u00a0${shortenIdentifier(content.inscriptionIds[0])}`, 'Uncommon sat from block\u00a06']);
       expect(textOf(card(assetCoin)?.querySelector('[data-testid="utxo-status"]'))).toBe('Unconfirmed');
       expect(rendered(failedCoin).contentLines.map((l) => l.text)).toEqual(['What it carries could not be checked.']);
-      expect(rendered(tiny).disabledReason).toBe('Can’t be picked: too small at 5 sat/vB.');
+      expect(rendered(tiny).disabledReason).toBe(`Can’t be picked: too small at\u00a0${formatFeeRateLabel(5)}.`);
       expect(rendered(big).contentLines.map((l) => l.text)).toEqual(['Plain bitcoin']);
       expect(rendered(big).picked).toBe(true);
+    });
+
+    it('"Best fit, not picked" marks the refused best fit while nothing is picked', () => {
+      fixture.componentRef.setInput('selected', null);
+      fixture.detectChanges();
+      expect(rendered(assetCoin).badge).toBe('Best fit, not picked');
     });
 
     // An identifier never breaks after its ellipsis: each shortened one is its
@@ -191,17 +206,18 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     fixture.detectChanges();
     // Each note and the re-scan on its own line, no separator glyph (FORM-CONCEPT 86edf13).
     expect(textOf(card(unscanned)?.querySelector('[data-testid="utxo-status"]'))).toBe('Not scanned');
-    expect(textOf(card(unscanned)?.querySelector(`[data-testid="utxo-scan-${unscanned.txid}"]`))).toBe('Check');
+    expect(rendered(unscanned).scanLabel).toBe('Check');
+    expect(rendered(failed).scanLabel).toBe('Check again');
     expect(rendered(failed).contentLines.map((l) => l.text)).toEqual(['What it carries could not be checked.']);
     expect(rendered(unscanned).disabled).toBe(false);
     expect(rendered(failed).disabled).toBe(false);
   });
 
-  it('a card shows the outpoint shortened in its meta line, with the full outpoint in its title', () => {
+  it('a card shows the outpoint shortened on its own line, with the full outpoint in its title', () => {
     const txid = 'ab'.repeat(32);
     fixture.componentRef.setInput('utxos', [utxo(txid, 3, 5000)]);
     fixture.detectChanges();
-    expect(rendered(utxo(txid, 3, 5000)).metaLine).toBe(`${shortenIdentifier(txid)}:3`);
+    expect(rendered(utxo(txid, 3, 5000)).outpointLine).toBe(`${shortenIdentifier(txid)}:3`);
     expect(rendered(utxo(txid, 3, 5000)).outpointTitle).toBe(`${txid}:3`);
   });
 
@@ -219,35 +235,38 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     it('NORMAL: the fee, then the outpoint; pickable', () => {
       const u = utxo('aa'.repeat(32), 0, 5000);
       const r = fee(u, 300, 0);
-      expect(r.metaLine).toBe(`Fee 300 sat \u00b7 ${shortenIdentifier(u.txid)}:0`);
+      expect(r.feeLine).toBe('Fee\u00a0300\u00a0sat');
+      expect(r.outpointLine).toBe(`${shortenIdentifier(u.txid)}:0`);
       expect(r.disabled).toBe(false);
     });
 
     it('OVER-PAY: the fee names the change too small to send back', () => {
       const u = utxo('bb'.repeat(32), 0, 700);
-      expect(fee(u, 500, 154).metaLine).toBe(`Fee 500 sat, including 154 sat of change too small to send back \u00b7 ${shortenIdentifier(u.txid)}:0`);
+      expect(fee(u, 500, 154).feeLine).toBe('Fee\u00a0500\u00a0sat, including\u00a0154\u00a0sat of change too small to send back');
     });
 
     it('UNAVAILABLE: not pickable, and the card says why', () => {
       const u = utxo('cc'.repeat(32), 0, 200);
       const r = fee(u, null, null);
       expect(r.disabled).toBe(true);
-      expect(r.disabledReason).toBe('Can’t be picked: too small at 5 sat/vB.');
-      expect(r.metaLine).toBe(`${shortenIdentifier(u.txid)}:0`);
+      expect(r.disabledReason).toBe(`Can’t be picked: too small at\u00a0${formatFeeRateLabel(5)}.`);
+      expect(r.feeLine).toBeNull();
+      expect(r.outpointLine).toBe(`${shortenIdentifier(u.txid)}:0`);
     });
 
     it('OVERPAY-UNKNOWN: the fee, and no claim about change', () => {
       // A null fold is not a zero fold: the coin pays, and nothing is said about over-pay.
       const u = utxo('ee'.repeat(32), 0, 5000);
-      expect(fee(u, 300, null).metaLine).toBe(`Fee 300 sat \u00b7 ${shortenIdentifier(u.txid)}:0`);
+      expect(fee(u, 300, null).feeLine).toBe('Fee\u00a0300\u00a0sat');
     });
 
-    it('no fee entry for a coin: the meta line is the outpoint alone', () => {
+    it('no fee entry for a coin: no fee line, the outpoint line alone', () => {
       const u = utxo('dd'.repeat(32), 0, 5000);
       fixture.componentRef.setInput('utxos', [u]);
       fixture.componentRef.setInput('feeByOutpoint', new Map());
       fixture.detectChanges();
-      expect(rendered(u).metaLine).toBe(`${shortenIdentifier(u.txid)}:0`);
+      expect(rendered(u).feeLine).toBeNull();
+      expect(rendered(u).outpointLine).toBe(`${shortenIdentifier(u.txid)}:0`);
     });
   });
 

@@ -235,14 +235,14 @@ async function runTransferNoticeCell(): Promise<void> {
   // Contrast of the card lines a person acts on, MEASURED on the rendered page
   // (not "we used a dark colour"). This panel's contrast regressed twice; a
   // text colour dropped later goes near-white and a source check misses it.
-  // The over-pay coin's meta line names the change folded into the fee (the
+  // The over-pay coin's fee line names the change folded into the fee (the
   // 'overpay' state asserted above); "Recommended" is tied to no fee-state, so
   // assert it is present in its own right before measuring it, or a missing
   // recommendation reads as a generic contrast timeout.
-  const overpayMeta = '[data-fee-state="overpay"] [data-testid="utxo-meta"]';
+  const overpayMeta = '[data-fee-state="overpay"] [data-testid="utxo-fee"]';
   await expect(page.locator(overpayMeta).first()).toContainText('of change too small to send back');
   const overpayRatio = await measuredTextContrast(page, overpayMeta);
-  expect(overpayRatio, `over-pay meta line contrast ${overpayRatio.toFixed(2)}:1 on the card (WCAG AA needs 4.5)`).toBeGreaterThanOrEqual(4.5);
+  expect(overpayRatio, `over-pay fee line contrast ${overpayRatio.toFixed(2)}:1 on the card (WCAG AA needs 4.5)`).toBeGreaterThanOrEqual(4.5);
   await expect(
     page.getByTestId('utxo-recommended'),
     'no RECOMMENDED coin badge rendered: the picker must surface a best-fit pick',
@@ -258,7 +258,7 @@ async function runTransferNoticeCell(): Promise<void> {
   const unavailRow = page.locator('.utxo-row-unavailable').first();
   const rowOpacity = await unavailRow.evaluate((el) => Number(getComputedStyle(el).opacity));
   expect(rowOpacity, `unavailable row opacity ${rowOpacity} (deliberate de-emphasis, expected < 1)`).toBeLessThan(1);
-  await expect(unavailRow.getByTestId('utxo-disabled-reason')).toHaveText(/^Can’t be picked: too small at /);
+  await expect(unavailRow.getByTestId('utxo-disabled-reason')).toHaveText(/^Can’t be picked: too small at\s/);
 
   await shot(page, 'transfer-notice-three-states');
 

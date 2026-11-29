@@ -13,3 +13,13 @@ export function expectShortId(el: Element | null, full: string | undefined): voi
   expect(el?.textContent?.trim()).toBe(shortId(full));
   expect(el?.getAttribute('title')).toBe(full);
 }
+
+/**
+ * A notice's inscription line as the SDK writes it (coinAssetLines): "Inscription",
+ * a no-break space, the shortened id; the full id in the line's title.
+ */
+export function expectInscriptionLine(el: Element | null, full: string | undefined): void {
+  if (full === undefined) throw new Error('expectInscriptionLine: no full value to compare against');
+  expect(el?.textContent?.trim()).toBe(`Inscription\u00a0${shortId(full)}`);
+  expect(el?.getAttribute('title')).toBe(full);
+}

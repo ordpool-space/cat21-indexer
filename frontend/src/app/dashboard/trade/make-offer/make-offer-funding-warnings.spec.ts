@@ -59,7 +59,7 @@ import {
   oneAddressTestWallet,
   testWallet,
 } from '../../../testing/test-wallet.fixtures';
-import { expectShortId } from '../../../testing/short-id';
+import { expectShortId, expectInscriptionLine } from '../../../testing/short-id';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** The seller's cat on a real P2TR output whose key is not the test wallet's. */
@@ -180,7 +180,7 @@ describe('MakeOffer: the expert-required warning names its cause', () => {
     );
     expect(text(t.q('make-offer-funding-expert-required-choose'))).toBe('Choose a coin');
     const link = t.q('make-offer-funding-expert-required-inscription') as HTMLAnchorElement;
-    expectShortId(link, INSCRIPTION_ID);
+    expectInscriptionLine(link, INSCRIPTION_ID);
     expect(link.getAttribute('href')).toBe(`https://ordpool.space/tx/${'e'.repeat(64)}?artifact=${INSCRIPTION_ID}`);
     expect(t.q('make-offer-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
@@ -264,7 +264,7 @@ describe('MakeOffer: the asset notice (separate-address wallet, named assets) st
     const t = await mount({ coins: [coin] });
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     await t.connect(testWallet(), 'asset-notice');
-    expectShortId(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_ID);
+    expectInscriptionLine(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_ID);
     expect(t.q('make-offer-funding-expert-required')).toBeNull();
   });
 
@@ -281,7 +281,7 @@ describe('MakeOffer: the asset notice (separate-address wallet, named assets) st
     io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
     await t.connect(testWallet(), 'asset-notice');
     await t.until(() => t.q('make-offer-asset-notice') !== null, 'notice rendered');
-    expectShortId(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_A);
+    expectInscriptionLine(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_A);
 
     t.openList();
 
@@ -291,7 +291,7 @@ describe('MakeOffer: the asset notice (separate-address wallet, named assets) st
         && t.component.resolvedFundingStatus() !== 'scanning',
       'picked coin resolved',
     );
-    expectShortId(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_B);
+    expectInscriptionLine(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_B);
   });
   /* jscpd:ignore-end */
 
@@ -330,9 +330,9 @@ describe('MakeOffer: a blocked offer renders the facts the FundingBlockedError c
       vout: coin.vout,
       value: 60_000,
       bucket: 'assets',
-      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null },
+      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, runeBalances: null },
     });
-    expectShortId(t.q('make-offer-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
+    expectInscriptionLine(t.q('make-offer-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
     expect(t.cta().disabled).toBe(true);
     expect(provider.requests).toEqual([]);
     expect(t.orch.getSnapshot().bid).toBeNull();
@@ -348,7 +348,7 @@ describe('MakeOffer: the asset notice proceeds to an offer funded by the noticed
     provider = installFakeCat21Provider();
     await t.connect(testWallet(), 'asset-notice');
     await t.until(() => t.q('make-offer-asset-notice') !== null && !t.cta().disabled, 'notice beside an enabled CTA');
-    expectShortId(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_ID);
+    expectInscriptionLine(t.q('make-offer-asset-notice-inscription'), INSCRIPTION_ID);
 
     t.cta().click();
     await t.until(() => t.q('make-offer-success') !== null, 'offer built');

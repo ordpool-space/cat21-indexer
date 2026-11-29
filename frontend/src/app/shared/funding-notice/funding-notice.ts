@@ -1,14 +1,17 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { UtxoAssetDetail } from 'ordpool-sdk';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
+import { FundingNoticeView, UtxoAssetDetail, fundingNoticeView } from 'ordpool-sdk';
 
-import { FundingAssetList } from '../funding-asset-list/funding-asset-list';
+import { cat21CoinLink } from '../coin-links';
+import { FundingAssetList, AssetLineKind } from '../funding-asset-list/funding-asset-list';
+import { RuneEtchingService } from '../rune-etching.service';
 
 /**
- * The one funding notice of a spending form (HQ FORM-CONCEPT.md "The funding
- * states"): a title line, the assets of the coin the action spends, one
- * sentence on where they go, one action that opens the coin list. Amber, and
- * the page places it directly above its button. The page decides WHEN it shows
- * (the SDK's funding status); this component only gives it its one shape.
+ * The one funding notice of a spending form (HQ FORM-CONCEPT.md "The notice
+ * box"): the SDK's `fundingNoticeView` for the coin the action spends, its
+ * heading, one line per asset (a rune with its amount on this coin), one
+ * sentence on where they go, and one action that opens the coin list. Amber,
+ * and the page places it directly above its button. The page decides WHEN it
+ * shows (the SDK's funding status); this component renders the SDK's words.
  */
 @Component({
   selector: 'app-funding-notice',
@@ -18,7 +21,9 @@ import { FundingAssetList } from '../funding-asset-list/funding-asset-list';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FundingNotice {
-  /** What the coin the action spends carries. */
+  private runeEtching = inject(RuneEtchingService);
+
+  /** What the coin the action spends carries; the scan named it. */
   readonly assets = input.required<UtxoAssetDetail>();
 
   /** Test-id prefix for the asset lines and the sentence (`<prefix>-inscription`, `<prefix>-text`). */
@@ -28,4 +33,32 @@ export class FundingNotice {
   readonly actionLabel = input.required<string>();
 
   readonly chooseCoin = output<void>();
+
+  /** The SDK's words for this coin. The page shows the notice only for a coin whose assets the scan named. */
+  readonly view = computed<FundingNoticeView | null>(() => {
+    const etchings = this.runeEtching.etchings();
+    const runeEtchingTxid = (name: string) => etchings.get(name) ?? null;
+    return fundingNoticeView({ bucket: 'assets', assets: this.assets() }, { runeEtchingTxid, linkFor: cat21CoinLink(runeEtchingTxid) });
+  });
+
+  /** The kind of each asset line, in the SDK's order (inscriptions, runes, cats, the rare sat), for its test id. */
+  readonly kinds = computed<AssetLineKind[]>(() => {
+    const a = this.assets();
+    const cats = a.cats.length > 0 ? a.cats.length : a.catIds.length;
+    return [
+      ...a.inscriptionIds.map((): AssetLineKind => 'inscription'),
+      ...a.runeNames.map((): AssetLineKind => 'rune'),
+      ...Array.from({ length: cats }, (): AssetLineKind => 'cat'),
+      ...(a.rareSat ? ['raresat' as const] : []),
+    ];
+  });
+
+  constructor() {
+    // Resolve the rune etchings when the notice appears, so a rune line links
+    // to its etching. The service is idempotent and caches settled answers.
+    effect(() => {
+      const names = this.assets().runeNames;
+      if (names.length > 0) this.runeEtching.resolve(names);
+    });
+  }
 }

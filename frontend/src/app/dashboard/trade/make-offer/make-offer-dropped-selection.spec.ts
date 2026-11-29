@@ -39,7 +39,7 @@ import {
   cleanOutputFixture,
   inscribedOutputFixture,
   outpointKey,
-  formatSats,
+  formatSatAmount,
 } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
@@ -286,7 +286,7 @@ describe('MakeOffer: a replaced pick is named (droppedSelection)', () => {
     expect(m.cta().disabled).toBe(false);
     // The label carries the price at the new rate.
     const total = m.component.offerCost()!.totalSats;
-    expect(m.cta().textContent?.replace(/\s+/g, ' ').trim()).toBe(`Sign offer for ${formatSats(total)} sat`);
+    expect(m.cta().textContent?.trim()).toBe(`Sign offer for ${formatSatAmount(total)}`);
   });
 
   // The SDK's guard refuses a create-offer click while a dropped pin is still

@@ -27,10 +27,13 @@
         }
       </label>
 
-      <p class="coin-line coin-muted coin-meta" data-testid="utxo-meta" [title]="card.view.outpointTitle">@for (part of textParts(card.view.metaLine); track $index) {@if (part.id) {<span class="short-id">{{ part.text }}</span>} @else {{{ part.text }}}}</p>
+      @if (card.view.feeLine; as feeLine) {
+        <p class="coin-line coin-muted" data-testid="utxo-fee">{{ feeLine }}</p>
+      }
+      <p class="coin-line coin-muted" data-testid="utxo-outpoint"><span class="short-id" [title]="card.view.outpointTitle">{{ card.view.outpointLine }}</span></p>
 
       @if (card.view.contentLines.length > 0) {
-        <ul class="coin-content" [class.coin-assets]="card.bucket === 'assets' && card.view.contentLines[0].href !== null" data-testid="utxo-content">
+        <ul class="coin-content" [class.coin-assets]="card.bucket === 'assets'" data-testid="utxo-content">
           @for (line of card.view.contentLines; track line.text) {
             <li data-testid="utxo-content-line">
               @if (line.href; as href) {
@@ -50,11 +53,11 @@
       @for (note of card.view.statusNotes; track note) {
         <p class="coin-line coin-muted" data-testid="utxo-status">{{ note }}</p>
       }
-      @if (card.bucket === 'unscanned' || card.bucket === 'failed') {
-        <!-- The re-scan, on its own line: coinCardView carries no label for it yet. -->
+      @if (card.view.scanAction; as scan) {
+        <!-- The re-scan, on its own line, labelled by the SDK ("Check", "Check again"). -->
         <p class="coin-line coin-muted">
           <button type="button" class="c21-link" (click)="onRescan(card); $event.stopPropagation()"
-                  [attr.data-testid]="'utxo-scan-' + card.utxo.txid">{{ card.bucket === 'failed' ? 'Try again' : 'Check' }}</button>
+                  [attr.data-testid]="'utxo-scan-' + card.utxo.txid">{{ scan.label }}</button>
         </p>
       }
     </li>

@@ -18,6 +18,8 @@ import {
   UtxoScanState,
 } from 'ordpool-sdk';
 
+import { cat21CoinLink } from '../coin-links';
+import { identifierParts } from '../identifier-parts';
 import { RuneEtchingService } from '../rune-etching.service';
 
 /** One coin of the list: the wallet's UTXO, its scan, and the card the SDK writes for it. */
@@ -110,11 +112,13 @@ export class UtxoPicker {
     const fees = this.feeByOutpoint();
     const selected = this.selected();
     const etchings = this.runeEtching.etchings();
+    const runeEtchingTxid = (name: string) => etchings.get(name) ?? null;
     const options = {
       feeRate: this.feeRate(),
       recommendation: this.recommendation(),
       pickedOutpoint: selected ? outpointKey(selected) : null,
-      runeEtchingTxid: (name: string) => etchings.get(name) ?? null,
+      runeEtchingTxid,
+      linkFor: cat21CoinLink(runeEtchingTxid),
     };
     return [...this.utxos()]
       .sort((a, b) => b.value - a.value)
@@ -133,7 +137,7 @@ export class UtxoPicker {
             assets: content ? toAssetDetail(content) : undefined,
             status: utxo.status,
           },
-          { ...options, fee, runeBalances: content?.runes ?? null },
+          { ...options, fee },
         );
         return { utxo, bucket, view, feeState: fee ? classifyCandidateFee(fee) : null };
       });
@@ -164,15 +168,8 @@ export class UtxoPicker {
     // SDK's recommendation, so the list only displays and passes on a click.
   }
 
-  /**
-   * A card line split so each shortened identifier (the token holding "…")
-   * renders as one unbreakable `.short-id`, the rest as plain text. The
-   * line's text stays the SDK's, character for character; only where it may
-   * wrap changes, so an identifier never breaks after its ellipsis.
-   */
-  textParts(text: string): { text: string; id: boolean }[] {
-    return text.split(/(\S*…\S*)/).filter((part) => part !== '').map((part) => ({ text: part, id: part.includes('…') }));
-  }
+  /** Shortened identifiers stay whole inside the SDK's line text. */
+  readonly textParts = identifierParts;
 
   onPick(card: UtxoPickerCard): void {
     this.selectionChange.emit(card.utxo);

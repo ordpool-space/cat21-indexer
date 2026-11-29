@@ -9,12 +9,13 @@
  *         mint-asset-notice naming the seeded asset id with the mint CTA enabled
  */
 /* eslint-disable no-console */
-import { test, expect, BrowserContext, Page } from '@playwright/test';
+import { test, expect, BrowserContext, Locator, Page } from '@playwright/test';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 
 import {
   onboardCat21Wallet,
+  getStockOrdOutput,
   seedDirtyCoin,
   DirtyCoinAsset,
   rpc,
@@ -241,7 +242,25 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
     await expect(
       notice.getByTestId('mint-asset-notice-raresat'),
       `asset-notice for rareSat must carry the seeded sat ${dirty.assetId} in its title`,
-    ).toHaveAttribute('title', `sat ${dirty.assetId}`);
+    ).toHaveAttribute('title', new RegExp(`sat\\s${dirty.assetId}\\s`));
+  }
+  if (asset === 'rune') {
+    // HQ FORM-CONCEPT 60f7a75: a rune line names the amount of that rune on
+    // exactly this coin, in the notice and on the card, the SDK's words.
+    // Premise from ord itself: the seeded coin holds the etching's premine,
+    // 100000 base units at divisibility 2 with symbol "@", which ord's Pile
+    // shows as "1000 @". The literal below is that reading.
+    const entry = (await getStockOrdOutput(dirty.outpoint)).runes?.[dirty.assetId];
+    expect(entry, `ord's /output for ${dirty.outpoint} must carry the seeded rune balance`).toEqual({ amount: 100000, divisibility: 2, symbol: '@' });
+    const runeLine = `Rune ${dirty.assetId}\u00a01000\u00a0@`;
+    // textContent, not toHaveText: the SDK's no-break spaces are part of the
+    // line, and toHaveText collapses them.
+    const exactText = (l: Locator) => l.evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim());
+    expect(await exactText(notice.getByTestId('mint-asset-notice-rune')), 'the notice names the rune with its amount on this coin').toBe(runeLine);
+    await openCoinList(page, 'mint-expert');
+    const cardLines = page.getByTestId(`utxo-row-${dirty.txid}-${dirty.vout}`).getByTestId('utxo-content-line');
+    expect(await cardLines.evaluateAll((els) => els.map((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim())), 'the card names the rune with its amount on this coin')
+      .toContain(runeLine);
   }
   if (asset === 'cat') {
     await expect(

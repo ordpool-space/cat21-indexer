@@ -59,7 +59,7 @@ import {
   oneAddressTestWallet,
   testWallet,
 } from '../../testing/test-wallet.fixtures';
-import { expectShortId } from '../../testing/short-id';
+import { expectShortId, expectInscriptionLine } from '../../testing/short-id';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** The cat being sent: an outpoint the funding list does not contain. */
@@ -174,7 +174,7 @@ describe('Transfer: the expert-required warning names its cause', () => {
     );
     expect(text(t.q('transfer-funding-expert-required-choose'))).toBe('Choose a coin');
     const link = t.q('transfer-funding-expert-required-inscription') as HTMLAnchorElement;
-    expectShortId(link, INSCRIPTION_ID);
+    expectInscriptionLine(link, INSCRIPTION_ID);
     expect(link.getAttribute('href')).toBe(`https://ordpool.space/tx/${'e'.repeat(64)}?artifact=${INSCRIPTION_ID}`);
     expect(t.q('transfer-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
@@ -258,7 +258,7 @@ describe('Transfer: the asset notice (separate-address wallet, named assets) sta
     const t = await mount({ coins: [coin] });
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     await t.connect(testWallet(), 'asset-notice');
-    expectShortId(t.q('transfer-asset-notice-inscription'), INSCRIPTION_ID);
+    expectInscriptionLine(t.q('transfer-asset-notice-inscription'), INSCRIPTION_ID);
     expect(t.q('transfer-funding-expert-required')).toBeNull();
   });
 
@@ -275,7 +275,7 @@ describe('Transfer: the asset notice (separate-address wallet, named assets) sta
     io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
     await t.connect(testWallet(), 'asset-notice');
     await t.until(() => t.q('transfer-asset-notice') !== null, 'notice rendered');
-    expectShortId(t.q('transfer-asset-notice-inscription'), INSCRIPTION_A);
+    expectInscriptionLine(t.q('transfer-asset-notice-inscription'), INSCRIPTION_A);
 
     t.openList();
 
@@ -285,7 +285,7 @@ describe('Transfer: the asset notice (separate-address wallet, named assets) sta
         && t.component.resolvedFundingStatus() !== 'scanning',
       'picked coin resolved',
     );
-    expectShortId(t.q('transfer-asset-notice-inscription'), INSCRIPTION_B);
+    expectInscriptionLine(t.q('transfer-asset-notice-inscription'), INSCRIPTION_B);
   });
   /* jscpd:ignore-end */
 
@@ -324,9 +324,9 @@ describe('Transfer: a blocked transfer renders the facts the FundingBlockedError
       vout: coin.vout,
       value: 30_000,
       bucket: 'assets',
-      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null },
+      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, runeBalances: null },
     });
-    expectShortId(t.q('transfer-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
+    expectInscriptionLine(t.q('transfer-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
     expect(t.cta().disabled).toBe(true);
     expect(provider.requests).toEqual([]);
     expect(io!.broadcasts).toEqual([]);
@@ -342,7 +342,7 @@ describe('Transfer: the asset notice proceeds to a transfer funded by the notice
     provider = installFakeCat21Provider();
     await t.connect(testWallet(), 'asset-notice');
     await t.until(() => t.q('transfer-asset-notice') !== null && !t.cta().disabled, 'notice beside an enabled CTA');
-    expectShortId(t.q('transfer-asset-notice-inscription'), INSCRIPTION_ID);
+    expectInscriptionLine(t.q('transfer-asset-notice-inscription'), INSCRIPTION_ID);
 
     t.cta().click();
     await t.until(() => t.q('transfer-success') !== null, 'transfer success');

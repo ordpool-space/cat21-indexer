@@ -1,8 +1,8 @@
-<p class="c21-notice-title">This payment uses a coin that carries assets</p>
-<app-funding-asset-list [assets]="assets()" [testidPrefix]="testidPrefix()" />
-<p [attr.data-testid]="testidPrefix() + '-text'">
-  They leave the coin and go to whoever this transaction pays, back to you as change, or to the miners.
-</p>
+@if (view(); as v) {
+  <p class="c21-notice-title" [attr.data-testid]="testidPrefix() + '-heading'">{{ v.heading }}</p>
+  <app-funding-asset-list [lines]="v.assetLines" [kinds]="kinds()" [testidPrefix]="testidPrefix()" />
+  <p [attr.data-testid]="testidPrefix() + '-text'">{{ v.sentence }}</p>
+}
 <p>
   <button type="button" class="c21-link" (click)="chooseCoin.emit()" [attr.data-testid]="testidPrefix() + '-choose'">{{ actionLabel() }}</button>
 </p>
