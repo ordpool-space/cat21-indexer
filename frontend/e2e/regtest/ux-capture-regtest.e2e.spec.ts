@@ -164,9 +164,27 @@ async function expectWholeIdentifiers(page: Page, name: string, width: number): 
       range.selectNodeContents(el);
       return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
     };
-    return [...document.querySelectorAll('.c21-form .short-id, .c21-form .cost-paid-from dt')]
+    const wrapped = [...document.querySelectorAll('.c21-form .short-id, .c21-form .cost-paid-from dt')]
       .filter((el) => el.getClientRects().length > 0 && lineCount(el) > 1)
       .map((el) => `"${(el.textContent ?? '').trim()}"`);
+
+    // A number and its unit or word never part (FORM-CONCEPT b23bc2b):
+    // "<n> sat", "<n> vB", "block <n>", "Cat #<n>", wherever they sit in a
+    // text node of the form, SDK strings and the page's own alike.
+    const UNIT = /\d(?:[\d\s\u00a0]*\d)?[\s\u00a0](?:sat|vB)\b|block[\s\u00a0]\d+|Cat[\s\u00a0]#\d+/g;
+    const form = document.querySelector('.c21-form');
+    const walker = form ? document.createTreeWalker(form, NodeFilter.SHOW_TEXT) : null;
+    for (let node = walker?.nextNode(); node; node = walker?.nextNode()) {
+      const text = node.textContent ?? '';
+      for (const m of text.matchAll(UNIT)) {
+        const range = document.createRange();
+        range.setStart(node, m.index ?? 0);
+        range.setEnd(node, (m.index ?? 0) + m[0].length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (rects.length > 0 && new Set(rects.map((r) => Math.round(r.top))).size > 1) wrapped.push(`"${m[0]}"`);
+      }
+    }
+    return wrapped;
   });
   expect.soft(broken, `${name} at ${width} px breaks inside: ${broken.join(', ')}`).toEqual([]);
 }

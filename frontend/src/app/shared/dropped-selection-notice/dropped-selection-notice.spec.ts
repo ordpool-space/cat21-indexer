@@ -31,6 +31,15 @@ describe('DroppedSelectionNotice', () => {
       .toBe(`The coin you picked, ${shortId(TXID)}:0, no longer covers this transaction at 50 sat/vB. Lower the fee rate, or pick another coin below.`);
   });
 
+  // HQ FORM-CONCEPT b23bc2b: a number and its unit never part at a line end.
+  it('joins the rate and its unit with a no-break space', () => {
+    const fixture = TestBed.createComponent(DroppedSelectionNotice);
+    fixture.componentRef.setInput('dropped', { txid: TXID, vout: 0, reason: 'below-requirement' });
+    fixture.componentRef.setInput('feeRate', 50);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('at 50\u00a0sat/vB.');
+  });
+
   it('words `contents-changed` (assets appeared that were not shown at pick time)', () => {
     expect(render({ txid: TXID, vout: 2, reason: 'contents-changed' }))
       .toBe(`The coin you picked, ${shortId(TXID)}:2, now carries assets that were not shown when you picked it. Review what it holds below, then pick it again or pick another coin.`);

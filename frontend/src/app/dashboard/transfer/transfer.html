@@ -56,7 +56,7 @@
              button silently disabled. -->
         @if (urlCatHolding(); as held) {
           <p class="c21-reason" data-testid="transfer-cat-from-url">
-            Cat #{{ held.catNumber }}, at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
+            Cat&nbsp;#{{ held.catNumber }}, at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
           </p>
         } @else if (urlCatOwnedResource.isLoading()) {
           <p class="c21-reason" data-testid="transfer-cat-url-loading">
@@ -79,12 +79,12 @@
           data-testid="transfer-cat-picker">
           <option value="">Choose a cat</option>
           @for (h of myHoldings(); track h.inscriptionId) {
-            <option [value]="h.inscriptionId">Cat #{{ h.catNumber }}</option>
+            <option [value]="h.inscriptionId">Cat&nbsp;#{{ h.catNumber }}</option>
           }
         </select>
         @if (selectedHolding(); as h) {
           <p class="c21-hint" data-testid="transfer-cat-detail">
-            Cat #{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
+            Cat&nbsp;#{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
           </p>
         }
       }

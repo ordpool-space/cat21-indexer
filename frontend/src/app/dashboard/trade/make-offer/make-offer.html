@@ -65,7 +65,7 @@
       }
       @if (bidPublishState() === 'success' && bidPublishedRow(); as row) {
         <p role="status" data-testid="make-offer-post-bazaar-success">
-          Your bid on cat #{{ row.headlineCatNumber }} for {{ formatSatAmount(row.bidSats) }} is on the Bazaar.
+          Your bid on cat&nbsp;#{{ row.headlineCatNumber }} for {{ formatSatAmount(row.bidSats) }} is on the Bazaar.
         </p>
       }
       @if (bidPublishState() === 'error' && bidPublishError(); as err) {

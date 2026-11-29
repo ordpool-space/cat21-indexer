@@ -56,7 +56,7 @@ export class CostLine {
 
   readonly vsizeText = computed(() => {
     const v = this.vsize();
-    return v === null ? null : `${formatSats(v)} vB`;
+    return v === null ? null : `${formatSats(v)}\u00a0vB`;
   });
 
   money(sats: number): string {

@@ -32,6 +32,6 @@ export class DroppedSelectionNotice {
   /** `<rate> sat/vB`, or "this fee rate" before a rate is set. */
   readonly rateText = computed(() => {
     const rate = this.feeRate();
-    return rate === null ? 'this fee rate' : `${rate} sat/vB`;
+    return rate === null ? 'this fee rate' : `${rate}\u00a0sat/vB`;
   });
 }

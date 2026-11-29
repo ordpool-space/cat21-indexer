@@ -43,7 +43,7 @@
              this wallet holds, so no pick is needed; the list below still
              overrides it. -->
         <p class="c21-reason" data-testid="accept-offer-cat-from-url">
-          Cat #{{ held.catNumber }}, at <code [title]="held.txid + ':' + held.vout" class="short-id">{{ held.txid | shortenString }}:{{ held.vout }}</code>, from the buyer's link.
+          Cat&nbsp;#{{ held.catNumber }}, at <code [title]="held.txid + ':' + held.vout" class="short-id">{{ held.txid | shortenString }}:{{ held.vout }}</code>, from the buyer's link.
         </p>
       } @else if (urlCatOutpoint(); as fromUrl) {
         <!-- The link named an outpoint this wallet does not hold. A buyer
@@ -71,12 +71,12 @@
           data-testid="accept-offer-cat-picker">
           <option value="">Choose a cat</option>
           @for (h of myHoldings(); track h.inscriptionId) {
-            <option [value]="h.inscriptionId" [selected]="h.inscriptionId === catPickValue()">Cat #{{ h.catNumber }}</option>
+            <option [value]="h.inscriptionId" [selected]="h.inscriptionId === catPickValue()">Cat&nbsp;#{{ h.catNumber }}</option>
           }
         </select>
         @if (selectedHolding(); as h) {
           <p class="c21-hint" data-testid="accept-offer-cat-detail">
-            Cat #{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
+            Cat&nbsp;#{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
           </p>
         }
       }

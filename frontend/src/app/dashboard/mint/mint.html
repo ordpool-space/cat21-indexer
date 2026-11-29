@@ -91,7 +91,7 @@
 
     @if (viableRows().length === 0 && state() === 'ready') {
       <p class="c21-reason mint-no-utxos" data-testid="mint-no-utxos">
-        You need {{ formatSatAmount(recommendedFundingSats()) }} at {{ feeRate() ?? 1 }} sat/vB. Send bitcoin to
+        You need {{ formatSatAmount(recommendedFundingSats()) }} at {{ feeRate() ?? 1 }}&nbsp;sat/vB. Send bitcoin to
         <code class="c21-address">{{ connectedWallet()?.paymentAddress }}</code>
       </p>
     } @else if (selectedRow(); as sel) {

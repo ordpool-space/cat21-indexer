@@ -197,6 +197,8 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
     await m.pick(LARGE);
     await m.until(() => m.spends(LARGE), 'spends the large coin');
     await m.until(() => text(m.q('cost-vsize')) === `${large} vB`, 'size of the large coin');
+    // The size and its unit never part at a line end (HQ FORM-CONCEPT b23bc2b).
+    expect(m.q('cost-vsize')?.textContent).toContain(`${large}\u00a0vB`);
     expect(io!.unexpected).toEqual([]);
   });
 
