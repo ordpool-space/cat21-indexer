@@ -97,21 +97,18 @@
 
   a { color: inherit; }
 
-// A name longer than the card (a rune name of 26 letters, or one with many
-// "•" spacers, which are no break opportunity) breaks inside itself rather
-// than run past the column; a line that fits never breaks (FORM-CONCEPT 8e5971a).
-.coin-content > li {
-  overflow-wrap: anywhere;
-}
+  // A name longer than the card (a rune name of 26 letters, or one with many
+  // "•" spacers, which are no break opportunity) breaks inside itself rather
+  // than run past the column; a line that fits never breaks (FORM-CONCEPT 8e5971a).
+  > li { overflow-wrap: anywhere; }
 }
 
 .coin-assets {
   color: var(--c21-attention-ink);
 }
 
-// A phone: the card's lines start under the radio rather than after it, so an
-// unbreakable "Inscription <8…8>" (the SDK joins it with a no-break space)
-// fits the card at 390 px instead of running past it.
+// A phone: the card's lines start under the radio rather than after it, so
+// the lines get the card's full width.
 @media (max-width: 575.98px) {
   .coin-line,
   .coin-content {
