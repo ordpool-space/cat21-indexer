@@ -100,6 +100,16 @@ const DIRTY_OFFER_SATS = 6_000;
  */
 const WIDEST_REAL_FEES = { economyFee: 0.12, hourFee: 8.76, halfHourFee: 10.12, fastestFee: 12.34 };
 
+/**
+ * A BTC/USD rate far above any real one, set on the fee stub's
+ * /api/v1/prices for the whole lane (POST /admin/prices; the stub's default
+ * is a captured ordpool.space answer). It makes every fiat amount in the
+ * ledger as wide as it can get, "($11 921.34)" for the change of the clean
+ * coin, so the 320 to 390 px checks measure the widest case
+ * (FORM-CONCEPT cb61a73), not a convenient one.
+ */
+const WIDE_USD_RATE = 6_000_000;
+
 /** The clean coin of the happy path: covers every action at FEE_RATE several times. */
 const CLEAN_FUNDING_BTC = 0.002;
 
@@ -414,6 +424,11 @@ test.beforeAll(async () => {
   for (const [key, rate] of Object.entries(WIDEST_REAL_FEES)) {
     if (served[key] !== rate) throw new Error(`fee stub serves ${key}=${served[key]}, expected ${rate}`);
   }
+  const priced = await fetch(`${feesStub}/admin/prices`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ USD: WIDE_USD_RATE }) });
+  if (!priced.ok) throw new Error(`fee stub refused POST /admin/prices: ${priced.status}`);
+  // Premise: the price endpoint the app reads answers that rate.
+  const prices = (await (await fetch(`${feesStub}/api/v1/prices`)).json()) as { USD?: number };
+  if (prices.USD !== WIDE_USD_RATE) throw new Error(`fee stub serves USD=${prices.USD}, expected ${WIDE_USD_RATE}`);
 
   const tip = Number(rpc('getblockcount').trim());
   if (tip < 101) throw new Error(`regtest tip is ${tip} (<101). The consumer bootstrap should have matured coinbase.`);
@@ -431,6 +446,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await context?.close();
   await fetch(`${regtestServiceUrls().feesStub}/admin/fees/reset`, { method: 'POST' });
+  await fetch(`${regtestServiceUrls().feesStub}/admin/prices/reset`, { method: 'POST' });
 });
 
 test('no wallet: mint, transfer, make-offer and accept show their inputs and "Connect a wallet" in the button slot', async () => {

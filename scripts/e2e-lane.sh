@@ -189,7 +189,7 @@ perl -pi \
   -e 's|useValue: Network\.Mainnet|useValue: Network.Regtest|;' \
   "$FRONTEND/src/app/app.config.ts"
 perl -pi \
-  -e "s|mempoolApiUrl: 'https://api\\.ordpool\\.space'|mempoolApiUrl: ''|;" \
+  -e "s|mempoolApiUrl: 'https://api\\.ordpool\\.space'|mempoolApiUrl: '$FEES_STUB_URL'|;" \
   -e "s|https://backend2\\.cat21\\.space|$APP_BACKEND_URL|g;" \
   -e "s|https://ord\\.cat21\\.space|$EXPLORER_ORD|g;" \
   -e "s|https://ord\\.ordpool\\.space|$EXPLORER_FULL_ORD|g;" \
