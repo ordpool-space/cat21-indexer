@@ -7,7 +7,7 @@
 @import "public-pixel.scss";
 
 // ---------------------------------------------------------------------------
-// TYPE SCALE — the single source of size truth. Every font-size on the site
+// TYPE SCALE, the single source of size truth. Every font-size on the site
 // comes from one of these six steps (never an ad-hoc rem value), so the nav,
 // body copy, footer and headings all read from one harmonious scale. The
 // Public Pixel face is wide, so the scale is anchored low (base 0.9rem) to
@@ -62,7 +62,7 @@ hr {
 }
 
 // Bold takes its surface's colour (dark on the orange body, white inside the
-// dark popups) — no explicit colour, so it can't land dark-on-dark in a popup.
+// dark popups), no explicit colour, so it can't land dark-on-dark in a popup.
 strong {
   font-weight: 700;
 }
@@ -70,7 +70,7 @@ strong {
 // Pixel headings take their surface's colour, like body copy and links below:
 // dark ink #282828 on the orange body (6.89:1), white inside the dark popups.
 // White on #FF9900 is 2.14:1 and fails even the 3.0 large-text bar at any size,
-// so a heading is NOT exempt from contrast for being brand type — the pixel
+// so a heading is NOT exempt from contrast for being brand type, the pixel
 // font + weight + size carry "brand type", never lightness (the one axis this
 // orange ground doesn't have).
 h1, h2, h3, h4 {
@@ -103,7 +103,7 @@ a.btn {
   text-decoration: none;
 }
 
-// ngb-pagination — pixel-style buttons matching .category-tab. Tight
+// ngb-pagination, pixel-style buttons matching .category-tab. Tight
 // padding + small font-size so the bar fits on narrow phones (320px+)
 // even with « < > » + ellipses + a few page numbers.
 .pagination {
@@ -146,7 +146,7 @@ a.btn {
   text-align: left;
 }
 
-// Shared category tab strip — used by the search page and the
+// Shared category tab strip, used by the search page and the
 // homepage's per-band view. Pixelated buttons that merge into a
 // transparent content surface below (the active tab "drops" into the
 // panel via the shared white border so the eye reads them as one
@@ -203,7 +203,7 @@ a.btn {
 // Norton-Commander-style half-shade drop shadow. Two pseudo-elements
 // form an L on the bottom-right of any panel-class element, offset
 // 14px down-right (the classic DOS offset gap at the top-right and
-// bottom-left corners stays — that's what reads as "Norton").
+// bottom-left corners stays, that's what reads as "Norton").
 //
 // Offset arithmetic: position: absolute anchors offsets to the
 // parent's PADDING box, not the border box. The shadow needs to sit
@@ -224,14 +224,14 @@ a.btn {
   pointer-events: none;
 }
 .norton-shadow::before {
-  // right-side strip — flush past the panel's outer right edge
+  // right-side strip, flush past the panel's outer right edge
   top: 12px;
   right: -16px;
   bottom: -16px;
   width: 14px;
 }
 .norton-shadow::after {
-  // bottom strip — flush past the panel's outer bottom edge. It STOPS where the
+  // bottom strip, flush past the panel's outer bottom edge. It STOPS where the
   // right strip begins (right: -2px = the right strip's inner edge) so the two
   // meet at the corner instead of both covering it. Running it to -16px like the
   // right strip double-covered the bottom-right corner, and the two offset
@@ -476,6 +476,15 @@ a.btn {
   }
 }
 
+// The small heading over a list inside a form (the coin list's "Pay from"):
+// body weight of the small size, no fold, no arrow.
+.c21-list-title {
+  margin: 0;
+  font-family: "Public Pixel", sans-serif;
+  font-size: var(--c21-fs-small);
+  font-weight: 700;
+}
+
 .c21-link {
   background: none;
   border: 0;
@@ -520,9 +529,8 @@ a.btn {
   .c21-notice-title { font-weight: 700; }
 }
 
-// A fold inside a form (the coin list under the cost line, Accept's lowest
-// price): its toggle on the column's left edge, one small gap above what it
-// opens.
+// A fold inside a form (Accept's lowest price): its toggle on the column's
+// left edge, one small gap above what it opens.
 .coin-list-panel {
   > summary {
     cursor: pointer;

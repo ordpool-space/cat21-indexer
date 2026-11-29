@@ -38,7 +38,7 @@
                   <td>{{ cat.category }}</td>
                 </tr>
                 <ng-template #categoryTooltip>
-                  Each cat is in exactly one band — its smallest applicable.<br><br>
+                  Each cat is in exactly one band, its smallest applicable.<br><br>
                   sub1: cat 0 (the Genesis Cat, 1 cat in total)<br>
                   sub1k: cat 1 to cat 999 (999 cats in total)<br>
                   sub10k: cat 1 000 to cat 9 999 (9 000 cats in total)<br>
@@ -56,7 +56,7 @@
                 </tr>
                 <ng-template #rarityTooltip>
                   OpenRarity score, computed per category.<br><br>
-                  Each category is its own collection — sub1 holds the
+                  Each category is its own collection: sub1 holds the
                   Genesis Cat alone, sub1k cats are ranked only against
                   the other sub1k cats, sub10k cats only against sub10k.
                   Categories never compete.<br><br>
@@ -72,7 +72,7 @@
                 </tr>
                 <ng-template #priceTooltip>
                   CAT-21 enriches Bitcoin. Every cat lives on a single
-                  satoshi; the Genesis Cat is the ultimate flip — one
+                  satoshi; the Genesis Cat is the ultimate flip: one
                   sat equals 21 BTC.<br><br>
                   See the CAT-21 protocol specification.
                 </ng-template>
@@ -117,7 +117,7 @@
                 <td><a [routerLink]="['/sat', cat.sat]" class="text-white">{{ cat.sat }}</a></td>
               </tr>
               <tr>
-                <td><span class="has-tip" tabindex="0" ngbTooltip="Higher fee rates unlock rarer colour buckets — that's the only trait fees influence. Every other trait is deterministic from SHA256(txid || blockId).">Fee Rate</span></td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="Higher fee rates unlock rarer colour buckets. That's the only trait fees influence. Every other trait is deterministic from SHA256(txid || blockId).">Fee Rate</span></td>
                 <td>{{ cat.feeRate | number: '1.1-1' }} sat/vB</td>
               </tr>
               <tr>
@@ -139,7 +139,7 @@
                   <td>{{ cat.genesis ? 'Genesis cat' : 'Normal cat' }}</td>
                 </tr>
                 <tr>
-                  <td><span class="has-tip" tabindex="0" ngbTooltip="All colors used to paint the cat, excluding the colors of the laser eyes and other traits. Colour bucket is chosen from the fee rate paid at mint — see Fee Rate above.">Cat Colors</span></td>
+                  <td><span class="has-tip" tabindex="0" ngbTooltip="All colors used to paint the cat, excluding the colors of the laser eyes and other traits. Colour bucket is chosen from the fee rate paid at mint (see Fee Rate above).">Cat Colors</span></td>
                   <td>
                     <app-color-list [colors]="cat.catColors" />
                   </td>

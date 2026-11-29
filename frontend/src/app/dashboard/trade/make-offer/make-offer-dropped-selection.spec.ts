@@ -200,7 +200,7 @@ describe('MakeOffer: a replaced pick is named (droppedSelection)', () => {
     expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${LARGE.txid}-0`);
     expect(m.cta().disabled).toBe(false);
-    expect((m.q('make-offer-funding-picker')!.closest('details') as HTMLDetailsElement).open).toBe(true);
+    expect(m.el.querySelector('[data-testid="make-offer-coin-list"] [data-testid="make-offer-funding-picker"]')).not.toBeNull();
     expect(io!.unexpected).toEqual([]);
   });
 

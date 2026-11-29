@@ -4,7 +4,7 @@ import { Cat21SdkConfig, Network } from 'ordpool-sdk';
 /**
  * App-local DI tokens for the SDK's runtime config + network.
  *
- * The SDK is framework-agnostic — its services are plain classes taking their
+ * The SDK is framework-agnostic, its services are plain classes taking their
  * config in the constructor. These tokens are cat21.space's OWN wiring: they
  * carry the config values (provided in `app.config.ts`) so components can
  * `inject()` them the same way they inject anything else, and the service

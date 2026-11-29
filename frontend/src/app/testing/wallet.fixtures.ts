@@ -6,7 +6,7 @@ import { KnownOrdinalWalletType, WalletInfo } from 'ordpool-sdk';
 
 /**
  * Shared wallet fixture builder for the cat21-indexer frontend's Jest
- * specs. Default is an Xverse split-address wallet — override any
+ * specs. Default is an Xverse split-address wallet, override any
  * field via the `over` param. Kept in one place so adding a new
  * required field to `WalletInfo` (or shifting the SDK's shape) is one
  * edit, not four.
@@ -27,7 +27,7 @@ export function makeWallet(over: Partial<WalletInfo> = {}): WalletInfo {
 }
 
 /**
- * Test double for `WalletService` — bridges every observable the
+ * Test double for `WalletService`, bridges every observable the
  * frontend components read (`connectedWallet$`, `wallets$`,
  * `networkMismatch$`, `expectedNetworkGroup`) plus the connect /
  * disconnect / request-connect jest spies.

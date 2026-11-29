@@ -44,7 +44,7 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       imports: [UtxoPicker],
       // PriceService is providedIn: 'root' and, with the empty regtest
       // `mempoolApiUrl`, its `getBtcUsd()` returns of(null) without an HTTP call
-      // — so the fee's Money shape drops the fiat half, which is what we assert.
+      //, so the fee's Money shape drops the fiat half, which is what we assert.
       providers: [provideHttpClient(), { provide: UtxoContentScanner, useValue: scanner }],
     }).compileComponents();
     fixture = TestBed.createComponent(UtxoPicker);
@@ -151,16 +151,19 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
         expect(r.disabledReason).toBe(view.disabledReason);
         expect(r.picked).toBe(view.picked);
         expect(r.disabled).toBe(view.disabledReason !== null);
-        const notes = textOf(card(coin)?.querySelector('[data-testid="utxo-status"]')) ?? '';
-        expect(notes.startsWith(view.statusNotes.join(' · '))).toBe(true);
+        const notes = [...(card(coin)?.querySelectorAll('[data-testid="utxo-status"]') ?? [])].map((n) => textOf(n));
+        expect(notes).toEqual(view.statusNotes);
       });
     }
 
+    // The SDK's current strings still join parts with a middle dot, written
+    // here as \u00b7; the SDK's own rewording (FORM-CONCEPT 86edf13) replaces
+    // these literals with the bump.
     it('the four fixtures cover the card states they name', () => {
       // A guard on the fixture, so the loop above cannot pass on four plain cards.
       expect(rendered(assetCoin).badge).toBe('Best fit, not picked');
-      expect(rendered(assetCoin).metaLine).toBe(`Fee 1 050 sat, including 246 sat of change too small to send back · ${shortenIdentifier(assetCoin.txid)}:1`);
-      expect(rendered(assetCoin).contentLines.map((l) => l.text)).toEqual([`Inscription ${shortenIdentifier(content.inscriptionIds[0])}`, 'Rare sat · uncommon · block 6']);
+      expect(rendered(assetCoin).metaLine).toBe(`Fee 1 050 sat, including 246 sat of change too small to send back \u00b7 ${shortenIdentifier(assetCoin.txid)}:1`);
+      expect(rendered(assetCoin).contentLines.map((l) => l.text)).toEqual([`Inscription ${shortenIdentifier(content.inscriptionIds[0])}`, 'Rare sat \u00b7 uncommon \u00b7 block 6']);
       expect(textOf(card(assetCoin)?.querySelector('[data-testid="utxo-status"]'))).toBe('Unconfirmed');
       expect(rendered(failedCoin).contentLines.map((l) => l.text)).toEqual(['What it carries could not be checked.']);
       expect(rendered(tiny).disabledReason).toBe('Can’t be picked: too small at 5 sat/vB.');
@@ -186,7 +189,9 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     scanner.setStates([[outpointKey(failed), { kind: 'scan-failed', message: 'ord did not answer' }]]);
     fixture.componentRef.setInput('utxos', [unscanned, failed]);
     fixture.detectChanges();
-    expect(textOf(card(unscanned)?.querySelector('[data-testid="utxo-status"]'))).toBe('Not scanned · Check');
+    // Each note and the re-scan on its own line, no separator glyph (FORM-CONCEPT 86edf13).
+    expect(textOf(card(unscanned)?.querySelector('[data-testid="utxo-status"]'))).toBe('Not scanned');
+    expect(textOf(card(unscanned)?.querySelector(`[data-testid="utxo-scan-${unscanned.txid}"]`))).toBe('Check');
     expect(rendered(failed).contentLines.map((l) => l.text)).toEqual(['What it carries could not be checked.']);
     expect(rendered(unscanned).disabled).toBe(false);
     expect(rendered(failed).disabled).toBe(false);
@@ -214,13 +219,13 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     it('NORMAL: the fee, then the outpoint; pickable', () => {
       const u = utxo('aa'.repeat(32), 0, 5000);
       const r = fee(u, 300, 0);
-      expect(r.metaLine).toBe(`Fee 300 sat · ${shortenIdentifier(u.txid)}:0`);
+      expect(r.metaLine).toBe(`Fee 300 sat \u00b7 ${shortenIdentifier(u.txid)}:0`);
       expect(r.disabled).toBe(false);
     });
 
     it('OVER-PAY: the fee names the change too small to send back', () => {
       const u = utxo('bb'.repeat(32), 0, 700);
-      expect(fee(u, 500, 154).metaLine).toBe(`Fee 500 sat, including 154 sat of change too small to send back · ${shortenIdentifier(u.txid)}:0`);
+      expect(fee(u, 500, 154).metaLine).toBe(`Fee 500 sat, including 154 sat of change too small to send back \u00b7 ${shortenIdentifier(u.txid)}:0`);
     });
 
     it('UNAVAILABLE: not pickable, and the card says why', () => {
@@ -234,7 +239,7 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     it('OVERPAY-UNKNOWN: the fee, and no claim about change', () => {
       // A null fold is not a zero fold: the coin pays, and nothing is said about over-pay.
       const u = utxo('ee'.repeat(32), 0, 5000);
-      expect(fee(u, 300, null).metaLine).toBe(`Fee 300 sat · ${shortenIdentifier(u.txid)}:0`);
+      expect(fee(u, 300, null).metaLine).toBe(`Fee 300 sat \u00b7 ${shortenIdentifier(u.txid)}:0`);
     });
 
     it('no fee entry for a coin: the meta line is the outpoint alone', () => {

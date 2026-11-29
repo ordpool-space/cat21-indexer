@@ -97,7 +97,7 @@ export class AcceptOffer implements OnInit {
 
   /**
    * Net sats the seller earns by accepting: the offer's price. NOT
-   * price + postage — the cat's own UTXO value (`postageSats`) returns
+   * price + postage, the cat's own UTXO value (`postageSats`) returns
    * in the same payment output, but those are the cat's sats passing
    * through, not income (audit A6: the headline once added them and
    * overstated proceeds by the whole cat-UTXO value). The summary's
@@ -180,7 +180,7 @@ export class AcceptOffer implements OnInit {
   /**
    * Cat outpoint the URL-shareable accept link supplied. When the
    * buyer's reply link is `/dashboard/trade/accept?offer=…&catTxid=…&catVout=…`,
-   * the seller doesn't have to pick — the outpoint is already known
+   * the seller doesn't have to pick, the outpoint is already known
    * from the offer PSBT's input 0 and can be committed in the URL.
    * Falls back to the picker when either param is missing or when the
    * seller wants to double-check by picking manually.
@@ -206,7 +206,7 @@ export class AcceptOffer implements OnInit {
 
   // ---------- Lifecycle ----------
 
-  /** Audit M5 — wallet-swap form reset. See transfer.ts for the rationale. */
+  /** Audit M5, wallet-swap form reset. See transfer.ts for the rationale. */
   private lastSeenOrdinalsAddress: string | null = null;
 
   constructor() {
@@ -226,7 +226,7 @@ export class AcceptOffer implements OnInit {
 
     // When the seller picks a cat from the dropdown, push it to the
     // orchestrator so its validation knows which cat the pasted offer
-    // must reference. The seller's payment address auto-fills too —
+    // must reference. The seller's payment address auto-fills too,
     // the wallet's ordinals address is the seller's ordinals address,
     // which is where the cat lives and where the funds come back to
     // (per the ord-style offer protocol).
@@ -253,7 +253,7 @@ export class AcceptOffer implements OnInit {
         // seller wants their BTC. Default to their connected wallet's
         // payment address (the typical case); the buyer's offer
         // builds the seller-payment-output against this address.
-        // The setter is branded — `toPaymentAddress` is where we ratify
+        // The setter is branded, `toPaymentAddress` is where we ratify
         // "this is the wallet's payment address, not its ordinals one".
         this.orch.setExpectedSellerPaymentAddress(toPaymentAddress(wallet.paymentAddress));
       }
@@ -289,7 +289,7 @@ export class AcceptOffer implements OnInit {
 
     // Auto-fill from ?offer=…&catTxid=…&catVout=… so a buyer can hand
     // the seller a one-click accept link. The SDK's
-    // `parseAcceptOfferQueryParams` is the canonical parser — matches
+    // `parseAcceptOfferQueryParams` is the canonical parser, matches
     // the shape `buildAcceptOfferQueryParams` produces on the make-offer
     // page. Malformed values (bad txid, negative vout) come back null
     // so a tampered URL degrades to the manual-paste flow.
@@ -368,7 +368,7 @@ export function rejectionToHuman(reason: Cat21OfferRejectionReason, detail?: str
     case 'wrong-seller-input-value':
       return `The offer's declared seller-input value doesn't match your cat's on-chain value. ${detail ?? ''}`.trim();
     case 'sighash-not-all':
-      return `The offer commits with a sighash other than SIGHASH_ALL — not accepting that. ${detail ?? ''}`.trim();
+      return `The offer commits with a sighash other than SIGHASH_ALL, so it is not accepted. ${detail ?? ''}`.trim();
     case 'sighash-flag-byte-not-all':
       return `A signature in the offer uses a sighash flag byte other than SIGHASH_ALL (0x01). ${detail ?? ''}`.trim();
     case 'buyer-input-unsigned':

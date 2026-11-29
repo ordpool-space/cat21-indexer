@@ -42,14 +42,14 @@ interface PaginatedListings {
 const DEFAULT_ITEMS_PER_PAGE = 25;
 
 /**
- * The CAT-21 orderbook — a paginated feed of active seller-signed
+ * The CAT-21 orderbook, a paginated feed of active seller-signed
  * listings. Every row is publicly re-verifiable (the BIP-322
  * signature travels with the row, and any consumer can rebuild the
  * canonical message via `buildListingMessage` and validate it via
  * `verifyListingSignature`).
  *
  * "Active" here means "still present in the backend's `listings`
- * table". The backend prunes hourly against on-chain state — rows
+ * table". The backend prunes hourly against on-chain state, rows
  * for cats that have moved to a new UTXO disappear automatically.
  */
 @Component({
@@ -89,7 +89,7 @@ export class Orderbook {
    * Build the deep-link query the "Buy" button on each row hands to
    * `/dashboard/trade/make`. Threads through everything the seller
    * signed so make-offer's stale-detection can compare against the
-   * cat's current outpoint — a listing that's been sitting between
+   * cat's current outpoint, a listing that's been sitting between
    * the backend's hourly prunes and now might already be void even
    * though the row is present.
    */

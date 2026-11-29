@@ -124,6 +124,21 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       check(`right of ${describe(last)}`, inner, last.getBoundingClientRect().right);
     }
 
+    // The column keeps the page gutter on both sides (16 px on a phone, where
+    // the column fills the width), and nothing in the form reaches past its
+    // right edge: a number glued to the screen edge or a card running under a
+    // scrollbar is off the line.
+    const viewport = document.documentElement.clientWidth;
+    if (box.width < 640) {
+      check('gutter left of the column', 16, box.left);
+      check('gutter right of the column', 16, viewport - box.right);
+    }
+    let rightmost: Element | null = null;
+    for (const el of all('*')) {
+      if (el.getBoundingClientRect().right > box.right + TOLERANCE && (!rightmost || el.getBoundingClientRect().right > rightmost.getBoundingClientRect().right)) rightmost = el;
+    }
+    if (rightmost) check(`right of ${describe(rightmost)} (past the column)`, box.right, rightmost.getBoundingClientRect().right);
+
     // A field and its own button ("Look up") are one height.
     for (const row of all('.c21-input-row')) {
       const height = row.getBoundingClientRect().height;

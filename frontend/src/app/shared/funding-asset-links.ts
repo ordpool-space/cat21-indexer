@@ -26,7 +26,7 @@ export function inscriptionReviewLink(inscriptionId: string): string {
 /**
  * A rune, linked to its etching transaction. ordpool's reader matches the rune
  * name spacer- and case-insensitively, so the name is passed as `artifact`
- * (URL-encoded — a rune name carries the `•` U+2022 spacer).
+ * (URL-encoded, a rune name carries the `•` U+2022 spacer).
  */
 export function runeEtchingReviewLink(etchingTxid: string, runeName: string): string {
   return `${TX_BASE}${etchingTxid}?artifact=${encodeURIComponent(runeName)}`;

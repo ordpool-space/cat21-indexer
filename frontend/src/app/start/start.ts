@@ -21,7 +21,7 @@ const DEFAULT_CATEGORY = 'sub1k';
 const CATEGORY_TABS: readonly string[] = Object.values(CatDto.CategoryEnum)
   .filter((v): v is Exclude<typeof v, ''> => v !== '');
 
-// Lowest cat number that opens each band — mirrors the canonical
+// Lowest cat number that opens each band, mirrors the canonical
 // CATEGORY_RANGES table in cat21-indexer-backend/src/modules/shared/categories.ts.
 // Used to hide tabs for bands that don't have any cats minted yet
 // (e.g. sub250k stays hidden until cat #100 000 lands).
@@ -70,7 +70,7 @@ export class Start {
 
   readonly categoryTabs = CATEGORY_TABS;
 
-  /** Visible category tabs filtered by the latest synced cat number —
+  /** Visible category tabs filtered by the latest synced cat number,
    *  bands whose first cat hasn't been minted yet stay hidden (sub250k+
    *  for the current supply). Before status arrives we show ONLY the
    *  active tab. Hiding first and revealing on data avoids the flicker
@@ -87,7 +87,7 @@ export class Start {
   ] as const;
 
   // The homepage uses the same backend as /search/ with no chip filters
-  // — just a category scope. Strict band separation: every cat lives in
+  //, just a category scope. Strict band separation: every cat lives in
   // exactly one collection, so the gallery is always scoped to one. The
   // search endpoint returns facets we don't render here (~10 extra GROUP
   // BYs); cost is sub-100ms on the live dataset, not worth a parallel
@@ -139,7 +139,7 @@ export class Start {
     }
   }
 
-  /** Query params shared by every navigation from this page — preserves
+  /** Query params shared by every navigation from this page, preserves
    *  the active band + sort across pagination, tab switches, reload. */
   private bandQueryParams(overrides: Record<string, string | null> = {}): Record<string, string | null> {
     const cat = this.activeCategory();

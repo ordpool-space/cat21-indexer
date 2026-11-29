@@ -36,7 +36,7 @@ export class PendingCats {
   // toObservable bridges the addresses input signal to an observable
   // stream; switchMap stops the previous polling chain and starts a
   // fresh one whenever the address set changes (e.g. when the user
-  // disconnects + reconnects with a different wallet — that's the
+  // disconnects + reconnects with a different wallet, that's the
   // semantic the user explicitly called out).
   readonly pendingMints = toSignal(
     toObservable(this.addresses).pipe(

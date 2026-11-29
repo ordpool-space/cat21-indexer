@@ -12,7 +12,7 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
  * with no access to the parent DOM, cookies, or storage) plus the fact
  * that the preview host is cross-origin to cat21.space. Do NOT use this
  * pipe anywhere else, and NEVER add `allow-same-origin` to an iframe that
- * consumes it — either would let inscription scripts reach cat21.space.
+ * consumes it, either would let inscription scripts reach cat21.space.
  */
 @Pipe({ name: 'safeResourceUrl' })
 export class SafeResourceUrlPipe implements PipeTransform {

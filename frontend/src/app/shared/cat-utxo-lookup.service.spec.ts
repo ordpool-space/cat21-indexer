@@ -146,7 +146,7 @@ describe('CatUtxoLookupService', () => {
       // `insc.number` from each per-inscription round-trip, so a
       // mis-aligned cat_numbers array is IGNORED. This test wires
       // cat_numbers as [999, 888] but the inscription responses report
-      // 42 and 7 — the holdings must reflect the inscription responses.
+      // 42 and 7, the holdings must reflect the inscription responses.
       const txidA = 'e'.repeat(64);
       const txidB = 'f'.repeat(64);
       const inscA = `${txidA}i0`;
@@ -326,7 +326,7 @@ describe('CatUtxoLookupService', () => {
       expect(result!.target.value).toBe(1000);
     });
 
-    it('fails closed when esplora reports a different scriptPubKey than ord (oracle disagreement — audit C1)', async () => {
+    it('fails closed when esplora reports a different scriptPubKey than ord (oracle disagreement: audit C1)', async () => {
       const { currentTxid } = setupHappyPath(42);
       http.get.mockReturnValue(of({
         txid: currentTxid,
@@ -339,7 +339,7 @@ describe('CatUtxoLookupService', () => {
       expect(result).toBeNull();
     });
 
-    it('fails closed when esplora reports a different owning address than ord (oracle disagreement — audit C1)', async () => {
+    it('fails closed when esplora reports a different owning address than ord (oracle disagreement: audit C1)', async () => {
       const { currentTxid, scriptHex } = setupHappyPath(42);
       http.get.mockReturnValue(of({
         txid: currentTxid,

@@ -88,7 +88,7 @@ export class Transfer {
 
   /**
    * Action-scopes the connect picker to wallets that can transfer, so an
-   * incapable wallet (Alby) is never offered here — same treatment the
+   * incapable wallet (Alby) is never offered here, same treatment the
    * make-offer / accept-offer pickers already use for their capabilities.
    */
   readonly transferCapability = WalletCapability.Cat21Transfer;
@@ -97,15 +97,15 @@ export class Transfer {
    * Query param `?catNumber=<n>` from a "Send" click on
    * `/cat/:catNumber`. Pre-selects the cat in the picker once the
    * connected wallet's holdings resolve. If the wallet doesn't hold
-   * this cat, we ignore the param — form works as today.
+   * this cat, we ignore the param, form works as today.
    */
   readonly catNumberParam = input<string | undefined>(undefined, { alias: 'catNumber' });
 
   /**
-   * Query params `?catTxid=<txid>&catVout=<n>` — direct override for
+   * Query params `?catTxid=<txid>&catVout=<n>`, direct override for
    * the picker. When both are present, skip the ord-driven holdings
    * lookup and use them as the cat UTXO. The UTXO's REAL value is read
-   * from electrs (never assumed 546 — 546 is only the mint OUTPUT size,
+   * from electrs (never assumed 546, 546 is only the mint OUTPUT size,
    * not a property of an existing cat's UTXO). Used by deep-links that
    * already know the cat's outpoint; also unblocks e2e flows where ord
    * is unreachable and the picker would otherwise be empty (electrs
@@ -243,7 +243,6 @@ export class Transfer {
   readonly openCoinList = this.coinList.open;
   /** The coin list's title, the SDK's ("Pay from"). */
   readonly coinListTitle = COIN_LIST_TITLE;
-  readonly onCoinListToggle = this.coinList.onToggle;
 
   /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
   readonly transferCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
@@ -262,7 +261,7 @@ export class Transfer {
   /** Sats in the family's money shape, the same grouping as the cost line. */
   readonly formatSatAmount = formatSatAmount;
 
-  // ---------- My cats — async load ----------
+  // ---------- My cats, async load ----------
 
   /* jscpd:ignore-start -- the holdings-resource plus selectedInscriptionId/selectedHolding
      picker glue is deliberately mirrored on the money-path pages that let a wallet choose
@@ -303,7 +302,7 @@ export class Transfer {
    * `'valid'` once it decodes against the configured Bitcoin network;
    * `'invalid'` on any decode failure (bad checksum, wrong HRP for
    * mainnet, garbled paste). The orchestrator's setRecipientAddress is
-   * only called when the address is valid — prevents the wallet popup
+   * only called when the address is valid, prevents the wallet popup
    * from ever being asked to sign against a typo'd recipient.
    * Audit finding H4.
    */
@@ -409,7 +408,7 @@ export class Transfer {
 
     // Prefill catNumber from the "?catNumber=" query param. Waits for
     // holdings to resolve. If the connected wallet doesn't hold that
-    // cat, the param is silently ignored — form works normally.
+    // cat, the param is silently ignored, form works normally.
     effect(() => {
       const catNumberRaw = this.catNumberParam();
       const holdings = this.myHoldings();
@@ -436,7 +435,7 @@ export class Transfer {
   readonly urlCatOutpoint = computed<{ txid: string; vout: number; catNumber: number } | null>(() => {
     // Router's `withComponentInputBinding()` delivers the params via
     // input signals (catNumberParam, catTxidParam, catVoutParam). Feed
-    // them to the SDK's `parseTransferQueryParams` — the canonical
+    // them to the SDK's `parseTransferQueryParams`, the canonical
     // parser for the same URL shape `buildTransferQueryParams` mints.
     const parsed = parseTransferQueryParams({
       catNumber: this.catNumberParam() ?? null,
@@ -444,7 +443,7 @@ export class Transfer {
       catVout: this.catVoutParam() ?? null,
     });
     if (!parsed.catOutpoint) return null;
-    // catNumber is display-only for the transfer picker fallback — an
+    // catNumber is display-only for the transfer picker fallback, an
     // unknown / malformed value degrades to 0 (Cat21Holding.catNumber
     // is not part of the tx signing surface).
     return {

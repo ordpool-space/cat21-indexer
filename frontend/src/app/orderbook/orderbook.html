@@ -70,7 +70,7 @@
           </li>
           <li class="page-item disabled">
             <span class="page-link">
-              Page {{ feed.currentPage }} of {{ totalPages() }} · {{ feed.total }} total
+              Page {{ feed.currentPage }} of {{ totalPages() }}, {{ feed.total }} total
             </span>
           </li>
           <li class="page-item" [class.disabled]="feed.currentPage >= totalPages()">

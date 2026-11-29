@@ -8,13 +8,13 @@ import {
 
 /**
  * The asset detail a funding notice names: the assets of the coin that WILL be
- * spent (`resolvedFundingUtxo` — the person's pick while it covers, else the
+ * spent (`resolvedFundingUtxo`, the person's pick while it covers, else the
  * SDK's recommendation), read back from the recommendation's `candidates` by
  * outpoint. The pick is always one of them (the SDK selects from `candidates`),
  * so the notice names what the action SPENDS, never the recommended coin after
  * an explicit override.
  *
- * Gated on the RECOMMENDATION's `asset-notice` status — the SDK had no clean
+ * Gated on the RECOMMENDATION's `asset-notice` status, the SDK had no clean
  * cover and resorted to an asset coin. That gate is what keeps this notice
  * distinct from the stronger `asset-found-warning` a person gets for
  * deliberately picking an asset coin when a clean one was available (there the

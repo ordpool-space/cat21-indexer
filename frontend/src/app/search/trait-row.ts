@@ -14,7 +14,7 @@ export interface TraitOption {
 /**
  * One trait family's row of toggleable buttons. Selection is owned by the
  * parent (signal-driven); this component just emits toggle events.
- * Multiple traits active inside one row means "OR within this row" — the
+ * Multiple traits active inside one row means "OR within this row", the
  * parent's filter shape carries the values as an array and the backend
  * translates that into an IN-clause.
  */

@@ -293,7 +293,7 @@ describe('rejectionToHuman: one sentence per SDK rejection reason', () => {
     ['wrong-price', 'The seller-payment output is below your floor price.'],
     ['wrong-price-exact', "The offer's price doesn't exactly match the expected amount."],
     ['wrong-seller-input-value', "The offer's declared seller-input value doesn't match your cat's on-chain value."],
-    ['sighash-not-all', 'The offer commits with a sighash other than SIGHASH_ALL — not accepting that.'],
+    ['sighash-not-all', 'The offer commits with a sighash other than SIGHASH_ALL, so it is not accepted.'],
     ['sighash-flag-byte-not-all', 'A signature in the offer uses a sighash flag byte other than SIGHASH_ALL (0x01).'],
     ['buyer-input-unsigned', "The buyer hasn't signed all their funding inputs yet."],
     ['missing-seller-payment-output', "The offer's payment output is missing."],
@@ -318,7 +318,7 @@ describe('rejectionToHuman: one sentence per SDK rejection reason', () => {
   });
 });
 
-describe('AcceptOffer — URL prefill via ?offer=&catTxid=&catVout=', () => {
+describe('AcceptOffer: URL prefill via ?offer=&catTxid=&catVout=', () => {
 
   it('URL supplies offer + catOutpoint → offer is pasted, but expectedCatUtxo stays null until a held cat confirms it (A14)', async () => {
     const offer = buildOfferPsbt();
@@ -359,7 +359,7 @@ describe('AcceptOffer — URL prefill via ?offer=&catTxid=&catVout=', () => {
   });
 });
 
-describe('AcceptOffer — wallet-driven picker/payment wiring', () => {
+describe('AcceptOffer: wallet-driven picker/payment wiring', () => {
 
   it('when a wallet connects holding the URL cat, the orchestrator receives BOTH the outpoint AND the seller-payment address', async () => {
     const { spies, orchestrator, walletService, lookup, settle } = await setup({
@@ -372,7 +372,7 @@ describe('AcceptOffer — wallet-driven picker/payment wiring', () => {
 
     expect(spies.setExpectedCatUtxo).toHaveBeenCalledWith({ txid: CAT.txid, vout: CAT.vout });
     // CRITICAL: the seller-payment address the seller expects comes
-    // from wallet.paymentAddress — NOT from any lookup or from the
+    // from wallet.paymentAddress, NOT from any lookup or from the
     // wallet.ordinalsAddress. This is the symmetric guarantee to the
     // buyer-side make-offer fix.
     expect(spies.setExpectedSellerPaymentAddress).toHaveBeenCalledWith(TEST_PAYMENT_ADDRESS);
@@ -412,7 +412,7 @@ describe('AcceptOffer — wallet-driven picker/payment wiring', () => {
     await settle();
 
     // Picker selection wins over urlCatOutpoint. Look for the picker
-    // call anywhere in the history (not just the last one — the effect
+    // call anywhere in the history (not just the last one, the effect
     // may have re-run when the wallet connected first).
     const pickerCall = spies.setExpectedCatUtxo.mock.calls.find(
       (c) => (c[0] as CatOutpoint | null)?.txid === 'c'.repeat(64),
@@ -422,7 +422,7 @@ describe('AcceptOffer — wallet-driven picker/payment wiring', () => {
   });
 });
 
-describe('AcceptOffer — A14: the URL cat outpoint is trusted only when the seller holds it', () => {
+describe('AcceptOffer: A14: the URL cat outpoint is trusted only when the seller holds it', () => {
 
   it('URL outpoint IS a holding → urlCatHolding resolves and drives the expected cat', async () => {
     const { component, orchestrator, walletService, lookup, settle } = await setup({
@@ -476,7 +476,7 @@ describe('AcceptOffer — A14: the URL cat outpoint is trusted only when the sel
   });
 });
 
-describe('AcceptOffer — form actions', () => {
+describe('AcceptOffer: form actions', () => {
 
   it('onPasteChange forwards to orchestrator', async () => {
     const { component, spies } = await setup();

@@ -1,5 +1,5 @@
 // The Ordpool-family strip. Structure mirrors ordpool.space's lead (round-4:
-// ordpool leads, the others match) — centered logo + heading + lede, then a
+// ordpool leads, the others match), centered logo + heading + lede, then a
 // grid of member cards. The WHOLE card is the link (an <a> wrapping name +
 // line), not just the name; the current site is a non-link <div>. "Similar" is
 // structure/hierarchy/rhythm, NOT hex: ordpool's ground is black and leans on
@@ -63,7 +63,7 @@
   margin: 0;
   display: grid;
   // minmax(0, 1fr), not a bare 1fr: a bare 1fr is minmax(AUTO, 1fr), whose auto
-  // floor is each column's min-content — and because the name row is nowrap,
+  // floor is each column's min-content, and because the name row is nowrap,
   // the columns with the longest domains (cubes.haushoppe.art) or the widest
   // row (cat21.space + its "You're here" chip) would be forced wider, leaving
   // the others narrow and their descriptions taller. minmax(0, …) makes all
@@ -81,7 +81,7 @@
 }
 
 // The card = the whole click target. White pixel border on the transparent
-// orange ground — cat21.space's own panel motif, so the strip belongs here and
+// orange ground, cat21.space's own panel motif, so the strip belongs here and
 // can't be lifted onto a black or flat sister site unchanged.
 .family-card {
   flex: 1 1 auto;
@@ -121,7 +121,7 @@
 }
 
 // First line: name + arrow (or name + "You're here" pill) stay TOGETHER on one
-// line — the arrow never wraps below. nowrap + a name sized to fit the widest
+// line, the arrow never wraps below. nowrap + a name sized to fit the widest
 // domain (cubes.haushoppe.art) in the wide pixel font at the 4-col width.
 .family-name-row {
   display: flex;
@@ -144,7 +144,7 @@
   line-height: 1.3;
 }
 
-// Trailing arrow nudges right on hover — the door cue, matching the lead.
+// Trailing arrow nudges right on hover, the door cue, matching the lead.
 // Movement, not colour, carries the affordance on this ground. aria-hidden.
 .family-arrow {
   display: inline-block;
@@ -152,7 +152,7 @@
   transition: transform 0.12s ease;
 }
 
-// "You're here" chip — INLINE with the name on the first line (like the lead),
+// "You're here" chip, INLINE with the name on the first line (like the lead),
 // not stacked above it. Dark-filled (the lead fills with accent orange, which
 // is invisible on the orange ground), white text, ~15:1.
 .family-here {

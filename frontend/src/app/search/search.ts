@@ -20,7 +20,7 @@ import { TraitRow } from './trait-row';
 // CatDto.CategoryEnum (filtered to drop the '' fallback used for cats
 // >= 1M, which isn't a tab). One source of truth: the backend's
 // CATEGORY_VALUES.
-// COLOR has 11 parser buckets — see ordpool-parser/CAT21-RARITY-SCORE.md.
+// COLOR has 11 parser buckets, see ordpool-parser/CAT21-RARITY-SCORE.md.
 // Genesis is an ORIGIN row, NOT a category value (the previous version
 // was a bug).
 const CATEGORY_OPTIONS = Object.values(CatDto.CategoryEnum)
@@ -28,18 +28,18 @@ const CATEGORY_OPTIONS = Object.values(CatDto.CategoryEnum)
   .map((v) => [v, v] as const);
 
 const TRAIT_DEFINITIONS = {
-  color:      { label: 'COLOR',      options: [['red', 'red'], ['orange', 'orange'], ['yellow', 'yellow'], ['green', 'green'], ['blue', 'blue'], ['purple', 'purple'], ['pink', 'pink'], ['black', 'black'], ['white', 'white'], ['fire', 'fire'], ['saturated', 'saturated']] },
+  color:      { label: 'COLOR',     options: [['red', 'red'], ['orange', 'orange'], ['yellow', 'yellow'], ['green', 'green'], ['blue', 'blue'], ['purple', 'purple'], ['pink', 'pink'], ['black', 'black'], ['white', 'white'], ['fire', 'fire'], ['saturated', 'saturated']] },
   eyes:       { label: 'LASER EYES', options: [['Orange', 'orange'], ['Red', 'red'], ['Green', 'green'], ['Blue', 'blue'], ['None', 'none']] },
-  pose:       { label: 'POSE',       options: [['Standing', 'standing'], ['Sleeping', 'sleeping'], ['Pouncing', 'pouncing'], ['Stalking', 'stalking']] },
+  pose:       { label: 'POSE',      options: [['Standing', 'standing'], ['Sleeping', 'sleeping'], ['Pouncing', 'pouncing'], ['Stalking', 'stalking']] },
   expression: { label: 'EXPRESSION', options: [['Smile', 'smile'], ['Grumpy', 'grumpy'], ['Pouting', 'pouting'], ['Shy', 'shy']] },
-  pattern:    { label: 'PATTERN',    options: [['Solid', 'solid'], ['Striped', 'striped'], ['Eyepatch', 'eyepatch'], ['Half/Half', 'half/half']] },
-  crown:      { label: 'CROWN',      options: [['Gold', 'gold'], ['Diamond', 'diamond'], ['None', 'none']] },
-  glasses:    { label: 'GLASSES',    options: [['Black', 'black'], ['Cool', 'cool'], ['3D', '3D'], ['Nouns', 'nouns'], ['None', 'none']] },
+  pattern:    { label: 'PATTERN',   options: [['Solid', 'solid'], ['Striped', 'striped'], ['Eyepatch', 'eyepatch'], ['Half/Half', 'half/half']] },
+  crown:      { label: 'CROWN',     options: [['Gold', 'gold'], ['Diamond', 'diamond'], ['None', 'none']] },
+  glasses:    { label: 'GLASSES',   options: [['Black', 'black'], ['Cool', 'cool'], ['3D', '3D'], ['Nouns', 'nouns'], ['None', 'none']] },
   background: { label: 'BACKGROUND', options: [['Block9', 'block9'], ['Cyberpunk', 'cyberpunk'], ['Whitepaper', 'whitepaper'], ['Orange', 'orange']] },
-  category:   { label: 'CATEGORY',   options: CATEGORY_OPTIONS },
-  gender:     { label: 'GENDER',     options: [['Male', 'male'], ['Female', 'female']] },
-  genesis:    { label: 'ORIGIN',     options: [['genesis', 'genesis cat'], ['normal', 'normal cat']] },
-  rarity:     { label: 'RARITY',     options: [['top10', 'top 10'], ['top100', 'top 100'], ['top1k', 'top 1k']] },
+  category:   { label: 'CATEGORY',  options: CATEGORY_OPTIONS },
+  gender:     { label: 'GENDER',    options: [['Male', 'male'], ['Female', 'female']] },
+  genesis:    { label: 'ORIGIN',    options: [['genesis', 'genesis cat'], ['normal', 'normal cat']] },
+  rarity:     { label: 'RARITY',    options: [['top10', 'top 10'], ['top100', 'top 100'], ['top1k', 'top 1k']] },
 } as const satisfies Record<string, { label: string; options: readonly (readonly [string, string])[] }>;
 
 type FilterKey = keyof typeof TRAIT_DEFINITIONS;
@@ -116,8 +116,8 @@ export class Search {
    *
    * Category is special: it always resolves to exactly one value (the
    * active tab). If the URL has no category, the default tab is used
-   * — so the backend query is always scoped to one category, never to
-   * "all cats" (no such mode exists by design —
+   *, so the backend query is always scoped to one category, never to
+   * "all cats" (no such mode exists by design,
    * see ordpool-parser/CAT21-RARITY-SCORE.md).
    */
   readonly selected = computed<Record<FilterKey, string[]>>(() => {
@@ -146,7 +146,7 @@ export class Search {
 
   /**
    * True when at least one non-category trait is active. Used to show
-   * the "clear all" affordance — clearing doesn't change the active
+   * the "clear all" affordance, clearing doesn't change the active
    * tab, only the chip selections inside it.
    */
   readonly hasAnyFilter = computed(() =>
@@ -175,15 +175,15 @@ export class Search {
   readonly categoryTotal = computed(() => this.resultsResource.value()?.categoryTotal ?? null);
 
   /** Server-computed facet counts for the current selection. Empty until the
-   *  first response arrives — consumers should treat absence as "no info"
+   *  first response arrives, consumers should treat absence as "no info"
    *  (show the chip optimistically), not "zero". */
   readonly facets = computed(() => this.resultsResource.value()?.facets ?? {});
 
   /** Category tabs filtered to only those with at least one cat under
    *  the current non-category selection. The active tab is always kept
    *  visible, so the user can see what they picked even if filters
-   *  zero it out — clearing the other chips brings the rest back.
-   *  Before facets arrive we show ONLY the active tab — hide-first,
+   *  zero it out, clearing the other chips brings the rest back.
+   *  Before facets arrive we show ONLY the active tab, hide-first,
    *  reveal-on-data avoids the flicker of "all tabs → some vanish". */
   readonly visibleCategoryTabs = computed(() => {
     const counts = this.facets()['category'] ?? {};
@@ -225,7 +225,7 @@ export class Search {
         .filter((opt) =>
           // Show the chip if it's selected (so the user can untoggle)
           // or if the backend says picking it would yield results.
-          // Before facets arrive we render NO chips for this row — the
+          // Before facets arrive we render NO chips for this row, the
           // user sees rows reveal as data lands, never sees a chip
           // appear and then vanish.
           selectedSet.has(opt.value) || (haveAnyCounts && opt.count > 0),
@@ -235,7 +235,7 @@ export class Search {
 
       if (key === 'rarity') {
         // Hide rarity chips whose ceiling exceeds the active category's
-        // drop size — e.g. "top 1k" on sub1k matches every cat.
+        // drop size, e.g. "top 1k" on sub1k matches every cat.
         if (total !== null) {
           options = options.filter((opt) => {
             const threshold = this.RARITY_THRESHOLDS[opt.value];
@@ -264,12 +264,12 @@ export class Search {
   /** True while a lucky-cat request is in flight (button disable + spinner). */
   readonly luckyLoading = signal(false);
 
-  // OR within a row, AND across rows — the hint in the template tells
+  // OR within a row, AND across rows, the hint in the template tells
   // the user, so two traits in one row stay valid (e.g. Block9 +
   // Cyberpunk = "either background").
   //
   // The rarity "all" chip is a clear-filter affordance, not a stored
-  // value — picking it drops the rarity selection so the URL stays
+  // value, picking it drops the rarity selection so the URL stays
   // minimal and the backend sees no rarity filter.
   onToggle(key: FilterKey, value: string): void {
     if (key === 'rarity' && value === 'all') {
@@ -293,7 +293,7 @@ export class Search {
   }
 
   /** Switch the active category tab. Other chip selections survive
-   *  the switch — a user with `color=red` flipping from sub1k → sub10k
+   *  the switch, a user with `color=red` flipping from sub1k → sub10k
    *  sees the red cats from the new category. */
   setCategory(value: string): void {
     this.navigateWithSelected({ ...this.selected(), category: [value] }, 1);
@@ -346,7 +346,7 @@ export class Search {
       queryParams[key] = effective.length > 0 ? effective.join(',') : null;
     }
     // sort is a separate axis from filters but must survive filter
-    // changes — preserve it explicitly so a chip click doesn't reset
+    // changes, preserve it explicitly so a chip click doesn't reset
     // "rarest first" back to "newest first".
     queryParams['sort'] = this.activeSort() === 'rarity' ? 'rarity' : null;
     void this.router.navigate(['/search', page], { queryParams });

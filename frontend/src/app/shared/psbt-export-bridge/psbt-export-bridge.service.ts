@@ -22,7 +22,7 @@ export class PsbtExportBridgeService {
   /**
    * The callback to hand each orchestrator's action method. Bound so it
    * can be passed by reference: `orchestrator.mint(bridge.promptForSignedPsbt)`.
-   * Uses the default "Broadcast" primary-button copy — correct for mint,
+   * Uses the default "Broadcast" primary-button copy, correct for mint,
    * transfer, and accept, which finalize + broadcast the signed PSBT.
    */
   readonly promptForSignedPsbt = (unsigned: { base64: string; hex: string }): Observable<string> =>
@@ -31,7 +31,7 @@ export class PsbtExportBridgeService {
   /**
    * A prompt callback with operation-specific primary-button copy. The
    * create-offer flow uses "Build the offer" because it produces a
-   * partial-signed artifact and does NOT broadcast — a "Broadcast" label
+   * partial-signed artifact and does NOT broadcast, a "Broadcast" label
    * there would be a lie. Call per-invocation:
    * `orchestrator.createOffer(bridge.promptForSignedPsbtWithLabel('Build the offer'))`.
    */
@@ -51,7 +51,7 @@ export class PsbtExportBridgeService {
       instance.unsignedBase64 = unsigned.base64;
       if (actionLabel !== undefined) instance.actionLabel = actionLabel;
       // `ref.result` resolves with the pasted signed PSBT on submit, or
-      // rejects on dismiss (Cancel) — the orchestrator surfaces that as a
+      // rejects on dismiss (Cancel), the orchestrator surfaces that as a
       // cancelled action.
       (ref.result as Promise<string>).then(
         (signed) => { subscriber.next(signed); subscriber.complete(); },

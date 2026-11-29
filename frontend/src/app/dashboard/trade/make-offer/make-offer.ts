@@ -111,19 +111,19 @@ export class MakeOffer {
   readonly askPriceParam = input<string | undefined>(undefined, { alias: 'askPrice' });
   readonly fromAskParam = input<string | undefined>(undefined, { alias: 'fromAsk' });
   /**
-   * `?payTo=<address>` — the seller's PAYMENT address, forwarded
+   * `?payTo=<address>`, the seller's PAYMENT address, forwarded
    * from the ask permalink. Prefills the seller-payment field so
    * the buyer never has to type it. If missing (legacy ask link or
    * a manually-typed URL), the form field stays empty and the buyer
    * is asked to type it. NEVER derived from the cat's on-chain owner
-   * lookup — that returns the ordinals address. See SDK HARD RULE.
+   * lookup, that returns the ordinals address. See SDK HARD RULE.
    */
   readonly payToParam = input<string | undefined>(undefined, { alias: 'payTo' });
   /**
-   * `?catTxid=…&catVout=…` — the cat UTXO outpoint the seller's link
+   * `?catTxid=…&catVout=…`, the cat UTXO outpoint the seller's link
    * was minted against (intent-lock). After the on-chain lookup
    * resolves, if the current outpoint doesn't match, the offer is
-   * stale (cat has moved since the link was created — someone else
+   * stale (cat has moved since the link was created, someone else
    * already bought/transferred it) and `staleOffer()` fires. The
    * form disables and shows the stale banner; the buyer must ask
    * for a fresh link.
@@ -310,7 +310,6 @@ export class MakeOffer {
   readonly openCoinList = this.coinList.open;
   /** The coin list's title, the SDK's ("Pay from"). */
   readonly coinListTitle = COIN_LIST_TITLE;
-  readonly onCoinListToggle = this.coinList.onToggle;
 
   /**
    * The cost line: the buyer funds the price, the sats the cat sits on (they
@@ -370,14 +369,14 @@ export class MakeOffer {
   /**
    * Direct link the buyer hands the seller; auto-fills the accept page.
    * Includes the cat outpoint the offer targets (`catTxid` + `catVout`)
-   * so the seller doesn't have to manually pick from the dropdown —
+   * so the seller doesn't have to manually pick from the dropdown,
    * the accept-page's `urlCatOutpoint` fallback picks it up.
    */
   readonly shareableUrl = computed<string | null>(() => {
     const art = this.offerArtifact();
     if (!art) return null;
     const target = this.targetCat();
-    // `buildAcceptOfferQueryParams` treats `catOutpoint` as optional —
+    // `buildAcceptOfferQueryParams` treats `catOutpoint` as optional,
     // pass undefined when the seller hasn't locked the outpoint yet
     // and the accept page falls back to its own cat-picker. When set,
     // the seller gets a true one-click accept.
@@ -389,7 +388,7 @@ export class MakeOffer {
     return `${window.location.origin}/dashboard/trade/accept?${query}`;
   });
 
-  /** Audit M5 — wallet-swap form reset. See transfer.ts for the rationale. */
+  /** Audit M5, wallet-swap form reset. See transfer.ts for the rationale. */
   private lastSeenOrdinalsAddress: string | null = null;
 
   /**
@@ -429,7 +428,7 @@ export class MakeOffer {
       }
       if (this.lastSeenOrdinalsAddress === current) return;
       this.lastSeenOrdinalsAddress = current;
-      // Wallet swapped — clear local form fields the orchestrator doesn't own.
+      // Wallet swapped, clear local form fields the orchestrator doesn't own.
       this.resetDraftAndLookup();
       this.lookupRequestId++; // invalidate any in-flight response
       this.prefilledFor = null; // allow the query-param prefill to run again for the new wallet
@@ -464,10 +463,10 @@ export class MakeOffer {
       }
       if (parsed.sellerPaymentAddress !== null) {
         // Prefill the seller-payment field from the URL. This is the
-        // only correct source for this value — see SDK HARD RULE
+        // only correct source for this value, see SDK HARD RULE
         // "Never derive a payment address from an on-chain lookup".
         // The parser already returns a branded PaymentAddress at this
-        // seam, so no cast — the compiler ratifies the URL-ingress
+        // seam, so no cast, the compiler ratifies the URL-ingress
         // contract end-to-end.
         this.draft.update((d) => ({
           ...d,
@@ -482,7 +481,7 @@ export class MakeOffer {
 
   /**
    * Request-id token for the in-flight lookup. When the user edits the
-   * input mid-flight, we bump this counter — late-arriving responses
+   * input mid-flight, we bump this counter, late-arriving responses
    * for the OLD request find their token doesn't match and silently
    * drop. Audit finding H3.
    */
@@ -493,7 +492,7 @@ export class MakeOffer {
    *   - the orchestrator's `targetCat` (txid, vout, value, scriptPubKey)
    *   - the seller-payment-address input (the cat's current owner)
    *
-   * Idempotent — re-running with the same number rebuilds against the
+   * Idempotent, re-running with the same number rebuilds against the
    * latest on-chain state.
    */
   onLookupCatClick(): void {
@@ -520,7 +519,7 @@ export class MakeOffer {
           return;
         }
         this.orch.setTargetCat(result.target);
-        // `result.sellerAddress` is the cat's on-chain owner — the
+        // `result.sellerAddress` is the cat's on-chain owner, the
         // seller's ORDINALS address (that's where cats live per
         // ordinal theory). It is NEVER the right value for the
         // seller's PAYMENT address. Surface it as a display-only
@@ -542,7 +541,7 @@ export class MakeOffer {
 
   onCatNumberChange(value: string): void {
     this.draft.update((d) => ({ ...d, catNumberInput: value }));
-    // Any edit invalidates the previous lookup result — bump the token
+    // Any edit invalidates the previous lookup result, bump the token
     // so a late-arriving in-flight response can't poison the state.
     // Audit H3.
     this.lookupRequestId++;
@@ -554,7 +553,7 @@ export class MakeOffer {
 
   onSellerPaymentAddressChange(value: string): void {
     this.draft.update((d) => ({ ...d, sellerPaymentAddressInput: value }));
-    // Buyer typed this into the form — the toPaymentAddress cast
+    // Buyer typed this into the form, the toPaymentAddress cast
     // runs assertShape, so an obviously-bad string throws before it
     // reaches the orchestrator. Empty / whitespace → clear the field.
     const trimmed = value.trim();
@@ -565,7 +564,7 @@ export class MakeOffer {
     try {
       this.orch.setSellerPaymentAddress(toPaymentAddress(trimmed));
     } catch {
-      // Malformed address as the buyer's typing — leave the orchestrator
+      // Malformed address as the buyer's typing, leave the orchestrator
       // in its previous state; the input's own validation surfaces the
       // problem to the UI. Don't null the orchestrator on every bad keystroke.
     }
@@ -637,7 +636,7 @@ export class MakeOffer {
   }
 
   private flashCopied(target: typeof this.copiedUrl): void {
-    // Only one of the two flashes at a time — if the user clicked the
+    // Only one of the two flashes at a time, if the user clicked the
     // other Copy button while the first was still lit, reset both
     // before lighting the new one.
     this.copiedUrl.set(false);
@@ -679,11 +678,11 @@ export class MakeOffer {
   // UTXO can accept + broadcast. Same PSBT bytes, different transport.
 
   /**
-   * `idle` — offer built, nothing posted yet.
-   * `fetching-bundle` — calling ordApi.getCatsAtOutput before POST.
-   * `posting` — HTTP POST in flight.
-   * `success` — bid persisted on the marketplace.
-   * `error` — see `bidPublishError` for the code + detail.
+   * `idle`, offer built, nothing posted yet.
+   * `fetching-bundle`, calling ordApi.getCatsAtOutput before POST.
+   * `posting`, HTTP POST in flight.
+   * `success`, bid persisted on the marketplace.
+   * `error`, see `bidPublishError` for the code + detail.
    */
   readonly bidPublishState = signal<'idle' | 'fetching-bundle' | 'posting' | 'success' | 'error'>('idle');
   readonly bidPublishError = signal<BidError | null>(null);
@@ -750,7 +749,7 @@ export class MakeOffer {
           this.bidPublishError.set({
             code: 'cats-bundle-drift',
             detail:
-              `Cat #${target.catNumber} is no longer on this UTXO — ord reports ` +
+              `Cat #${target.catNumber} is no longer on this UTXO: ord reports ` +
               `[${cats.join(',')}]. Rebuild the offer against the current outpoint.`,
           });
           return;

@@ -90,7 +90,7 @@ function rgbToHex([r, g, b]: [number, number, number]): string {
   return `#${hx(r)}${hx(g)}${hx(b)}`;
 }
 
-// Mirror of cat-color-category.ts. Edit this when adjusting thresholds —
+// Mirror of cat-color-category.ts. Edit this when adjusting thresholds,
 // once they look right visually, port the same edits back into the parser.
 type Bucket = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink';
 function hueToColorCategory(hue: number): Bucket {
@@ -118,8 +118,8 @@ const BUCKET_SWATCHES: Record<Bucket | 'fire' | 'saturated', string> = {
 
 interface Row {
   feeRate: number;
-  bodyHex: string;     // the cat's actual body pixel (derivePalette c3 — lightness 0.45)
-  hue: number;         // hue of the body pixel — what we bucket on
+  bodyHex: string;     // the cat's actual body pixel (derivePalette c3, lightness 0.45)
+  hue: number;         // hue of the body pixel, what we bucket on
   saturation: number;
   bucket: Bucket | 'fire' | 'saturated';
   bucketHex: string;
@@ -205,7 +205,7 @@ export class DebugColors {
   private computeRow(feeRate: number, seed: number): Row {
     const { rgb, saturation } = feeRateToColor(feeRate, seed);
 
-    // The cat's actual body pixel: HSLToRGB(hue, saturation, 0.45) —
+    // The cat's actual body pixel: HSLToRGB(hue, saturation, 0.45),
     // derivePalette's c3 slot. Everything we bucket on is derived from
     // this final pixel, not from the cos-wave output. The intermediate
     // floats from feeRateToColor are an implementation detail; the human

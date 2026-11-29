@@ -25,7 +25,7 @@ export class BrowserStorageAdapter implements StorageLike {
     try {
       window.localStorage.setItem(key, value);
     } catch {
-      // Quota / privacy mode — silently no-op, same behaviour as a
+      // Quota / privacy mode, silently no-op, same behaviour as a
       // server-side render.
     }
   }

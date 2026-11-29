@@ -1,7 +1,7 @@
 @let a = assets();
 <!-- One asset per line, as the funding notice names them (HQ FORM-CONCEPT.md
      "The funding states"): "Inscription 6fb976…i0", "Rune …", "Cat #1385",
-     "Rare sat · uncommon · block 73". -->
+     "Uncommon sat from block 73". -->
 <ul class="asset-lines">
   @for (id of a.inscriptionIds; track id) {
     <li>Inscription&ngsp;<a [href]="inscriptionReviewLink(id)" target="_blank" rel="noopener"
@@ -20,6 +20,6 @@
     <li><a [href]="cat.href" target="_blank" rel="noopener" [attr.data-testid]="testidPrefix() + '-cat'">{{ cat.label }}</a></li>
   }
   @if (a.rareSat; as rare) {
-    <li>Rare sat ·&ngsp;<span [attr.data-testid]="testidPrefix() + '-raresat'">{{ rareSatLabel(rare) }}</span></li>
+    <li><span [attr.data-testid]="testidPrefix() + '-raresat'" [title]="'sat ' + rare.sat">{{ rareSatLabel(rare) }}</span></li>
   }
 </ul>

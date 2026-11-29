@@ -8,7 +8,7 @@ import { Search } from './search';
 /**
  * Regression: on the bare `/search` route (no `:currentPage` segment)
  * component-input-binding binds the absent param as undefined, and a plain
- * `numberAttribute` transform turns that into NaN — which rendered as a blank
+ * `numberAttribute` transform turns that into NaN, which rendered as a blank
  * in "page … of N" ("page of 21") and broke the `currentPage < totalPages`
  * next-page guard. The transform now falls back to 1, so an absent or
  * unparseable param is always a real page number.

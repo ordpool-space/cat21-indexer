@@ -6,7 +6,7 @@ import { Cat21Viewer } from './cat21-viewer';
 
 /**
  * The mint-price readout. `mintPrice` must format the whole amount the minter
- * paid — the cat UTXO's value PLUS the mint fee (sats) — with a current-USD
+ * paid, the cat UTXO's value PLUS the mint fee (sats), with a current-USD
  * equivalent, and must NOT read `feeRate` (sat/vB) or the fee alone. The value,
  * fee and feeRate here are deliberately distinct sentinels so a wrong field or
  * a dropped term changes the string.

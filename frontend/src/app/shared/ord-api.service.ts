@@ -8,7 +8,7 @@ import { environment } from '../../environments/environment';
 /**
  * Cadence for the polled "what cats does this address currently own"
  * stream. Same 30s rhythm as the SDK's pendingMints$ + recommendedFees$
- * — slow enough not to hammer cat21-ord, fast enough that a tx mined
+ *, slow enough not to hammer cat21-ord, fast enough that a tx mined
  * during the user's session surfaces without a manual reload.
  */
 const ORD_ADDRESS_POLL_MS = 30_000;
@@ -33,7 +33,7 @@ export interface OrdAddressResponse {
 
 // The subset of ord's /sat response we render. cat21.space shows only the
 // cat-lore-relevant fields (which cats live here, who holds it, where it is
-// now, whether the sat is special) — not ord's ordinal-theory position math
+// now, whether the sat is special), not ord's ordinal-theory position math
 // (decimal/degree/percentile/cycle/epoch/period/offset) or its own sat rarity
 // (which would collide with our cat-rarity score).
 export interface OrdSatResponse {
@@ -45,13 +45,13 @@ export interface OrdSatResponse {
   charms: string[];
   /** Base-26 sat name. */
   name: string;
-  /** Current location `txid:vout:offset` — the UTXO holding this sat now, or null if ord has no location for it. */
+  /** Current location `txid:vout:offset`, the UTXO holding this sat now, or null if ord has no location for it. */
   satpoint: string | null;
 }
 
 /**
  * ord's /sat response from the full ord instance (ordFullExplorer). We
- * only read `inscriptions` — the regular inscriptions living on the sat,
+ * only read `inscriptions`, the regular inscriptions living on the sat,
  * which the cat-only ord.cat21.space can't report.
  */
 export interface OrdFullSatResponse {
@@ -61,14 +61,14 @@ export interface OrdFullSatResponse {
 /**
  * Subset of ord's /inscription/<id> response we actually consume. The
  * `satpoint` field is the cat's current location encoded as
- * `txid:vout:offset` — that's the on-chain UTXO holding the cat right
+ * `txid:vout:offset`, that's the on-chain UTXO holding the cat right
  * now (not the mint outpoint).
  */
 export interface OrdInscriptionResponse {
   id: string;
   number: number;
   address: string | null;
-  /** `txid:vout:offset` — offset is always `0` for CAT-21 (FIFO). */
+  /** `txid:vout:offset`, offset is always `0` for CAT-21 (FIFO). */
   satpoint: string;
   sat: number;
 }
@@ -87,7 +87,7 @@ export interface OrdOutputResponse {
 }
 
 /**
- * Direct client for ord.cat21.space — fetches live data
+ * Direct client for ord.cat21.space, fetches live data
  * that is NOT stored in our backend (e.g., current owner).
  */
 @Injectable({ providedIn: 'root' })

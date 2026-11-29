@@ -59,7 +59,7 @@ async function setup(opts: { ipp?: number; page?: number } = {}) {
   };
 }
 
-describe('Orderbook — paginated feed loader', () => {
+describe('Orderbook: paginated feed loader', () => {
 
   it('fetches the default page (ipp=25, page=1) from /api/v1/listings/:ipp/:page', async () => {
     const { httpMock } = await setup();
@@ -88,7 +88,7 @@ describe('Orderbook — paginated feed loader', () => {
   });
 
   // Router transforms fire on the string values from the URL; simulate a few
-  // of them (empty string, "abc", "0", "-3") — all should collapse to the
+  // of them (empty string, "abc", "0", "-3"), all should collapse to the
   // input's default rather than propagate garbage into the URL. TestBed is
   // stateful per-test, so each bad-value case gets its own `it` block.
   it.each([
@@ -107,7 +107,7 @@ describe('Orderbook — paginated feed loader', () => {
     const { component, httpMock } = await setup();
     const feed = { total: 1, currentPage: 1, itemsPerPage: 25, items: [listing()] };
     httpMock.expectOne(() => true).flush(feed);
-    // rxResourceFixed updates its value signal asynchronously — one microtask cycle.
+    // rxResourceFixed updates its value signal asynchronously, one microtask cycle.
     for (let i = 0; i < 5; i++) await Promise.resolve();
     expect(component.feedResource.value()).toEqual(feed);
   });
@@ -121,7 +121,7 @@ describe('Orderbook — paginated feed loader', () => {
 
   it('totalPages defaults to 1 when the feed has not loaded yet', async () => {
     const { component } = await setup();
-    // No .flush() — feed pending.
+    // No .flush(), feed pending.
     expect(component.totalPages()).toBe(1);
   });
 
@@ -143,7 +143,7 @@ describe('Orderbook — paginated feed loader', () => {
   });
 });
 
-describe('Orderbook — buyQueryParams per row', () => {
+describe('Orderbook: buyQueryParams per row', () => {
 
   it('threads catNumber + askSats + sellerPaymentAddress + catOutpoint through to make-offer', async () => {
     const { component } = await setup();
@@ -183,7 +183,7 @@ async function setupRendered() {
   return { fixture, render, byTestId, httpMock: TestBed.inject(HttpTestingController), router: TestBed.inject(Router) };
 }
 
-describe('Orderbook — rendered states', () => {
+describe('Orderbook: rendered states', () => {
 
   it('a failed feed load renders the error alert, and Retry asks for the same page again', async () => {
     const { render, byTestId, httpMock } = await setupRendered();

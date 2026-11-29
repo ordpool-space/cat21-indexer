@@ -73,7 +73,7 @@ export class Mint {
   private destroyRef = inject(DestroyRef);
 
   /**
-   * The framework-agnostic mint orchestrator, CONSTRUCTED (not injected — the
+   * The framework-agnostic mint orchestrator, CONSTRUCTED (not injected, the
    * SDK's Angular @Injectable orchestrators are gone). It owns the
    * select -> fee -> build -> sign -> broadcast pipeline with signing wired
    * internally; we only wire the four shared ports + read its snapshot.
@@ -347,7 +347,6 @@ export class Mint {
   readonly openCoinList = this.coinList.open;
   /** The coin list's title, the SDK's ("Pay from"). */
   readonly coinListTitle = COIN_LIST_TITLE;
-  readonly onCoinListToggle = this.coinList.onToggle;
 
   /**
    * The cost line (HQ FORM-CONCEPT.md "Cost line"): what leaves the payment
@@ -479,7 +478,7 @@ export class Mint {
     });
     /* jscpd:ignore-end */
 
-    // Wipe the scanner cache when one wallet swaps out for another —
+    // Wipe the scanner cache when one wallet swaps out for another,
     // the previous wallet's UTXO outpoints aren't relevant to the new
     // one and would otherwise accumulate forever on a long-lived
     // session. Initial null → wallet is excluded: the scanner is
@@ -586,7 +585,7 @@ export class Mint {
 
   // ---------- Template helpers ----------
 
-  /** Helper for template — bigint → number for the | number pipe. */
+  /** Helper for template, bigint → number for the | number pipe. */
   toNumber(n: bigint): number { return Number(n); }
 
   /** Pass-through to the SDK helper so the template can read rune names off a UtxoContent. */

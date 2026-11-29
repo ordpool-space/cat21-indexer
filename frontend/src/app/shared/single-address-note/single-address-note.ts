@@ -13,7 +13,7 @@ import { KnownOrdinalWallets, singleAddressCaveat, usesSingleAddress, WalletServ
  * and cubes can't drift.
  *
  * Placement is by cat direction (round-3): shown where the connected wallet
- * ENDS UP HOLDING a cat — mint, and the buyer side of an offer — never where
+ * ENDS UP HOLDING a cat, mint, and the buyer side of an offer, never where
  * the cat leaves (transfer, accept-offer-as-seller). Driven by the SDK's
  * `usesSingleAddress`, which compares the two addresses the wallet actually
  * returned (ground truth), so it stays right whatever a wallet's model.

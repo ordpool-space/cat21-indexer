@@ -157,9 +157,9 @@ async function assertOneAddressBlock(
   await shot(page, `${opts.prefix}-01-warning-viewport`, false);
   await shot(page, `${opts.prefix}-02-warning-fullpage`, true);
 
-  // The way out: the picker is open and lists the coin.
+  // The way out: the coin list shows by itself and lists the coin.
   const picker = page.locator(opts.picker);
-  await expect(picker).toHaveAttribute('open', '');
+  await expect(picker.getByTestId('utxo-picker-list')).toBeVisible();
   const row = picker.getByTestId(`utxo-row-${opts.coin.txid}-${opts.coin.vout}`);
   await expect(row).toBeVisible();
   await expect(row).toHaveAttribute('data-bucket', 'assets');
@@ -253,7 +253,7 @@ test('one-address wallet: an inscription-only pool disables the mint and names t
   await assertOneAddressBlock(page, {
     prefix: 'mint',
     cta: 'mint-btn',
-    picker: 'details[data-testid="mint-expert"]',
+    picker: '[data-testid="mint-expert"]',
     coin: inscribed,
     inscriptionId: inscribed.inscriptionId,
   });
@@ -284,7 +284,7 @@ test('one-address wallet: an inscription-only pool disables the transfer and nam
   await assertOneAddressBlock(page, {
     prefix: 'transfer',
     cta: 'transfer-cta',
-    picker: 'section[data-testid="transfer-funding-picker-section"] details',
+    picker: '[data-testid="transfer-coin-list"]',
     coin: inscribed,
     inscriptionId: inscribed.assetId,
   });
@@ -319,7 +319,7 @@ test('one-address wallet: an inscription-only pool disables the buy offer and na
   await assertOneAddressBlock(page, {
     prefix: 'make-offer',
     cta: 'make-offer-cta',
-    picker: 'section[data-testid="make-offer-funding-picker-section"] details',
+    picker: '[data-testid="make-offer-coin-list"]',
     coin: inscribed,
     inscriptionId: inscribed.assetId,
   });

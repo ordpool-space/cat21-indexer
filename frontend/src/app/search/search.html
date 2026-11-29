@@ -62,7 +62,7 @@
     } @else if (isBackendUnavailable()) {
       <span role="alert"><strong>Backend unavailable</strong></span>
     } @else if (total() === 0 && hasAnyFilter()) {
-      <strong>0 cats</strong> — try fewer filters
+      <strong>0 cats</strong>. Try fewer filters
     } @else if (categoryTotal() !== null && categoryTotal()! > total()) {
       <strong>{{ total() | number }}</strong> of <strong>{{ categoryTotal() | number }}</strong> cats
     } @else {

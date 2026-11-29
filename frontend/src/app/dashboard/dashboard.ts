@@ -22,7 +22,7 @@ interface DashboardCard {
  * /dashboard/<slug> route, even if the page is just a "coming soon"
  * placeholder.
  *
- * Gated on a connected wallet — disconnected visitors see a CTA card
+ * Gated on a connected wallet, disconnected visitors see a CTA card
  * that reuses the wallet-connect component (same modal, same code path
  * as the header). Reactively flips back to the hub when a wallet
  * connects.

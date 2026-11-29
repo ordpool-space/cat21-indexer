@@ -33,7 +33,7 @@ class WalletServiceStub {
   readonly network = Network.Mainnet;
 }
 
-// Session service stub — returns fixed session headers synchronously.
+// Session service stub, returns fixed session headers synchronously.
 // The real service prompts the wallet on first use; unit tests don't
 // exercise that path (that's what the wallet-signMessage spec covers).
 class Cat21SessionServiceStub {

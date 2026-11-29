@@ -179,7 +179,7 @@ async function mount(opts: { ports?: FakePorts; ordApi?: OrdApiServiceStub; bids
   return { fixture, component, orchestrator, spies, ports, walletService, lookup, ordApi, bidsService, until, connect, fillOffer };
 }
 
-describe('MakeOffer regression — sellerPaymentAddress never derived from on-chain owner', () => {
+describe('MakeOffer regression: sellerPaymentAddress never derived from on-chain owner', () => {
 
   it('does NOT call setSellerPaymentAddress with the cat owner address after a lookup', async () => {
     const { component, spies, lookup, orchestrator } = await mount();
@@ -235,7 +235,7 @@ describe('MakeOffer regression — sellerPaymentAddress never derived from on-ch
   });
 });
 
-describe('MakeOffer — catOutpoint intent-lock (stale detection)', () => {
+describe('MakeOffer: catOutpoint intent-lock (stale detection)', () => {
 
   const URL_TXID = 'aa'.repeat(32); // outpoint the seller's link was pinned to
   const OTHER_TXID = 'bb'.repeat(32); // cat's current outpoint (differs → stale)
@@ -275,7 +275,7 @@ describe('MakeOffer — catOutpoint intent-lock (stale detection)', () => {
     expect(component.canCreateOffer()).toBe(true);
   });
 
-  it('staleOffer=false when URL has no intent-lock (legacy link — no stale check)', async () => {
+  it('staleOffer=false when URL has no intent-lock (legacy link: no stale check)', async () => {
     const { component, orchestrator, fixture } = await mount();
     orchestrator.setTargetCat(target({ txid: OTHER_TXID, vout: 0 }));
     fixture.detectChanges();
@@ -298,7 +298,7 @@ describe('MakeOffer — catOutpoint intent-lock (stale detection)', () => {
 
 // ---------------------------------------------------------------------------
 
-describe('MakeOffer — Post to Bazaar (X.5)', () => {
+describe('MakeOffer: Post to Bazaar (X.5)', () => {
 
   async function setupBazaar(opts: {
     withOffer?: boolean;

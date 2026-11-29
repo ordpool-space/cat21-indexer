@@ -57,19 +57,19 @@ export function findHoldingAtOutpoint(
  *
  * Two flows:
  *
- * 1. **`getMyHoldings(ordinalsAddress)`** — for the connected user's
+ * 1. **`getMyHoldings(ordinalsAddress)`**, for the connected user's
  *    own cats (transfer + seller-side accept-offer pages). Pulls the
  *    cat numbers + inscription IDs from the existing `OrdAddressResponse`,
  *    then expands each into a holding by querying the inscription's
  *    current satpoint.
  *
- * 2. **`getTargetByNumber(catNumber)`** — for the make-offer page,
+ * 2. **`getTargetByNumber(catNumber)`**, for the make-offer page,
  *    where the buyer types a number and we look up the seller's
  *    on-chain state. Returns the cat's current outpoint + scriptPubKey
  *    + owning address.
  *
  * Both flows read the cat's ACTUAL UTXO value from electrs (our own
- * Bitcoin Core node — the authority for the amount a signature commits
+ * Bitcoin Core node, the authority for the amount a signature commits
  * to). We never assume 546: a cat is defined by nLockTime=21 + sat
  * tracking and rides the first sat of the first output per ordinal
  * theory, so its UTXO can be ANY size a minter chose. 546 sats is only
@@ -86,7 +86,7 @@ export class CatUtxoLookupService {
   private http = inject(HttpClient);
 
   // Electrs (esplora) base, derived from the SDK's `cat21Config.mempoolApiUrl`
-  // — the single URL source the app already provides (and the regtest harness
+  //, the single URL source the app already provides (and the regtest harness
   // patches to the local electrs shim). Using it here keeps every esplora call
   // on the same host the SDK uses, instead of a parallel `environment` value.
   private readonly esploraApi = esploraApiBase(inject(cat21Config));
@@ -121,7 +121,7 @@ export class CatUtxoLookupService {
             switchMap<OrdInscriptionResponse, Observable<MyCatHolding | null>>((insc) => {
               const parsed = parseSatpoint(insc.satpoint);
               if (!parsed) return of(null);
-              // Read the cat UTXO's ACTUAL value from electrs — never
+              // Read the cat UTXO's ACTUAL value from electrs, never
               // assume 546 (that is mint OUTPUT postage, not a constraint
               // on the cat input). The SDK builder uses the real value, so
               // a cat on any UTXO size transfers correctly.
@@ -213,7 +213,7 @@ export class CatUtxoLookupService {
                 if (ordScriptLower !== esploraScriptLower) return null;
                 // Cross-check the owning address too when esplora can
                 // decode it (some script types don't yield an address;
-                // skip the address check in those cases — the script
+                // skip the address check in those cases, the script
                 // bytes match is the load-bearing assertion).
                 if (
                   esploraOut.scriptpubkey_address
@@ -254,7 +254,7 @@ export class CatUtxoLookupService {
    * `?catTxid=&catVout=`) into an orchestrator-ready `Cat21Holding`, but
    * only when the outpoint is demonstrably held by `ownerAddress` (the
    * connected wallet's ordinals address). The UTXO's REAL value and its
-   * owning scriptPubKey address both come from electrs — our Bitcoin Core
+   * owning scriptPubKey address both come from electrs, our Bitcoin Core
    * node, the authority on who holds a coin right now, and reachable the
    * moment the tx is in the mempool. That makes this the ownership proof
    * for the deep-link path: ord's per-address inscription index lags the
@@ -263,7 +263,7 @@ export class CatUtxoLookupService {
    *
    * Returns null when the tx / vout can't be found (spent or nonexistent
    * outpoint), OR when the outpoint is held by a DIFFERENT address than
-   * `ownerAddress` — fail closed, so an attacker-crafted link to someone
+   * `ownerAddress`, fail closed, so an attacker-crafted link to someone
    * else's cat never becomes the transfer target. `catNumber` is
    * display-only (not part of the tx signing surface).
    */
@@ -304,7 +304,7 @@ export class CatUtxoLookupService {
 const MAX_VOUT = 0xffffffff;
 
 function parseSatpoint(satpoint: string): { txid: string; vout: number } | null {
-  // Satpoint is "txid:vout:offset" — offset is always 0 for CAT-21 per FIFO,
+  // Satpoint is "txid:vout:offset", offset is always 0 for CAT-21 per FIFO,
   // we don't validate it here, only extract the outpoint.
   const m = satpoint.match(/^([0-9a-fA-F]{64}):(\d+):\d+$/);
   if (!m) return null;

@@ -52,7 +52,7 @@ describe('WatchOnlyConnectService', () => {
       expect(WatchOnlyConnectService.isScriptTypeAmbiguous(
         new WatchOnlyDeriveError('invalid-key', 'bad key'),
       )).toBe(false);
-      // A plain Error whose MESSAGE contains the phrase is NOT matched — the
+      // A plain Error whose MESSAGE contains the phrase is NOT matched, the
       // whole point of keying on the typed `code` is dropping the substring
       // match, so a reworded SDK message can't break the prompt.
       expect(WatchOnlyConnectService.isScriptTypeAmbiguous(

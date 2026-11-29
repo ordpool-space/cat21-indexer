@@ -32,13 +32,13 @@ export const appConfig: ApplicationConfig = {
     { provide: bitcoinNetwork, useValue: Network.Mainnet },
     // cat21Config feeds the SDK's mint pipeline. All four endpoints are
     // ours (no third-party deps):
-    //  - mempoolApiUrl   → api.ordpool.space — electrs (UTXOs, broadcast,
+    //  - mempoolApiUrl   → api.ordpool.space, electrs (UTXOs, broadcast,
     //    tx hex, mempool txs) + mempool framework (recommended fees)
-    //  - cat21ApiUrl     → backend2.cat21.space — cat21-indexer REST API
+    //  - cat21ApiUrl     → backend2.cat21.space, cat21-indexer REST API
     //    (status, latest cat numbers, cat image URL)
-    //  - ordApiUrl       → ord.ordpool.space — our ord instance, per-
+    //  - ordApiUrl       → ord.ordpool.space, our ord instance, per-
     //    outpoint inscription + rune detection for UtxoContentScanner
-    //  - cat21OrdApiUrl  → ord.cat21.space — cat21-ord, per-outpoint
+    //  - cat21OrdApiUrl  → ord.cat21.space, cat21-ord, per-outpoint
     //    CAT-21 cat detection for the same scanner
     {
       provide: cat21Config,
@@ -49,7 +49,7 @@ export const appConfig: ApplicationConfig = {
         cat21OrdApiUrl: 'https://ord.cat21.space',
       },
     },
-    // The SDK's stateful classes are plain (no @Injectable) — cat21.space
+    // The SDK's stateful classes are plain (no @Injectable), cat21.space
     // registers them here as root singletons, constructing each with the
     // tokens above. Call sites keep injecting the class as before.
     { provide: Cat21Service, useFactory: () => new Cat21Service(inject(cat21Config), inject(bitcoinNetwork)) },

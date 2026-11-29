@@ -15,10 +15,10 @@ interface TierOption {
 // The mempool's recommended rates, slowest to fastest, named as ordpool.space's
 // CAT-21 mint has named them since 2024 (HQ FORM-CONCEPT.md "Fee rate").
 const TIERS: readonly TierOption[] = [
-  { key: 'economy',  label: 'No priority', payloadKey: 'economyFee' },
-  { key: 'hour',     label: 'Low',         payloadKey: 'hourFee' },
-  { key: 'halfHour', label: 'Medium',      payloadKey: 'halfHourFee' },
-  { key: 'fastest',  label: 'High',        payloadKey: 'fastestFee' },
+  { key: 'economy', label: 'No priority', payloadKey: 'economyFee' },
+  { key: 'hour',    label: 'Low',        payloadKey: 'hourFee' },
+  { key: 'halfHour', label: 'Medium',     payloadKey: 'halfHourFee' },
+  { key: 'fastest', label: 'High',       payloadKey: 'fastestFee' },
 ] as const;
 
 /**
@@ -55,13 +55,13 @@ export class FeesPicker {
    * Current fee rate from the parent's orchestrator. The picker
    * highlights the matching tier + shows this in the manual input
    * field. Parent forwards `(feeRateChange)` back into its own
-   * orchestrator's `setFeeRate` — that keeps the picker
+   * orchestrator's `setFeeRate`, that keeps the picker
    * orchestrator-agnostic (it's used from mint, transfer, make-offer,
    * accept-offer, all with different orchestrators).
    *
    * `recommendedFees$` (the polled tier values) is sourced from
    * `Cat21Service` because those values are network-global, not
-   * per-cat-operation — one poller, everyone reads.
+   * per-cat-operation, one poller, everyone reads.
    */
   readonly feeRate = input<number | null>(null);
 
@@ -83,7 +83,7 @@ export class FeesPicker {
 
   readonly tiers = TIERS;
 
-  /** Which tier (if any) is currently picked — i.e. whose payloadKey-fee equals the active feeRate. */
+  /** Which tier (if any) is currently picked, i.e. whose payloadKey-fee equals the active feeRate. */
   readonly activeTier = computed<Tier | null>(() => {
     const fees = this.fees();
     const current = this.feeRate();
@@ -118,7 +118,7 @@ export class FeesPicker {
     // emits, but only if the parent's fee rate is still null. Every
     // orchestrator downstream gates its simulation on feeRate, so
     // without this seed a freshly-connected wallet would render "no
-    // viable UTXOs" until the user manually clicked a tier — even when
+    // viable UTXOs" until the user manually clicked a tier, even when
     // their UTXOs are fine.
     effect(() => {
       const fees = this.fees();
@@ -130,7 +130,7 @@ export class FeesPicker {
 
   /**
    * A tier's rate as a display string, formatted in the BROWSER locale (the
-   * default `toLocaleString` locale) — the same one the native
+   * default `toLocaleString` locale), the same one the native
    * `<input type="number">` beside it renders with. This keeps the presets
    * and the manual field from showing one fee rate under two decimal
    * conventions (a preset "2.5" next to an input "2,5" on a German browser).

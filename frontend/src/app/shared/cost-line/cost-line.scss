@@ -26,6 +26,14 @@
 }
 
 .cost-amount {
+  // The total on the left, the size muted at the right end of the same line;
+  // when both do not fit, the size moves under the total as a unit.
+  justify-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: var(--c21-gap);
   font-size: var(--c21-fs-body);
 }
 
@@ -76,6 +84,7 @@
 .cost-paid-from {
   flex-wrap: wrap;
   column-gap: var(--c21-gap-sm);
+  row-gap: var(--c21-gap-sm);
 
   dt, dd { white-space: nowrap; }
   dd { margin-left: auto; }

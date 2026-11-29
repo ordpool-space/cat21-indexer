@@ -14,13 +14,13 @@ import {
  * matrix at call time); we print it verbatim, never appending or rewording
  * it (round-2 §7.4). Two kinds:
  *
- *   - `blocked`  — the wallet cannot do it. The host disables the action
+ *   - `blocked`, the wallet cannot do it. The host disables the action
  *                  button; this shows a red notice.
- *   - `precheck` — it can, once the user changes something (e.g. switch to a
+ *   - `precheck`, it can, once the user changes something (e.g. switch to a
  *                  Taproot address). The host keeps the button enabled; this
  *                  shows a milder notice.
  *
- * Null when the wallet can do the action — renders nothing.
+ * Null when the wallet can do the action, renders nothing.
  */
 @Component({
   selector: 'app-wallet-capability-notice',
@@ -59,7 +59,7 @@ import {
       font-size: 0.85rem;
       line-height: 1.35;
     }
-    // A precheck is not an error — it is a step the user can take. Amber, not red.
+    // A precheck is not an error, it is a step the user can take. Amber, not red.
     .wallet-capability-notice.is-precheck {
       border-color: #b58105;
       background: #fff3cd;

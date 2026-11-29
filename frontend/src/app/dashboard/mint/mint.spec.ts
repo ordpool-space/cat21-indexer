@@ -321,7 +321,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
   //    SDK's formula).
   // -------------------------------------------------------------------
 
-  describe('D. recommendedFundingSats — component contract (value from the SDK)', () => {
+  describe('D. recommendedFundingSats: component contract (value from the SDK)', () => {
     beforeEach(async () => {
       wallets.connectedWalletSubject.next(testWallet());
       await settle();
@@ -790,7 +790,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
   });
 
   // -------------------------------------------------------------------
-  // MATRIX section — IDs come from `/Work/ordpool/PLAN-mint-test-matrix.md`
+  // MATRIX section, IDs come from `/Work/ordpool/PLAN-mint-test-matrix.md`
   // and stay stable across both spec files. The "B" suffix means "both
   // sites carry the same assertion"; grep MATRIX-A5 to find the paired
   // copy in ordpool's cat21-mint.component.spec.ts.
@@ -886,7 +886,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       expect(component.pickerOpenByDefault()).toBe(false);
     });
 
-    it('MATRIX-E2(B): **THE REGRESSION** — expert panel must render when viableRows > 0 even if selectedRow is null (assets-only case)', async () => {
+    it('MATRIX-E2(B): **THE REGRESSION**: expert panel must render when viableRows > 0 even if selectedRow is null (assets-only case)', async () => {
       await assetsOnly();
       expect(component.viableRows().length).toBeGreaterThan(0);
       expect(component.selectedRow()).toBeNull();

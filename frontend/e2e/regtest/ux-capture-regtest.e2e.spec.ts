@@ -181,6 +181,13 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
   fs.mkdirSync(CAPTURE_DIR, { recursive: true });
   for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
+    // A phone draws its scrollbar over the page, so the layout gets the full
+    // 390 px; the desktop browser this lane runs in reserves a classic one.
+    // Hidden at 390, the layout, the checks and both pictures share one width
+    // (a full-page picture otherwise crops a 390 px layout to 375).
+    await page.evaluate((phone) => {
+      document.documentElement.style.scrollbarWidth = phone ? 'none' : '';
+    }, vp.width === 390);
     if (vp.width === 390) await expectNoSidewaysScroll(page, name);
     if (opts.align) await expectAligned(page, name, vp.width, opts.align);
     if (opts.align === 'form') await expectWholeIdentifiers(page, name, vp.width);
@@ -192,6 +199,9 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     if (opts.full) await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}-full.png`), fullPage: true });
   }
   await page.setViewportSize(VIEWPORTS[0]);
+  await page.evaluate(() => {
+    document.documentElement.style.scrollbarWidth = '';
+  });
 }
 
 async function setFeeRate(page: Page): Promise<void> {

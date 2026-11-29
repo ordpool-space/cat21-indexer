@@ -12,13 +12,13 @@ import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
 
 /**
  * Dashboard view for the connected wallet's cats. The data path mirrors
- * the /address/:address page — ord knows where every sat currently
+ * the /address/:address page, ord knows where every sat currently
  * lives, so we ask it directly for the cats at the connected wallet's
  * ordinals (taproot) address. Cat-sat ownership is the only ground
  * truth; the cat21-indexer DB doesn't track current ownership.
  *
  * When no wallet is connected we render a CTA card that wraps the
- * existing wallet-connect button — same code path as the header.
+ * existing wallet-connect button, same code path as the header.
  */
 @Component({
   selector: 'app-my-cats',
@@ -37,7 +37,7 @@ export class MyCats {
 
   // getAddressPolled re-fetches every 30s so a cat that confirms while
   // the user is on this page surfaces without a manual reload. Pairs
-  // with the pending-feed panel above the gallery — the pending tx
+  // with the pending-feed panel above the gallery, the pending tx
   // drops out of the mempool feed as the gallery picks the new cat up.
   catsResource = rxResourceFixed({
     params: () => ({ address: this.ordinalsAddress() }),

@@ -18,7 +18,7 @@ import {
  *
  * Cache key: the ordinals address. A wallet swap ends the effective
  * session; the new address requires a fresh signature. Storage:
- * `localStorage[cat21-session-<address>]` — same origin as the app;
+ * `localStorage[cat21-session-<address>]`, same origin as the app;
  * a leaked token grants the marketplace-grief capability for the
  * remainder of its window, but cannot cost anyone Bitcoin
  * (workspace CLAUDE.md philosophy: PSBT + Bitcoin is the ledger).
@@ -45,7 +45,7 @@ interface CachedSession {
 const STORAGE_KEY_PREFIX = 'cat21-session-';
 
 /**
- * Grace window at the client — if a cached session expires within
+ * Grace window at the client, if a cached session expires within
  * the next 60 seconds, refresh it proactively so a mutation doesn't
  * cross the wire with a token that's already expired by the time
  * the backend reads it.
@@ -76,14 +76,14 @@ export class Cat21SessionService {
 
   /**
    * Wipe the cached session for `address`. Call this on a 401 from
-   * the backend (session server-side rejected — probably clock drift
+   * the backend (session server-side rejected, probably clock drift
    * or an old cache) so the next attempt prompts for a fresh sign.
    */
   clearFor(address: string): void {
     try {
       localStorage.removeItem(this.keyFor(address));
     } catch {
-      // Ignore quota / opaque-origin errors — the cache is best-effort.
+      // Ignore quota / opaque-origin errors, the cache is best-effort.
     }
   }
 
@@ -146,7 +146,7 @@ export class Cat21SessionService {
       }
       return null;
     } catch {
-      // Malformed cache entry — treat as absent so the caller re-prompts.
+      // Malformed cache entry, treat as absent so the caller re-prompts.
       return null;
     }
   }
@@ -155,7 +155,7 @@ export class Cat21SessionService {
     try {
       localStorage.setItem(this.keyFor(session.address), JSON.stringify(session));
     } catch {
-      // Quota / opaque-origin — the sign will still succeed for this
+      // Quota / opaque-origin, the sign will still succeed for this
       // request; the next one just re-prompts.
     }
   }

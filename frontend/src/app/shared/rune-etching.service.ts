@@ -15,13 +15,13 @@ import { environment } from '../../environments/environment';
  * Caching follows `lookupRuneEtching`'s four cases, which differ only in
  * whether the answer can change:
  *
- *   - `etched`     — permanent; remember the txid and link to it.
- *   - `not-etched` — permanent; a reserved rune (UNCOMMON•GOODS, the commonest
+ *   - `etched`   , permanent; remember the txid and link to it.
+ *   - `not-etched`, permanent; a reserved rune (UNCOMMON•GOODS, the commonest
  *                    one on a coin) has no etching tx. Remember it as settled so
  *                    it renders plain text and is NEVER asked again.
- *   - `unknown`    — ord has no entry YET; the rune can be etched in a later
- *                    block, so do not settle it — a future scan re-asks.
- *   - `unavailable`— not an answer (timeout, outage); never remember it, retry.
+ *   - `unknown`  , ord has no entry YET; the rune can be etched in a later
+ *                    block, so do not settle it, a future scan re-asks.
+ *   - `unavailable`, not an answer (timeout, outage); never remember it, retry.
  *
  * Remembering a `not-etched` is what takes the "re-ask UNCOMMON•GOODS on every
  * scan" cost to zero; remembering an `unavailable` would freeze one ord hiccup

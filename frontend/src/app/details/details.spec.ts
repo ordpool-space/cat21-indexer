@@ -23,7 +23,7 @@ import { makeWallet, WalletServiceStub } from '../testing/wallet.fixtures';
 
 // ---------------------------------------------------------------------------
 // Split payment vs ordinals addresses ARE THE POINT of this spec. We're
-// pinning the sell modal's ORIGIN of the payTo permalink parameter —
+// pinning the sell modal's ORIGIN of the payTo permalink parameter,
 // wallet.paymentAddress, never wallet.ordinalsAddress and never the ord
 // owner lookup. This is the source-side guarantee to the
 // make-offer/accept-offer fixes.
@@ -60,7 +60,7 @@ class BidsServiceStub {
   deleteBid = jest.fn();
 }
 
-// Minimal target shape — details.ts only reads txid + vout off `.target`.
+// Minimal target shape, details.ts only reads txid + vout off `.target`.
 const targetAt = (txid: string, vout: number): { target: BuyOfferTargetCat; sellerAddress: string } => ({
   target: { catNumber: 42, txid, vout, value: 546, scriptPubKey: new Uint8Array([0x51, 0x20]) },
   sellerAddress: 'bc1p-someone',
@@ -129,7 +129,7 @@ async function setup(opts: {
   return { fixture, component: fixture.componentInstance, walletService, ordApi, api, lookup, listingService, bidsService };
 }
 
-describe('Details — sell permalink (`generatedPermalink`)', () => {
+describe('Details: sell permalink (`generatedPermalink`)', () => {
 
   it('null when askInput is empty', async () => {
     const { component } = await setup();
@@ -184,7 +184,7 @@ describe('Details — sell permalink (`generatedPermalink`)', () => {
   });
 });
 
-describe('Details — buyQueryParams (forward payTo from URL to make-offer)', () => {
+describe('Details: buyQueryParams (forward payTo from URL to make-offer)', () => {
 
   it('URL carries payTo → buyQueryParams forwards sellerPaymentAddress', async () => {
     const { component } = await setup({ catNumber: 7, ask: '21000', payTo: WALLET_PAYMENT });
@@ -211,7 +211,7 @@ describe('Details — buyQueryParams (forward payTo from URL to make-offer)', ()
   });
 });
 
-describe('Details — button state computeds', () => {
+describe('Details: button state computeds', () => {
 
   it('all three buttons downgrade to "connect" when no wallet + owner resolved', async () => {
     const { fixture, component } = await setup({
@@ -279,7 +279,7 @@ describe('Details — button state computeds', () => {
   });
 });
 
-describe('Details — askSats parsing', () => {
+describe('Details: askSats parsing', () => {
   it('unspecified → null', async () => {
     const { component } = await setup();
     expect(component.askSats()).toBeNull();
@@ -301,7 +301,7 @@ describe('Details — askSats parsing', () => {
   });
 });
 
-describe('Details — catOutpoint intent-lock (stale detection)', () => {
+describe('Details: catOutpoint intent-lock (stale detection)', () => {
 
   const CURRENT_TXID = 'aa'.repeat(32); // matches the URL-supplied catTxid
   const OTHER_TXID = 'bb'.repeat(32); // different outpoint → stale
@@ -320,7 +320,7 @@ describe('Details — catOutpoint intent-lock (stale detection)', () => {
     const parsed = new URL(url!);
     expect(parsed.searchParams.get('catTxid')).toBe(CURRENT_TXID);
     expect(parsed.searchParams.get('catVout')).toBe('0');
-    // The intent-lock IS the whole point — anti-regression that the
+    // The intent-lock IS the whole point, anti-regression that the
     // permalink still carries payTo alongside.
     expect(parsed.searchParams.get('payTo')).toBe(WALLET_PAYMENT);
   });
@@ -400,7 +400,7 @@ describe('Details — catOutpoint intent-lock (stale detection)', () => {
     expect(component.buyButtonState()).toBe('stale');
   });
 
-  it('Sell + Send buttons IGNORE stale — they are the current owner\'s actions', async () => {
+  it('Sell + Send buttons IGNORE stale: they are the current owner\'s actions', async () => {
     const { component, walletService } = await setup({
       catTxid: CURRENT_TXID,
       catVout: '0',
@@ -438,11 +438,11 @@ describe('Details — catOutpoint intent-lock (stale detection)', () => {
 });
 
 
-describe('Details — orderbook publish flow (sell modal checkbox → sign → POST)', () => {
+describe('Details: orderbook publish flow (sell modal checkbox → sign → POST)', () => {
 
   const TXID = 'aa'.repeat(32);
 
-  it('checkbox defaults to CHECKED — publishing is the default seller intent', async () => {
+  it('checkbox defaults to CHECKED: publishing is the default seller intent', async () => {
     const { component } = await setup();
     expect(component.publishToOrderbook()).toBe(true);
   });
@@ -495,7 +495,7 @@ describe('Details — orderbook publish flow (sell modal checkbox → sign → P
     listingService.publishListing.mockReturnValue(of({ id: 'x' } as never));
 
     component.onCopyPermalinkClick();
-    // Sync subscribe — of() is synchronous through the ord + service chain.
+    // Sync subscribe, of() is synchronous through the ord + service chain.
     for (let i = 0; i < 5; i++) await Promise.resolve();
     expect(component.orderbookState()).toBe('success');
     expect(component.orderbookError()).toBeNull();
@@ -519,7 +519,7 @@ describe('Details — orderbook publish flow (sell modal checkbox → sign → P
     expect(component.orderbookError()).toEqual({ code: 'not-current-owner', detail: 'not owner' });
   });
 
-  it('publishListing bails when current outpoint has not resolved yet — state=error with a helpful message', async () => {
+  it('publishListing bails when current outpoint has not resolved yet: state=error with a helpful message', async () => {
     const { component, walletService, listingService } = await setup({
       currentTarget: () => EMPTY, // never emits
     });
@@ -528,7 +528,7 @@ describe('Details — orderbook publish flow (sell modal checkbox → sign → P
     component.onAskInputChange('21000');
 
     component.onCopyPermalinkClick();
-    // listingService NEVER called — we short-circuit before signing.
+    // listingService NEVER called, we short-circuit before signing.
     expect(listingService.publishListing).not.toHaveBeenCalled();
     expect(component.orderbookState()).toBe('error');
     expect(component.orderbookError()?.detail).toContain('outpoint not yet resolved');
@@ -554,7 +554,7 @@ describe('Details — orderbook publish flow (sell modal checkbox → sign → P
 });
 
 
-describe('Details — active orderbook listing badge', () => {
+describe('Details: active orderbook listing badge', () => {
 
   it('activeListing() is null when getListingForCat returns null', async () => {
     const { component, listingService } = await setup();
@@ -564,7 +564,7 @@ describe('Details — active orderbook listing badge', () => {
   });
 
   // Install the listing BEFORE fixture creation so the resource fires
-  // once — with the real DTO — instead of null-then-reload dance.
+  // once, with the real DTO, instead of null-then-reload dance.
   const setupWithListing = async (catNumber: number) => {
     const listing = {
       id: 'x', catNumber, askSats: 21_000, payTo: WALLET_PAYMENT,
@@ -604,7 +604,7 @@ describe('Details — active orderbook listing badge', () => {
 
 // ---------------------------------------------------------------------------
 
-describe('Details — active bids panel (X.4)', () => {
+describe('Details: active bids panel (X.4)', () => {
 
   const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 
@@ -630,7 +630,7 @@ describe('Details — active bids panel (X.4)', () => {
       currentTarget: () => of(targetAt(REAL_TXID, 0)),
       bids: () => of(bids),
     });
-    // rxResourceFixed values update asynchronously — wait a few
+    // rxResourceFixed values update asynchronously, wait a few
     // microtask ticks + one detectChanges cycle for the resource
     // params observer to pick up the resolved currentTarget.
     for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -656,7 +656,7 @@ describe('Details — active bids panel (X.4)', () => {
     expect(component.activeBids().map((b) => b.bidSats)).toEqual([30_000, 21_000, 15_000]);
   });
 
-  it('highestBidSats() surfaces max(bidSats) — the FOMO number', async () => {
+  it('highestBidSats() surfaces max(bidSats): the FOMO number', async () => {
     const { component } = await setupWithBids([
       bidRow({ id: 'a', bidSats: 30_000, buyerOrdinalsAddress: 'bc1p-a' }),
       bidRow({ id: 'b', bidSats: 100_000, buyerOrdinalsAddress: 'bc1p-b' }),
@@ -688,7 +688,7 @@ describe('Details — active bids panel (X.4)', () => {
     const { component } = await setupWithBids([bid]);
     const params = component.acceptBidQueryParams(bid);
     // buildAcceptOfferQueryParams should emit the base64 PSBT + catTxid + catVout
-    // as separate string params — the exact key names live in the SDK but the
+    // as separate string params, the exact key names live in the SDK but the
     // values must survive.
     const values = Object.values(params);
     expect(values).toContain('cHNidP8BAP0Y');
@@ -699,7 +699,7 @@ describe('Details — active bids panel (X.4)', () => {
 
 // ---------------------------------------------------------------------------
 
-describe('Details — publishListing threads the cats bundle from ord (v3 flow)', () => {
+describe('Details: publishListing threads the cats bundle from ord (v3 flow)', () => {
 
   const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 
@@ -710,7 +710,7 @@ describe('Details — publishListing threads the cats bundle from ord (v3 flow)'
       catsAtOutput: () => of([0, 42, 100]),
     });
     // A connected SignMessage-capable wallet (default = Xverse) is
-    // required to reach the publish path — walletCanSignMessage gates it.
+    // required to reach the publish path, walletCanSignMessage gates it.
     walletService.connectedWalletSubject.next(wallet());
     // Wait for currentTargetResource to resolve.
     for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -736,7 +736,7 @@ describe('Details — publishListing threads the cats bundle from ord (v3 flow)'
   });
 
   it('surfaces cats-bundle-drift when the current cat isn\'t in the fetched bundle', async () => {
-    // ord reports cats [7, 100] — cat #42 (the headline) is no longer
+    // ord reports cats [7, 100], cat #42 (the headline) is no longer
     // on this UTXO. Surface as `cats-bundle-drift` (same code the
     // backend uses) and DO NOT call publishListing.
     const { component, listingService, walletService } = await setup({
@@ -784,7 +784,7 @@ describe('Details — publishListing threads the cats bundle from ord (v3 flow)'
   });
 });
 
-describe('Details — orderbook publish is gated by the SDK SignMessage capability', () => {
+describe('Details: orderbook publish is gated by the SDK SignMessage capability', () => {
 
   const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 
@@ -806,7 +806,7 @@ describe('Details — orderbook publish is gated by the SDK SignMessage capabili
 
   // The gate reads the matrix (supportsCapability(SignMessage)), not a
   // hardcoded wallet list, so it must block EVERY wallet the matrix marks
-  // Unsupported for SignMessage — not just xpub.
+  // Unsupported for SignMessage, not just xpub.
 
   it('publishes for a SignMessage-capable wallet (Xverse, Adapter)', async () => {
     expect(await publishAttempt(KnownOrdinalWalletType.xverse)).toHaveBeenCalled();

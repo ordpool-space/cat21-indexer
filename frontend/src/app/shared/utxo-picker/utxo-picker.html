@@ -47,14 +47,14 @@
         <p class="coin-line coin-muted" data-testid="utxo-disabled-reason">{{ reason }}</p>
       }
 
-      @if (card.view.statusNotes.length > 0 || card.bucket === 'failed') {
-        <p class="coin-line coin-muted" data-testid="utxo-status">
-          {{ card.view.statusNotes.join(' · ') }}
-          @if (card.bucket === 'unscanned' || card.bucket === 'failed') {
-            <!-- The re-scan: coinCardView carries no label for it yet. -->
-            @if (card.view.statusNotes.length > 0) {&ngsp;·&ngsp;}<button type="button" class="c21-link" (click)="onRescan(card); $event.stopPropagation()"
-                    [attr.data-testid]="'utxo-scan-' + card.utxo.txid">{{ card.bucket === 'failed' ? 'Try again' : 'Check' }}</button>
-          }
+      @for (note of card.view.statusNotes; track note) {
+        <p class="coin-line coin-muted" data-testid="utxo-status">{{ note }}</p>
+      }
+      @if (card.bucket === 'unscanned' || card.bucket === 'failed') {
+        <!-- The re-scan, on its own line: coinCardView carries no label for it yet. -->
+        <p class="coin-line coin-muted">
+          <button type="button" class="c21-link" (click)="onRescan(card); $event.stopPropagation()"
+                  [attr.data-testid]="'utxo-scan-' + card.utxo.txid">{{ card.bucket === 'failed' ? 'Try again' : 'Check' }}</button>
         </p>
       }
     </li>

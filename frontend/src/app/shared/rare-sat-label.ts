@@ -1,6 +1,6 @@
 /**
  * The identity line for a rare sat found on a funding coin, rendered the way
- * the family's other sites render it: `<rarity> · sat <sat> · block <block>`.
+ * the family's other sites render it: `<rarity>, sat <sat>, block <block>`.
  *
  * The sat NUMBER is the identity. Rarity and block alone do not name a sat:
  * two sats mined in the same block share both. The block is shown ungrouped to
@@ -12,5 +12,6 @@
  * alongside the other funding-row helpers.
  */
 export function rareSatLabel(rare: { sat: string; block: number; rarity: string }): string {
-  return `${rare.rarity} · sat ${rare.sat} · block ${rare.block}`;
+  const rarity = rare.rarity.charAt(0).toUpperCase() + rare.rarity.slice(1);
+  return `${rarity} sat from block\u00a0${rare.block}`;
 }

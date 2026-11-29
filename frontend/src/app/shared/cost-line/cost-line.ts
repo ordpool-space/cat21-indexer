@@ -34,7 +34,7 @@ export class CostLine {
 
   /**
    * The transaction's size in vbytes, from the SDK's simulation, shown muted
-   * beside the total ("You pay N sat ($x) · M vB"). Null when the simulation
+   * beside the total ("You pay N sat ($x), M vB"). Null when the simulation
    * does not report it.
    */
   readonly vsize = input<number | null>(null);

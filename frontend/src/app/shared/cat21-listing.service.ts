@@ -14,7 +14,7 @@ import { mapCat21HttpError } from './map-cat21-http-error';
 /**
  * What the backend stores + returns. Historical per-listing BIP-322
  * fields (`signedAt`, `signature`) remain in the DB row for backwards
- * compat but are no longer authoritative — CREATE listing now
+ * compat but are no longer authoritative, CREATE listing now
  * authenticates via the session-token layer.
  */
 export interface PersistedCat21Listing extends Cat21Listing {
@@ -82,14 +82,14 @@ export interface PublishListingArgs {
  * `Cat21SessionService` → POST to `/api/v1/listings`.
  *
  * The wallet's `paymentAddress` lands on the seller-payment output
- * when a buyer accepts — read straight from the connected wallet.
+ * when a buyer accepts, read straight from the connected wallet.
  * NEVER derived from an on-chain lookup (SDK HARD RULE).
  *
  * The session-token layer replaces per-listing BIP-322 signatures.
  * Rationale (workspace CLAUDE.md): the marketplace layer is
  * convenience; the tamper-proof record is the PSBT + Bitcoin as the
  * ledger. A leaked session token can grief the marketplace but
- * cannot cost anyone Bitcoin — accepting a listing still requires
+ * cannot cost anyone Bitcoin, accepting a listing still requires
  * the buyer to sign a real PSBT the seller countersigns.
  */
 @Injectable({ providedIn: 'root' })

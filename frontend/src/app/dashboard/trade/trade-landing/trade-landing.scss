@@ -13,7 +13,7 @@
   flex-direction: column;
   padding: 1.25rem 1.5rem;
   // Orange-theme panel: a white border on the transparent orange body, with
-  // white text — the site's pixel-panel look, matching the dashboard/mint
+  // white text, the site's pixel-panel look, matching the dashboard/mint
   // connect cards. Do NOT swap this for var(--bs-tertiary-bg): with no
   // data-bs-theme it resolves to Bootstrap's LIGHT default (#f8f9fa) and the
   // white text is invisible (the bug this replaced). Dark surfaces are for

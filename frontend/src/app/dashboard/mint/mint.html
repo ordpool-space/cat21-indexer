@@ -44,12 +44,11 @@
       }
     }
 
-    <!-- "Change" in the cost line is the way into the coin list. The fold
-         shows only while the list is open, or as the way in when there is no
-         cost line to carry "Change". -->
-    @if (viableRows().length > 0 && (coinListOpen() || !mintCost())) {
-      <details class="coin-list-panel" [open]="coinListOpen()" (toggle)="onCoinListToggle($event)" data-testid="mint-expert">
-        <summary data-testid="mint-expert-summary">{{ coinListTitle }}</summary>
+    <!-- The coin list: "Change" in the cost line opens it, the states that
+         need a decision open it by themselves. A small heading, no fold. -->
+    @if (viableRows().length > 0 && coinListOpen()) {
+      <section class="c21-group" data-testid="mint-expert" aria-labelledby="mint-coin-list-title">
+        <h2 class="c21-list-title" id="mint-coin-list-title">{{ coinListTitle }}</h2>
         <app-utxo-picker
           [utxos]="pickerUtxos()"
           [selected]="resolvedFundingUtxo()"
@@ -59,7 +58,7 @@
           [feeRate]="feeRate()"
           [rescan]="rescanCoin"
           (selectionChange)="selectUtxoOutput($event)" />
-      </details>
+      </section>
     }
 
     <!-- The line directly above the button: at most one notice or reason. -->

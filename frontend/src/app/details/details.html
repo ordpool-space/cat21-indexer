@@ -51,11 +51,11 @@
 
   @if (isFree()) {
     <!-- Cat is on an unspendable output. No one owns it, no one can move
-         it — Sell / Buy / Send are all structurally impossible. Skip the
+         it, Sell / Buy / Send are all structurally impossible. Skip the
          action row entirely; the language matches First Owner / Current
          Owner cells above. -->
     <p class="cat-actions-free text-muted" data-testid="cat-actions-free">
-      This cat is free — its sat is at an unspendable output (OP_RETURN,
+      This cat is free: its sat is at an unspendable output (OP_RETURN,
       miner fee, or a script that can never sign). The cat still exists
       on-chain forever, but no one owns it and no one ever will.
     </p>
@@ -68,7 +68,7 @@
            listing is present here, it's currently valid.
 
            The Buy button downgrades to disabled when the underlying
-           `buyButtonState()` says the click would misfire — owner
+           `buyButtonState()` says the click would misfire, owner
            can't buy their own cat, no wallet connected, stale intent
            lock, or an unspendable output. Reasons match the action-
            row buttons below so the two Buy affordances never
@@ -117,7 +117,7 @@
               class="c21-btn cat-listing-buy"
               data-testid="cat-active-listing-buy"
               disabled
-              title="Owner lookup unavailable — refresh in a moment.">
+              title="Owner lookup unavailable. Refresh in a moment.">
               Buy
             </button>
           }
@@ -127,7 +127,7 @@
               class="c21-btn cat-listing-buy"
               data-testid="cat-active-listing-buy"
               disabled
-              title="This offer link is stale — the cat has moved since the listing was signed.">
+              title="This offer link is stale: the cat has moved since the listing was signed.">
               Buy
             </button>
           }
@@ -135,7 +135,7 @@
       </div>
     }
     @if (hasBids()) {
-      <!-- Active bids panel — every open buyer offer on this cat's
+      <!-- Active bids panel, every open buyer offer on this cat's
            current UTXO, sorted by price DESC. Each row's PSBT is
            broadcastable as-is once the current owner signs input 0.
            The pruner drops entries whose cat UTXO has moved OR whose
@@ -250,7 +250,7 @@
             class="c21-btn"
             data-testid="cat-action-sell"
             disabled
-            title="Owner lookup unavailable — refresh in a moment.">
+            title="Owner lookup unavailable. Refresh in a moment.">
             Sell
           </button>
         }
@@ -292,7 +292,7 @@
             class="c21-btn"
             data-testid="cat-action-buy"
             disabled
-            title="Owner lookup unavailable — refresh in a moment.">
+            title="Owner lookup unavailable. Refresh in a moment.">
             Buy
           </button>
         }
@@ -302,7 +302,7 @@
             class="c21-btn"
             data-testid="cat-action-buy"
             disabled
-            title="This offer link is stale — the cat has moved since the seller created it. Ask the seller for a fresh link.">
+            title="This offer link is stale: the cat has moved since the seller created it. Ask the seller for a fresh link.">
             Buy
           </button>
         }
@@ -344,7 +344,7 @@
             class="c21-btn"
             data-testid="cat-action-send"
             disabled
-            title="Owner lookup unavailable — refresh in a moment.">
+            title="Owner lookup unavailable. Refresh in a moment.">
             Send
           </button>
         }
@@ -355,7 +355,7 @@
   <a routerLink="/" class="fw-bold d-inline-block mt-4 mb-4">« Back</a>
 }
 
-<!-- Sell-listing modal. Not a PSBT builder — a seller cannot construct
+<!-- Sell-listing modal. Not a PSBT builder, a seller cannot construct
      a buy-offer PSBT (needs the buyer's inputs). This modal just turns
      an ask price into a shareable permalink; the buyer's wallet builds
      and signs the PSBT when they click through. -->
@@ -399,7 +399,7 @@
         data-testid="sell-modal-permalink"
         [value]="url" />
 
-      <!-- Orderbook opt-in — pre-checked because the whole point of
+      <!-- Orderbook opt-in, pre-checked because the whole point of
            listing is to be discoverable. Unchecking degrades to the
            original "just give me a link" behaviour. Hidden for watch-only
            (xpub) wallets: publishing signs a BIP-322 ownership message,

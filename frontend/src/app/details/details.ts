@@ -34,10 +34,10 @@ import { ShortenString } from '../shared/shorten-string';
  * "connect a wallet" tooltip so users discover the feature exists.
  * `not-owner` = wallet connected but not the current owner. Applies to
  * Sell and Send.
- * `owns-it` = wallet connected AND is the owner. Applies to Buy — you
+ * `owns-it` = wallet connected AND is the owner. Applies to Buy, you
  * can't buy a cat you already own.
  * `free` = cat is on an unspendable output (OP_RETURN, miner fee, or a
- * script that can never sign). No one can move it — sell, buy, and send
+ * script that can never sign). No one can move it, sell, buy, and send
  * all become impossible actions rather than "for later" ones. Precedes
  * every other state; wins even before wallet-connect.
  * `unknown` = ord's owner lookup is loading OR errored, so we can't
@@ -48,7 +48,7 @@ import { ShortenString } from '../shared/shorten-string';
  * disables the button with an "owner lookup unavailable" tooltip.
  * `stale` = URL brought a `catTxid`/`catVout` intent from an ask
  * link, but the cat's current on-chain outpoint doesn't match. The
- * cat has moved since the link was created — the seller may have
+ * cat has moved since the link was created, the seller may have
  * already sold it to someone else. Only the Buy button downgrades
  * (Sell/Send are the current owner's actions, evaluated against
  * live ownership; a stale URL doesn't invalidate them).
@@ -80,13 +80,13 @@ export class Details {
   readonly catNumber = input(0, { transform: numberAttribute });
 
   /**
-   * Query param `?ask=<sats>` — a seller's asking-price advertisement.
+   * Query param `?ask=<sats>`, a seller's asking-price advertisement.
    * See workspace HQ "Offers can be shared in the wild".
    */
   readonly ask = input<string | undefined>(undefined);
 
   /**
-   * Query param `?payTo=<address>` — the seller's PAYMENT address
+   * Query param `?payTo=<address>`, the seller's PAYMENT address
    * from the sell modal. Forwarded to /dashboard/trade/make so the
    * buyer's make-offer form prefills the payment output destination.
    * NEVER derive this from the cat's on-chain owner (that's the
@@ -96,7 +96,7 @@ export class Details {
   readonly payTo = input<string | undefined>(undefined);
 
   /**
-   * Query params `?catTxid=<64hex>&catVout=<n>` — the cat UTXO
+   * Query params `?catTxid=<64hex>&catVout=<n>`, the cat UTXO
    * outpoint the seller's link was minted against. Forms the
    * seller's INTENT lock: if the URL brings these AND the cat's
    * current on-chain outpoint doesn't match, the cat has moved
@@ -141,7 +141,7 @@ export class Details {
   /**
    * All active bids on the cat's CURRENT UTXO. Only fetched once the
    * current outpoint has resolved (bids are keyed on outpoint, not
-   * cat number — a bid on cat #42 lives on whichever UTXO cat #42
+   * cat number, a bid on cat #42 lives on whichever UTXO cat #42
    * lives on RIGHT NOW). Returns [] when the outpoint hasn't
    * resolved yet, when no bids exist, or on error (fail-quiet so a
    * bids-service outage doesn't break the details page).
@@ -173,7 +173,7 @@ export class Details {
    * outpoint so the seller lands on a page with the offer already
    * parsed and just needs to click Sign.
    *
-   * Only meaningful when `isOwner()` is true — the accept flow
+   * Only meaningful when `isOwner()` is true, the accept flow
    * requires the seller's ordinals key. Non-owners see the Accept
    * button hidden.
    */
@@ -188,7 +188,7 @@ export class Details {
    * Query params for the "Buy" button on the active-listing badge.
    * Threads through everything the seller signed so make-offer's
    * stale-detection can compare against the cat's current outpoint
-   * — a listing might have been pruned in the ~hour window between
+   *, a listing might have been pruned in the ~hour window between
    * the seller's sign and the buyer's click.
    */
   readonly listingBuyQueryParams = computed<Record<string, string>>(() => {
@@ -213,18 +213,18 @@ export class Details {
    *   1. Detecting stale ask links (compare against `linkedOutpoint()`
    *      from the URL).
    *   2. Pinning the seller's intent when THIS user opens the sell
-   *      modal — the outpoint at modal-open time gets baked into
+   *      modal, the outpoint at modal-open time gets baked into
    *      `generatedPermalink()` so the shared link is self-invalidating
    *      once the cat moves.
    *
    * Uses the same lookup path (indexer → ord → esplora cross-check)
-   * as make-offer's target resolution — one source of truth for
+   * as make-offer's target resolution, one source of truth for
    * "where does this cat live right now".
    */
   currentTargetResource = rxResourceFixed({
     params: () => ({ catNumber: this.catNumber() }),
     stream: ({ params }) =>
-      // Guard against negative / NaN early — the router transform can
+      // Guard against negative / NaN early, the router transform can
       // still emit 0 before the URL is real.
       Number.isFinite(params.catNumber) && params.catNumber >= 0
         ? this.catUtxoLookup.getTargetByNumber(params.catNumber)
@@ -266,7 +266,7 @@ export class Details {
    * opt-in, which proves ownership via signMessage. Unsupported for
    * watch-only (xpub: no key in the browser) AND for injected wallets the
    * matrix marks Unsupported for SignMessage (Wizz, Alby, and mobile
-   * Phantom/Binance) — offering them the publish would fail at sign time.
+   * Phantom/Binance), offering them the publish would fail at sign time.
    * The offer permalink itself still works everywhere: that path signs a
    * PSBT via the export bridge, not a message.
    */
@@ -288,7 +288,7 @@ export class Details {
   });
 
   /**
-   * True when ord reports the cat's sat is at an unspendable output —
+   * True when ord reports the cat's sat is at an unspendable output,
    * OP_RETURN, miner fee, or any script that can never sign. The three
    * action buttons all downgrade to `free` in this state so the user
    * doesn't waste time trying to move a cat that structurally can't.
@@ -296,7 +296,7 @@ export class Details {
   readonly isFree = computed<boolean>(() => this.currentOwnerState() === 'free');
 
   /** True when the owner lookup hasn't yielded a definitive answer
-   *  yet — either still loading or errored. All three action buttons
+   *  yet, either still loading or errored. All three action buttons
    *  fall back to `unknown` in this state rather than guess. */
   readonly ownerLookupUnknown = computed<boolean>(() => {
     const state = this.currentOwnerState();
@@ -314,7 +314,7 @@ export class Details {
 
   /**
    * True when the URL brought an intent-lock (`linkedOutpoint`) AND the
-   * cat's current on-chain outpoint doesn't match — the cat has moved
+   * cat's current on-chain outpoint doesn't match, the cat has moved
    * since the link was created. Buy button downgrades to `stale`; Sell
    * and Send still evaluate against live ownership (the OWNER can act
    * on their own cat regardless of what stale URL they landed on).
@@ -349,7 +349,7 @@ export class Details {
     if (this.ownerLookupUnknown()) return 'unknown';
     // Stale check runs AFTER we know the cat is spendable and its
     // owner has been resolved, so `stale` is a distinct terminal
-    // state — the button never oscillates back to `enabled` once
+    // state, the button never oscillates back to `enabled` once
     // the URL's intent-lock is confirmed invalid.
     if (this.isStaleOffer()) return 'stale';
     if (!this.connectedWallet()) return 'connect';
@@ -372,7 +372,7 @@ export class Details {
    * integer is entered. Encodes the seller's own PAYMENT address
    * (from the connected wallet) as `payTo=` so the buyer's make-offer
    * page never has to derive the seller's payment address from an
-   * on-chain lookup — which would return the ORDINALS address for a
+   * on-chain lookup, which would return the ORDINALS address for a
    * CAT-21 cat and cause `payment-output-wrong-address` validator
    * rejects on every split-address wallet. See the SDK HARD RULE
    * "Never derive a payment address from an on-chain lookup".
@@ -387,9 +387,9 @@ export class Details {
     // Sell button is gated on `enabled` (wallet connected + isOwner),
     // so paymentAddress should be present when the modal opens. If a
     // wallet-swap fires between open and copy, fall back to the ask-
-    // only shape — the buyer's make-offer form then prompts them to
+    // only shape, the buyer's make-offer form then prompts them to
     // ask the seller for the address instead of a silent misroute.
-    // Include the cat's current outpoint if we've resolved it — pins
+    // Include the cat's current outpoint if we've resolved it, pins
     // the seller's intent to a specific UTXO. If the cat moves after
     // the link is shared, the buyer's page detects the mismatch and
     // refuses to build a PSBT (see SDK `AskQueryArgs.catOutpoint`).
@@ -415,11 +415,11 @@ export class Details {
 
   /**
    * State machine for the "list on orderbook" flow:
-   *   - `idle` — checkbox may be on or off; nothing has been posted.
-   *   - `signing` — wallet's signature-prompt is open.
-   *   - `posting` — signature back, HTTP POST in flight.
-   *   - `success` — listing accepted; row is live.
-   *   - `error` — one of the CreateListingErrorCode reasons; see
+   *   - `idle`, checkbox may be on or off; nothing has been posted.
+   *   - `signing`, wallet's signature-prompt is open.
+   *   - `posting`, signature back, HTTP POST in flight.
+   *   - `success`, listing accepted; row is live.
+   *   - `error`, one of the CreateListingErrorCode reasons; see
    *               `orderbookError()` for the code + human message.
    */
   readonly orderbookState = signal<'idle' | 'signing' | 'posting' | 'success' | 'error'>('idle');
@@ -464,7 +464,7 @@ export class Details {
   onCopyPermalinkClick(): void {
     const url = this.generatedPermalink();
     if (!url) return;
-    // Always copy the URL — an offline "just share this link" workflow
+    // Always copy the URL, an offline "just share this link" workflow
     // still needs to work even if the checkbox is off.
     navigator.clipboard?.writeText(url).then(
       () => this.copyStatus.set('copied'),
@@ -498,7 +498,7 @@ export class Details {
    * BIP-322 signing flow + backend POST. Requires a wallet with a
    * signMessage-capable signer (cat21-wallet, Xverse, Leather,
    * Unisat, OKX today) and the cat's current outpoint from the
-   * lookup resource — if either is missing the state stays idle
+   * lookup resource, if either is missing the state stays idle
    * with a descriptive error.
    */
   private publishListing(): void {
@@ -518,7 +518,7 @@ export class Details {
     this.orderbookError.set(null);
     // Fetch the live cats-on-utxo snapshot before signing so the
     // seller commits to the whole bundle (v3 message shape). If the
-    // /output call fails, surface as `ord-lookup-failed` — same code
+    // /output call fails, surface as `ord-lookup-failed`, same code
     // the backend uses for its own drift check.
     this.ordApi.getCatsAtOutput(target.txid, target.vout).subscribe({
       next: (cats) => {
@@ -537,7 +537,7 @@ export class Details {
           this.orderbookError.set({
             code: 'cats-bundle-drift',
             detail:
-              `Cat #${this.catNumber()} is no longer on this UTXO — ord reports ` +
+              `Cat #${this.catNumber()} is no longer on this UTXO: ord reports ` +
               `[${cats.join(',')}]. The cat may have moved; refresh and re-list.`,
           });
           return;
@@ -592,11 +592,11 @@ export class Details {
     const payTo = this.payTo();
     const linked = this.linkedOutpoint();
     // Forward whatever ask + payTo + catOutpoint the URL brought.
-    // `payTo` MUST come from the URL — the SDK HARD RULE forbids
+    // `payTo` MUST come from the URL, the SDK HARD RULE forbids
     // deriving it from any on-chain lookup. `catOutpoint` also
     // stays URL-sourced (never derived from current state) so the
     // make-offer page sees the SAME intent-lock the seller minted
-    // — otherwise a stale link forwarded through this page would
+    //, otherwise a stale link forwarded through this page would
     // silently upgrade to a fresh outpoint and the intent-lock
     // would be defeated.
     const args: Parameters<typeof buildBuyOfferQueryParams>[0] = { catNumber: this.catNumber() };

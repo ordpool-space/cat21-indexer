@@ -10,17 +10,17 @@ import { WalletConnect } from './wallet-connect';
 
 /**
  * Round-2 §7.2: the login screen shows exactly one diagnostic line, "No wallet
- * detected in this browser.", when no real provider is reachable here — and
+ * detected in this browser.", when no real provider is reachable here, and
  * NOT when one is. The SDK's `walletPickerView` decides it (`noWalletLine`)
  * and the component renders it: the always-present watch-only row
  * (`connect-xpub`) and the Install rows must not count as a detected wallet,
  * or the line would never show.
  *
- * We drive the SDK's real detection at its IO boundary — `isUnisatInstalled`
- * reads `!!win.unisat` — by toggling the stub provider on the global `window`
+ * We drive the SDK's real detection at its IO boundary, `isUnisatInstalled`
+ * reads `!!win.unisat`, by toggling the stub provider on the global `window`
  * the component reads. That is the collaborator's input, not the SUT.
  */
-describe('WalletConnect — empty-state (§7.2)', () => {
+describe('WalletConnect: empty-state (§7.2)', () => {
   let fixture: ComponentFixture<WalletConnect>;
   let component: WalletConnect;
 
@@ -82,7 +82,7 @@ describe('WalletConnect — empty-state (§7.2)', () => {
  * rendered DOM so a regression that set `aria-label` equal to the text turns
  * this red.
  */
-describe('WalletConnect — connect button (round-5)', () => {
+describe('WalletConnect: connect button (round-5)', () => {
   let fixture: ComponentFixture<WalletConnect>;
 
   afterEach(() => {
@@ -141,7 +141,7 @@ describe('WalletConnect — connect button (round-5)', () => {
  * heading, without a button. The form variant is the form's own primary
  * button "Connect a wallet" and opens that same dialog.
  */
-describe('WalletConnect — dialog groups and the form button', () => {
+describe('WalletConnect: dialog groups and the form button', () => {
   let fixture: ComponentFixture<WalletConnect>;
 
   beforeEach(() => {

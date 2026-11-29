@@ -21,7 +21,7 @@ export class FamilyFooter {
    * cat21.space's own tagline, one sentence per line. The per-site tagline is
    * written and formatted here, NOT read from the SDK: the SDK owns the shared
    * heading and the member lines, but each site owns its own tagline. The
-   * coin-check clause lives at the action (singleAddressCaveat), not here — a
+   * coin-check clause lives at the action (singleAddressCaveat), not here, a
    * footer greets every visitor and shouldn't lead with a caution.
    */
   readonly ledeLines = [

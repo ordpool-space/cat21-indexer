@@ -161,28 +161,23 @@ async function mount(coins: TxnOutput[]) {
 }
 
 // HQ FORM-CONCEPT.md: "Change" in the cost line is the one way into the coin
-// list while a clean coin pays. The form shows no fold of its own until then,
-// and folding the list away takes it off the form again.
+// list while a clean coin pays. The form shows no list and no fold until then;
+// the list opens under a small heading ("Pay from"), with no fold of its own.
 describe('Mint: the coin list opens through "Change"', () => {
-  it('a clean coin pays: no coin-list fold; "Change" opens the list; folding it away removes it', async () => {
+  it('a clean coin pays: no coin list and no fold; "Change" opens the list under its heading', async () => {
     const m = await mount([SMALL, LARGE]);
     await m.connect(testWallet(), SMALL);
 
-    const folds = () => m.el.querySelectorAll('details.coin-list-panel');
     const change = m.el.querySelector('[data-testid="cost-change-coin"]') as HTMLButtonElement;
     expect(change.textContent?.trim()).toBe('Change');
-    expect(folds().length).toBe(0);
+    expect(m.el.querySelectorAll('[data-testid="mint-expert"], details.coin-list-panel').length).toBe(0);
 
     change.click();
     m.fixture.detectChanges();
-    const list = m.el.querySelector('[data-testid="mint-expert"]') as HTMLDetailsElement;
-    expect(list.open).toBe(true);
-    expect(m.el.querySelectorAll('[data-testid="utxo-picker-list"] .coin-card').length).toBe(2);
-
-    list.open = false;
-    list.dispatchEvent(new Event('toggle'));
-    m.fixture.detectChanges();
-    expect(folds().length).toBe(0);
+    const list = m.el.querySelector('[data-testid="mint-expert"]');
+    expect(list?.querySelector('h2')?.textContent?.trim()).toBe('Pay from');
+    expect(list?.querySelectorAll('[data-testid="utxo-picker-list"] .coin-card').length).toBe(2);
+    expect(m.el.querySelectorAll('details.coin-list-panel, [data-testid="mint-expert"] summary').length).toBe(0);
     expect(io!.unexpected).toEqual([]);
   });
 });
@@ -207,7 +202,7 @@ describe('Mint: a replaced pick is named (droppedSelection)', () => {
     expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${LARGE.txid}-0`);
     expect(m.cta().disabled).toBe(false);
-    expect((m.q('mint-expert') as HTMLDetailsElement).open).toBe(true);
+    expect(m.q('mint-expert')?.querySelector('[data-testid="utxo-picker-list"]')).not.toBeNull();
     expect(io!.unexpected).toEqual([]);
   });
 

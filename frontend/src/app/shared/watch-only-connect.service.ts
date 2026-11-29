@@ -9,19 +9,19 @@ import { esploraApiBase } from './esplora-base';
 /**
  * Watch-only (xpub) connect for cat21.space.
  *
- * The probe — the "what is on-chain at this address" lookup `scanWatchOnly`
- * needs — is the SDK's shared, ordinals-safe `makeWatchOnlyProbe`: it
+ * The probe, the "what is on-chain at this address" lookup `scanWatchOnly`
+ * needs, is the SDK's shared, ordinals-safe `makeWatchOnlyProbe`: it
  * classifies every UTXO against the full ord (inscriptions + runes + rare
  * sats) AND cat21-ord (cats), so `funded`/`fundedSats` count ONLY provably
  * clean UTXOs and `hasCat` comes from the cat index. One authoritative
- * implementation, shared across ordpool.space / cat21.space / cubes — no
+ * implementation, shared across ordpool.space / cat21.space / cubes, no
  * per-consumer funded/fundedSats logic, no size heuristics. The Genesis
  * Cat (cat #0, not at receive index 0) is auto-picked as the ordinals
  * identity; a cat/inscription-only address is never picked for payment.
  *
  * `connectXpub` returns a normal `WalletInfo` on `connectedWallet$`; every
  * existing flow then works, EXCEPT the signing step, which routes through
- * the export/paste bridge (`promptForSignedPsbt`) — a watch-only wallet
+ * the export/paste bridge (`promptForSignedPsbt`), a watch-only wallet
  * holds no key in the browser.
  */
 @Injectable({ providedIn: 'root' })
@@ -36,9 +36,9 @@ export class WatchOnlyConnectService {
    * and cat21-ord for cats.
    */
   private readonly probe = makeWatchOnlyProbe({
-    esploraApiUrl: esploraApiBase(this.cfg),  // electrs -> /address/:a/utxo
-    ordApiUrl: this.cfg.ordApiUrl,                   // full ord (inscriptions + runes + rare sats)
-    cat21OrdApiUrl: this.cfg.cat21OrdApiUrl,          // cat21-ord (cats)
+    esploraApiUrl: esploraApiBase(this.cfg), // electrs -> /address/:a/utxo
+    ordApiUrl: this.cfg.ordApiUrl,                  // full ord (inscriptions + runes + rare sats)
+    cat21OrdApiUrl: this.cfg.cat21OrdApiUrl,         // cat21-ord (cats)
   });
 
   /**

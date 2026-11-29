@@ -11,7 +11,7 @@ import { mapCat21HttpError } from './map-cat21-http-error';
 /**
  * The backend's bid record (mirror of `BidDto` in
  * `cat21-indexer/backend`). `psbt_base64` is the raw half-signed
- * artifact — the seller signs input 0 + broadcasts to close the
+ * artifact, the seller signs input 0 + broadcasts to close the
  * trade.
  */
 export interface PersistedCat21Bid {
@@ -68,11 +68,11 @@ export interface BidError {
  *
  * Uniqueness at the API level is (network, cat_txid, cat_vout,
  * buyer_ordinals_address). This service exposes lookups by outpoint
- * (all bids on this UTXO, sorted price DESC — the seller's view)
+ * (all bids on this UTXO, sorted price DESC, the seller's view)
  * and a paginated feed (browse everyone's bids).
  */
 /**
- * What the buyer's UI hands to `postBid` — the load-bearing values
+ * What the buyer's UI hands to `postBid`, the load-bearing values
  * live in the half-signed PSBT bytes, but the backend also wants
  * discovery metadata (cats, addresses, price) for indexed lookups.
  * We ask the caller for both AND cross-check server-side: any lie
@@ -103,7 +103,7 @@ export class Cat21BidsService {
    * PSBT's SIGHASH_ALL sigs on inputs 1..N commit the funds (the backend now
    * verifies them cryptographically against the chain), AND a session token
    * proving control of `buyerOrdinalsAddress` so a bid can only be filed under
-   * an address the caller owns — without it, anyone could overwrite a rival's
+   * an address the caller owns, without it, anyone could overwrite a rival's
    * bid on the same UTXO (the upsert key is the buyer ordinals address). The
    * first bid in a session prompts the wallet for a session sig; subsequent
    * ones reuse the cached token, same as `deleteBid`.
@@ -162,7 +162,7 @@ export class Cat21BidsService {
 
   /**
    * Delete a bid by (outpoint, buyer). Requires session-token
-   * headers — the backend Cat21SessionGuard verifies the caller
+   * headers, the backend Cat21SessionGuard verifies the caller
    * controls `buyerOrdinalsAddress`. First DELETE in a session
    * prompts the wallet for a session sig; subsequent DELETEs in
    * the same ~24h window reuse the cached token.

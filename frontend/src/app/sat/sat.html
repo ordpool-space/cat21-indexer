@@ -32,7 +32,7 @@
       <!-- SECURITY LOCK: sandbox="allow-scripts" with NO allow-same-origin.
            Inscription bytes are untrusted; the sandbox runs their scripts in
            an opaque origin, and the preview host is cross-origin to
-           cat21.space — neither can reach this page. Never add
+           cat21.space, neither can reach this page. Never add
            allow-same-origin here. See shared/safe-resource-url.ts. -->
       <iframe
         [src]="previewUrl(id) | safeResourceUrl"

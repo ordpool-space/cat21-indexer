@@ -192,11 +192,11 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
     expect(typeof small).toBe('number');
     expect(typeof large).toBe('number');
     expect(small).not.toBe(large);
-    await m.until(() => text(m.q('cost-vsize')) === `· ${small} vB`, 'size of the small coin');
+    await m.until(() => text(m.q('cost-vsize')) === `${small} vB`, 'size of the small coin');
 
     await m.pick(LARGE);
     await m.until(() => m.spends(LARGE), 'spends the large coin');
-    await m.until(() => text(m.q('cost-vsize')) === `· ${large} vB`, 'size of the large coin');
+    await m.until(() => text(m.q('cost-vsize')) === `${large} vB`, 'size of the large coin');
     expect(io!.unexpected).toEqual([]);
   });
 
@@ -218,7 +218,7 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
     expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${LARGE.txid}-0`);
     expect(m.cta().disabled).toBe(false);
-    expect((m.q('transfer-funding-picker')!.closest('details') as HTMLDetailsElement).open).toBe(true);
+    expect(m.el.querySelector('[data-testid="transfer-coin-list"] [data-testid="transfer-funding-picker"]')).not.toBeNull();
     expect(io!.unexpected).toEqual([]);
   });
 

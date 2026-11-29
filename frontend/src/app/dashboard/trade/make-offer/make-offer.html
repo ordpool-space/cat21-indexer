@@ -169,13 +169,12 @@
         </section>
       }
 
-      <!-- "Change" in the cost line is the way into the coin list. The fold
-           shows only while the list is open, or as the way in when there is no
-           cost line to carry "Change". -->
-      @if (coinListOpen() || !offerCost()) {
-      <section data-testid="make-offer-funding-picker-section" aria-label="Coins">
-        <details class="coin-list-panel" [open]="coinListOpen()" (toggle)="onCoinListToggle($event)" data-testid="make-offer-coin-list">
-          <summary data-testid="make-offer-coin-list-summary">{{ coinListTitle }}</summary>
+      <!-- The coin list: "Change" in the cost line opens it, the states that
+           need a decision open it by themselves. A small heading, no fold. -->
+      @if (coinListOpen()) {
+      <section class="c21-group" data-testid="make-offer-funding-picker-section" aria-labelledby="make-offer-coin-list-title">
+        <div class="c21-group" data-testid="make-offer-coin-list">
+          <h2 class="c21-list-title" id="make-offer-coin-list-title">{{ coinListTitle }}</h2>
           <app-utxo-picker
             [utxos]="fundingUtxos()"
             [selected]="resolvedFundingUtxo()"
@@ -186,7 +185,7 @@
             [rescan]="rescanCoin"
             (selectionChange)="onFundingUtxoSelectionChange($event)"
             data-testid="make-offer-funding-picker" />
-        </details>
+        </div>
       </section>
       }
 

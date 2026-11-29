@@ -31,13 +31,13 @@ export const routes: Routes = [
   { path: 'debug/colors', component: DebugColors, title: 'CAT-21 - Debug colors' },
   { path: 'about', component: About, title: 'CAT-21 - About' },
 
-  // CAT-21 orderbook — public feed of seller-signed listings. No
+  // CAT-21 orderbook, public feed of seller-signed listings. No
   // wallet required for read; sellers publish from the sell modal
   // on their cat's details page.
   { path: 'orderbook', component: Orderbook, title: 'CAT-21 - Orderbook' },
   { path: 'orderbook/:itemsPerPage/:currentPage', component: Orderbook, title: 'CAT-21 - Orderbook' },
 
-  // Workspace — gated on a connected wallet via the components' own
+  // Workspace, gated on a connected wallet via the components' own
   // CTA card (no router guard, since reads-without-wallet still
   // produces a useful "connect to continue" screen).
   { path: 'dashboard', component: Dashboard, title: 'CAT-21 - Dashboard' },

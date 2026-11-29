@@ -76,5 +76,5 @@ export class Cat21Viewer {
 
   // Empty-string fallback covers the rare cat row with neither value
   // (some legacy fixtures); 'Unknown' would lie about parser output.
-  readonly gender = computed(() => this.cat()?.gender || '—');
+  readonly gender = computed(() => this.cat()?.gender || 'Unknown');
 }

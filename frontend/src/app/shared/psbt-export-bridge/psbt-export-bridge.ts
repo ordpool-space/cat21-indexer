@@ -110,7 +110,7 @@ export class PsbtExportBridge {
 
   download(): void {
     // A .psbt file is BINARY (BIP-174 magic 'psbt\xff'), so decode the
-    // base64 to bytes before writing it — a file holding the base64 text
+    // base64 to bytes before writing it, a file holding the base64 text
     // would be rejected by wallets that import .psbt as binary (Coldcard
     // SD-card, Sparrow file-open). The Copy button keeps the base64 text
     // for the paste path.
