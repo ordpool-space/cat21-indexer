@@ -4,7 +4,6 @@ import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
   LEDGER_LABELS,
-  COIN_LIST_TITLE,
   expertRequiredListLine,
   formatSatAmount,
   AUTO_SCAN_MAX_VALUE_SAT,
@@ -344,11 +343,9 @@ export class Mint {
    * The coin list is open when the page opens it by default (above) or the
    * person asked for it: "Change" in the cost line, or the notice's action.
    */
-  private readonly coinList = new CoinListRequest();
+  protected readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.pickerOpenByDefault() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
-  /** The coin list's title, the SDK's ("Pay from"). */
-  readonly coinListTitle = COIN_LIST_TITLE;
   /** The muted line over the list on expert-required, the SDK's words for why nothing is picked (expertRequiredListLine). */
   readonly expertListLine = computed(() => expertRequiredListLine(this.fundingRecommendation()));
 

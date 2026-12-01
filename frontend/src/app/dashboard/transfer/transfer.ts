@@ -4,7 +4,6 @@ import { EMPTY, firstValueFrom } from 'rxjs';
 import * as btc from '@scure/btc-signer';
 import {
   LEDGER_LABELS,
-  COIN_LIST_TITLE,
   expertRequiredListLine,
   formatSatAmount,
   CandidateFeeRow,
@@ -240,11 +239,9 @@ export class Transfer {
    * otherwise when the person asks ("Change" in the cost line, or the notice's
    * action). On asset-notice it stays closed: the notice names the coin.
    */
-  private readonly coinList = new CoinListRequest();
+  protected readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.fundingExpertRequired() || !!this.droppedSelection() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
-  /** The coin list's title, the SDK's ("Pay from"). */
-  readonly coinListTitle = COIN_LIST_TITLE;
   /** The muted line over the list on expert-required, the SDK's words for why nothing is picked (expertRequiredListLine). */
   readonly expertListLine = computed(() => expertRequiredListLine(this.fundingRecommendation()));
 

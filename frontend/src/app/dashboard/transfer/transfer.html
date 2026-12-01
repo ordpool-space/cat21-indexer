@@ -129,7 +129,7 @@
       @if (coinListOpen()) {
       <section class="c21-group" data-testid="transfer-funding-picker-section" aria-labelledby="transfer-coin-list-title">
         <div class="c21-group" data-testid="transfer-coin-list">
-          <h2 class="c21-list-title" id="transfer-coin-list-title">{{ coinListTitle }}</h2>
+          <h2 class="c21-list-title" id="transfer-coin-list-title">{{ coinList.title }}</h2>
           @if (expertListLine(); as line) {
             <p class="c21-hint" data-testid="transfer-expert-list-line">{{ line }}</p>
           }
