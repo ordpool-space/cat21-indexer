@@ -6,6 +6,8 @@ import {
   CandidateFeeState,
   classifyCandidateFee,
   COIN_LIST_ARIA_LABEL,
+  CoinAssetPart,
+  coinAssetParts,
   CoinCardView,
   coinCardView,
   FundingRecommendationStatus,
@@ -18,8 +20,8 @@ import {
   UtxoScanState,
 } from 'ordpool-sdk';
 
+import { AssetPart } from '../asset-part/asset-part';
 import { cat21CoinLink } from '../coin-links';
-import { identifierParts } from '../identifier-parts';
 import { RuneEtchingService } from '../rune-etching.service';
 
 /** One coin of the list: the wallet's UTXO, its scan, and the card the SDK writes for it. */
@@ -30,6 +32,13 @@ export interface UtxoPickerCard {
   view: CoinCardView;
   /** The SDK's reading of the coin's fee row (`classifyCandidateFee`), for the card's `data-fee-state`; null without a fee row. */
   feeState: CandidateFeeState | null;
+  /**
+   * The coin's named assets in parts (coinAssetParts), the same lines and links
+   * as `view.contentLines` with the identifier apart; empty when the scan named
+   * none ("Plain bitcoin", or what could not be named or checked), and then the
+   * card shows `view.contentLines`.
+   */
+  assetParts: CoinAssetPart[];
 }
 
 /**
@@ -48,6 +57,7 @@ export interface UtxoPickerCard {
   selector: 'app-utxo-picker',
   templateUrl: './utxo-picker.html',
   styleUrl: './utxo-picker.scss',
+  imports: [AssetPart],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UtxoPicker {
@@ -139,7 +149,8 @@ export class UtxoPicker {
           },
           { ...options, fee },
         );
-        return { utxo, bucket, view, feeState: fee ? classifyCandidateFee(fee) : null };
+        const assetParts = bucket === 'assets' && content ? coinAssetParts(toAssetDetail(content), options) : [];
+        return { utxo, bucket, view, feeState: fee ? classifyCandidateFee(fee) : null, assetParts };
       });
   });
 
@@ -169,7 +180,6 @@ export class UtxoPicker {
   }
 
   /** Shortened identifiers stay whole inside the SDK's line text. */
-  readonly textParts = identifierParts;
 
   onPick(card: UtxoPickerCard): void {
     this.selectionChange.emit(card.utxo);

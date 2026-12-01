@@ -1,6 +1,6 @@
 @if (view(); as v) {
   <p class="c21-notice-title" [attr.data-testid]="testidPrefix() + '-heading'">{{ v.heading }}</p>
-  <app-funding-asset-list [lines]="v.assetLines" [kinds]="kinds()" [testidPrefix]="testidPrefix()" />
+  <app-funding-asset-list [parts]="assetParts()" [kinds]="kinds()" [testidPrefix]="testidPrefix()" />
   <p [attr.data-testid]="testidPrefix() + '-text'">{{ v.sentence }}</p>
 }
 <p>

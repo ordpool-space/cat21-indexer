@@ -77,6 +77,22 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
     expect(sat?.getAttribute('href')).toBe('/sat/2099999997689999');
   });
 
+  it('only an identifier is set in code (FORM-CONCEPT b2689c3): the inscription id; a cat number, a rune and a rare sat stay in the text face', () => {
+    const el = render();
+    const lines = [...el.querySelectorAll('.asset-lines li')].map((li) => ({
+      label: textOf(li.querySelector('.asset-label')),
+      code: [...li.querySelectorAll('code')].map((c) => textOf(c)),
+    }));
+    expect(lines).toEqual([
+      { label: 'Inscription', code: ['abababab…abababi0'] },
+      { label: 'Rune UNCOMMON•GOODS 1 ⧉', code: [] },
+      { label: 'Rune DIVISIBLE•RUNE 123.45 ¤', code: [] },
+      { label: 'Rune UNREADABLE•RUNE, amount unknown', code: [] },
+      { label: 'Cat #2', code: [] },
+      { label: 'Mythic sat from block 6929999', code: [] },
+    ]);
+  });
+
   it('each line carries the test id of its kind, in the SDK\'s order', () => {
     const el = render();
     const ids = [...el.querySelectorAll('.asset-lines li > [data-testid]')].map((n) => n.getAttribute('data-testid'));

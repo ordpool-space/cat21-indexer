@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
-import { FundingNoticeView, UtxoAssetDetail, fundingNoticeView } from 'ordpool-sdk';
+import { CoinAssetPart, FundingNoticeView, UtxoAssetDetail, coinAssetParts, fundingNoticeView } from 'ordpool-sdk';
 
 import { cat21CoinLink } from '../coin-links';
 import { FundingAssetList, AssetLineKind } from '../funding-asset-list/funding-asset-list';
@@ -35,10 +35,17 @@ export class FundingNotice {
   readonly chooseCoin = output<void>();
 
   /** The SDK's words for this coin. The page shows the notice only for a coin whose assets the scan named. */
-  readonly view = computed<FundingNoticeView | null>(() => {
+  readonly view = computed<FundingNoticeView | null>(() =>
+    fundingNoticeView({ bucket: 'assets', assets: this.assets() }, this.linkOptions()));
+
+  /** The notice's asset lines in parts, the same lines and links as `view().assetLines`, with the identifier apart. */
+  readonly assetParts = computed<CoinAssetPart[]>(() => coinAssetParts(this.assets(), this.linkOptions()));
+
+  /** Each rune line links to its etching once resolved, every other asset where cat21CoinLink sends it. */
+  private readonly linkOptions = computed(() => {
     const etchings = this.runeEtching.etchings();
     const runeEtchingTxid = (name: string) => etchings.get(name) ?? null;
-    return fundingNoticeView({ bucket: 'assets', assets: this.assets() }, { runeEtchingTxid, linkFor: cat21CoinLink(runeEtchingTxid) });
+    return { runeEtchingTxid, linkFor: cat21CoinLink(runeEtchingTxid) };
   });
 
   /** The kind of each asset line, in the SDK's order (inscriptions, runes, cats, the rare sat), for its test id. */

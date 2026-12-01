@@ -180,6 +180,14 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       expect(rendered(big).picked).toBe(true);
     });
 
+    it('only an identifier is set in code (FORM-CONCEPT b2689c3): the inscription id on the asset coin, nothing on a plain or unchecked coin', () => {
+      const codes = (u: TxnOutput) =>
+        [...(card(u)?.querySelectorAll('[data-testid="utxo-content-line"]') ?? [])].map((li) => [...li.querySelectorAll('code')].map((c) => textOf(c)));
+      expect(codes(assetCoin)).toEqual([[shortenIdentifier(content.inscriptionIds[0])], []]);
+      expect(codes(big)).toEqual([[]]);
+      expect(codes(failedCoin)).toEqual([[]]);
+    });
+
     it('"Best fit, not picked" marks the refused best fit while nothing is picked', () => {
       fixture.componentRef.setInput('selected', null);
       fixture.detectChanges();
