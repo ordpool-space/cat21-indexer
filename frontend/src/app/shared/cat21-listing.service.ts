@@ -33,6 +33,7 @@ export type CreateListingErrorCode =
   | 'session-address-mismatch'
   | 'headline-not-in-bundle'
   | 'cats-bundle-drift'
+  | 'outpoint-lookup-failed'
   | 'ord-lookup-failed'
   | 'cat-not-found'
   | 'not-current-owner'

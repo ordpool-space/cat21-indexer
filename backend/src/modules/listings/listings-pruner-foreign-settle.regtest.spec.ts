@@ -132,8 +132,8 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
     drizzle = new DrizzleService(configStub(DATABASE_URL));
     await drizzle.onModuleInit(); // applies migrations, incl. the listings table
     ordClient = new OrdClientService(configStub(ORD_API_URL));
-    const listingsService = new ListingsService(drizzle, ordClient);
     electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
+    const listingsService = new ListingsService(drizzle, ordClient, electrsClient);
     pruner = new ListingsPruner(drizzle, ordClient, listingsService, electrsClient);
 
     // --- Seed a bitcoind-owned cat (so bitcoind can later spend it) ---

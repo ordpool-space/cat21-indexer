@@ -77,6 +77,7 @@ export class ListingsController {
       '- `network-mismatch` — DTO network doesn\'t match this backend\'s deployment\n' +
       '- `session-address-mismatch` — session address ≠ dto.ordinalsAddress\n' +
       '- `headline-not-in-bundle` — catNumber not in cats[]\n' +
+      '- `outpoint-lookup-failed`: electrs could not answer for the UTXO\n' +
       '- `ord-lookup-failed` — upstream ord unreachable\n' +
       '- `cat-not-found` — ord does not know this cat (or it sits at an unspendable output)\n' +
       '- `cats-bundle-drift` — signed cats bundle no longer matches the UTXO\n' +

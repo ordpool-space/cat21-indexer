@@ -132,7 +132,7 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
     await drizzle.onModuleInit(); // applies migrations, incl. the archive tables
     ordClient = new OrdClientService(configStub(ORD_API_URL));
     electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
-    listingsService = new ListingsService(drizzle, ordClient);
+    listingsService = new ListingsService(drizzle, ordClient, electrsClient);
     bidsService = new BidsService(drizzle, ordClient, electrsClient);
     listingsPruner = new ListingsPruner(drizzle, ordClient, listingsService, electrsClient);
     bidsPruner = new BidsPruner(drizzle, ordClient, electrsClient, bidsService);

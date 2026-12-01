@@ -17,6 +17,7 @@ import {
   OrderbookClosure,
   SUPERSEDED,
 } from '../shared/drizzle/schema/orderbook-closure';
+import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { ListingDto, PaginatedListingsDto } from './dto/listing.dto';
@@ -29,6 +30,7 @@ export class ListingsService {
   constructor(
     private readonly drizzle: DrizzleService,
     private readonly ordClient: OrdClientService,
+    private readonly electrsClient: ElectrsClientService,
   ) {
     this.logger.log(`ListingsService: BACKEND_NETWORK = ${this.backendNetwork}`);
   }
@@ -46,6 +48,11 @@ export class ListingsService {
    *   1. Network match (constant equality, sub-µs).
    *   2. Session address == DTO ordinals address.
    *   3. Headline-membership (`catNumber` ∈ `cats`).
+   *   3b. The seller holds the UTXO: electrs `/tx/<txid>` says output
+   *       `catVout` pays `dto.ordinalsAddress`. One request, and it runs
+   *       before ord: the cats-bundle read below costs one `/inscription`
+   *       request per cat on the UTXO, so only the UTXO's holder can make
+   *       the backend pay that.
    *   4. On-chain cross-check via ord — TWO lookups:
    *        a. `/output/<outpoint>` returns the live `cats` array.
    *           If it drifts from what the seller submitted, reject.
@@ -84,6 +91,28 @@ export class ListingsService {
       throw new BadRequestException({
         code: 'headline-not-in-bundle',
         detail: `catNumber ${dto.catNumber} is not a member of cats [${dto.cats.join(',')}]`,
+      });
+    }
+
+    // (3b) The seller holds the UTXO, read from electrs before any ord
+    //      request: the bundle read in (4a) fans out one /inscription
+    //      request per cat riding on the outpoint, so a session for one
+    //      address must not be able to point it at someone else's UTXO.
+    const tx = await this.electrsClient.getTxIo(dto.catTxid);
+    if (tx === 'unknown') {
+      throw new BadRequestException({
+        code: 'outpoint-lookup-failed',
+        detail: `Could not read ${dto.catTxid}:${dto.catVout} from electrs. Try again in a moment.`,
+      });
+    }
+    const output = tx === 'not-found' ? undefined : tx.vout[dto.catVout];
+    if (!output) {
+      throwCatNotFound(`UTXO ${dto.catTxid}:${dto.catVout} does not exist on chain.`);
+    }
+    if (output.address?.toLowerCase() !== dto.ordinalsAddress.toLowerCase()) {
+      throw new BadRequestException({
+        code: 'not-current-owner',
+        detail: `${dto.ordinalsAddress} does not hold the UTXO ${dto.catTxid}:${dto.catVout}.`,
       });
     }
 
