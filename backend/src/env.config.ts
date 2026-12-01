@@ -1,13 +1,54 @@
 import { plainToClass, Transform } from 'class-transformer';
 import {
   IsIn,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   Max,
   Min,
+  ValidateBy,
   validateSync,
 } from 'class-validator';
+
+/**
+ * An http(s) base URL. `require_tld: false` lets `localhost` and `127.0.0.1`
+ * pass (the loopback services in production, the stack in the regtest lanes).
+ */
+const HTTP_URL = { protocols: ['http', 'https'], require_protocol: true, require_tld: false };
+
+/**
+ * Whether `value` is a URL mysql2's `createPool` can connect with:
+ * `mysql://user:password@host:port/database`, host and database present.
+ */
+export function isMysqlUrl(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return url.protocol === 'mysql:' && url.hostname !== '' && url.pathname.length > 1;
+}
+
+/**
+ * DATABASE_URL must be a mysql URL. The message never contains the value: it
+ * carries the database password. An unparseable value that reached mysql2's
+ * `createPool` would be printed whole by Node's `ERR_INVALID_URL` error
+ * (`input: 'mysql://user:password@…'`); validating at boot keeps it from
+ * getting there.
+ */
+function IsMysqlUrl() {
+  return ValidateBy({
+    name: 'isMysqlUrl',
+    validator: {
+      validate: (value: unknown) => isMysqlUrl(value),
+      defaultMessage: () => 'DATABASE_URL must be a mysql://user:password@host:port/database URL (value not shown)',
+    },
+  });
+}
 
 export class EnvironmentVariables {
   @IsOptional()
@@ -22,20 +63,17 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   HOST: string = '0.0.0.0';
 
   @IsString()
+  @IsMysqlUrl()
   DATABASE_URL!: string;
 
   @IsString()
+  @IsUrl(HTTP_URL)
   ORD_API_URL: string = 'https://ord.cat21.space';
 
-  /**
-   * Esplora-style electrs base URL — used by the bids pruner to check
-   * buyer funding UTXOs for liveness (`/tx/<txid>/outspend/<vout>`).
-   * Prod uses `https://api.ordpool.space/api` (ordpool-backend's
-   * transparent electrs proxy on happysrv). Dev + regtest override.
-   */
   /**
    * Comma-separated exact origins allowed cross-origin on top of the
    * production and dev-server defaults (`cors-origins.ts`). Unset in
@@ -45,7 +83,14 @@ export class EnvironmentVariables {
   @IsString()
   CORS_EXTRA_ORIGINS: string = '';
 
+  /**
+   * Esplora-style electrs base URL — used by the bids pruner to check
+   * buyer funding UTXOs for liveness (`/tx/<txid>/outspend/<vout>`).
+   * Prod uses `https://api.ordpool.space/api` (ordpool-backend's
+   * transparent electrs proxy on happysrv). Dev + regtest override.
+   */
   @IsString()
+  @IsUrl(HTTP_URL)
   ELECTRS_API_URL: string = 'https://api.ordpool.space/api';
 
   /**
