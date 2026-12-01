@@ -102,7 +102,7 @@ export class ListingsService {
     if (tx === 'unknown') {
       throw new BadRequestException({
         code: 'outpoint-lookup-failed',
-        detail: `Could not read ${dto.catTxid}:${dto.catVout} from electrs. Try again in a moment.`,
+        detail: 'The coin could not be checked right now. Please try again in a moment.',
       });
     }
     const output = tx === 'not-found' ? undefined : tx.vout[dto.catVout];

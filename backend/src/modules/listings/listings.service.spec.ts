@@ -331,7 +331,7 @@ describe('ListingsService.create — the seller holds the UTXO before any ord re
     const ord = createOrdMock();
     const service = new ListingsService(createDrizzleMock() as never, ord as never, createElectrsMock({ tx: 'unknown' }) as never);
     await expect(service.create(validDto(), ORD_ADDR)).rejects.toMatchObject({
-      response: { code: 'outpoint-lookup-failed' },
+      response: { code: 'outpoint-lookup-failed', detail: 'The coin could not be checked right now. Please try again in a moment.' },
     });
     expect(ord.getCatsAtOutput.mock.calls.length).toBe(0);
   });
