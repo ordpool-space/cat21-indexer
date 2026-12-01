@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { CandidateFeeRow, formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS, outpointKey } from 'ordpool-sdk';
+import { CandidateFeeRow, COST_LINE_LABELS, formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS, outpointKey } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { ShortenString } from '../shorten-string';
@@ -87,8 +87,18 @@ export class CostLine {
    */
   readonly vsize = input<number | null>(null);
 
-  /** The line's lead: "You pay" on a spending form, "You receive" when accepting an offer. */
-  readonly lead = input<string>('You pay');
+  /**
+   * Which way the money goes: `pay` on a spending form, `receive` when
+   * accepting an offer. It picks the lead ("You pay" / "You receive") and the
+   * toggle's accessible name ("Cost details" / "Proceeds details") together
+   * from the SDK's COST_LINE_LABELS, so the two never disagree.
+   */
+  readonly direction = input<'pay' | 'receive'>('pay');
+
+  protected readonly costLabels = COST_LINE_LABELS;
+  readonly lead = computed(() => COST_LINE_LABELS[this.direction()]);
+  readonly detailsAria = computed(() =>
+    this.direction() === 'receive' ? COST_LINE_LABELS.receiveDetailsAria : COST_LINE_LABELS.payDetailsAria);
 
   readonly rows = input.required<readonly CostRow[]>();
 

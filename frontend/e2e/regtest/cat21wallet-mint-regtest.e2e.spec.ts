@@ -982,6 +982,11 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   const acceptBtn = page.getByTestId('accept-offer-sign-cta');
   await expect(acceptBtn).toBeVisible();
   await expect(acceptBtn).toBeEnabled();
+  // The seller is paid: the cost line leads "You receive" and its toggle is
+  // named "Proceeds details" (COST_LINE_LABELS), the words the wallet uses.
+  const proceeds = page.getByTestId('accept-offer-summary-section');
+  await expect(proceeds.locator('.cost-summary .cost-keep').first()).toHaveText('You receive');
+  await expect(proceeds.getByTestId('cost-details-toggle').locator('.visually-hidden')).toHaveText('Proceeds details');
   await shot(page, 'offer-02-accept-ready');
 
   // ─── Click Accept → cat21-wallet approval popup → sign ───

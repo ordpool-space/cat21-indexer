@@ -94,6 +94,29 @@ describe('CostLine: the ledger table', () => {
     }
   });
 
+  it('the lead and the toggle by direction: "You pay" with "Cost details", "You receive" with "Proceeds details", "Details" on screen', () => {
+    const read = (direction: 'pay' | 'receive' | null) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [{ provide: PriceService, useValue: { getBtcUsd: () => of(null) } }] });
+      const fixture = TestBed.createComponent(CostLine);
+      fixture.componentRef.setInput('totalSats', 1_311);
+      fixture.componentRef.setInput('rows', ROWS);
+      if (direction) fixture.componentRef.setInput('direction', direction);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const toggle = el.querySelector('[data-testid="cost-details-toggle"]');
+      return {
+        lead: (el.querySelector('.cost-summary .cost-keep')?.textContent ?? '').trim(),
+        shown: (toggle?.querySelector('[aria-hidden="true"]')?.textContent ?? '').trim(),
+        spoken: (toggle?.querySelector('.visually-hidden')?.textContent ?? '').trim(),
+      };
+    };
+    // Literal words on purpose: the SDK's COST_LINE_LABELS is the source, this pins what a person reads.
+    expect(read(null)).toEqual({ lead: 'You pay', shown: 'Details', spoken: 'Cost details' });
+    expect(read('pay')).toEqual({ lead: 'You pay', shown: 'Details', spoken: 'Cost details' });
+    expect(read('receive')).toEqual({ lead: 'You receive', shown: 'Details', spoken: 'Proceeds details' });
+  });
+
   it('the total line reads "You pay N sat ($x)" with the size beside it', () => {
     const el = render(65_000);
     expect(el.querySelector('[data-testid="cost-total"]')?.textContent?.trim()).toBe('1\u00a0311\u00a0sat ($0.85)');
