@@ -262,6 +262,17 @@ async function expectCodeAtTextSize(page: Page, name: string, width: number): Pr
 }
 
 /**
+ * The open cost ledger with its "Paid from" row, photographed on its own at
+ * 390 and 320 px: at 320 "Change" moves under the outpoint (FORM-CONCEPT
+ * c91a8e4). Nothing to photograph while the ledger is closed or shows no coin.
+ */
+async function captureLedger(page: Page, name: string, width: number): Promise<void> {
+  const ledger = page.locator('.c21-form details[open]:has(.cost-paid-from)');
+  if ((await ledger.count()) !== 1) return;
+  await ledger.screenshot({ path: path.join(CAPTURE_DIR, `${name}-ledger-${width}.png`) });
+}
+
+/**
  * Photograph the current state at both widths: the viewport scrolled to
  * `focus`, and the whole page when `full`. At 390 px it first asserts that
  * nothing scrolls sideways; with `align` it checks the form's or the dialog's
@@ -289,6 +300,7 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
     await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}.png`) });
     if (opts.full) await page.screenshot({ path: path.join(CAPTURE_DIR, `${name}-${vp.width}-full.png`), fullPage: true });
+    if (vp.width === 390) await captureLedger(page, name, vp.width);
   }
   // The narrow phones: checked, not photographed. The scrollbar stays hidden
   // from the 390 px pass, so the layout gets the full width.
@@ -297,6 +309,7 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     await expectNoSidewaysScroll(page, name, width);
     if (opts.align) await expectAligned(page, name, width, opts.align);
     if (opts.align === 'form') await expectPaidFrom(page, name, width);
+    if (width === 320) await captureLedger(page, name, width);
   }
   await page.setViewportSize(VIEWPORTS[0]);
   await page.evaluate(() => {
