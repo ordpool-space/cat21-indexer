@@ -41,7 +41,7 @@ import {
   waitForOrdSync,
   seedRuneCoin,
   getStockOrdOutput,
-  rpcRawTransaction,
+  getUtxos,
 } from 'ordpool-sdk/e2e';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
@@ -925,14 +925,17 @@ test('leftover to the miners: an indented sub-row under the network fee', async 
   expect(feeWithChange, 'the fee with a change output, read from the ledger').toBeGreaterThan(0);
   await first.close();
 
+  // Common sats only: a plain sendtoaddress can put the coinbase's first sats
+  // (and the cats on them) onto this output, and an asset coin has no pick.
   const sats = 546 + feeWithChange;
-  const txid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', paymentAddress, (sats / 1e8).toFixed(8)).trim();
-  await settleChain();
-  const out = rpcRawTransaction(txid).vout.find((o) => Math.round(o.value * 1e8) === sats);
-  if (!out) throw new Error(`no ${sats} sat output in ${txid}`);
+  await fundCommonSats(paymentAddress, sats / 1e8);
+  const coins = (await getUtxos(paymentAddress)).filter((u) => u.value === sats);
+  expect(coins, `exactly one ${sats} sat coin at the payment address`).toHaveLength(1);
+  const { txid } = coins[0];
 
   const mint = await openMint();
   const list = await openCoinList(mint, 'mint-expert');
+  await expect(list.getByTestId(`utxo-row-${txid}-${coins[0].vout}`).getByTestId('utxo-content-line'), 'the funded coin scans as plain bitcoin').toHaveText(['Plain bitcoin']);
   await list.getByTestId(`utxo-pick-${txid}`).check();
   const leftover = mint.locator('.cost-row-sub');
   await expect(leftover).toHaveCount(1);
