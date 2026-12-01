@@ -168,11 +168,18 @@ async function expectNoSidewaysScroll(page: Page, name: string, width: number): 
 /**
  * The ledger's "Paid from" row (FORM-CONCEPT "One left edge", ca79d38): one
  * line at 1280, 470 and 469 px; at 390, 385, 360 and 320 px the outpoint and "Change" move under the
- * label as one unit, so exactly two lines. At every width "Change" ends on the
- * column's right edge and never wraps away from the outpoint. Nothing to check
- * while the ledger is closed.
+ * label as one unit, so two lines, and one more where "Change" moves under
+ * the outpoint (c91a8e4). At every width "Change" ends on the column's right
+ * edge. Nothing to check while the ledger is closed.
  */
 const PAID_FROM_LINES: Record<number, number> = { 1280: 1, 470: 1, 469: 1, 390: 2, 385: 2, 360: 2, 320: 2 };
+
+/**
+ * Lines of outpoint and "Change" where FORM-CONCEPT c91a8e4 fixes them: side
+ * by side on a desktop and at 390, "Change" under the outpoint at 320. The
+ * widths between follow the fit check in expectPaidFrom.
+ */
+const COIN_LINES: Record<number, number> = { 1280: 1, 390: 1, 320: 2 };
 
 /**
  * Phone widths checked for overflow and alignment, not photographed (FORM-CONCEPT 8c90564):
@@ -183,9 +190,19 @@ const NARROW_WIDTHS = [470, 469, 385, 360, 320] as const;
 async function expectPaidFrom(page: Page, name: string, width: number): Promise<void> {
   const m = await measurePaidFrom(page);
   if (!m) return;
-  expect.soft(m.lines, `${name} at ${width} px: "Paid from" takes ${m.lines} lines`).toBe(PAID_FROM_LINES[width]);
-  expect.soft(m.coinLines, `${name} at ${width} px: outpoint and "Change" break apart`).toBe(1);
+  expect.soft(m.lines, `${name} at ${width} px: "Paid from" takes ${m.lines} lines`).toBe(PAID_FROM_LINES[width] + (m.unitFits ? 0 : 1));
+  // "Change" moves under the outpoint exactly when the two do not fit side by side.
+  expect.soft(m.coinLines, `${name} at ${width} px: outpoint and "Change" take ${m.coinLines} lines, the unit ${m.unitFits ? 'fits' : 'does not fit'}`).toBe(m.unitFits ? 1 : 2);
+  expect.soft(m.changeBelow, `${name} at ${width} px: "Change" ${m.changeBelow ? 'is' : 'is not'} under the outpoint`).toBe(!m.unitFits);
+  if (COIN_LINES[width] !== undefined) {
+    expect.soft(m.coinLines, `${name} at ${width} px: outpoint and "Change" lines`).toBe(COIN_LINES[width]);
+  }
+  expect.soft(m.outpointLines, `${name} at ${width} px: the outpoint breaks inside`).toBe(1);
   expect.soft(Math.abs(m.changeRight - m.columnRight), `${name} at ${width} px: "Change" ends at ${m.changeRight}, the column at ${m.columnRight}`).toBeLessThanOrEqual(0.5);
+  if (m.changeBelow) {
+    expect.soft(Math.abs(m.outpointRight - m.columnRight), `${name} at ${width} px: the outpoint ends at ${m.outpointRight}, the column at ${m.columnRight}`).toBeLessThanOrEqual(0.5);
+  }
+  expect.soft(m.rowRight - m.columnRight, `${name} at ${width} px: "Paid from" reaches ${m.rowRight}, past the column at ${m.columnRight}`).toBeLessThanOrEqual(0.5);
 }
 
 async function expectAligned(page: Page, name: string, width: number, kind: 'form' | 'dialog'): Promise<void> {

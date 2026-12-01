@@ -117,7 +117,10 @@
 // "Paid from" spans every column: the label on the left edge, then the coin
 // and "Change" as one unit that "Change" ends. Where the column is too narrow
 // for both (a phone, the pixel face), the unit moves under the label,
-// right-aligned, the small gap apart; neither breaks inside.
+// right-aligned, the small gap apart. Where even the unit is wider than the
+// column, "Change" moves under the outpoint, both flush right (FORM-CONCEPT
+// c91a8e4). Neither breaks inside. The wrap follows the space, not a
+// breakpoint, so it holds at any width and in any face.
 .cost-paid-from > td {
   font-size: var(--c21-fs-small);
   padding-left: 0;
@@ -139,5 +142,11 @@
 
 .cost-paid-from-coin {
   margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  // One space of the face between outpoint and "Change" on one line.
+  column-gap: 1ch;
   white-space: nowrap;
 }

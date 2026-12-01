@@ -309,18 +309,28 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
 export interface PaidFromMeasure {
   /** Lines the row takes: 1 with the coin beside the label, 2 with it under the label. */
   lines: number;
-  /** Lines the unit of outpoint and "Change" takes: 1, or "Change" wrapped on its own. */
+  /** Lines the unit of outpoint and "Change" takes: 1, or 2 with "Change" under the outpoint. */
   coinLines: number;
-  /** The column's right edge and the right edge of "Change", in px. */
+  /** Lines the outpoint itself takes: always 1, it never breaks inside. */
+  outpointLines: number;
+  /** "Change" sits on a line below the outpoint. */
+  changeBelow: boolean;
+  /** Whether outpoint, gap and "Change" side by side fit the row's width. */
+  unitFits: boolean;
+  /** The column's right edge, the right edges of the outpoint and of "Change", and the rightmost edge of anything in the row, in px. */
   columnRight: number;
+  outpointRight: number;
   changeRight: number;
+  rowRight: number;
 }
 
 /**
  * The ledger's "Paid from" row (FORM-CONCEPT "One left edge", ca79d38): one
  * line where the column holds the label, the outpoint and "Change" side by
  * side; otherwise outpoint and "Change" move under the label as a unit, flush
- * right. Null when the ledger is closed or shows no coin.
+ * right; where even the unit is wider than the column, "Change" moves under
+ * the outpoint, both flush right (c91a8e4). Null when the ledger is closed or
+ * shows no coin.
  */
 export async function measurePaidFrom(page: Page): Promise<PaidFromMeasure | null> {
   return page.evaluate(() => {
@@ -328,7 +338,8 @@ export async function measurePaidFrom(page: Page): Promise<PaidFromMeasure | nul
     const line = form?.querySelector('.cost-paid-from-line');
     const coin = line?.querySelector('.cost-paid-from-coin');
     const change = line?.querySelector('[data-testid="cost-change-coin"]');
-    if (!form || !line || !coin || !change || line.closest('details:not([open])')) return null;
+    const outpoint = line?.querySelector('[data-testid="cost-paid-from"]');
+    if (!form || !line || !coin || !change || !outpoint || line.closest('details:not([open])')) return null;
     // Lines of text, read off the glyphs: the rects of every text node, one
     // line per run of rects that overlap vertically. Element boxes are left
     // out, and tops are not compared directly: the code face and the button
@@ -351,11 +362,19 @@ export async function measurePaidFrom(page: Page): Promise<PaidFromMeasure | nul
       }
       return count;
     };
+    const outpointBox = outpoint.getBoundingClientRect();
+    const changeBox = change.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(coin).columnGap) || 0;
     return {
       lines: lines(line),
       coinLines: lines(coin),
+      outpointLines: lines(outpoint),
+      changeBelow: changeBox.top >= outpointBox.bottom - 1,
+      unitFits: outpointBox.width + gap + changeBox.width <= line.getBoundingClientRect().width + 0.5,
       columnRight: form.getBoundingClientRect().right,
-      changeRight: change.getBoundingClientRect().right,
+      outpointRight: outpointBox.right,
+      changeRight: changeBox.right,
+      rowRight: Math.max(...[line, ...line.querySelectorAll('*')].map((el) => el.getBoundingClientRect().right)),
     };
   });
 }
