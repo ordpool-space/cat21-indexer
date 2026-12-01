@@ -240,7 +240,7 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
     await settle();
 
     expect(component.validationResult()).toEqual({
-      ok: true, pricePaidSats: PRICE, postageSats: CAT.value,
+      ok: true, pricePaidSats: PRICE, postageSats: CAT.value, sellerInputValueSats: CAT.value,
       // The offer's buyer side, named by the SDK so a policy can check who it pays.
       buyerAddresses: [TEST_OFFER_BUYER_ORDINALS_ADDRESS, TEST_OFFER_BUYER_PAYMENT_ADDRESS],
     });
@@ -267,6 +267,28 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
     expect(component.acceptProceeds()?.rows.map((r) => r.label)).toEqual([LEDGER_LABELS.price, LEDGER_LABELS.catSatsBack]);
   });
 
+  it('"Cat\u2019s sats back to you" is the seller coin\'s value, not output 0: a 400-sat output 0 against a 546-sat coin shows 546', async () => {
+    const { component, settle } = await sellerReady();
+    // Output 0 only has to clear the buyer's dust floor; output 1 still pays price + the seller coin's 546.
+    component.onPasteChange(buildOfferPsbt({
+      outputs: [
+        { address: TEST_OFFER_BUYER_ORDINALS_ADDRESS, amount: 400 },
+        { address: TEST_PAYMENT_ADDRESS, amount: PRICE + CAT.value },
+        { address: TEST_OFFER_BUYER_PAYMENT_ADDRESS, amount: 40_000 },
+      ],
+    }));
+    await settle();
+
+    expect(component.validationResult()).toMatchObject({ ok: true, postageSats: 400, sellerInputValueSats: 546 });
+    expect(component.acceptProceeds()).toEqual({
+      totalSats: PRICE,
+      rows: [
+        { label: LEDGER_LABELS.price, sats: PRICE },
+        { label: LEDGER_LABELS.catSatsBack, sats: 546, back: true },
+      ],
+    });
+  });
+
   it('A6: proceedsSats stays net price when the cat sits on a LARGE UTXO (overstatement would be visible)', async () => {
     // A 30 000-sat cat: the old "price + postage" headline overstated
     // proceeds by 30 000 sat. Prove the figure is price alone regardless
@@ -277,7 +299,7 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
     await settle();
 
     expect(component.validationResult()).toEqual({
-      ok: true, pricePaidSats: PRICE, postageSats: bigCat.value,
+      ok: true, pricePaidSats: PRICE, postageSats: bigCat.value, sellerInputValueSats: bigCat.value,
       // The offer's buyer side, named by the SDK so a policy can check who it pays.
       buyerAddresses: [TEST_OFFER_BUYER_ORDINALS_ADDRESS, TEST_OFFER_BUYER_PAYMENT_ADDRESS],
     });

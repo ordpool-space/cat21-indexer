@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, firstValueFrom } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
-  LEDGER_LABELS,
+  buildProceedsLedger,
   AcceptOfferSnapshot,
   CapabilitySupport,
   Cat21AcceptOfferOrchestrator,
@@ -108,22 +108,17 @@ export class AcceptOffer implements OnInit {
   readonly proceedsSats = computed<number | null>(() => this.parsedOffer()?.pricePaidSats ?? null);
 
   /**
-   * The line the seller reads before signing: the headline is the net price
-   * (`proceedsSats`, A6: never price plus the cat's sats, which would overstate
-   * the gain), and Details adds the cat's own sats that come back with it in
-   * the same payment output, as ord's offers do. The buyer already paid the fee.
+   * The line the seller reads before signing, the SDK's buildProceedsLedger:
+   * the headline is the net price (`proceedsSats`, A6: never price plus the
+   * cat's sats, which would overstate the gain), and Details adds "Cat's sats
+   * back to you", the value of the seller's own input (`sellerInputValueSats`),
+   * which output 1 pays back with the price. Not output 0 (`postageSats`):
+   * that is where the cat lands for the buyer and can hold a different amount.
+   * The buyer already paid the fee.
    */
-  readonly acceptProceeds = computed<{ totalSats: number; rows: CostRow[] } | null>(() => {
+  readonly acceptProceeds = computed<{ totalSats: number; rows: readonly CostRow[] } | null>(() => {
     const offer = this.parsedOffer();
-    if (!offer) return null;
-    return {
-      totalSats: offer.pricePaidSats,
-      rows: [
-        { label: LEDGER_LABELS.price, sats: offer.pricePaidSats },
-        // The sats the cat sits on come back to you with the price.
-        { label: LEDGER_LABELS.catSatsBack, sats: offer.postageSats, back: true },
-      ],
-    };
+    return offer ? buildProceedsLedger(offer) : null;
   });
 
   /** Sats in the family's money shape, the same grouping as the cost line. */
