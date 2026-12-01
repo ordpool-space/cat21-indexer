@@ -12,12 +12,6 @@ import { CoinAssetPart } from 'ordpool-sdk';
 @Component({
   selector: 'app-asset-part',
   template: `<span class="asset-label" data-testid="asset-part-label">{{ part().label }}</span>@if (part().short; as short) {&ngsp;<code class="short-id" data-testid="asset-part-id">{{ short }}</code>}`,
-  styles: `
-    // Bootstrap sets code to the small size; an identifier takes the size of its line.
-    code {
-      font-size: inherit;
-    }
-  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AssetPart {

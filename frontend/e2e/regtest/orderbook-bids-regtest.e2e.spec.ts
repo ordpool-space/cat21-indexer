@@ -39,6 +39,7 @@ import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
+import { measureCodeSizes } from './lib/code-size';
 
 // A DISTINCT buyer-ordinals key per bid. The bid upsert key includes
 // buyer_ordinals_address, so two bids sharing one address collapse to a single
@@ -347,6 +348,10 @@ test('bids: real bids render one row each, highest first, with the highest in th
     await expect(buyers.nth(i)).toHaveText(shortId(bid.buyerReceiveAddress));
     await expect(buyers.nth(i)).toHaveAttribute('title', bid.buyerReceiveAddress);
   }
+  // The shortened address is set at the size of its table cell.
+  const sizes = await measureCodeSizes(page);
+  expect(sizes.measured, 'the bids panel shows its two buyer addresses in code').toBe(2);
+  expect(sizes.mismatches).toEqual([]);
   await shot(page, '04-bids-panel');
   await page.close();
 });

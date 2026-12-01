@@ -47,6 +47,7 @@ import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
 import { AlignmentReport, measureDialogAlignment, measureFormAlignment, measurePaidFrom } from './lib/form-alignment';
 import { openCoinList } from './lib/open-coin-list';
+import { measureCodeSizes } from './lib/code-size';
 
 /**
  * E2E (regtest): the UX capture lane.
@@ -234,6 +235,16 @@ async function expectWholeIdentifiers(page: Page, name: string, width: number): 
 }
 
 /**
+ * Every identifier in code takes the size of the text around it (HQ
+ * FORM-CONCEPT b2689c3): the "Paid from" outpoint, the asset lines, the
+ * accept page's cat outpoint, the connected address.
+ */
+async function expectCodeAtTextSize(page: Page, name: string, width: number): Promise<void> {
+  const { mismatches } = await measureCodeSizes(page);
+  expect.soft(mismatches, `${name} at ${width} px sets code off its line's size: ${mismatches.join('; ')}`).toEqual([]);
+}
+
+/**
  * Photograph the current state at both widths: the viewport scrolled to
  * `focus`, and the whole page when `full`. At 390 px it first asserts that
  * nothing scrolls sideways; with `align` it checks the form's or the dialog's
@@ -254,6 +265,7 @@ async function capture(page: Page, name: string, opts: { focus?: Locator; full?:
     if (opts.align) await expectAligned(page, name, vp.width, opts.align);
     if (opts.align === 'form') await expectWholeIdentifiers(page, name, vp.width);
     if (opts.align === 'form') await expectPaidFrom(page, name, vp.width);
+    await expectCodeAtTextSize(page, name, vp.width);
     if (opts.focus) await opts.focus.scrollIntoViewIfNeeded();
     else await page.evaluate(() => window.scrollTo(0, 0));
     // The resting state: no element keeps the focus the lane's own typing left.

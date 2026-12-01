@@ -27,6 +27,7 @@ import {
   regtestServiceUrls,
   regtestWallet,
 } from 'ordpool-sdk/e2e';
+import { measureCodeSizes } from './lib/code-size';
 
 
 /**
@@ -233,6 +234,34 @@ test.describe('Cross-links from the cat detail page', () => {
     await page.locator('a[href^="/sat/"]').first().click();
     await expect(page).toHaveURL(new RegExp(`/sat/${sat}$`));
     await expect(page.getByTestId('sat-heading')).toHaveText(`Sat ${sat.toLocaleString('en-US')}`);
+    await page.close();
+  });
+});
+
+test.describe('About page', () => {
+  test('sets every identifier in code at the size of the sentence around it', async () => {
+    const { cat } = galleryCat;
+    const page = await context.newPage();
+    await page.goto(`${FRONTEND_URL}/cat/${cat.catNumber}`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('about-heading')).toHaveText('About CAT-21');
+    const sizes = await measureCodeSizes(page);
+    expect(sizes.measured, 'the About page names nLockTime, 21 and the genesis sat in code').toBeGreaterThanOrEqual(10);
+    expect(sizes.mismatches).toEqual([]);
+    await page.close();
+  });
+
+  test('fits a 320 px phone without scrolling sideways', async () => {
+    const { cat } = galleryCat;
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(`${FRONTEND_URL}/cat/${cat.catNumber}`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('nav-toggle').click();
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('about-heading')).toHaveText('About CAT-21');
+    await page.evaluate(() => document.fonts.ready);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, 'the About page is wider than a 320 px screen by this many px').toBe(0);
     await page.close();
   });
 });

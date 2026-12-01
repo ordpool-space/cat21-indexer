@@ -58,4 +58,7 @@ $pagination-disabled-bg: transparent;
 $font-size-base: 1rem;
 $font-family-base: "Public Pixel";
 $font-family-code: "Public Pixel";
+// An identifier takes the size of the text around it (HQ FORM-CONCEPT b2689c3);
+// Bootstrap's default sets code to the small size.
+$code-font-size: 1em;
 $tooltip-max-width: 400px;
