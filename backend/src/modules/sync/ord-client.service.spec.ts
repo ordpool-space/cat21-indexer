@@ -234,6 +234,29 @@ describe('OrdClientService.getCatsAtOutput (the SDK getCatsAtOutput over cat21-o
     ]);
   });
 
+  it('resolves a UTXO\'s inscriptions at most 4 at a time (the SDK\'s CATS_AT_OUTPUT_CONCURRENCY): ten cats, never more than 4 /inscription requests open', async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `${i.toString(16).padStart(64, '0')}i0`);
+    let open = 0;
+    let maxOpen = 0;
+    jest.spyOn(global, 'fetch').mockImplementation(async (input: unknown) => {
+      const url = String(input);
+      if (url === `${BASE_URL}/output/${CAT_TXID}:${CAT_VOUT}`) {
+        return answer(200, { ...cat21OrdOutputWithCatFixture, cats: ids });
+      }
+      const i = ids.findIndex((id) => url === `${BASE_URL}/inscription/${id}`);
+      if (i < 0) throw new Error(`unexpected url ${url}`);
+      open += 1;
+      maxOpen = Math.max(maxOpen, open);
+      // Hold each answer for a few ticks so requests overlap as they would over the network.
+      for (let t = 0; t < 5; t++) await Promise.resolve();
+      open -= 1;
+      return answer(200, { ...cat21OrdCatInscriptionFixture, number: 100 + i });
+    });
+
+    expect(await createService().getCatsAtOutput(CAT_TXID, CAT_VOUT)).toEqual(ids.map((_, i) => 100 + i));
+    expect(maxOpen).toBe(4);
+  });
+
   it('asks for JSON and bounds every request with an abort signal', async () => {
     const fetchSpy = fakeCat21Ord({
       [`${BASE_URL}/output/${CAT_TXID}:${CAT_VOUT}`]: () => answer(200, cat21OrdOutputWithCatFixture),
