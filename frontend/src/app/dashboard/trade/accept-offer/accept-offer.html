@@ -118,7 +118,7 @@
     } @else {
       @if (state() === 'parsed' && acceptProceeds(); as proceeds) {
         <section class="c21-group" data-testid="accept-offer-summary-section" aria-label="What you receive">
-          <app-cost-line direction="receive"[totalSats]="proceeds.totalSats" [rows]="proceeds.rows" />
+          <app-cost-line direction="receive" [totalSats]="proceeds.totalSats" [rows]="proceeds.rows" />
           <p class="c21-hint">The buyer has already paid the network fee.</p>
         </section>
       } @else if (state() === 'invalid' && humanRejection(); as rej) {
