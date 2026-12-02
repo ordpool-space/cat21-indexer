@@ -5,6 +5,7 @@ import { UtxoAssetDetail, fundingNoticeView } from 'ordpool-sdk';
 
 import { cat21CoinLink } from '../coin-links';
 import { FundingNotice } from './funding-notice';
+import { renderedLine, textOf } from '../../testing/rendered-line';
 
 /**
  * SEAM TEST, load-bearing: the notice box renders the SDK's fundingNoticeView
@@ -42,19 +43,12 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
     TestBed.inject(HttpTestingController).match(() => true); // rune etching lookups, not under test here
   });
 
-  // Collapses the template's layout whitespace and keeps the SDK's no-break spaces.
-  const textOf = (node: Element | null | undefined): string | null =>
-    node ? (node.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim() : null;
-
-  it('heading, asset lines (text, title, link) and sentence are the view\'s', () => {
+  it('heading, asset lines (text, title, link, the identifier set apart) and sentence are the view\'s', () => {
     const el = render();
     const view = fundingNoticeView({ bucket: 'assets', assets }, { runeEtchingTxid: () => null, linkFor: cat21CoinLink(() => null) });
     expect(view).not.toBeNull();
     expect(textOf(el.querySelector('[data-testid="notice-heading"]'))).toBe(view?.heading);
-    const lines = [...el.querySelectorAll('.asset-lines li')].map((li) => {
-      const target = li.firstElementChild;
-      return { text: textOf(li), title: target?.getAttribute('title') ?? null, href: target?.getAttribute('href') ?? null };
-    });
+    const lines = [...el.querySelectorAll('.asset-lines li')].map(renderedLine);
     expect(lines).toEqual(view?.assetLines);
     expect(textOf(el.querySelector('[data-testid="notice-text"]'))).toBe(view?.sentence);
   });

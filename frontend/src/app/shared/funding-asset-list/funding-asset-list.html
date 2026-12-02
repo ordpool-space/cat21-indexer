@@ -1,12 +1,12 @@
 <ul class="asset-lines">
-  @for (part of parts(); track $index) {
+  @for (line of lines(); track $index) {
     <li>
-      @if (part.href; as href) {
-        <a [href]="href" target="_blank" rel="noopener" [attr.title]="part.title"
-           [attr.data-testid]="testidPrefix() + '-' + kinds()[$index]"><app-asset-part [part]="part" /></a>
+      @if (line.href; as href) {
+        <a [href]="href" target="_blank" rel="noopener" [attr.title]="line.title"
+           [attr.data-testid]="testidPrefix() + '-' + kinds()[$index]">@if (line.parts; as parts) {<app-asset-part [part]="parts" />} @else {{{ line.text }}}</a>
       } @else {
-        <span [attr.title]="part.title"
-              [attr.data-testid]="testidPrefix() + '-' + kinds()[$index]"><app-asset-part [part]="part" /></span>
+        <span [attr.title]="line.title"
+              [attr.data-testid]="testidPrefix() + '-' + kinds()[$index]">@if (line.parts; as parts) {<app-asset-part [part]="parts" />} @else {{{ line.text }}}</span>
       }
     </li>
   }

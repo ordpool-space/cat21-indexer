@@ -6,8 +6,6 @@ import {
   CandidateFeeState,
   classifyCandidateFee,
   COIN_LIST_ARIA_LABEL,
-  CoinAssetPart,
-  coinAssetParts,
   CoinCardView,
   coinCardView,
   FundingRecommendationStatus,
@@ -32,13 +30,6 @@ export interface UtxoPickerCard {
   view: CoinCardView;
   /** The SDK's reading of the coin's fee row (`classifyCandidateFee`), for the card's `data-fee-state`; null without a fee row. */
   feeState: CandidateFeeState | null;
-  /**
-   * The coin's named assets in parts (coinAssetParts), the same lines and links
-   * as `view.contentLines` with the identifier apart; empty when the scan named
-   * none ("Plain bitcoin", or what could not be named or checked), and then the
-   * card shows `view.contentLines`.
-   */
-  assetParts: CoinAssetPart[];
 }
 
 /**
@@ -149,8 +140,7 @@ export class UtxoPicker {
           },
           { ...options, fee },
         );
-        const assetParts = bucket === 'assets' && content ? coinAssetParts(toAssetDetail(content), options) : [];
-        return { utxo, bucket, view, feeState: fee ? classifyCandidateFee(fee) : null, assetParts };
+        return { utxo, bucket, view, feeState: fee ? classifyCandidateFee(fee) : null };
       });
   });
 
@@ -178,8 +168,6 @@ export class UtxoPicker {
     // No pick here: the orchestrator picks a clean covering coin through the
     // SDK's recommendation, so the list only displays and passes on a click.
   }
-
-  /** Shortened identifiers stay whole inside the SDK's line text. */
 
   onPick(card: UtxoPickerCard): void {
     this.selectionChange.emit(card.utxo);

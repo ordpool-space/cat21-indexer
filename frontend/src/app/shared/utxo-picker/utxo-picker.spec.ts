@@ -19,6 +19,7 @@ import { electrsConfirmedUtxoFixture, electrsUnconfirmedUtxoFixture } from 'ordp
 import { UtxoPicker } from './utxo-picker';
 import { cat21CoinLink } from '../coin-links';
 import { ScannerStub } from '../../testing/scanner.fixtures';
+import { renderedLine, textOf } from '../../testing/rendered-line';
 
 /** An electrs `/address/<a>/utxo` row (captured from regtest, ordpool-sdk/testing) with this outpoint and value. */
 function utxo(txid: string, vout: number, value: number, confirmed = true): TxnOutput {
@@ -60,18 +61,11 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const card = (u: TxnOutput) => el().querySelector(`[data-testid="utxo-row-${u.txid}-${u.vout}"]`);
-  // Collapses the template's layout whitespace and keeps the SDK's no-break
-  // spaces, so a string compares exactly with the view's.
-  const textOf = (node: Element | null | undefined): string | null =>
-    node ? (node.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim() : null;
 
   /** Everything a card shows, read off the DOM, in the shape of the SDK's view. */
   function rendered(u: TxnOutput) {
     const c = card(u);
-    const lines = [...(c?.querySelectorAll('[data-testid="utxo-content-line"]') ?? [])].map((li) => {
-      const target = li.firstElementChild;
-      return { text: textOf(li), title: target?.getAttribute('title') ?? null, href: target?.getAttribute('href') ?? null };
-    });
+    const lines = [...(c?.querySelectorAll('[data-testid="utxo-content-line"]') ?? [])].map(renderedLine);
     return {
       amountLabel: textOf(c?.querySelector('[data-testid="utxo-amount"]')),
       badge: textOf(c?.querySelector('[data-testid="utxo-recommended"], [data-testid="utxo-best-fit"]')),
