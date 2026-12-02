@@ -8,8 +8,10 @@ const config: Config = {
   // cat21-ord; they run only via `npm run test:regtest` (jest.regtest.config.ts),
   // never in the pure-unit lane, which has no ord.
   testPathIgnorePatterns: ['/node_modules/', '\\.regtest\\.spec\\.ts$'],
+  // The Nest Swagger plugin, as `nest build` runs it (nest-cli.json), so a
+  // spec over the OpenAPI document sees the document the backend serves.
   transform: {
-    '^.+\\.ts$': 'ts-jest',
+    '^.+\\.ts$': ['ts-jest', { astTransformers: { before: ['<rootDir>/../test/swagger-plugin-transformer.js'] } }],
   },
   testEnvironment: 'node',
   // sats-connect is pure ESM; Jest's default CJS transform chokes on
