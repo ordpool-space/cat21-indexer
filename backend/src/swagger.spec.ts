@@ -7,11 +7,10 @@
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 
-import { AppModule } from './app.module';
 import { createSwaggerDocument } from './swagger';
 
 /** Separators banned in public copy (HQ CLAUDE.md "No em-dashes and no middle dot"). */
-const BANNED = /[—·]/;
+const BANNED = /[\u2014\u00b7]/;
 
 /** Every string in `value` that matches `pattern`, as `<JSON path>: <string>`. */
 function stringsMatching(value: unknown, pattern: RegExp, path = '$'): string[] {
@@ -27,9 +26,11 @@ function stringsMatching(value: unknown, pattern: RegExp, path = '$'): string[] 
 }
 
 describe('OpenAPI document', () => {
-  let app: NestFastifyApplication;
+  let app: NestFastifyApplication | undefined;
   // Valid values for the env validation; nothing connects to them. Restored
   // afterwards: a jest worker shares process.env with the next spec file.
+  // AppModule is required after they are set: its ConfigModule.forRoot
+  // validates the env when the module file is first loaded.
   const ENV = {
     DATABASE_URL: 'mysql://cat21:cat21@127.0.0.1:1/cat21',
     ORD_API_URL: 'http://127.0.0.1:1',
@@ -39,20 +40,26 @@ describe('OpenAPI document', () => {
 
   beforeAll(async () => {
     Object.assign(process.env, ENV);
+    const { AppModule } = require('./app.module') as typeof import('./app.module');
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter({ logger: false }));
   });
 
   afterAll(async () => {
-    await app.close();
+    await app?.close();
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
   });
 
+  const booted = (): NestFastifyApplication => {
+    if (!app) throw new Error('the app did not boot');
+    return app;
+  };
+
   it('has the routes of every controller', () => {
-    const paths = Object.keys(createSwaggerDocument(app).paths);
+    const paths = Object.keys(createSwaggerDocument(booted()).paths);
     expect(paths).toEqual(expect.arrayContaining([
       '/api/health',
       '/api/cat/{catNumber}',
@@ -62,13 +69,13 @@ describe('OpenAPI document', () => {
   });
 
   it('carries no em-dash and no middle dot in any string', () => {
-    expect(stringsMatching(createSwaggerDocument(app), BANNED)).toEqual([]);
+    expect(stringsMatching(createSwaggerDocument(booted()), BANNED)).toEqual([]);
   });
 
   it('names the JSON path of a banned character', () => {
-    expect(stringsMatching({ paths: { '/x': { get: { description: 'a — b' } } }, tags: ['ok', 'c·d'] }, BANNED)).toEqual([
-      '$["paths"]["/x"]["get"]["description"]: a — b',
-      '$["tags"][1]: c·d',
+    expect(stringsMatching({ paths: { '/x': { get: { description: 'a \u2014 b' } } }, tags: ['ok', 'c\u00b7d'] }, BANNED)).toEqual([
+      '$["paths"]["/x"]["get"]["description"]: a \u2014 b',
+      '$["tags"][1]: c\u00b7d',
     ]);
   });
 });
