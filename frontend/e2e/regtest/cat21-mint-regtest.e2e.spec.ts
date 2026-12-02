@@ -256,9 +256,9 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
   await waitForElectrsSync(fundedTip);
 
   // Poll the address→utxo index until the funding UTXO is visible.
-  // waitForElectrsSync only confirms the block HEIGHT; electrs indexes
-  // the address→utxo mapping a tick later, so an immediate getUtxos can
-  // miss the fresh output.
+  // waitForElectrsSync confirms the block and its transactions; electrs
+  // indexes the address→utxo mapping after that, so an immediate getUtxos
+  // can miss the fresh output.
   await waitForUtxoAt(wallet.paymentAddress, FUND_AMOUNT_SATS);
 
   // ─── 4b. Reload page to refresh UTXO state ─────────────────────
@@ -411,9 +411,9 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
   const tip = mineBlocks(1);
   await waitForElectrsSync(tip);
   // electrs's address index can lag behind the chain tip by ~hundreds
-  // of ms after a block is mined — `waitForElectrsSync` only blocks
-  // until `/blocks/tip/height` advances, not until per-address UTXO
-  // queries see the new outputs. waitForUtxoMatching polls with a deadline
+  // of ms after a block is mined: `waitForElectrsSync` waits for the
+  // block and its transactions, not until per-address UTXO queries see
+  // the new outputs. waitForUtxoMatching polls with a deadline
   // so the test tolerates the lag.
   const small = await waitForUtxoMatching(
     paymentAddress,

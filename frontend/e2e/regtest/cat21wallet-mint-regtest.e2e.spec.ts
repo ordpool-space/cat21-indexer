@@ -351,9 +351,9 @@ test('cat21-wallet mint round-trip end-to-end (RBF-signaling sequence pinned)', 
   const fundedTip = mineBlocks(1);
   await waitForElectrsSync(fundedTip);
   // Poll the address for the specific 100 000-sat UTXO instead of a
-  // single getUtxos + expect(length > 0). waitForElectrsSync only
-  // guarantees electrs has ingested the block header; the per-address
-  // UTXO index lags a beat, and the length check flakes on cold
+  // single getUtxos + expect(length > 0). waitForElectrsSync
+  // guarantees electrs serves the block and its transactions; the
+  // per-address UTXO index lags a beat, and the length check flakes on cold
   // runners. See SDK's 77c7cab for the same pattern in the SDK's own
   // regtest specs, plus the feedback_one_green_run_not_green memory.
   await waitForUtxoAt(paymentAddr, FUND_AMOUNT_SATS);
