@@ -269,7 +269,16 @@ async function expectCodeAtTextSize(page: Page, name: string, width: number): Pr
 async function captureLedger(page: Page, name: string, width: number): Promise<void> {
   const ledger = page.locator('.c21-form details[open]:has(.cost-paid-from)');
   if ((await ledger.count()) !== 1) return;
-  await ledger.screenshot({ path: path.join(CAPTURE_DIR, `${name}-ledger-${width}.png`) });
+  // A few pixels around the ledger: its amounts end on the column's edge, and
+  // a crop at the element's box makes their last glyph look cut off.
+  const pad = 4;
+  await ledger.scrollIntoViewIfNeeded();
+  const b = await ledger.boundingBox();
+  if (!b) throw new Error(`${name}: the open ledger has no box at ${width} px`);
+  await page.screenshot({
+    path: path.join(CAPTURE_DIR, `${name}-ledger-${width}.png`),
+    clip: { x: Math.max(0, b.x - pad), y: Math.max(0, b.y - pad), width: Math.min(width, b.x + b.width + pad) - Math.max(0, b.x - pad), height: b.height + 2 * pad },
+  });
 }
 
 /**

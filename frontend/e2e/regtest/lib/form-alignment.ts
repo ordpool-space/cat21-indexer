@@ -195,6 +195,11 @@ export async function measureFormAlignment(page: Page): Promise<AlignmentReport>
       textRight = Math.max(textRight, range.getBoundingClientRect().right);
     }
     if (textRight > -Infinity) check('right of the ledger\'s rightmost text', box.right, textRight);
+    // No amount wider than its cell: a cell that clips its text (a fiat
+    // amount ending one digit short) keeps its box on the edge, only its
+    // scroll width shows the overflow.
+    for (const cell of all('.cost-row > td').filter(visible)) check(`overflow of ${describe(cell)}`, 0, Math.max(0, cell.scrollWidth - cell.clientWidth));
+    for (const amount of all('.cost-amount-line').filter(visible)) check(`overflow of ${describe(amount)}`, 0, Math.max(0, amount.scrollWidth - amount.clientWidth));
 
     // The ledger's sizes (FORM-CONCEPT "Three sizes"): main rows, label and
     // sat amount, in the body size; sub-rows, the stacked fiat amount and
