@@ -51,7 +51,7 @@ export interface ListingDto {
      */
     signedAt: number;
     /**
-     * Base64 BIP-322 signature — re-verifiable offline via ordpool-sdk `verifyListingSignature`.
+     * Base64 BIP-322 signature, re-verifiable offline via ordpool-sdk `verifyListingSignature`.
      */
     signature: string;
     /**

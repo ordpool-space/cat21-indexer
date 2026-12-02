@@ -41,7 +41,7 @@ export class BidsService extends BaseService {
 
     /**
      * Post (or overwrite) a bid on a cat UTXO
-     * Publishes a buyer\&#39;s half-signed PSBT to the marketplace. Auth is twofold: a session token (X-Cat21-Session-* headers) proving control of &#x60;buyerOrdinalsAddress&#x60;, and the buyer\&#39;s SIGHASH_ALL signatures on inputs 1..N, verified cryptographically against the chain prevouts. One bid per (network, cat_txid, cat_vout, buyer_ordinals_address); a buyer re-bidding at a new price overwrites their previous row atomically. Different buyers coexist on the same UTXO — that\&#39;s the FOMO channel where competing bids drive the price up.  Rate-limited to 5/min/IP.
+     * Publishes a buyer\&#39;s half-signed PSBT to the marketplace. Auth is twofold: a session token (X-Cat21-Session-* headers) proving control of &#x60;buyerOrdinalsAddress&#x60;, and the buyer\&#39;s SIGHASH_ALL signatures on inputs 1..N, verified cryptographically against the chain prevouts. One bid per (network, cat_txid, cat_vout, buyer_ordinals_address); a buyer re-bidding at a new price overwrites their previous row atomically. Different buyers coexist on the same UTXO: that\&#39;s the FOMO channel where competing bids drive the price up.  Rate-limited to 5/min/IP.
      * @endpoint post /api/v1/bids
      * @param xCat21SessionAddress Ordinals address the caller controls (the BIP-322 signer).
      * @param xCat21SessionValidUntil ISO-8601 expiry the signature commits to (at most 7 days out).
@@ -226,7 +226,7 @@ export class BidsService extends BaseService {
 
     /**
      * All active bids on a specific cat UTXO
-     * Returns every bid pinning &#x60;catTxid:catVout&#x60;, sorted &#x60;bidSats&#x60; DESC then most-recent first. The seller\&#39;s \&quot;who\&#39;s offering what\&quot; view. Filtered by the backend\&#39;s network automatically — a mainnet backend never returns testnet bids.
+     * Returns every bid pinning &#x60;catTxid:catVout&#x60;, sorted &#x60;bidSats&#x60; DESC then most-recent first. The seller\&#39;s \&quot;who\&#39;s offering what\&quot; view. Filtered by the backend\&#39;s network automatically: a mainnet backend never returns testnet bids.
      * @endpoint get /api/v1/bids/outpoint/{catTxid}/{catVout}
      * @param catTxid Cat UTXO txid, lowercase 64-hex.
      * @param catVout Cat UTXO vout.
@@ -287,7 +287,7 @@ export class BidsService extends BaseService {
 
     /**
      * Browse the bid orderbook
-     * Paginated feed of all active bids across the whole marketplace, most-recent first. Bounded at 100 items per page. No Cache-Control set — edge bypasses cache (bid feed changes per bid/prune).
+     * Paginated feed of all active bids across the whole marketplace, most-recent first. Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (bid feed changes per bid/prune).
      * @endpoint get /api/v1/bids/{itemsPerPage}/{currentPage}
      * @param itemsPerPage 
      * @param currentPage 

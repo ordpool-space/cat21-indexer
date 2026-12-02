@@ -167,7 +167,7 @@ export class ApiService extends BaseService {
 
     /**
      * Get paginated cat numbers
-     * Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort&#x3D;rarity to order by global rarityBits DESC (rarest across the whole collection — the Genesis Cat first). Max 100 items per page.
+     * Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort&#x3D;rarity to order by global rarityBits DESC (rarest across the whole collection, the Genesis Cat first). Max 100 items per page.
      * @endpoint get /api/cats/numbers/{itemsPerPage}/{currentPage}
      * @param itemsPerPage Number of cats per page (max 100)
      * @param currentPage Page number (1-based)
@@ -470,7 +470,7 @@ export class ApiService extends BaseService {
 
     /**
      * Extended health check
-     * Truthful service health: runs a live SELECT 1 against the database and reports sync freshness. Returns 200 when the DB is reachable (even if sync is stalled — status is \&quot;degraded\&quot;), or 503 when the DB ping fails (\&quot;down\&quot;). Intended for external monitors and humans, not for container liveness probes.
+     * Truthful service health: runs a live SELECT 1 against the database and reports sync freshness. Returns 200 when the DB is reachable (even if sync is stalled; status is then \&quot;degraded\&quot;), or 503 when the DB ping fails (\&quot;down\&quot;). Intended for external monitors and humans, not for container liveness probes.
      * @endpoint get /api/extendedHealth
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -523,7 +523,7 @@ export class ApiService extends BaseService {
 
     /**
      * Health check
-     * Lean liveness probe — confirms the Node process is alive. Used by Koyeb container health checks; does NOT query the database. For truthful service health (DB reachability, sync freshness), use /api/extendedHealth.
+     * Lean liveness probe: confirms the Node process is alive. Used by Koyeb container health checks; does NOT query the database. For truthful service health (DB reachability, sync freshness), use /api/extendedHealth.
      * @endpoint get /api/health
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -643,7 +643,7 @@ export class ApiService extends BaseService {
      * @param color Dominant color bucket: red, orange, yellow, green, blue, purple, pink, black (genesis), white (genesis), fire (feeRate 69 sat/vB), saturated (feeRate 420 sat/vB).
      * @param genesis Origin: genesis (genesis-palette cats, catHash[0] &#x3D;&#x3D;&#x3D; 79, ~0.4% of the collection) or normal (everything else).
      * @param rarity Rarity rank ceiling within the active category: top10 (rank ≤ 10), top100 (≤ 100), top1k (≤ 1000). Multi-select takes the broadest ceiling.
-     * @param sort Sort order: \&quot;newest\&quot; (default, by catNumber DESC) or \&quot;rarity\&quot; (by rarityRank ASC inside the active category — rarest first).
+     * @param sort Sort order: \&quot;newest\&quot; (default, by catNumber DESC) or \&quot;rarity\&quot; (by rarityRank ASC inside the active category, rarest first).
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
      * @param options additional options
@@ -900,7 +900,7 @@ export class ApiService extends BaseService {
      * @param color Dominant color bucket: red, orange, yellow, green, blue, purple, pink, black (genesis), white (genesis), fire (feeRate 69 sat/vB), saturated (feeRate 420 sat/vB).
      * @param genesis Origin: genesis (genesis-palette cats, catHash[0] &#x3D;&#x3D;&#x3D; 79, ~0.4% of the collection) or normal (everything else).
      * @param rarity Rarity rank ceiling within the active category: top10 (rank ≤ 10), top100 (≤ 100), top1k (≤ 1000). Multi-select takes the broadest ceiling.
-     * @param sort Sort order: \&quot;newest\&quot; (default, by catNumber DESC) or \&quot;rarity\&quot; (by rarityRank ASC inside the active category — rarest first).
+     * @param sort Sort order: \&quot;newest\&quot; (default, by catNumber DESC) or \&quot;rarity\&quot; (by rarityRank ASC inside the active category, rarest first).
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
      * @param options additional options

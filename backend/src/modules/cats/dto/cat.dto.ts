@@ -145,7 +145,7 @@ export class CatSearchQueryDto {
   @Matches(RARITY_CSV, { message: msg('rarity', RARITY_VALUES) })
   rarity?: string;
 
-  @ApiPropertyOptional({ description: 'Sort order: "newest" (default, by catNumber DESC) or "rarity" (by rarityRank ASC inside the active category — rarest first).', example: 'rarity', enum: ['newest', 'rarity'] })
+  @ApiPropertyOptional({ description: 'Sort order: "newest" (default, by catNumber DESC) or "rarity" (by rarityRank ASC inside the active category, rarest first).', example: 'rarity', enum: ['newest', 'rarity'] })
   @IsOptional() @IsString() @MaxLength(FILTER_MAX_LENGTH)
   @Matches(/^(newest|rarity)$/, { message: 'sort must be "newest" or "rarity"' })
   sort?: string;
@@ -176,7 +176,7 @@ export class CatDto {
   @ApiProperty({ description: 'Total fees paid to process the mint transaction (Unit: sats)', example: 40834 })
   fee!: number;
 
-  @ApiProperty({ description: 'Weight of the mint transaction (Unit: WU — weight units)', example: 705 })
+  @ApiProperty({ description: 'Weight of the mint transaction (Unit: WU, weight units)', example: 705 })
   weight!: number;
 
   @ApiProperty({ description: 'Total size of the mint transaction (Unit: bytes)', example: 195 })
@@ -253,13 +253,13 @@ export class CatDto {
   rarityBits!: number | null;
 
   @ApiPropertyOptional({
-    description: '1-based rarity rank within this cat\'s category. Strict total order — when two cats roll the same scored trait combination, the lower cat number wins the tie.',
+    description: '1-based rarity rank within this cat\'s category. Strict total order: when two cats roll the same scored trait combination, the lower cat number wins the tie.',
     example: 17,
   })
   rarityRank!: number | null;
 
   @ApiPropertyOptional({
-    description: 'Total cats currently in this cat\'s category. For closed categories (sub1, sub1k, sub10k, etc.) this is the fixed drop size — `sub1` has size 1 (Genesis Cat only). For open categories it grows with each new mint. Pairs with rarityRank to read as "rank N of M".',
+    description: 'Total cats currently in this cat\'s category. For closed categories (sub1, sub1k, sub10k, etc.) this is the fixed drop size: `sub1` has size 1 (Genesis Cat only). For open categories it grows with each new mint. Pairs with rarityRank to read as "rank N of M".',
     example: 999,
   })
   rarityCategoryTotal!: number | null;
@@ -324,7 +324,7 @@ export class CatSearchResultDto extends CatNumbersPaginatedResultDto {
   facets!: FacetCounts;
 
   @ApiPropertyOptional({
-    description: 'Drop size of the active category when exactly one is selected — independent of the chip filters. Use to render "X of Y cats" and to hide rarity ceilings that exceed the band (e.g. top1k on sub1k). Null if the request did not pin a single category.',
+    description: 'Drop size of the active category when exactly one is selected, independent of the chip filters. Use to render "X of Y cats" and to hide rarity ceilings that exceed the band (e.g. top1k on sub1k). Null if the request did not pin a single category.',
     example: 999,
   })
   categoryTotal!: number | null;

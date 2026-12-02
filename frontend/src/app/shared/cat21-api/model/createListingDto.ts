@@ -27,7 +27,7 @@ export interface CreateListingDto {
      */
     askSats: number;
     /**
-     * Seller\'s PAYMENT address (where sale proceeds land). Never populated from an on-chain owner lookup — that returns the ordinals address, wrong context.
+     * Seller\'s PAYMENT address (where sale proceeds land). Never populated from an on-chain owner lookup: that returns the ordinals address, the wrong context.
      */
     payTo: string;
     /**

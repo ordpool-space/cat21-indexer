@@ -60,7 +60,7 @@ export class ListingDto {
   signedAt!: number;
 
   @ApiProperty({
-    description: 'Base64 BIP-322 signature — re-verifiable offline via ordpool-sdk `verifyListingSignature`.',
+    description: 'Base64 BIP-322 signature, re-verifiable offline via ordpool-sdk `verifyListingSignature`.',
     example: 'AUHd69PrJQEv+oKTfZ8l+WROBHuy9HKrbFCJu7U1iK2iiEy1vMU5EfMtjc+VSHM7aU0SDbak5IUZRVno2P5mjSafAQ==',
   })
   signature!: string;

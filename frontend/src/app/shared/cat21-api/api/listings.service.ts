@@ -41,7 +41,7 @@ export class ListingsService extends BaseService {
 
     /**
      * Create or overwrite a cat listing
-     * Publishes a sell intent to the CAT-21 orderbook. Authentication is header-based via the Cat21SessionGuard (X-Cat21-Session-Address / -Valid-Until / -Signature). The session address must match &#x60;dto.ordinalsAddress&#x60;. The server cross-checks with ord that the address really owns cat #&#x60;catNumber&#x60; at outpoint &#x60;catTxid:catVout&#x60; RIGHT NOW. Any tamper is rejected with a specific error code. cat_number is unique — re-POSTing for a cat OVERWRITES the previous listing (price change flow). Rate-limited to 5/min/IP.
+     * Publishes a sell intent to the CAT-21 orderbook. Authentication is header-based via the Cat21SessionGuard (X-Cat21-Session-Address / -Valid-Until / -Signature). The session address must match &#x60;dto.ordinalsAddress&#x60;. The server cross-checks with ord that the address really owns cat #&#x60;catNumber&#x60; at outpoint &#x60;catTxid:catVout&#x60; RIGHT NOW. Any tamper is rejected with a specific error code. cat_number is unique (re-POSTing for a cat OVERWRITES the previous listing, the price change flow). Rate-limited to 5/min/IP.
      * @endpoint post /api/v1/listings
      * @param createListingDto 
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -164,7 +164,7 @@ export class ListingsService extends BaseService {
 
     /**
      * Get the active listing for a cat
-     * Returns the active seller-signed listing for cat #catNumber, or null if the cat is not currently listed. \&quot;Not listed\&quot; is a normal state, so it answers 200, not an error. External clients can re-verify the returned signature offline via ordpool-sdk &#x60;verifyListingSignature&#x60; — no trust in cat21-indexer required.
+     * Returns the active seller-signed listing for cat #catNumber, or null if the cat is not currently listed. \&quot;Not listed\&quot; is a normal state, so it answers 200, not an error. External clients can re-verify the returned signature offline via ordpool-sdk &#x60;verifyListingSignature&#x60;, with no trust in cat21-indexer required.
      * @endpoint get /api/v1/listings/cat/{catNumber}
      * @param catNumber Cat number (0 &#x3D; Genesis Cat).
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -221,7 +221,7 @@ export class ListingsService extends BaseService {
 
     /**
      * Browse the CAT-21 orderbook
-     * Paginated feed of all active listings, most-recently-signed first. Bounded at 100 items per page. No Cache-Control set — edge bypasses cache (orderbook changes per listing/prune).
+     * Paginated feed of all active listings, most-recently-signed first. Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes per listing/prune).
      * @endpoint get /api/v1/listings/{itemsPerPage}/{currentPage}
      * @param itemsPerPage Page size, 1..100.
      * @param currentPage Page number, 1-indexed.

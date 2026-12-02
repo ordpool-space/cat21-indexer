@@ -43,7 +43,7 @@ export interface CatDto {
      */
     fee: number;
     /**
-     * Weight of the mint transaction (Unit: WU — weight units)
+     * Weight of the mint transaction (Unit: WU, weight units)
      */
     weight: number;
     /**
@@ -127,11 +127,11 @@ export interface CatDto {
      */
     rarityBits?: number | null;
     /**
-     * 1-based rarity rank within this cat\'s category. Strict total order — when two cats roll the same scored trait combination, the lower cat number wins the tie.
+     * 1-based rarity rank within this cat\'s category. Strict total order: when two cats roll the same scored trait combination, the lower cat number wins the tie.
      */
     rarityRank?: number | null;
     /**
-     * Total cats currently in this cat\'s category. For closed categories (sub1, sub1k, sub10k, etc.) this is the fixed drop size — `sub1` has size 1 (Genesis Cat only). For open categories it grows with each new mint. Pairs with rarityRank to read as \"rank N of M\".
+     * Total cats currently in this cat\'s category. For closed categories (sub1, sub1k, sub10k, etc.) this is the fixed drop size: `sub1` has size 1 (Genesis Cat only). For open categories it grows with each new mint. Pairs with rarityRank to read as \"rank N of M\".
      */
     rarityCategoryTotal?: number | null;
 }

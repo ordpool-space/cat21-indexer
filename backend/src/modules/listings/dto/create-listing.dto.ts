@@ -81,7 +81,7 @@ export class CreateListingDto {
   @ApiProperty({
     description:
       "Seller's PAYMENT address (where sale proceeds land). Never populated from " +
-      'an on-chain owner lookup — that returns the ordinals address, wrong context.',
+      'an on-chain owner lookup: that returns the ordinals address, the wrong context.',
     example: 'bc1qz69ej270c3q9qvgt822t6pm3zdksk2x35j2jlm',
     maxLength: 128,
   })

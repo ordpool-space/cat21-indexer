@@ -63,14 +63,14 @@ export class CatsController {
   constructor(private readonly catsService: CatsService) {}
 
   @Get('health')
-  @ApiOperation({ summary: 'Health check', description: 'Lean liveness probe — confirms the Node process is alive. Used by Koyeb container health checks; does NOT query the database. For truthful service health (DB reachability, sync freshness), use /api/extendedHealth.' })
+  @ApiOperation({ summary: 'Health check', description: 'Lean liveness probe: confirms the Node process is alive. Used by Koyeb container health checks; does NOT query the database. For truthful service health (DB reachability, sync freshness), use /api/extendedHealth.' })
   @ApiOkResponse({ type: HealthDto })
   getHealth(): HealthDto {
     return this.catsService.getHealth();
   }
 
   @Get('extendedHealth')
-  @ApiOperation({ summary: 'Extended health check', description: 'Truthful service health: runs a live SELECT 1 against the database and reports sync freshness. Returns 200 when the DB is reachable (even if sync is stalled — status is "degraded"), or 503 when the DB ping fails ("down"). Intended for external monitors and humans, not for container liveness probes.' })
+  @ApiOperation({ summary: 'Extended health check', description: 'Truthful service health: runs a live SELECT 1 against the database and reports sync freshness. Returns 200 when the DB is reachable (even if sync is stalled; status is then "degraded"), or 503 when the DB ping fails ("down"). Intended for external monitors and humans, not for container liveness probes.' })
   @ApiOkResponse({ type: ExtendedHealthDto, description: 'DB reachable. status is "ok" when sync is fresh or "degraded" when stalled.' })
   @ApiServiceUnavailableResponse({ type: ExtendedHealthDto, description: 'DB unreachable. The response body is an ExtendedHealthDto with status: "down" and database.error set.' })
   async getExtendedHealth(@Res({ passthrough: true }) reply: FastifyReply): Promise<ExtendedHealthDto> {
@@ -263,7 +263,7 @@ export class CatsController {
   }
 
   @Get('cats/numbers/:itemsPerPage/:currentPage')
-  @ApiOperation({ summary: 'Get paginated cat numbers', description: 'Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort=rarity to order by global rarityBits DESC (rarest across the whole collection — the Genesis Cat first). Max 100 items per page.' })
+  @ApiOperation({ summary: 'Get paginated cat numbers', description: 'Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort=rarity to order by global rarityBits DESC (rarest across the whole collection, the Genesis Cat first). Max 100 items per page.' })
   @ApiParam({ name: 'itemsPerPage', description: 'Number of cats per page (max 100)', example: 48 })
   @ApiParam({ name: 'currentPage', description: 'Page number (1-based)', example: 1 })
   @ApiQuery({ name: 'sort', required: false, description: 'Sort order: "newest" (default) or "rarity".', enum: ['newest', 'rarity'] })
@@ -305,7 +305,7 @@ export class CatsController {
   })
   @ApiNotFoundResponse({ description: 'No cat matches the supplied filters' })
   @ApiBadRequestResponse({ description: 'A filter value is not in the allowed set or exceeds the per-filter length cap' })
-  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded — wait a minute and try again' })
+  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded: wait a minute and try again' })
   async randomCat(
     @Query() query: CatSearchQueryDto,
     @Res({ passthrough: true }) reply: FastifyReply,

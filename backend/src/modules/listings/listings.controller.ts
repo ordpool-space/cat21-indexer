@@ -66,7 +66,7 @@ export class ListingsController {
       "The session address must match `dto.ordinalsAddress`. The server cross-checks " +
       "with ord that the address really owns cat #`catNumber` at outpoint `catTxid:catVout` " +
       "RIGHT NOW. Any tamper is rejected with a specific error code. cat_number is unique " +
-      "— re-POSTing for a cat OVERWRITES the previous listing (price change flow). " +
+      "(re-POSTing for a cat OVERWRITES the previous listing, the price change flow). " +
       "Rate-limited to 5/min/IP.",
   })
   @ApiTooManyRequestsResponse({ description: 'Exceeded 5 listing publishes per minute per IP.' })
@@ -74,15 +74,15 @@ export class ListingsController {
   @ApiBadRequestResponse({
     description:
       'Rejection with a code:\n' +
-      '- `network-mismatch` — DTO network doesn\'t match this backend\'s deployment\n' +
-      '- `session-address-mismatch` — session address ≠ dto.ordinalsAddress\n' +
-      '- `headline-not-in-bundle` — catNumber not in cats[]\n' +
+      '- `network-mismatch`: DTO network doesn\'t match this backend\'s deployment\n' +
+      '- `session-address-mismatch`: session address ≠ dto.ordinalsAddress\n' +
+      '- `headline-not-in-bundle`: catNumber not in cats[]\n' +
       '- `outpoint-lookup-failed`: electrs could not answer for the UTXO\n' +
-      '- `ord-lookup-failed` — upstream ord unreachable\n' +
-      '- `cat-not-found` — ord does not know this cat (or it sits at an unspendable output)\n' +
-      '- `cats-bundle-drift` — signed cats bundle no longer matches the UTXO\n' +
-      '- `not-current-owner` — session address is not the current on-chain owner\n' +
-      '- `outpoint-mismatch` — cat has moved; re-submit against the current UTXO',
+      '- `ord-lookup-failed`: upstream ord unreachable\n' +
+      '- `cat-not-found`: ord does not know this cat (or it sits at an unspendable output)\n' +
+      '- `cats-bundle-drift`: signed cats bundle no longer matches the UTXO\n' +
+      '- `not-current-owner`: session address is not the current on-chain owner\n' +
+      '- `outpoint-mismatch`: cat has moved; re-submit against the current UTXO',
   })
   async create(
     @Body() dto: CreateListingDto,
@@ -106,7 +106,7 @@ export class ListingsController {
       'Returns the active seller-signed listing for cat #catNumber, or null if the cat is ' +
       'not currently listed. "Not listed" is a normal state, so it answers 200, not an error. ' +
       'External clients can re-verify the returned signature offline via ordpool-sdk ' +
-      '`verifyListingSignature` — no trust in cat21-indexer required.',
+      '`verifyListingSignature`, with no trust in cat21-indexer required.',
   })
   @ApiParam({
     name: 'catNumber',
@@ -138,7 +138,7 @@ export class ListingsController {
     summary: 'Browse the CAT-21 orderbook',
     description:
       'Paginated feed of all active listings, most-recently-signed first. Bounded at ' +
-      '100 items per page. No Cache-Control set — edge bypasses cache (orderbook changes ' +
+      '100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes ' +
       'per listing/prune).',
   })
   @ApiParam({
@@ -173,7 +173,7 @@ export class ListingsController {
       'archive as `cancelled`. The pruner uses ListingsService directly and is ' +
       "unaffected by this route's auth.",
   })
-  @ApiNoContentResponse({ description: 'Withdrawn (or already absent — a wrong-owner request also 204s without leaking whether the row existed).' })
+  @ApiNoContentResponse({ description: 'Withdrawn (or already absent; a wrong-owner request also 204s without leaking whether the row existed).' })
   async delete(
     @Param('catNumber', ParseIntPipe) catNumber: number,
     @Cat21SessionAddress() sessionAddress: string,

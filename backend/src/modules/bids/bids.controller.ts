@@ -61,7 +61,7 @@ export class BidsController {
       'chain prevouts. ' +
       "One bid per (network, cat_txid, cat_vout, buyer_ordinals_address); a buyer re-bidding at a " +
       'new price overwrites their previous row atomically. Different buyers coexist on the same ' +
-      'UTXO — that\'s the FOMO channel where competing bids drive the price up.\n\n' +
+      'UTXO: that\'s the FOMO channel where competing bids drive the price up.\n\n' +
       'Rate-limited to 5/min/IP.',
   })
   @ApiTooManyRequestsResponse({ description: 'Exceeded 5 bid posts per minute per IP.' })
@@ -69,20 +69,20 @@ export class BidsController {
   @ApiBadRequestResponse({
     description:
       'Rejection with a code:\n' +
-      '- `network-mismatch` — DTO network doesn\'t match this deployment\n' +
-      '- `headline-not-in-bundle` — headlineCatNumber isn\'t a member of cats\n' +
-      '- `bid-below-marketplace-floor` — bidSats below the spam floor\n' +
-      '- `psbt-malformed` — base64 decode or PSBT parse failed\n' +
-      '- `psbt-shape-invalid` — wrong input/output count, missing scripts, wrong postage\n' +
-      '- `psbt-input0-mismatch` — PSBT input 0 outpoint doesn\'t match DTO cat_txid/cat_vout\n' +
-      '- `psbt-output0-mismatch` — PSBT output 0 address doesn\'t match buyerOrdinalsAddress\n' +
-      '- `psbt-output1-mismatch` — PSBT output 1 address doesn\'t match sellerPaymentAddress\n' +
-      '- `psbt-output2-mismatch` — PSBT change output address doesn\'t match buyerPaymentAddress\n' +
+      '- `network-mismatch`: DTO network doesn\'t match this deployment\n' +
+      '- `headline-not-in-bundle`: headlineCatNumber isn\'t a member of cats\n' +
+      '- `bid-below-marketplace-floor`: bidSats below the spam floor\n' +
+      '- `psbt-malformed`: base64 decode or PSBT parse failed\n' +
+      '- `psbt-shape-invalid`: wrong input/output count, missing scripts, wrong postage\n' +
+      '- `psbt-input0-mismatch`: PSBT input 0 outpoint doesn\'t match DTO cat_txid/cat_vout\n' +
+      '- `psbt-output0-mismatch`: PSBT output 0 address doesn\'t match buyerOrdinalsAddress\n' +
+      '- `psbt-output1-mismatch`: PSBT output 1 address doesn\'t match sellerPaymentAddress\n' +
+      '- `psbt-output2-mismatch`: PSBT change output address doesn\'t match buyerPaymentAddress\n' +
       '- `psbt-wrong-price-exact`: PSBT output 1 amount not equal to bidSats + the cat\'s own UTXO value (ord preserves the cat\'s value on output 0; output 1 carries that value back to the seller alongside the price)\n' +
-      '- `psbt-*` — other SDK-layer offer-validator rejections\n' +
-      '- `ord-lookup-failed` — upstream ord unreachable\n' +
-      '- `cat-not-found` — UTXO empty of cats on ord (spent, unknown)\n' +
-      '- `cats-bundle-drift` — UTXO carries a different cats set than signed for',
+      '- `psbt-*`: other SDK-layer offer-validator rejections\n' +
+      '- `ord-lookup-failed`: upstream ord unreachable\n' +
+      '- `cat-not-found`: UTXO empty of cats on ord (spent, unknown)\n' +
+      '- `cats-bundle-drift`: UTXO carries a different cats set than signed for',
   })
   async create(
     @Body() dto: CreateBidDto,
@@ -115,7 +115,7 @@ export class BidsController {
     description:
       'Returns every bid pinning `catTxid:catVout`, sorted `bidSats` DESC then most-recent ' +
       'first. The seller\'s "who\'s offering what" view. Filtered by the backend\'s network ' +
-      'automatically — a mainnet backend never returns testnet bids.',
+      'automatically: a mainnet backend never returns testnet bids.',
   })
   @ApiParam({ name: 'catTxid', description: 'Cat UTXO txid, lowercase 64-hex.' })
   @ApiParam({ name: 'catVout', description: 'Cat UTXO vout.', example: 0, schema: { type: 'integer', minimum: 0 } })
@@ -135,7 +135,7 @@ export class BidsController {
     summary: 'Browse the bid orderbook',
     description:
       'Paginated feed of all active bids across the whole marketplace, most-recent first. ' +
-      'Bounded at 100 items per page. No Cache-Control set — edge bypasses cache (bid feed ' +
+      'Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (bid feed ' +
       'changes per bid/prune).',
   })
   @ApiParam({ name: 'itemsPerPage', example: 25, schema: { type: 'integer', minimum: 1, maximum: 100 } })

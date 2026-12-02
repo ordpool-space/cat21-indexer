@@ -23,11 +23,11 @@ export interface CreateBidDto {
      */
     catVout: number;
     /**
-     * Cats on the UTXO at bid time (buyer-observed snapshot). Sorted ascending, deduped. Backend cross-checks against ord\'s live `/output/<outpoint>` and rejects on drift with `cats-bundle-drift` — the buyer must re-observe and re-bid if the bundle has changed since they built the PSBT.
+     * Cats on the UTXO at bid time (buyer-observed snapshot). Sorted ascending, deduped. Backend cross-checks against ord\'s live `/output/<outpoint>` and rejects on drift with `cats-bundle-drift`; the buyer must re-observe and re-bid if the bundle has changed since they built the PSBT.
      */
     cats: Array<number>;
     /**
-     * Headline cat number for display (member of `cats`). Same presentational choice as listings — usually min(cats) but bid UIs may choose any bundle member.
+     * Headline cat number for display (member of `cats`). Same presentational choice as listings: usually min(cats) but bid UIs may choose any bundle member.
      */
     headlineCatNumber: number;
     /**
@@ -35,15 +35,15 @@ export interface CreateBidDto {
      */
     bidSats: number;
     /**
-     * Buyer\'s ORDINALS address — the cat lands here (PSBT output 0). THIS is the buyer identity for the uniqueness gate. A different PSBT that routes the cat to the same ordinals address is the same buyer and replaces the previous bid.
+     * Buyer\'s ORDINALS address, where the cat lands (PSBT output 0). THIS is the buyer identity for the uniqueness gate. A different PSBT that routes the cat to the same ordinals address is the same buyer and replaces the previous bid.
      */
     buyerOrdinalsAddress: string;
     /**
-     * Buyer\'s PAYMENT address — where the buyer\'s change output goes (PSBT output 2, when above dust). Displayed to the accepter for context; not part of the uniqueness key.
+     * Buyer\'s PAYMENT address, where the buyer\'s change output goes (PSBT output 2, when above dust). Displayed to the accepter for context; not part of the uniqueness key.
      */
     buyerPaymentAddress: string;
     /**
-     * Where the sale proceeds go (PSBT output 1). Baked into the buyer-signed PSBT bytes; if the seller has moved to a new payment wallet since the buyer built the bid, THEY have to accept it or refuse — the bid\'s output is immutable.
+     * Where the sale proceeds go (PSBT output 1). Baked into the buyer-signed PSBT bytes; if the seller has moved to a new payment wallet since the buyer built the bid, THEY have to accept it or refuse: the bid\'s output is immutable.
      */
     sellerPaymentAddress: string;
     /**
