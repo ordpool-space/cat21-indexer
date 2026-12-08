@@ -182,6 +182,19 @@ describe('CostLine: an estimate says it is one, in the SDK\'s words', () => {
     expect(note(el)).toBe(COST_LINE_LABELS.claimedNote);
   });
 
+  // At 320 px "You pay about" and the total together are wider than the
+  // column (the UX capture lane's alignment check), so only an estimate may
+  // break between them; an exact line keeps "You pay 1 311 sat" whole.
+  it('an estimate may break between its lead and the total, an exact line may not', () => {
+    const between = (el: HTMLElement) => {
+      const unit = el.querySelector('.cost-unit') as HTMLElement;
+      return (unit.textContent ?? '').slice(unit.querySelector('.cost-keep')!.textContent!.length, -(unit.querySelector('.cost-total')!.textContent!.length));
+    };
+    expect(between(render(true, 'pay'))).toBe(' ');
+    TestBed.resetTestingModule();
+    expect(between(render(false, 'pay'))).toBe('\u00a0');
+  });
+
   it('an exact line keeps its lead and has no note', () => {
     expect(lead(render(false, 'pay'))).toBe(COST_LINE_LABELS.pay);
     TestBed.resetTestingModule();

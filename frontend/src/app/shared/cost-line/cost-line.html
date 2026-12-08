@@ -1,6 +1,9 @@
 <details class="cost-line">
   <summary class="cost-summary">
-    <span class="cost-amount"><span class="cost-unit"><span class="cost-keep">{{ lead() }}</span>&nbsp;<strong class="cost-total" data-testid="cost-total"><span class="cost-keep">{{ totalSatText() }}</span>@if (totalFiatText(); as fiat) {&ngsp;<span class="cost-keep">({{ fiat }})</span>}</strong></span>@if (vsizeText(); as size) {<span class="cost-vsize" data-testid="cost-vsize">{{ size }}</span>}</span>
+    <span class="cost-amount"><span class="cost-unit"><span class="cost-keep">{{ lead() }}</span>@if (estimate()) {&ngsp;} @else {&nbsp;}<strong class="cost-total" data-testid="cost-total"><span class="cost-keep">{{ totalSatText() }}</span>@if (totalFiatText(); as fiat) {&ngsp;<span class="cost-keep">({{ fiat }})</span>}</strong></span>@if (vsizeText(); as size) {<span class="cost-vsize" data-testid="cost-vsize">{{ size }}</span>}</span>
+    <!-- "You pay 1 311 sat" stays whole (nbsp). An estimate's longer lead,
+         "You pay about", may break before the total: lead and total together
+         are wider than the 288 px column at 320 px. -->
     <!-- The summary is the disclosure's accessible name, and it keeps the
          total: an aria-label on <summary> would replace "You pay 1 311 sat"
          with the toggle's name alone. So the toggle word reads "Details" on
