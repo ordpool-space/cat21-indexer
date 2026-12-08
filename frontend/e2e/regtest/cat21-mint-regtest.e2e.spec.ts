@@ -3,11 +3,11 @@
  * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-indexer backend (E2E_APP_BACKEND_PORT, syncing
  *         from the fees stub), Xverse 2.3.2 (.crx, seeded user-data-dir)
  * Faked:  fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), written in the stub, not captured:
- *         /api/v1/fees/recommended (static DEFAULT_FEES) and ord /output for both ord URLs; every other
+ *         /api/v1/fees/precise (static DEFAULT_FEES) and ord /output for both ord URLs; every other
  *         /api/* path is proxied to the real electrs
  *         context route on every /output/<outpoint> -> cleanOutputFixture (ordpool-sdk/core)
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
- *         page route on /api/v1/fees/recommended -> recommendedFeesFixture with an invented spread
+ *         page route on /api/v1/fees/precise -> preciseFeesFixture with an invented spread
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
  *         Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
  * Proves: mint round-trip through Xverse with nLockTime=21; a cat-flagged coin shows the asset
@@ -40,7 +40,7 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 
-import { cleanOutputFixture, recommendedFeesFixture } from 'ordpool-sdk/core';
+import { cleanOutputFixture, preciseFeesFixture } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { openCoinList } from './lib/open-coin-list';
 
@@ -72,7 +72,7 @@ const CAT_OUTPUT_BODY = { ...MOCKED_CAT.ord, ...MOCKED_CAT.cat21Ord };
  *   - bitcoind regtest is up with ≥101 mined blocks (coinbase maturity)
  *   - ordpool-electrs is up on E2E_ELECTRS_HOST_PORT
  *   - the SDK's fees-electrs-stub is up on E2E_FEES_STUB_PORT: a static
- *     /api/v1/fees/recommended, a static ord /output body, and a
+ *     /api/v1/fees/precise, a static ord /output body, and a
  *     path-for-path /api/* proxy to electrs
  *   - cat21-indexer/frontend is served at FRONTEND_URL with the regtest
  *     cat21Config: mempoolApiUrl and both ord URLs -> the fees stub,
@@ -300,17 +300,22 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
   const baseFee = Number(baseFeeStr.replace(/[^\d]/g, ''));
   expect(baseFee).toBeGreaterThan(0);
 
+  // A rate below the min relay fee: the SDK's message shows, the fee stays at
+  // the last usable rate, and Mint waits (as on ordpool.space).
   const manualFeeInput = page.getByTestId('fees-picker-manual-input');
+  const feeError = page.getByTestId('fees-picker-error');
   await manualFeeInput.fill('0');
   await manualFeeInput.press('Tab');
-  await expect(mintBtn).toBeEnabled();
+  await expect(feeError).toHaveText('Enter at least 0.1 sat/vB; lower rates do not relay.');
+  await expect(mintBtn).toBeDisabled();
   expect(
     Number((await minerFeeVal2.textContent())!.replace(/[^\d]/g, '')),
   ).toBe(baseFee);
 
   await manualFeeInput.fill('0.05');
   await manualFeeInput.press('Tab');
-  await expect(mintBtn).toBeEnabled();
+  await expect(feeError).toHaveText('Enter at least 0.1 sat/vB; lower rates do not relay.');
+  await expect(mintBtn).toBeDisabled();
   expect(
     Number((await minerFeeVal2.textContent())!.replace(/[^\d]/g, '')),
   ).toBe(baseFee);
@@ -318,6 +323,7 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
   // Reset to a clean known value for the rest of the round-trip.
   await manualFeeInput.fill('1');
   await manualFeeInput.press('Tab');
+  await expect(feeError).toHaveCount(0);
   await expect(mintBtn).toBeEnabled();
 
   // ─── 6. Click Mint, approve sign popup ─────────────────────────
@@ -536,7 +542,7 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
  *
  * cat21.space's `<app-fees-picker>` renders the recommended rates as four
  * segments (No priority / Low / Medium / High) bound to a polled
- * recommendedFees$ stream that hits `/api/v1/fees/recommended` on the
+ * recommendedFees$ stream that hits `/api/v1/fees/precise` on the
  * stub (`{fastestFee:5, halfHourFee:3, hourFee:1, economyFee:1,
  * minimumFee:1}`). Clicking a tier calls `pickTier()` which writes
  * the tier's rate into the mint orchestrator's fee-rate signal and
@@ -653,7 +659,7 @@ test('fee picker: tier clicks update the manual input + active state', async () 
  * Two real scenarios:
  *
  *   A. "Mempool is hot, picker suggests high, user still wants low."
- *      Page.route mocks `/api/v1/fees/recommended` with fastest=100
+ *      Page.route mocks `/api/v1/fees/precise` with fastest=100
  *      so the picker tiles fill with high numbers. User types `1`.
  *      Resulting on-chain tx must have fee_rate ≈ 1 sat/vB.
  *
@@ -683,12 +689,12 @@ async function mintAtRateAndVerify(opts: {
 
   const page = await context.newPage();
   if (opts.mockFeesAsHigh) {
-    await page.route('**/api/v1/fees/recommended', async (route) => {
+    await page.route('**/api/v1/fees/precise', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
-        body: JSON.stringify(recommendedFeesFixture({
+        body: JSON.stringify(preciseFeesFixture({
           fastestFee: 100,
           halfHourFee: 60,
           hourFee: 30,

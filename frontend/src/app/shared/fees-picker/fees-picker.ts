@@ -1,8 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, of } from 'rxjs';
-import { BITCOIN_MIN_RELAY_FEE_SAT_PER_VBYTE, Cat21Service, RecommendedFees, FEE_TIER_LABELS } from 'ordpool-sdk';
+import {
+  BITCOIN_MIN_RELAY_FEE_SAT_PER_VBYTE,
+  Cat21Service,
+  FEE_TIER_LABELS,
+  feeRateInputError,
+  formatFeeRateInput,
+  parseFeeRateInput,
+  RecommendedFees,
+} from 'ordpool-sdk';
 
 type Tier = 'fastest' | 'halfHour' | 'hour' | 'economy';
 
@@ -72,9 +80,16 @@ export class FeesPicker {
   readonly feeRateChange = output<number>();
 
   /**
+   * Whether the field holds a usable rate. False while the SDK's message shows
+   * under the field: the page then disables its action, as every family page
+   * does, so nobody signs at a rate other than the one they see typed.
+   */
+  readonly feeRateValidChange = output<boolean>();
+
+  /**
    * Polled tier values from the SDK. `undefined` until the first emission, and
    * `undefined` again if the fee stream errors (a fee-endpoint hiccup, or an
-   * environment like regtest with no `/fees/recommended`). The `catchError` is
+   * environment like regtest with no `/fees/precise`). The `catchError` is
    * load-bearing: a bare `toSignal` RE-THROWS the source error when the signal
    * is read, and `fees()` is read in the template, in `activeTier`, and in an
    * effect, so without it one failed fee lookup throws during change detection
@@ -104,8 +119,17 @@ export class FeesPicker {
   /** The segment last clicked, so a tie between two equal rates marks that one. */
   private readonly clickedTier = signal<TierOption | null>(null);
 
-  /** Local mirror of the manual-input field, syncs from feeRate input. */
-  readonly manualInput = signal<number | null>(null);
+  /**
+   * The fee rate field's text. A text field with `inputmode="decimal"`, as on
+   * every family page: `<input type="number">` renders in the operating
+   * system's locale ("1,51" beside a fee bar reading "1.51"). It keeps the
+   * keystrokes while the person types and shows `formatFeeRateInput` of the
+   * active rate otherwise.
+   */
+  readonly manualText = signal('');
+
+  /** The SDK's message for what is in the field, or null while it is a usable rate. */
+  readonly inputError = signal<string | null>(null);
 
   /**
    * Whether the person is in the fee rate field. The first-fees seed waits
@@ -117,10 +141,21 @@ export class FeesPicker {
   constructor() {
     // Keep the input's displayed value aligned with the parent's
     // canonical fee rate whenever it changes (e.g. tier click).
+    // Runs when feeRate changes, and only then rewrites the field: the field's
+    // own text is read untracked, and a run that sees the same rate as the
+    // last one leaves the text alone. Otherwise an unusable rate the person
+    // typed would snap back to the active one and take the SDK's message with it.
+    let lastRate: number | null = null;
     effect(() => {
       const current = this.feeRate();
-      if (current !== this.manualInput()) {
-        this.manualInput.set(current);
+      if (current === null || current === lastRate) return;
+      lastRate = current;
+      if (parseFeeRateInput(untracked(this.manualText)) !== current) {
+        this.manualText.set(formatFeeRateInput(current));
+        if (this.inputError() !== null) {
+          this.inputError.set(null);
+          this.feeRateValidChange.emit(true);
+        }
       }
     });
 
@@ -139,17 +174,9 @@ export class FeesPicker {
     });
   }
 
-  /**
-   * A tier's rate as a display string, formatted in the BROWSER locale (the
-   * default `toLocaleString` locale), the same one the native
-   * `<input type="number">` beside it renders with. This keeps the presets
-   * and the manual field from showing one fee rate under two decimal
-   * conventions (a preset "2.5" next to an input "2,5" on a German browser).
-   * Caps at two fraction digits, matching the manual field's min-relay 0.1
-   * sat/vB precision.
-   */
+  /** A tier's rate as the fee bar shows it, the same text the field shows for that rate (`formatFeeRateInput`). */
   formatRate(rate: number): string {
-    return rate.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    return formatFeeRateInput(rate);
   }
 
   pickTier(t: TierOption): void {
@@ -158,6 +185,13 @@ export class FeesPicker {
     const rate = fees[t.payloadKey];
     if (rate > 0) {
       this.clickedTier.set(t);
+      // The field shows the clicked rate even when it is already the active
+      // one (feeRate unchanged, so the sync effect does not run).
+      this.manualText.set(formatFeeRateInput(rate));
+      if (this.inputError() !== null) {
+        this.inputError.set(null);
+        this.feeRateValidChange.emit(true);
+      }
       this.feeRateChange.emit(rate);
     }
   }
@@ -170,9 +204,18 @@ export class FeesPicker {
     this.editing.set(false);
   }
 
-  onManualInputChange(value: number | null): void {
-    if (value === null) return;
-    if (!Number.isFinite(value) || value < this.minFeeRate()) return;
-    this.feeRateChange.emit(value);
+  /**
+   * The field's text changed. The rate goes out once it is usable; otherwise
+   * the SDK's message shows under the field and the active rate stays.
+   */
+  onManualInputChange(raw: string): void {
+    this.manualText.set(raw);
+    const rate = parseFeeRateInput(raw);
+    const error = rate !== null && rate < this.minFeeRate() && rate >= BITCOIN_MIN_RELAY_FEE_SAT_PER_VBYTE
+      ? `Enter at least ${formatFeeRateInput(this.minFeeRate())} sat/vB.`
+      : feeRateInputError(rate);
+    this.inputError.set(error);
+    this.feeRateValidChange.emit(error === null);
+    if (error === null && rate !== null) this.feeRateChange.emit(rate);
   }
 }

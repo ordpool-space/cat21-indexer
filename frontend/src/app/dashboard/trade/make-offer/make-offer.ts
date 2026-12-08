@@ -351,7 +351,11 @@ export class MakeOffer {
   readonly lookupError = signal<string | null>(null);
   readonly resolvedSellerAddress = signal<string | null>(null);
 
+  /** False while the fee field shows the SDK's message (FeesPicker.feeRateValidChange); the action waits for a usable rate. */
+  readonly feeRateValid = signal(true);
+
   readonly canCreateOffer = computed(() => {
+    if (!this.feeRateValid()) return false;
     if (this.state() !== 'ready') return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
     if (!this.snap().previewUpToDate) return false;

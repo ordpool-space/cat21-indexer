@@ -110,7 +110,7 @@
     </section>
 
     <section data-testid="transfer-fee-section" aria-label="Fee rate">
-      <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
+      <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" (feeRateValidChange)="feeRateValid.set($event)" />
     </section>
 
     @if (!connectedWallet()) {

@@ -5,7 +5,7 @@
  *         port wiring (cat21OrchestratorPorts, 'derive'), the SDK Cat21Service and UtxoContentScanner,
  *         recommendFunding and describeFundingPick
  * Faked:  fetch (testing/funding-fetch.fixtures): electrs' UTXO list (fundingCoin rows built on
- *         electrsConfirmedUtxoFixture, ordpool-sdk/testing), the fee tiers (recommendedFeesFixture, ordpool-sdk)
+ *         electrsConfirmedUtxoFixture, ordpool-sdk/testing), the fee tiers (preciseFeesFixture, ordpool-sdk)
  *         and ord + cat21-ord /output (cleanOutputFixture, inscribedOutputFixture, ordpool-sdk)
  *         WalletService -> WalletServiceStub (testing/wallet.fixtures)
  *         HttpClient -> HttpTestingController (PriceService and the wallet-connect services; nothing answered)

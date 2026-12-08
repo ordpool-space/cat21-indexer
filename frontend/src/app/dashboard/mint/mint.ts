@@ -300,7 +300,11 @@ export class Mint {
    * The mint proceeds when a fee rate is set, the orchestrator is idle, and the
    * SDK's verdict on the coin it would spend is `ready` or `asset-notice`.
    */
+  /** False while the fee field shows the SDK's message (FeesPicker.feeRateValidChange); the action waits for a usable rate. */
+  readonly feeRateValid = signal(true);
+
   readonly canMint = computed(() => {
+    if (!this.feeRateValid()) return false;
     if (this.feeRate() === null || this.state() !== 'ready') return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
     if (!this.snap().previewUpToDate) return false;

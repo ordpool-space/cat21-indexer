@@ -6,7 +6,7 @@ import { FeesPicker } from './fees-picker';
 
 /**
  * `Cat21Service.recommendedFees$` can error: a transient fee-endpoint hiccup,
- * or an environment with no `/fees/recommended` (regtest). A bare `toSignal`
+ * or an environment with no `/fees/precise` (regtest). A bare `toSignal`
  * RE-THROWS the source error when the signal is read, and this component reads
  * `fees()` in its template, in `activeTier`, and in an effect. Without a catch,
  * that throw lands in change detection and blanks the ENTIRE embedding money
@@ -35,6 +35,14 @@ describe('FeesPicker', () => {
     expect(segs.map((s) => s.querySelector('.fee-segment-rate')?.textContent?.trim())).toEqual(FEE_TIER_LABELS.map((t) => String(FEES[t.key])));
   });
 
+  it('shows fractional tiers as ordpool.space does: two decimals, decimal point', () => {
+    // SDK preciseFeesFixture rounded: api.ordpool.space /api/v1/fees/precise, 2026-12-08T14:13:21Z
+    const fixture = create(of({ fastestFee: 3.01, halfHourFee: 1.81, hourFee: 0.86, economyFee: 0.2, minimumFee: 0.1 }));
+    fixture.detectChanges();
+    const rates = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.fee-segment-rate')].map((e) => e.textContent?.trim());
+    expect(rates).toEqual(['0.2', '0.86', '1.81', '3.01']);
+  });
+
   it('renders the tier presets when the fee stream emits', () => {
     const fixture = create(of(FEES));
     fixture.detectChanges();
@@ -49,7 +57,7 @@ describe('FeesPicker', () => {
     // The guard: a bare toSignal re-throws here (on construction or first CD read).
     // With the catchError, the errored stream becomes undefined and nothing throws.
     expect(() => {
-      fixture = create(throwError(() => new Error('no /fees/recommended')));
+      fixture = create(throwError(() => new Error('no /fees/precise')));
       fixture.detectChanges();
     }).not.toThrow();
 
@@ -86,10 +94,72 @@ describe('FeesPicker', () => {
     fixture.detectChanges();
     const emitted: number[] = [];
     fixture.componentInstance.feeRateChange.subscribe((r) => emitted.push(r));
-    fixture.componentInstance.onManualInputChange(2.5);
-    fixture.componentInstance.onManualInputChange(0.1);
-    fixture.componentInstance.onManualInputChange(0.05);
+    fixture.componentInstance.onManualInputChange('2.5');
+    fixture.componentInstance.onManualInputChange('0.1');
+    fixture.componentInstance.onManualInputChange('0.05');
     expect(emitted).toEqual([2.5, 0.1]);
+  });
+
+  it('reads a comma as the decimal point, as ordpool.space does', () => {
+    const fixture = create(of(FEES));
+    fixture.detectChanges();
+    const emitted: number[] = [];
+    fixture.componentInstance.feeRateChange.subscribe((r) => emitted.push(r));
+    fixture.componentInstance.onManualInputChange('1,5');
+    expect(emitted).toEqual([1.5]);
+  });
+
+  it('is a text field showing the active rate with a decimal point, never an OS-locale number field', () => {
+    const fixture = create(of(FEES));
+    fixture.componentRef.setInput('feeRate', 1.511);
+    fixture.detectChanges();
+    const field = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="fees-picker-manual-input"]') as HTMLInputElement;
+    expect(field.type).toBe('text');
+    expect(field.getAttribute('inputmode')).toBe('decimal');
+    expect(fixture.componentInstance.manualText()).toBe('1.51');
+  });
+
+  // The gate and its justification are two tests: this one pins the words
+  // under the field, the next one the validity the page gates its action on.
+  it('shows the SDK message under the field for a rate below the min relay fee, and removes it for a usable one', () => {
+    const fixture = create(of(FEES));
+    // An active rate, as on a real page: the message must survive it.
+    fixture.componentRef.setInput('feeRate', FEES.fastestFee);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    fixture.componentInstance.onManualInputChange('0.05');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="fees-picker-error"]')?.textContent?.trim()).toBe('Enter at least 0.1 sat/vB; lower rates do not relay.');
+    fixture.componentInstance.onManualInputChange('');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="fees-picker-error"]')?.textContent?.trim()).toBe('Enter a fee rate.');
+    fixture.componentInstance.onManualInputChange('2');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="fees-picker-error"]')).toBeNull();
+  });
+
+  it('reports the field invalid while the message shows, so the page holds its action', () => {
+    const fixture = create(of(FEES));
+    fixture.detectChanges();
+    const validity: boolean[] = [];
+    fixture.componentInstance.feeRateValidChange.subscribe((v) => validity.push(v));
+    fixture.componentInstance.onManualInputChange('2000');
+    fixture.componentInstance.onManualInputChange('2');
+    expect(validity).toEqual([false, true]);
+  });
+
+  it('a click on the active tier after an unusable entry puts that rate back and clears the message', () => {
+    const fixture = create(of(FEES));
+    fixture.componentRef.setInput('feeRate', FEES.fastestFee);
+    fixture.detectChanges();
+    const validity: boolean[] = [];
+    fixture.componentInstance.feeRateValidChange.subscribe((v) => validity.push(v));
+    fixture.componentInstance.onManualInputChange('0');
+    fixture.componentInstance.pickTier(fixture.componentInstance.tiers.find((t) => t.key === 'fastest')!); // why: the list is a const of four
+    fixture.detectChanges();
+    expect(fixture.componentInstance.manualText()).toBe(String(FEES.fastestFee));
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="fees-picker-error"]')).toBeNull();
+    expect(validity).toEqual([false, true]);
   });
 
   it('of two segments with the same rate, the clicked one is active', () => {

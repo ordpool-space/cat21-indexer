@@ -4,7 +4,7 @@
 .fees-picker {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "bar" "field";
+  grid-template-areas: "bar" "field" "error";
   gap: var(--c21-gap-sm);
   align-items: stretch;
 }
@@ -64,6 +64,11 @@
   font-family: "Public Pixel", sans-serif;
 }
 
+.fee-field-error {
+  grid-area: error;
+  font-size: var(--c21-fs-small);
+}
+
 .fee-field-label,
 .fee-field-unit {
   background: var(--c21-ink);
@@ -85,10 +90,6 @@
   font-family: "Public Pixel", sans-serif;
   font-size: var(--c21-fs-body);
   font-weight: 700;
-  appearance: textfield;
-
-  &::-webkit-inner-spin-button,
-  &::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: -3px; }
 }
 

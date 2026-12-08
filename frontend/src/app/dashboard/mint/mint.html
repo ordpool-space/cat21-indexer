@@ -22,7 +22,7 @@
 
   @if (state() !== 'success') {
     <section data-testid="mint-fee-section" aria-label="Fee rate">
-      <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" />
+      <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" (feeRateValidChange)="feeRateValid.set($event)" />
     </section>
   }
 

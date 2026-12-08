@@ -4,7 +4,7 @@ import {
   Cat21SdkConfig,
   OutputFixture,
   TxnOutput,
-  recommendedFeesFixture,
+  preciseFeesFixture,
 } from 'ordpool-sdk';
 
 /**
@@ -12,8 +12,8 @@ import {
  * faked at `fetch`, so a spec runs both classes for real: electrs' UTXO list
  * (`GET <mempool>/api/address/<a>/utxo`, `TxnOutput[]`, rows built from the
  * SDK's captured `electrsConfirmedUtxoFixture` / `electrsUnconfirmedUtxoFixture`,
- * as `fundingCoin` does), the fee tiers (`GET <mempool>/api/v1/fees/recommended`,
- * the SDK's `recommendedFeesFixture`), the per-outpoint `/output` answers of ord
+ * as `fundingCoin` does), the fee tiers (`GET <mempool>/api/v1/fees/precise`,
+ * the SDK's `preciseFeesFixture`), the per-outpoint `/output` answers of ord
  * and cat21-ord (the SDK's `OutputFixture` builders: `cleanOutputFixture`,
  * `inscribedOutputFixture`, `notIndexedOutputFixture`, ...), cat21-ord's
  * `GET /inscription/<id>` (where the scanner reads a cat's number; the
@@ -80,8 +80,8 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   let refusal: string | null = null;
 
   function answer(url: string): unknown {
-    if (url === `${config.mempoolApiUrl}/api/v1/fees/recommended`) {
-      return recommendedFeesFixture();
+    if (url === `${config.mempoolApiUrl}/api/v1/fees/precise`) {
+      return preciseFeesFixture();
     }
     const utxoMatch = url.match(/\/api\/address\/([^/]+)\/utxo$/);
     if (utxoMatch && url.startsWith(config.mempoolApiUrl)) {

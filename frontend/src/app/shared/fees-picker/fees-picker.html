@@ -20,12 +20,11 @@
   <label class="fee-field">
     <span class="fee-field-label">Fee rate</span>
     <input
-      type="number"
+      type="text"
       class="fee-field-input"
-      [min]="minFeeRate()"
-      step="any"
       inputmode="decimal"
-      [ngModel]="manualInput()"
+      autocomplete="off"
+      [ngModel]="manualText()"
       (ngModelChange)="onManualInputChange($event)"
       (focus)="onManualInputFocus()"
       (blur)="onManualInputBlur()"
@@ -34,4 +33,7 @@
     >
     <span class="fee-field-unit">sat/vB</span>
   </label>
+  @if (inputError(); as error) {
+    <p class="c21-error fee-field-error" role="alert" data-testid="fees-picker-error">{{ error }}</p>
+  }
 </div>

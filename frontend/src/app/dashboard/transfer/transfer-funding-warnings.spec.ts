@@ -4,7 +4,7 @@
  *         WalletConnect); the SDK Cat21TransferOrchestrator on the production port wiring (cat21OrchestratorPorts,
  *         'derive'), the SDK Cat21Service and UtxoContentScanner, recommendFunding; CatUtxoLookupService, OrdApiService
  * Faked:  fetch (testing/funding-fetch.fixtures): electrs' UTXO list (fundingCoin rows built on electrsConfirmedUtxoFixture, ordpool-sdk/testing), the fee tiers
- *         (recommendedFeesFixture, ordpool-sdk) and ord + cat21-ord /output (inscribedOutputFixture,
+ *         (preciseFeesFixture, ordpool-sdk) and ord + cat21-ord /output (inscribedOutputFixture,
  *         notIndexedOutputFixture, ordpool-sdk)
  *         unnamed-assets only: the orchestrator's scan port answers 'has-assets' with no detail, or with a detail
  *         whose fields are all empty (ContentScanPort shape), the answers a port that cannot name assets gives

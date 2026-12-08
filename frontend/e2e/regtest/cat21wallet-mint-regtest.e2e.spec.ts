@@ -4,8 +4,8 @@
  *         holdings picker, the cat detail page, the bid check), cat21-indexer backend (E2E_APP_BACKEND_PORT, synced
  *         from cat21-ord), cat21-wallet (.crx)
  * Faked:  fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), all of it written in the stub, not captured:
- *         /api/v1/fees/recommended (static DEFAULT_FEES; HIGH_FEES_PRESET posted to /admin/fees is
- *         recommendedFeesFixture with an invented spread); ord /output for the frontend's ord URLs;
+ *         /api/v1/fees/precise (static DEFAULT_FEES; HIGH_FEES_PRESET posted to /admin/fees is
+ *         preciseFeesFixture with an invented spread); ord /output for the frontend's ord URLs;
  *         every other /api/* path is proxied to the real electrs
  *         context route on every /output/<outpoint> -> cleanOutputFixture (ordpool-sdk/core)
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
@@ -46,7 +46,7 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 
-import { cleanOutputFixture, Network, recommendedFeesFixture } from 'ordpool-sdk/core';
+import { cleanOutputFixture, Network, preciseFeesFixture } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
@@ -408,7 +408,7 @@ test('cat21-wallet mint round-trip end-to-end (RBF-signaling sequence pinned)', 
 // Invented spread: every tier far above the typed rate, so the picker tiles
 // visibly disagree with the manual override. Typed against the SDK's
 // RecommendedFees contract via its fixture.
-const HIGH_FEES_PRESET = recommendedFeesFixture({
+const HIGH_FEES_PRESET = preciseFeesFixture({
   fastestFee: 100,
   halfHourFee: 60,
   hourFee: 30,

@@ -2,7 +2,7 @@
  * @test-kind e2e
  * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
  *         cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from cat21-ord), cat21-wallet (.crx), Unisat 1.7.15 (.crx)
- * Faked:  /api/v1/fees/recommended -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ * Faked:  /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
  *         cat21-wallet's vendor backends -> installLeatherOfflineRoutes, its cat21-ord reads -> installCat21WalletOrdRoutes;
  *         Unisat's wallet API -> installUnisatOfflineRoutes (ordpool-sdk/e2e, captured).
@@ -471,7 +471,7 @@ test.beforeAll(async () => {
   const set = await fetch(`${feesStub}/admin/fees`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(WIDEST_REAL_FEES) });
   if (!set.ok) throw new Error(`fee stub refused POST /admin/fees: ${set.status}`);
   // Premise: the fee endpoint the app polls now answers these rates.
-  const served = (await (await fetch(`${feesStub}/api/v1/fees/recommended`)).json()) as Record<string, number>;
+  const served = (await (await fetch(`${feesStub}/api/v1/fees/precise`)).json()) as Record<string, number>;
   for (const [key, rate] of Object.entries(WIDEST_REAL_FEES)) {
     if (served[key] !== rate) throw new Error(`fee stub serves ${key}=${served[key]}, expected ${rate}`);
   }
