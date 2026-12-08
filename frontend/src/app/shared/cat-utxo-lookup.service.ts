@@ -185,64 +185,77 @@ export class CatUtxoLookupService {
     sellerAddress: string;
   } | null> {
     return this.cat21Api.catsControllerGetCatByNumber(catNumber).pipe(
-      switchMap<{ txHash: string }, Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>>((catDto) => {
-        const inscriptionId = `${catDto.txHash.toLowerCase()}i0`;
-        return this.ordApi.getInscription(inscriptionId).pipe(
-          switchMap<OrdInscriptionResponse, Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>>((insc) => {
-            if (!insc.address) return of(null);
-            const parsed = parseSatpoint(insc.satpoint);
-            if (!parsed) return of(null);
-            const sellerAddress = insc.address;
-            const outpoint = `${parsed.txid}:${parsed.vout}`;
-            // Two parallel oracle queries.
-            return forkJoin({
-              ord: this.ordApi.getOutput(outpoint),
-              esplora: this.fetchEsploraTx(parsed.txid),
-            }).pipe(
-              map<{ ord: OrdOutputResponse; esplora: EsploraTxResponse }, { target: BuyOfferTargetCat; sellerAddress: string } | null>((sources) => {
-                const ord = sources.ord;
-                if (!ord.script_pubkey) return null;
-                const esploraOut = sources.esplora.vout?.[parsed.vout];
-                if (!esploraOut) return null;
-                // Cross-check: scriptPubKey bytes must match between the
-                // two oracles. Without this gate a compromised ord-proxy
-                // could substitute attacker bytes for the buyer to sign
-                // against. Esplora is our own electrs, independent trust.
-                const ordScriptLower = ord.script_pubkey.toLowerCase();
-                const esploraScriptLower = esploraOut.scriptpubkey.toLowerCase();
-                if (ordScriptLower !== esploraScriptLower) return null;
-                // Cross-check the owning address too when esplora can
-                // decode it (some script types don't yield an address;
-                // skip the address check in those cases, the script
-                // bytes match is the load-bearing assertion).
-                if (
-                  esploraOut.scriptpubkey_address
-                  && esploraOut.scriptpubkey_address !== sellerAddress
-                ) {
-                  return null;
-                }
-                let scriptBytes: Uint8Array;
-                try {
-                  scriptBytes = hex.decode(ordScriptLower);
-                } catch {
-                  return null;
-                }
-                return {
-                  target: {
-                    catNumber,
-                    txid: parsed.txid,
-                    vout: parsed.vout,
-                    // The cat UTXO's ACTUAL value from electrs (already
-                    // fetched + cross-checked on scriptPubKey above). The
-                    // seller signs this input over this amount, so it must
-                    // be the real value, never an assumed 546.
-                    value: esploraOut.value,
-                    scriptPubKey: scriptBytes,
-                  },
-                  sellerAddress,
-                };
-              }),
-            );
+      switchMap<{ txHash: string }, Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>>(
+        (catDto) => this.getTargetByMintTx(catNumber, catDto.txHash),
+      ),
+    );
+  }
+
+  /**
+   * `getTargetByNumber` from the second round-trip on, for a caller that
+   * already holds the cat's mint `txHash` (the cat page loads the cat for
+   * its own display, so asking the indexer again would fetch the same
+   * answer twice). Same trust model and the same `null` / error contract.
+   */
+  getTargetByMintTx(catNumber: number, txHash: string): Observable<{
+    target: BuyOfferTargetCat;
+    sellerAddress: string;
+  } | null> {
+    const inscriptionId = `${txHash.toLowerCase()}i0`;
+    return this.ordApi.getInscription(inscriptionId).pipe(
+      switchMap<OrdInscriptionResponse, Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>>((insc) => {
+        if (!insc.address) return of(null);
+        const parsed = parseSatpoint(insc.satpoint);
+        if (!parsed) return of(null);
+        const sellerAddress = insc.address;
+        const outpoint = `${parsed.txid}:${parsed.vout}`;
+        // Two parallel oracle queries.
+        return forkJoin({
+          ord: this.ordApi.getOutput(outpoint),
+          esplora: this.fetchEsploraTx(parsed.txid),
+        }).pipe(
+          map<{ ord: OrdOutputResponse; esplora: EsploraTxResponse }, { target: BuyOfferTargetCat; sellerAddress: string } | null>((sources) => {
+            const ord = sources.ord;
+            if (!ord.script_pubkey) return null;
+            const esploraOut = sources.esplora.vout?.[parsed.vout];
+            if (!esploraOut) return null;
+            // Cross-check: scriptPubKey bytes must match between the
+            // two oracles. Without this gate a compromised ord-proxy
+            // could substitute attacker bytes for the buyer to sign
+            // against. Esplora is our own electrs, independent trust.
+            const ordScriptLower = ord.script_pubkey.toLowerCase();
+            const esploraScriptLower = esploraOut.scriptpubkey.toLowerCase();
+            if (ordScriptLower !== esploraScriptLower) return null;
+            // Cross-check the owning address too when esplora can
+            // decode it (some script types don't yield an address;
+            // skip the address check in those cases, the script
+            // bytes match is the load-bearing assertion).
+            if (
+              esploraOut.scriptpubkey_address
+              && esploraOut.scriptpubkey_address !== sellerAddress
+            ) {
+              return null;
+            }
+            let scriptBytes: Uint8Array;
+            try {
+              scriptBytes = hex.decode(ordScriptLower);
+            } catch {
+              return null;
+            }
+            return {
+              target: {
+                catNumber,
+                txid: parsed.txid,
+                vout: parsed.vout,
+                // The cat UTXO's ACTUAL value from electrs (already
+                // fetched + cross-checked on scriptPubKey above). The
+                // seller signs this input over this amount, so it must
+                // be the real value, never an assumed 546.
+                value: esploraOut.value,
+                scriptPubKey: scriptBytes,
+              },
+              sellerAddress,
+            };
           }),
         );
       }),

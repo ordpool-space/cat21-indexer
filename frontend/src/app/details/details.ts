@@ -217,18 +217,23 @@ export class Details {
    *      `generatedPermalink()` so the shared link is self-invalidating
    *      once the cat moves.
    *
-   * Uses the same lookup path (indexer → ord → esplora cross-check)
-   * as make-offer's target resolution, one source of truth for
-   * "where does this cat live right now".
+   * Uses the same lookup path (ord → esplora cross-check) as
+   * make-offer's target resolution, one source of truth for "where does
+   * this cat live right now". It starts from the mint `txHash` of the cat
+   * `catResource` already loaded, so the page asks the indexer for the cat
+   * once; without a loaded cat (still loading, or not found) it does not
+   * start.
    */
   currentTargetResource = rxResourceFixed({
-    params: () => ({ catNumber: this.catNumber() }),
-    stream: ({ params }) =>
-      // Guard against negative / NaN early, the router transform can
-      // still emit 0 before the URL is real.
-      Number.isFinite(params.catNumber) && params.catNumber >= 0
-        ? this.catUtxoLookup.getTargetByNumber(params.catNumber)
-        : EMPTY,
+    params: () => {
+      const cat = this.catResource.value();
+      if (!cat) return null as unknown as { catNumber: number; txHash: string };
+      return { catNumber: cat.catNumber, txHash: cat.txHash };
+    },
+    stream: ({ params }) => {
+      if (!params) return EMPTY;
+      return this.catUtxoLookup.getTargetByMintTx(params.catNumber, params.txHash);
+    },
   });
 
   currentOwnerState = computed(() => {

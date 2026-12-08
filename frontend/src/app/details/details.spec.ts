@@ -33,8 +33,11 @@ const WALLET_ORDINALS = 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpx
 
 const wallet = makeWallet;
 
+/** The mint txid every stub cat carries; the target lookup starts from it. */
+const MINT_TXID = 'cd'.repeat(32);
+
 class ApiServiceStub {
-  catsControllerGetCatByNumber = jest.fn((_: number) => of({} as unknown));
+  catsControllerGetCatByNumber = jest.fn((n: number) => of({ catNumber: n, txHash: MINT_TXID } as unknown));
   catsControllerGetStatus = jest.fn(() => of({ lastSyncedCatNumber: 100_000 } as unknown));
 }
 
@@ -72,6 +75,7 @@ class LookupStub {
     this.targetImpl = fn;
   }
   getTargetByNumber = (n: number) => this.targetImpl(n);
+  readonly getTargetByMintTx = jest.fn((n: number, _txHash: string) => this.targetImpl(n));
   getMyHoldings = jest.fn();
 }
 
@@ -129,6 +133,10 @@ async function setup(opts: {
   if (opts.ask !== undefined) fixture.componentRef.setInput('ask', opts.ask);
   if (opts.catTxid !== undefined) fixture.componentRef.setInput('catTxid', opts.catTxid);
   if (opts.catVout !== undefined) fixture.componentRef.setInput('catVout', opts.catVout);
+  fixture.detectChanges();
+  // The target lookup starts from the loaded cat's txHash, so let the cat
+  // resource resolve and the effects that start the lookup run.
+  await fixture.whenStable();
   fixture.detectChanges();
 
   return { fixture, component: fixture.componentInstance, walletService, ordApi, api, lookup, listingService, bidsService };
