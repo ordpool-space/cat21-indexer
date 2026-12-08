@@ -94,6 +94,15 @@ h1, h2, h3, h4 {
   color: inherit;
 }
 h1 { font-size: var(--fs-2xl); }
+
+// A heading that reads as bold body text: the page's h1 where the design
+// shows the title in the body type ("CAT 0" on the cat page). The outline
+// gets its one h1; the look stays the bold line of copy.
+h1.c21-text-heading {
+  font: inherit;
+  font-weight: 700;
+  margin: 0;
+}
 h2 { font-size: var(--fs-xl); }
 h3 { font-size: var(--fs-lg); }
 h4 { font-size: var(--fs-lg); }

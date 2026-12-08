@@ -90,6 +90,10 @@ async function setup(opts: {
   currentTarget?: (n: number) => Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>;
   bids?: (txid: string, vout: number) => Observable<PersistedCat21Bid[]>;
   catsAtOutput?: (txid: string, vout: number) => Observable<number[] | null>;
+  /** Render the real template (the page's heading outline) instead of none. */
+  realTemplate?: boolean;
+  /** What `GET /api/cat/:n` answers. */
+  cat?: unknown;
 } = {}) {
   const walletService = new WalletServiceStub();
   const api = new ApiServiceStub();
@@ -101,8 +105,9 @@ async function setup(opts: {
   if (opts.currentTarget) lookup.setTarget(opts.currentTarget);
   if (opts.bids) bidsService.setBids(opts.bids);
   if (opts.catsAtOutput) ordApi.setCatsAtOutput(opts.catsAtOutput);
+  if (opts.cat !== undefined) api.catsControllerGetCatByNumber.mockReturnValue(of(opts.cat));
 
-  await TestBed.configureTestingModule({
+  TestBed.configureTestingModule({
     imports: [Details],
     providers: [
       provideHttpClient(),
@@ -114,9 +119,9 @@ async function setup(opts: {
       { provide: Cat21ListingService, useValue: listingService },
       { provide: Cat21BidsService, useValue: bidsService },
     ],
-  })
-    .overrideComponent(Details, { set: { template: '', imports: [] } })
-    .compileComponents();
+  });
+  if (!opts.realTemplate) TestBed.overrideComponent(Details, { set: { template: '', imports: [] } });
+  await TestBed.compileComponents();
 
   const fixture = TestBed.createComponent(Details);
   fixture.componentRef.setInput('catNumber', opts.catNumber ?? 42);
@@ -822,5 +827,66 @@ describe('Details: orderbook publish is gated by the SDK SignMessage capability'
 
   it('does NOT publish for watch-only xpub (matrix SignMessage=Unsupported)', async () => {
     expect(await publishAttempt(KnownOrdinalWalletType.xpub)).not.toHaveBeenCalled();
+  });
+});
+
+describe('Details: the page outline', () => {
+  // The cat page's one h1 is the cat ("CAT 42"), rendered by the viewer in the
+  // body type (c21-text-heading). Sections under it are h2: no skipped level.
+  const outline = (el: HTMLElement) =>
+    [...el.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => `${h.tagName}:${(h.textContent ?? '').replace(/\s+/g, ' ').trim()}`);
+
+  it('a loaded cat page has exactly one h1, the cat number, and no level below h2 before it', async () => {
+    const { fixture } = await setup({
+      realTemplate: true,
+      catNumber: 42,
+      cat: { catNumber: 42, value: 546, fee: 40834, feeRate: 231.68, txHash: 'a'.repeat(64), vout: 0, blockHeight: 824_300 },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const h1s = [...el.querySelectorAll('h1')];
+    expect(h1s.map((h) => h.textContent?.trim())).toEqual(['CAT 42']);
+    const levels = outline(el).map((h) => Number(h[1]));
+    levels.forEach((l, i) => expect(l).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1));
+  });
+
+  it('with open bids, the bids section is an h2 under the cat\'s one h1', async () => {
+    const txid = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
+    const bid: PersistedCat21Bid = {
+      id: 'uuid-1', network: 'mainnet', catTxid: txid, catVout: 0, cats: [42], headlineCatNumber: 42, bidSats: 21_000,
+      buyerOrdinalsAddress: 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9',
+      buyerPaymentAddress: 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx',
+      sellerPaymentAddress: 'bc1qz69ej270c3q9qvgt822t6pm3zdksk2x35j2jlm',
+      psbtBase64: 'cHNidP8B...', createdAt: '2026-07-22T10:00:00.000Z',
+    };
+    const { fixture } = await setup({
+      realTemplate: true,
+      catNumber: 42,
+      cat: { catNumber: 42, value: 546, fee: 40834, feeRate: 231.68, txHash: txid, vout: 0, blockHeight: 824_300 },
+      currentTarget: () => of(targetAt(txid, 0)),
+      bids: () => of([bid]),
+    });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    fixture.detectChanges();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="cat-bids-panel"]')).not.toBeNull();
+    const o = outline(el);
+    expect(o.filter((h) => h.startsWith('H1'))).toEqual(['H1:CAT 42']);
+    expect(o).toContain('H2:1 bid on this cat (highest 21,000 sats)');
+    const levels = o.map((h) => Number(h[1]));
+    levels.forEach((l, i) => expect(l).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1));
+  });
+
+  it('a cat that does not exist has one h1 saying so', async () => {
+    const { fixture, api } = await setup({ realTemplate: true, catNumber: 999_999 });
+    api.catsControllerGetCatByNumber.mockReturnValue(throwError(() => new Error('404')));
+    fixture.componentRef.setInput('catNumber', 999_998);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect([...el.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual(['Cat not found.']);
   });
 });

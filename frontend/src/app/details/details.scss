@@ -83,6 +83,8 @@
   max-width: 600px;
   margin: 1rem auto 0;
 
+  // A section of the cat page, so an h2 under the cat's h1; the size is the
+  // body size it has always had.
   .cat-bids-heading {
     font-size: var(--fs-base);
     margin-bottom: 0.5rem;
@@ -96,4 +98,10 @@
   .cat-bids-table {
     margin-bottom: 0;
   }
+}
+
+// The sell dialog's title: an h2 (the page's h1 is the cat), at the size of
+// the other dialog titles.
+.sell-listing-title {
+  font-size: var(--fs-lg);
 }

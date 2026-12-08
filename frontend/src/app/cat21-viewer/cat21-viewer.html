@@ -5,7 +5,7 @@
   @if (showDetails()) {
     <br>
   }
-  <strong>CAT ?</strong><br>
+  <h1 class="c21-text-heading" data-testid="cat-title">CAT ?</h1>
 }
 
   @if (cat(); as cat) { @if (ngSrc(); as src) {
@@ -15,7 +15,7 @@
     @if (showDetails()) {
       <br>
       }
-      <strong>CAT {{ cat.catNumber }}</strong><br>
+      <h1 class="c21-text-heading" data-testid="cat-title">CAT {{ cat.catNumber }}</h1>
       @if (showDetails() && cat.catNumber === 0) {
         <p class="mt-3 mb-0">
           The Genesis Cat. Revealed at block height 824,205.

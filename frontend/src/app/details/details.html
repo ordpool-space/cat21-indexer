@@ -1,6 +1,6 @@
 @if (catResource.error()) {
   <div class="mt-4" role="alert">
-    <strong>Cat not found.</strong>
+    <h1 class="c21-text-heading">Cat not found.</h1>
     <p class="mt-2">This cat does not exist (yet).</p>
     <a routerLink="/" class="fw-bold d-inline-block mt-2">« Back</a>
   </div>
@@ -142,7 +142,7 @@
            buyer funding UTXOs have been spent elsewhere, so anything
            visible here is provably still spendable at read time. -->
       <div class="cat-bids-panel" data-testid="cat-bids-panel">
-        <h3 class="cat-bids-heading">
+        <h2 class="cat-bids-heading">
           {{ activeBids().length }}
           @if (activeBids().length === 1) { bid } @else { bids }
           on this cat
@@ -151,7 +151,7 @@
               (highest {{ highestBidSats()!.toLocaleString() }} sats)
             </span>
           }
-        </h3>
+        </h2>
         <table class="table table-sm cat-bids-table" data-testid="cat-bids-table">
           <thead>
             <tr>
@@ -364,7 +364,7 @@
     <!-- Initial focus on the title, not the close X. An NgbModal with a
          .btn-close and no ngbAutofocus target focuses that button (it is the
          first focusable element), whose focus ring renders as a stray box. -->
-    <h4 class="modal-title" id="sell-listing-title" ngbAutofocus tabindex="-1">Advertise cat #{{ catNumber() }} for sale</h4>
+    <h2 class="modal-title sell-listing-title" id="sell-listing-title" ngbAutofocus tabindex="-1">Advertise cat #{{ catNumber() }} for sale</h2>
     <button type="button" class="btn-close" aria-label="Close" (click)="modal.dismiss()"></button>
   </div>
   <div class="modal-body">
