@@ -13,7 +13,7 @@ E2E rules (data-testid first, click not `goto`, wait on states, regtest / wallet
 # Backend (needs MariaDB; deploy-happyserver/HOWTO.md bootstraps the cat21 db+user; dev uses cat21/cat21/cat21)
 cd backend && npm install && npm run start:dev  # port 3333, Swagger at /docs
 # Frontend
-cd frontend && npm install && npm start          # port 4200
+cd frontend && npm install && npm start          # port 4221
 ```
 
 ## Backend reference
@@ -31,14 +31,14 @@ npm run drizzle:gen  # generate a migration from the schema diff
 npm run test         # Jest
 ```
 
-Modules: `modules/shared/drizzle/` (connection + schema: cats, sync_state), `modules/sync/` (polls ord, computes traits, inserts), `modules/cats/` (REST), `modules/bids/` + `modules/listings/` (marketplace).
+Modules: `modules/shared/drizzle/` (connection + schema: cats, bids, listings, bids_archive, listings_archive), `modules/sync/` (polls ord, computes traits, inserts), `modules/cats/` (REST), `modules/bids/` + `modules/listings/` (marketplace).
 
 Endpoints: `GET /api/status`, `/api/cat/:catNumber`, `/api/tx/:txHash`, `/api/cats/:itemsPerPage/:currentPage`, `/api/cat/:catNumber/image.svg`, `/api/cat/:catNumber/image.webp`, `/api/health`. Bids/listings under `/api/v1/`.
 
 ## RULE: Schema changes go through generated migrations, applied on boot
 
 - Generate with `npm run drizzle:gen`; never use a `drizzle:push` flow.
-- `DrizzleService.onModuleInit()` applies `migrations/` from the build artifact on boot and fails the process on error.
+- `DrizzleService.onModuleInit()` applies `migrations/` (`./migrations` in the build artifact, `../migrations` in dev) on boot and fails the process when a migration errors; with no migrations folder present it logs a warning and skips.
 - A backend deploy that adds a migration runs DDL against prod on restart. Diff `backend/migrations` before shipping and state code-only vs schema-change.
 Why: prod and dev stay in lock-step; a schema change is a deliberate step.
 
@@ -61,7 +61,7 @@ Why: a missing header on a 404 is a cache-poisoning hole (a not-yet-synced cat's
 - `validateCat21BuyOfferPsbt`, `verifyBip322Signature`, `MAX_ASK_SATS` from `ordpool-sdk/cat21-validation`; `buildCat21SessionMessage`, `checkSessionValidity` from `ordpool-sdk/cat21-session`; `Network` from `ordpool-sdk/network`.
 - tsconfig `paths` aliases point at the subpath `dist/*.d.ts` (compile-time types); Node and jest resolve the runtime `require` condition to `dist-cjs`.
 - Do NOT import `ordpool-sdk/core`: its graph reaches the wallet signers and pulls `sats-connect`, which the backend does not install, and it is ESM (`nest build` TS2307, `require` ERR_MODULE_NOT_FOUND).
-Why: the SDK ships a CJS emit only behind those three subpaths (`require` exports condition). Ref: pins `77a7633`+ (SDK), `51f3c8a` (backend).
+Why: the SDK ships a CJS emit only behind its `require`-conditioned subpaths (`cat21-validation`, `cat21-session`, `network`, `funding-view`, `testing`); the backend uses the first three at runtime and `testing` in specs. Ref: pins `77a7633`+ (SDK), `51f3c8a` (backend).
 
 ## RULE: Bumping the `github:` SDK/parser sha needs a forced clean re-resolution
 
@@ -70,7 +70,7 @@ Why: the SDK ships a CJS emit only behind those three subpaths (`require` export
 - Verify ON DISK, never from package.json: lockfile resolved sha, installed `@scure/btc-signer` version, the INSTALLED sdk's peer range, and diff one known file against the sha. `node_modules/ordpool-sdk/package.json` carries a fixed `"version": "0.1.0"` and no `_resolved`, so it cannot tell you the sha.
 - Frontend and backend pin the sha separately and can dedupe `@scure/btc-signer` down a shared range; pin it exactly (`1.6.0`) to stop that.
 - Pin the FULL 40-char sha, never the short form: short resolves on npm but pnpm cannot see an ancestor sha (it fails `git ls-remote`). Both cat21-indexer package.jsons pin the full sha.
-Why: npm serves stale git resolutions from cache; the on-disk check is the only proof. Full rule: workspace HQ "Pinning a sha pins neither what it runs against nor itself" + the full-sha ruling `5c6e915`.
+Why: npm serves stale git resolutions from cache; the on-disk check is the only proof. Full rule: workspace HQ "Pinning a sha pins neither what it runs against nor, sometimes, itself" + the full-sha ruling `5c6e915`.
 
 ## Frontend reference
 
@@ -78,18 +78,18 @@ Tech: Angular 21 (zoneless, signal-first, standalone); Bootstrap 5.3 + ng-bootst
 
 ```bash
 cd frontend
-npm start                     # dev, port 4200
+npm start                     # dev, port 4221
 npm run build                 # production build
 npm run generate:api-client   # regenerate the API client from the backend Swagger
 ```
 
-Components: `start/` (homepage + gallery), `details/` (single cat), `cat21-viewer/` (SVG + trait table), `layout/header/`. Routes (`app.routes.ts`): `/`, `/cat/:catNumber`, `/cats/:itemsPerPage/:currentPage`, plus `/dashboard/*` (mint, transfer, trade).
+Components: `start/` (homepage + gallery), `details/` (single cat), `cat21-viewer/` (SVG + trait table), `layout/header/`, `layout/family-footer/`, plus one directory per route below. Routes (`app.routes.ts`): `/`, `/cats/:itemsPerPage/:currentPage`, `/cat/:catNumber`, `/address/:address`, `/block/:blockHeight[/:page]`, `/sat/:sat`, `/search[/:currentPage]`, `/orderbook[/:itemsPerPage/:currentPage]`, `/about`, `/debug/colors`, and `/dashboard` with `cats`, `mint`, `transfer`, `trade`, `trade/make`, `trade/accept`.
 
 ## RULE: Keep useful comments (JSDoc and "why" inline)
 
 - Trim bombast/LLM-speak/before-after history INSIDE a comment; the block stays.
 - Category-band sourcing, rarity citations to `CAT21-RARITY-SCORE.md`, and sync-loop fire-and-forget rationale are not reconstructable from code.
-Ref: workspace HQ "Keep useful comments (JSDoc AND inline 'why')".
+Ref: workspace HQ "Keep JSDoc and "why" comments in every cleanup pass".
 
 ## RULE: cat21.space is a custom orange theme with dark body text
 
@@ -105,7 +105,7 @@ Known residual (by choice, not a bug): inactive fee-tier rates + manual input ar
 ## RULE: Don't use Bootstrap semantic surface vars for normal-site panels
 
 - The app sets `data-bs-theme` nowhere, so semantic vars resolve to light-mode defaults (`--bs-tertiary-bg` = `#f8f9fa`). A bare surface var under the site's colours renders white-on-near-white or dark-on-dark.
-- Use the orange pattern for in-page panels: `background: transparent` + `border: 2px solid #fff` + white text (as the dashboard/mint/trade cards do). Paired `*-bg-subtle` + `*-text-emphasis` on one element is safe.
+- Use the orange pattern for in-page panels: `background: transparent` + `border: 2px solid #fff`, text inherits the dark ink (`color: inherit`), as the dashboard/mint/trade cards do. Paired `*-bg-subtle` + `*-text-emphasis` on one element is safe.
 - Dark surfaces are for popups only (`#282828` via `--bs-modal-bg`/`--bs-popover-bg`), a deliberate popup treatment. Do not extend dark onto in-page panels.
 Why: a "cleanup" swapping panels for `var(--bs-tertiary-bg)` reintroduces the near-white-on-white bug. Sibling cubes uses `data-bs-theme="dark"`; that is its design, not the fix here.
 
@@ -139,7 +139,7 @@ Files: `shared/rune-row-label.ts`, `shared/rune-etching.service.ts`, `shared/fun
 
 ## RULE: Fee-column presentation is one family shape (cat21 + ordpool + cubes)
 
-- Money shape `<n> sat (~<fiat>)`, sats space-grouped, fiat half OMITTED when no rate is known (never 0, never a dash). cat21/cubes via `formatSatsWithUsd`; ordpool via mempool `<app-fiat>`. Same shape, each its own rate source.
+- Money shape `<n> sat (<fiat>)`, no tilde, sats space-grouped, fiat half OMITTED when no rate is known (never 0, never a dash). Every site formats through the SDK: `formatSatsWithUsd` on cat21/cubes, `formatSatsWithFiat` with mempool's live rate and currency on ordpool. Same shape, each its own rate source.
 - Assets render on a SECOND LINE under the coin row (named + linked), not in the badge: badge says DIRTY, line says WHAT.
 - RECOMMENDED coin: mark in place, keep the value sort, do NOT sort it to the top (the reader must see the cheaper row is cheaper for a reason).
 - Commit+reveal qualifier is per-surface (inscribe-type only), trailing: `fee 4 750 sat (commit + reveal)`. Mint omits it (one tx).
@@ -157,15 +157,15 @@ Why: unguarded, a re-emission flips `state:'loading-utxos'` and tears the picker
 
 - `CandidateFeeRow { txid; vout; finalFeeSats: number|null; vsize: number|null; absorbedSubDustSats: number|null }` + `outpointKey(u)` are SDK-owned (root + `/core`). Re-deriving the three-state policy per surface is three chances to drift (a usable coin shown unavailable, an over-payer shown clean).
 - The blocked-notice reason sentences come from the SDK's `walletActionNotice`; fix register there, not here.
-- When a consumer needs something the shared layer lacks, report it to the ordpool-sdk coordinator so all three surfaces get it at once. `candidateFees` reached all three surfaces this way instead of the mint page only.
+- When a consumer needs something the shared layer lacks, report it to the ordpool-sdk coordinator so all three surfaces get it at once.
 
 ## RULE: The seam / mock-vs-real-ord test rules are family-wide
 
-- Assert the dirty-only PREMISE at setup with the remedy in the failure text (a fixed-seed wallet accumulates across local runs; §7.8).
-- A mocked `/output` lane never exercises the real scan, so keep at least one real-ord lane (`funding-guard-inscription-regtest.e2e.spec.ts`, "No mock") as the classifier's only proof. Do not retire it (§7.7e).
-- `cat21-mint-regtest.e2e.spec.ts` + `cat21wallet-mint-regtest.e2e.spec.ts` fund via `sendtoaddress` but install a context-level `**/output/*` -> `CLEAN_OUTPUT_BODY` mock, so §7.7e does not bite them. Do NOT "fix" them with `fundCommonSats`.
-- Route clicks on re-rendering controls through `clickUntilEffect` (`ordpool-sdk/e2e`); a `{ clicks }` count proves a retry happened, never that it was needed (§7.7c).
-Ref: `E2E_BEST_PRACTICES.md` §7.7/§7.7c/§7.7e/§7.8. No spec sets a timeout of its own: wait on a state (`expect(locator).toBeVisible()`) under the runner's 30 s per-wait bound, and race a popup that may not come against the state that means it is not coming (`raceApprovalPopup`). `isVisible({ timeout })` ignores its timeout.
+- Assert the dirty-only PREMISE at setup with the remedy in the failure text (a fixed-seed wallet accumulates across local runs; E2E_BEST_PRACTICES "A fixed-seed wallet cannot produce a dirty-ONLY pool twice on one chain").
+- A mocked `/output` lane never exercises the real scan, so keep at least one real-ord lane (`funding-guard-inscription-regtest.e2e.spec.ts`, "No mock") as the classifier's only proof. Do not retire it (E2E_BEST_PRACTICES "A funding coin is not clean because you just created it").
+- `cat21-mint-regtest.e2e.spec.ts` + `cat21wallet-mint-regtest.e2e.spec.ts` fund via `sendtoaddress` but install a context-level `**/output/*` -> `CLEAN_OUTPUT_BODY` mock, so that rule does not bite them. Do NOT "fix" them with `fundCommonSats`.
+- Route clicks on re-rendering controls through `clickUntilEffect` (`ordpool-sdk/e2e`); a `{ clicks }` count proves a retry happened, never that it was needed (E2E_BEST_PRACTICES "A single click on a control that re-renders is not reliably one click").
+Ref: `E2E_BEST_PRACTICES.md`, section "Funding guards" and the three rules named above. No spec sets a timeout of its own: wait on a state (`expect(locator).toBeVisible()`) under the runner's 30 s per-wait bound, and race a popup that may not come against the state that means it is not coming (`raceApprovalPopup`). `isVisible({ timeout })` ignores its timeout.
 
 ---
 
@@ -204,7 +204,7 @@ export class Details {
 
 ### Async: `rxResourceFixed()` only
 
-Use `rxResourceFixed` from `src/app/shared/utils/rx-resource-fixed.ts`, never Angular's `rxResource`/`resource`. It fixes: value resets to `undefined` on param change, `HttpErrorResponse` wrapped in `ResourceWrappedError`, `reload()` not clearing error state. Reactivity comes from `params`, not from reading signals inside `stream`. Signals: `.value()` (stable during loading), `.isLoading()`, `.error()`, `.reload()`.
+Use `rxResourceFixed` from `src/app/shared/rx-resource-fixed.ts`, never Angular's `rxResource`/`resource`. It fixes: value resets to `undefined` on param change, `HttpErrorResponse` wrapped in `ResourceWrappedError`, `reload()` not clearing error state. Reactivity comes from `params`, not from reading signals inside `stream`. Signals: `.value()` (stable during loading), `.isLoading()`, `.error()`, `.reload()`.
 
 ### `linkedSignal()`
 
@@ -235,7 +235,7 @@ Never `any` (use `unknown` + type guards); strict mode; prefer inference; bracke
 
 ### Forms (future)
 
-No forms yet. When added, use Signal Forms, not Reactive or Template-driven.
+Forms use Signal Forms, not Reactive or Template-driven. `shared/fees-picker` and `debug-colors` still use template-driven `FormsModule`; move them when touched.
 
 ---
 
