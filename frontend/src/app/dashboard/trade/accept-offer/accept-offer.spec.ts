@@ -593,3 +593,40 @@ describe('AcceptOffer: form actions', () => {
     expect(component.floorPriceInput()).toBe('');
   });
 });
+
+describe('AcceptOffer: the offer\'s price before a wallet is connected', () => {
+  // SEAM TEST, load-bearing: before connecting the page shows what the pasted
+  // offer claims (the SDK's unverifiedPreview), laid out by the same proceeds
+  // ledger the checked offer uses. A cat on a 30 000-sat coin pins that the
+  // seller's coin value comes from the offer, not a 546 default.
+  it('shows the claimed price and the cat\'s sats back before connecting, and no checked proceeds', async () => {
+    const big = { ...CAT, value: 30_000 };
+    const { component, settle } = await setup();
+    component.onPasteChange(buildOfferPsbt({ sellerUtxo: big }));
+    await settle();
+
+    expect(component.claimedProceeds()).toEqual({
+      totalSats: PRICE,
+      rows: [
+        { label: LEDGER_LABELS.price, sats: PRICE },
+        { label: LEDGER_LABELS.catSatsBack, sats: 30_000, back: true },
+      ],
+    });
+    expect(component.acceptProceeds()).toBeNull();
+  });
+
+  it('shows nothing for a paste that is not an offer', async () => {
+    const { component, settle } = await setup();
+    component.onPasteChange('not a psbt');
+    await settle();
+    expect(component.claimedProceeds()).toBeNull();
+  });
+
+  it('hands over to the checked proceeds once the seller\'s wallet holding the cat connects', async () => {
+    const { component, settle } = await sellerReady();
+    component.onPasteChange(buildOfferPsbt());
+    await settle();
+    expect(component.claimedProceeds()).toBeNull();
+    expect(component.acceptProceeds()?.totalSats).toBe(PRICE);
+  });
+});

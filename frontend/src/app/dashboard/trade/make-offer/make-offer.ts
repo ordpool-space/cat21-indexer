@@ -25,6 +25,7 @@ import {
   parseBuyOfferQueryParams,
   toPaymentAddress,
   TxnOutput,
+  estimateMakeOfferBeforeConnect,
 } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
@@ -94,6 +95,7 @@ export class MakeOffer {
       );
     })();
   private scanner = inject(UtxoContentScanner);
+  private readonly network = inject(bitcoinNetwork);
 
   /** Scan / retry one funding coin and re-read through the orchestrator (`rescanFundingCoin`). */
   readonly rescanCoin = (outpoint: string): void => {
@@ -331,6 +333,31 @@ export class MakeOffer {
         // receives it with the cat (ord's offers).
         { label: LEDGER_LABELS.newAsset('cat'), sats: target.value },
         ...transactionRows(sim, this.feeByOutpoint(), funding),
+      ],
+    };
+  });
+
+  /**
+   * The cost line before a wallet is connected: the SDK's pre-connect estimate
+   * (`estimateMakeOfferBeforeConnect`, the shared pre-connect wallet as the
+   * buyer) for the price and the coin the looked-up cat sits on, at the held
+   * fee rate, so the price shows before the connect button. Null until the
+   * price and the cat are known, and once a wallet is connected, where
+   * `offerCost` carries the person's own coin.
+   */
+  readonly preConnectCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
+    const rate = this.feeRate();
+    const price = this.priceSats();
+    const target = this.targetCat();
+    if (this.connectedWallet() || rate === null || !(rate > 0) || price === null || !(price > 0) || !target) return null;
+    const est = estimateMakeOfferBeforeConnect({ feeRatePerVbyte: rate, network: this.network, priceSats: price, catValueSats: target.value });
+    return {
+      totalSats: est.totalSats,
+      vsize: est.vsize,
+      rows: [
+        { label: LEDGER_LABELS.price, sats: est.priceSats },
+        { label: LEDGER_LABELS.newAsset('cat'), sats: est.catValueSats },
+        { label: LEDGER_LABELS.networkFee, sats: est.networkFeeSats, vsize: est.vsize },
       ],
     };
   });

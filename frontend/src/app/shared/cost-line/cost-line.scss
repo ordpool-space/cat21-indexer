@@ -150,3 +150,7 @@
   column-gap: 1ch;
   white-space: nowrap;
 }
+
+// The note under an estimated line sits right below the closing rule.
+
+.cost-estimate-note { margin-top: var(--c21-gap-sm); }

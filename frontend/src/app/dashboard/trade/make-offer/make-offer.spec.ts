@@ -24,12 +24,15 @@ import { Observable, of, throwError } from 'rxjs';
 import {
   BuyOfferTargetCat,
   Cat21CreateOfferOrchestrator,
+  LEDGER_LABELS,
+  Network,
+  estimateMakeOfferBeforeConnect,
   UtxoContentScanner,
   WalletInfo,
   WalletService,
 } from 'ordpool-sdk';
 
-import { cat21Config } from '../../../shared/sdk-tokens';
+import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { MakeOffer } from './make-offer';
 import { Cat21BidsService, PersistedCat21Bid, PostBidArgs } from '../../../shared/cat21-bids.service';
 import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
@@ -141,6 +144,7 @@ async function mount(opts: { ports?: FakePorts; ordApi?: OrdApiServiceStub; bids
       { provide: OrdApiService, useValue: ordApi },
       { provide: Cat21BidsService, useValue: bidsService },
       { provide: cat21Config, useValue: { ordApiUrl: 't', cat21OrdApiUrl: 't', slipstreamApiUrl: 't' } },
+      { provide: bitcoinNetwork, useValue: Network.Mainnet },
     ],
   })
     // Skip the template: this spec tests component logic, not the UI.
@@ -530,5 +534,49 @@ describe('MakeOffer: offer accounting is preserve-V (never 546) + expert-require
     // No coin is chosen for the user, so the offer cannot be built.
     expect(component.simulation()).toBeNull();
     expect(component.canCreateOffer()).toBe(false);
+  });
+});
+
+describe('MakeOffer: the price before a wallet is connected', () => {
+  // SEAM TEST, load-bearing: the page hands the SDK's pre-connect estimate the
+  // looked-up cat's REAL coin value. A 546 default would quote a cat on a
+  // bigger coin too low, so the 9 000-sat cat pins that the value travels.
+  it('quotes the SDK estimate for the price and the cat\'s real coin, marked as an estimate, before connecting', async () => {
+    const { component, orchestrator, until } = await mount();
+    orchestrator.setTargetCat(target({ value: 9_000 }));
+    orchestrator.setPriceSats(PRICE);
+    orchestrator.setFeeRate(FEE_RATE);
+    await until(() => component.preConnectCost() !== null, 'pre-connect cost');
+
+    const est = estimateMakeOfferBeforeConnect({ feeRatePerVbyte: FEE_RATE, network: Network.Mainnet, priceSats: PRICE, catValueSats: 9_000 });
+    expect(component.preConnectCost()).toEqual({
+      totalSats: PRICE + 9_000 + est.networkFeeSats,
+      vsize: est.vsize,
+      rows: [
+        { label: LEDGER_LABELS.price, sats: PRICE },
+        { label: LEDGER_LABELS.newAsset('cat'), sats: 9_000 },
+        { label: LEDGER_LABELS.networkFee, sats: est.networkFeeSats, vsize: est.vsize },
+      ],
+    });
+    expect(component.offerCost()).toBeNull();
+  });
+
+  it('shows no estimate until the price is known', async () => {
+    const { component, orchestrator, fixture } = await mount();
+    orchestrator.setTargetCat(target());
+    orchestrator.setFeeRate(FEE_RATE);
+    fixture.detectChanges();
+    expect(component.priceSats()).toBeNull();
+    expect(component.preConnectCost()).toBeNull();
+  });
+
+  it('drops the estimate once a wallet is connected: the person\'s own coin prices the offer', async () => {
+    const { component, orchestrator, until, connect } = await mount();
+    orchestrator.setTargetCat(target());
+    orchestrator.setPriceSats(PRICE);
+    orchestrator.setFeeRate(FEE_RATE);
+    await until(() => component.preConnectCost() !== null, 'pre-connect cost');
+    await connect();
+    expect(component.preConnectCost()).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ import {
   UtxoContentScanner,
   WalletCapability,
   WalletService,
+  estimateTransferBeforeConnect,
   expertRequiredCause,
   outpointKey,
   parseTransferQueryParams,
@@ -256,6 +257,24 @@ export class Transfer {
       rows: [
         ...transactionRows(sim, this.feeByOutpoint(), funding),
       ],
+    };
+  });
+
+  /**
+   * The cost line before a wallet is connected: the SDK's pre-connect estimate
+   * of the network fee at the held fee rate (`estimateTransferBeforeConnect`,
+   * the shared pre-connect wallet), so the price shows before the connect
+   * button. Null once a wallet is connected, where `transferCost` carries the
+   * person's own coin.
+   */
+  readonly preConnectCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
+    const rate = this.feeRate();
+    if (this.connectedWallet() || rate === null || !(rate > 0)) return null;
+    const est = estimateTransferBeforeConnect({ feeRatePerVbyte: rate, network: this.network });
+    return {
+      totalSats: est.totalSats,
+      vsize: est.vsize,
+      rows: [{ label: LEDGER_LABELS.networkFee, sats: est.networkFeeSats, vsize: est.vsize }],
     };
   });
 

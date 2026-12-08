@@ -95,8 +95,25 @@ export class CostLine {
    */
   readonly direction = input<'pay' | 'receive'>('pay');
 
+  /**
+   * True while the amounts are not yet the person's own: before a wallet is
+   * connected the spending forms quote the SDK's pre-connect estimate and
+   * accept-offer the offer's unchecked claim. The lead and the note under the
+   * line say so, in the SDK's words (`payEstimate` / `estimateNote`,
+   * `receiveClaimed` / `claimedNote`), so every family site reads the same.
+   */
+  readonly estimate = input(false);
+
   protected readonly costLabels = COST_LINE_LABELS;
-  readonly lead = computed(() => COST_LINE_LABELS[this.direction()]);
+  readonly lead = computed(() => {
+    const pay = this.direction() === 'pay';
+    if (this.estimate()) return pay ? COST_LINE_LABELS.payEstimate : COST_LINE_LABELS.receiveClaimed;
+    return pay ? COST_LINE_LABELS.pay : COST_LINE_LABELS.receive;
+  });
+  readonly estimateNote = computed(() => {
+    if (!this.estimate()) return null;
+    return this.direction() === 'pay' ? COST_LINE_LABELS.estimateNote : COST_LINE_LABELS.claimedNote;
+  });
   readonly detailsAria = computed(() =>
     this.direction() === 'receive' ? COST_LINE_LABELS.receiveDetailsAria : COST_LINE_LABELS.payDetailsAria);
 

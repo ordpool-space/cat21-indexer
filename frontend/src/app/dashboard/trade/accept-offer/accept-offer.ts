@@ -121,6 +121,20 @@ export class AcceptOffer implements OnInit {
     return offer ? buildProceedsLedger(offer) : null;
   });
 
+  /**
+   * The line before a wallet is connected: the price the pasted offer CLAIMS
+   * (`unverifiedPreview`, the SDK's wallet-free `previewCat21BuyOffer`), laid
+   * out by the same `buildProceedsLedger`. It is not checked against the
+   * seller's cat, payout address or floor until a wallet is connected, so the
+   * cost line leads with "The offer pays" and says so; `acceptProceeds` takes
+   * over once the orchestrator validates.
+   */
+  readonly claimedProceeds = computed<{ totalSats: number; rows: readonly CostRow[] } | null>(() => {
+    if (this.connectedWallet()) return null;
+    const preview = this.snap().unverifiedPreview;
+    return preview ? buildProceedsLedger(preview) : null;
+  });
+
   /** Sats in the family's money shape, the same grouping as the cost line. */
   readonly formatSatAmount = formatSatAmount;
 

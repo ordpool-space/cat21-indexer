@@ -31,9 +31,13 @@ import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
 import {
+  COST_LINE_LABELS,
   Cat21Service,
   Cat21TransferOrchestrator,
   ContentScanPort,
+  LEDGER_LABELS,
+  estimateTransferBeforeConnect,
+  formatSatAmount,
   Network,
   TxnOutput,
   UtxoContentScanner,
@@ -413,5 +417,41 @@ describe('Transfer: a click before the new price lands is refused by the SDK', (
     await t.until(() => t.component.canTransfer(), 'the price at 7 sat/vB');
     expect(t.q('transfer-error')).toBeNull();
     expect(io!.unexpected).toEqual([]);
+  });
+});
+
+describe('Transfer: the price before a wallet is connected', () => {
+  // SEAM TEST, load-bearing: the rendered page quotes the SDK's pre-connect
+  // estimate above the connect button, in the SDK's estimate words.
+  it('renders the estimated network fee as "You pay about" with the estimate note, above the connect button', async () => {
+    const { component, el, until } = await mount({ coins: [] });
+    component.onFeeRateChange(5);
+    await until(() => !!el.querySelector('[data-testid="transfer-estimate-section"]'), 'estimate section');
+
+    const est = estimateTransferBeforeConnect({ feeRatePerVbyte: 5, network: Network.Mainnet });
+    expect(component.preConnectCost()).toEqual({
+      totalSats: est.networkFeeSats,
+      vsize: est.vsize,
+      rows: [{ label: LEDGER_LABELS.networkFee, sats: est.networkFeeSats, vsize: est.vsize }],
+    });
+    const section = el.querySelector('[data-testid="transfer-estimate-section"]') as HTMLElement;
+    expect(section.querySelector('.cost-summary')?.textContent).toContain(COST_LINE_LABELS.payEstimate);
+    expect(section.querySelector('[data-testid="cost-total"]')?.textContent).toContain(formatSatAmount(est.totalSats));
+    expect(section.querySelector('[data-testid="cost-estimate-note"]')?.textContent?.trim()).toBe(COST_LINE_LABELS.estimateNote);
+    // The price comes first, the connect button after it.
+    const cta = el.querySelector('[data-testid="transfer-cta"]') as HTMLElement;
+    expect(section.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('replaces the estimate with the wallet\'s own price once connected', async () => {
+    const { component, el, until, connect } = await mount({ coins: [fundingCoin(100_000, 0x41)] });
+    component.onFeeRateChange(5);
+    await until(() => component.preConnectCost() !== null, 'estimate');
+    // The coin's content is not staged, so the verdict blocks; any settled
+    // verdict means the wallet's own coins are being priced.
+    await connect(testWallet(), 'expert-required');
+    expect(component.preConnectCost()).toBeNull();
+    expect(el.querySelector('[data-testid="transfer-estimate-section"]')).toBeNull();
+    expect(el.querySelector('[data-testid="cost-estimate-note"]')).toBeNull();
   });
 });

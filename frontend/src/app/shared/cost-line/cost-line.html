@@ -43,3 +43,6 @@
     </tbody>
   </table>
 </details>
+@if (estimateNote(); as note) {
+  <p class="c21-hint cost-estimate-note" data-testid="cost-estimate-note">{{ note }}</p>
+}

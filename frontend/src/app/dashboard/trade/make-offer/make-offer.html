@@ -152,8 +152,13 @@
     </section>
 
     @if (!connectedWallet()) {
-      <!-- Before a wallet is connected the button slot holds "Connect a wallet";
-           the cost line waits for the wallet's real coins. -->
+      <!-- Before a wallet is connected the cost line quotes the SDK's estimate,
+           marked as one, and the button slot holds "Connect a wallet". -->
+      @if (preConnectCost(); as cost) {
+        <section class="c21-group" data-testid="make-offer-estimate-section" aria-label="Cost">
+          <app-cost-line [estimate]="true" [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" />
+        </section>
+      }
       <app-wallet-connect variant="form" [capability]="offerCreateCapability" data-testid="make-offer-cta" />
     } @else if (state() === 'loading-utxos') {
       <p class="c21-reason" aria-live="polite" data-testid="make-offer-loading">Checking your coins…</p>

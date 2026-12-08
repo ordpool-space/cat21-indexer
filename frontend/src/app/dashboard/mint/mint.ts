@@ -379,6 +379,25 @@ export class Mint {
   });
 
   /**
+   * The cost line before a wallet is connected: the SDK's pre-connect estimate
+   * at the held fee rate (`preConnectEstimate`, the shared pre-connect wallet),
+   * so the price shows before the connect button. Null once a wallet is set,
+   * where `mintCost` carries the person's own coin.
+   */
+  readonly preConnectCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
+    const est = this.snap().preConnectEstimate;
+    if (!est) return null;
+    return {
+      totalSats: est.totalSats,
+      vsize: est.vsize,
+      rows: [
+        { label: LEDGER_LABELS.networkFee, sats: est.networkFeeSats, vsize: est.vsize },
+        { label: LEDGER_LABELS.newAsset('cat'), sats: est.catSats },
+      ],
+    };
+  });
+
+  /**
    * The assets of a coin the person picked deliberately while a clean coin
    * covers (the recommendation is not `asset-notice`): the notice names what
    * the mint will spend, read from the SDK's annotated candidates.

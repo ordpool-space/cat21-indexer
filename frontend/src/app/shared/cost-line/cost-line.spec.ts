@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { formatFiatAmount, formatSatAmount, formatSatsWithUsd, LEDGER_LABELS } from 'ordpool-sdk';
+import { COST_LINE_LABELS, formatFiatAmount, formatSatAmount, formatSatsWithUsd, LEDGER_LABELS } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { CostLine, CostRow, ledgerRemainder, transactionRows } from './cost-line';
@@ -155,3 +155,38 @@ describe('transactionRows: a transaction\'s fee with its size, then what is left
   });
 });
 
+
+describe('CostLine: an estimate says it is one, in the SDK\'s words', () => {
+  function render(estimate: boolean, direction: 'pay' | 'receive'): HTMLElement {
+    TestBed.configureTestingModule({ providers: [{ provide: PriceService, useValue: { getBtcUsd: () => of(null) } }] });
+    const fixture = TestBed.createComponent(CostLine);
+    fixture.componentRef.setInput('totalSats', 1_311);
+    fixture.componentRef.setInput('rows', [{ label: LEDGER_LABELS.networkFee, sats: 1_311 }]);
+    fixture.componentRef.setInput('direction', direction);
+    fixture.componentRef.setInput('estimate', estimate);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+  const lead = (el: HTMLElement) => el.querySelector('.cost-summary .cost-keep')?.textContent?.trim();
+  const note = (el: HTMLElement) => el.querySelector('[data-testid="cost-estimate-note"]')?.textContent?.trim() ?? null;
+
+  it('a spending estimate leads with "You pay about" and carries the estimate note', () => {
+    const el = render(true, 'pay');
+    expect(lead(el)).toBe(COST_LINE_LABELS.payEstimate);
+    expect(note(el)).toBe(COST_LINE_LABELS.estimateNote);
+  });
+
+  it('an offer\'s unchecked claim leads with "The offer pays" and carries the claimed note', () => {
+    const el = render(true, 'receive');
+    expect(lead(el)).toBe(COST_LINE_LABELS.receiveClaimed);
+    expect(note(el)).toBe(COST_LINE_LABELS.claimedNote);
+  });
+
+  it('an exact line keeps its lead and has no note', () => {
+    expect(lead(render(false, 'pay'))).toBe(COST_LINE_LABELS.pay);
+    TestBed.resetTestingModule();
+    const el = render(false, 'receive');
+    expect(lead(el)).toBe(COST_LINE_LABELS.receive);
+    expect(note(el)).toBeNull();
+  });
+});

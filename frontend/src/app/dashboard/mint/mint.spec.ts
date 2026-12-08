@@ -25,7 +25,9 @@ import {
   AUTO_SCAN_MAX_VALUE_SAT,
   CAT21_POSTAGE_SATS,
   Cat21MintOrchestrator,
+  LEDGER_LABELS,
   MintSnapshot,
+  Network,
   SimulateTransactionResult,
   TxnOutput,
   UtxoClassification,
@@ -34,6 +36,7 @@ import {
   UtxoScanState,
   WalletInfo,
   WalletService,
+  estimateMintBeforeConnect,
 } from 'ordpool-sdk';
 
 import { cat21Config } from '../../shared/sdk-tokens';
@@ -223,6 +226,32 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       expect(el.querySelector('[data-testid="mint-cta"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="ready"]')).toBeNull();
       expect(component.canMint()).toBe(false);
+    });
+
+    // SEAM TEST, load-bearing: the page reads the price before connecting
+    // from the orchestrator's preConnectEstimate (the SDK's
+    // estimateMintBeforeConnect), never a local guess.
+    it('A2: quotes the SDK pre-connect estimate at the fee rate before a wallet is connected', async () => {
+      component.onFeeRateChange(5);
+      await settle();
+      const est = estimateMintBeforeConnect({ feeRatePerVbyte: 5, network: Network.Mainnet });
+      expect(component.preConnectCost()).toEqual({
+        totalSats: est.totalSats,
+        vsize: est.vsize,
+        rows: [
+          { label: LEDGER_LABELS.networkFee, sats: est.networkFeeSats, vsize: est.vsize },
+          { label: LEDGER_LABELS.newAsset('cat'), sats: CAT21_POSTAGE_SATS },
+        ],
+      });
+      expect(est.totalSats).toBe(CAT21_POSTAGE_SATS + est.networkFeeSats);
+    });
+
+    it('A3: the estimate is gone once a wallet is connected', async () => {
+      component.onFeeRateChange(5);
+      await settle();
+      expect(component.preConnectCost()).not.toBeNull();
+      await ready([{ u: coin(50_000), scan: { kind: 'scanned-clean' } }]);
+      expect(component.preConnectCost()).toBeNull();
     });
   });
 

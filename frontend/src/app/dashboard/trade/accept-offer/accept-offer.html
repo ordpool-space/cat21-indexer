@@ -113,7 +113,14 @@
     </details>
 
     @if (!connectedWallet()) {
-      <!-- Before a wallet is connected the button slot holds "Connect a wallet". -->
+      <!-- Before a wallet is connected the line shows what the pasted offer
+           claims, marked as unchecked, and the button slot holds "Connect a
+           wallet". -->
+      @if (claimedProceeds(); as claimed) {
+        <section class="c21-group" data-testid="accept-offer-claimed-section" aria-label="What the offer pays">
+          <app-cost-line direction="receive" [estimate]="true" [totalSats]="claimed.totalSats" [rows]="claimed.rows" />
+        </section>
+      }
       <app-wallet-connect variant="form" [capability]="offerAcceptCapability" data-testid="accept-offer-cta" />
     } @else {
       @if (state() === 'parsed' && acceptProceeds(); as proceeds) {
