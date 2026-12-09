@@ -4,7 +4,7 @@ import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
-import { bids } from '../shared/drizzle/schema/bids';
+import { bids, UnconfirmedFunding } from '../shared/drizzle/schema/bids';
 import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
 import { beginArchiveRun, closesOrder, readCatUtxoSpend, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
 import { ArchiveFailures } from '../shared/archive-failures';
@@ -13,7 +13,7 @@ import { OrdClientService } from '../sync/ord-client.service';
 import { BidsService } from './bids.service';
 
 /**
- * Archive stale bids hourly. Two independent staleness vectors, both
+ * Archive stale bids hourly. Three independent staleness vectors, all
  * of which make the bid unbroadcastable at accept-time:
  *
  *   1. **Seller-side drift.** The cat UTXO the buyer signed against
@@ -26,6 +26,13 @@ import { BidsService } from './bids.service';
  *      the funds via some other tx after posting the bid, so the
  *      PSBT's inputs are void. Detected via electrs `/tx/{txid}/
  *      outspend/{vout}` per input, then the spending tx's block.
+ *
+ *   3. **Replaced funding.** A buyer funding tx that was unconfirmed at
+ *      bid time (`unconfirmedFunding`) can never confirm once another tx
+ *      spending one of its inputs has confirmed (RBF, or the coins spent
+ *      elsewhere). The PSBT then names an outpoint that will never exist.
+ *      The index no longer knows the replaced tx, so the check reads the
+ *      parent outpoints recorded at POST.
  *
  * Either one → the PSBT would be rejected by the mempool if the
  * seller tried to accept it. Keeping such bids open fills the
@@ -212,6 +219,17 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
             'at least one buyer funding UTXO spent',
           );
           archivedBuyerSide++;
+          continue;
+        }
+        const replaced = await this.replacedFundingTxid(row.unconfirmedFunding, tip);
+        if (replaced !== null) {
+          await this.archiveRow(
+            failures,
+            row,
+            closureWithoutSettle('funding-replaced'),
+            `funding tx ${replaced} can never confirm: a confirmed tx spent one of its inputs`,
+          );
+          archivedBuyerSide++;
         }
       }
     }
@@ -255,6 +273,28 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
       if (closesOrder(spend, tip)) return false;
     }
     return true;
+  }
+
+  /**
+   * The funding tx of `funding` (recorded unconfirmed at bid time) that can
+   * never confirm any more, or null. A funding tx is dead when one of the
+   * outpoints it spends was spent by ANOTHER tx that has
+   * `ORDERBOOK_CLOSE_CONFIRMATIONS` confirmations: an RBF replacement, or the
+   * buyer spending those coins elsewhere. A parent spent by the funding tx
+   * itself, an unspent parent, an unreadable outspend and a shallower spend
+   * all leave the bid open.
+   */
+  private async replacedFundingTxid(funding: UnconfirmedFunding[] | null, tip: number): Promise<string | null> {
+    for (const f of funding ?? []) {
+      for (const parent of f.parents) {
+        const outspend = await this.electrsClient.getSpendingTx(parent.txid, parent.vout);
+        if (outspend === 'unknown' || !outspend.spent || outspend.txid === f.txid) continue;
+        const spend = await this.electrsClient.getTxIo(outspend.txid);
+        if (spend === 'unknown' || spend === 'not-found') continue;
+        if (closesOrder(spend, tip)) return f.txid;
+      }
+    }
+    return null;
   }
 
   /** Close one bid; a throw is recorded in `failures` and the bid stays open. */

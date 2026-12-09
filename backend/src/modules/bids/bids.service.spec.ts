@@ -25,6 +25,7 @@ import { MySqlDialect } from 'drizzle-orm/mysql-core';
 import { bids } from '../shared/drizzle/schema/bids';
 import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
 import { CANCELLED } from '../shared/drizzle/schema/orderbook-closure';
+import type { TxIo } from '../sync/electrs-client.service';
 import { BidsService } from './bids.service';
 
 // ---------------------------------------------------------------------------
@@ -132,6 +133,16 @@ function createOrdMock(opts: {
   };
 }
 
+/** A tx as `getTxIo` reports it, confirmed, spending one made-up parent. */
+function confirmedTx(txid: string): TxIo {
+  return { txid, vin: [{ txid: 'cc'.repeat(32), vout: 0, prevoutValue: 100_000 }], vout: [], confirmation: { blockHeight: 900_000, blockTime: 1_795_000_000 } };
+}
+
+/** The same tx while unconfirmed, spending `parents`. */
+function unconfirmedTx(txid: string, parents: { txid: string; vout: number }[]): TxIo {
+  return { txid, vin: parents.map((p) => ({ ...p, prevoutValue: 100_000 })), vout: [], confirmation: null };
+}
+
 /**
  * Electrs mock. `getPrevout` serves the TRUE prevouts the SDK's crypto gate
  * pins and verifies against — defaulting to the default offer's, so a genuine
@@ -140,11 +151,14 @@ function createOrdMock(opts: {
  * defaults to `'unspent'`.
  */
 function createElectrsMock(
-  opts: { status?: 'spent' | 'unspent' | 'unknown'; prevouts?: OfferPrevouts } = {},
+  opts: { status?: 'spent' | 'unspent' | 'unknown'; prevouts?: OfferPrevouts; txIo?: Record<string, TxIo | 'unknown' | 'not-found'> } = {},
 ) {
   const status = opts.status ?? 'unspent';
   const prevouts = opts.prevouts ?? DEFAULT_OFFER.prevouts;
+  const txIo = opts.txIo ?? {};
   return {
+    // A funding tx not named in `txIo` reads as confirmed.
+    getTxIo: jest.fn().mockImplementation((txid: string) => Promise.resolve(txIo[txid] ?? confirmedTx(txid))),
     getOutpointStatus: jest.fn().mockResolvedValue(status),
     isOutpointSpent: jest.fn().mockResolvedValue(status === 'spent'),
     getPrevout: jest.fn().mockImplementation((txid: string, vout: number) =>
@@ -425,8 +439,52 @@ describe('BidsService.create — happy path + upsert', () => {
     });
     expect(result.psbtBase64).toBe(VALID_PSBT);
     expect(result.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ psbtBase64: VALID_PSBT, bidSats: BID_SATS }));
+    expect(drizzle.db.values).toHaveBeenCalledWith(
+      expect.objectContaining({ psbtBase64: VALID_PSBT, bidSats: BID_SATS, unconfirmedFunding: null }),
+    );
     expect(drizzle.db.onDuplicateKeyUpdate).toHaveBeenCalled();
+  });
+
+  it('records each unconfirmed funding tx once with the outpoints it spends, on insert and on re-bid', async () => {
+    // Three buyer inputs: two from one unconfirmed tx, one from a confirmed tx.
+    const UNCONF = testFundingTxid(0xaa);
+    const CONF = testFundingTxid(0xbb);
+    const offer = buildSignedTestBuyOffer({
+      sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
+      priceSats: BID_SATS,
+      buyerFunding: [
+        { txid: UNCONF, vout: 0, value: 30_000 },
+        { txid: UNCONF, vout: 1, value: 30_000 },
+        { txid: CONF, vout: 2, value: 40_000 },
+      ],
+    });
+    const parents = [{ txid: 'e5'.repeat(32), vout: 4 }, { txid: 'e6'.repeat(32), vout: 0 }];
+    const electrs = createElectrsMock({ prevouts: offer.prevouts, txIo: { [UNCONF]: unconfirmedTx(UNCONF, parents) } });
+    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow()]) });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, electrs as never);
+
+    await service.create(validDto({ psbtBase64: offer.base64 }));
+
+    const expected = [{ txid: UNCONF, parents }];
+    expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ unconfirmedFunding: expected }));
+    const update = drizzle.db.onDuplicateKeyUpdate.mock.calls[0][0] as { set: { unconfirmedFunding: unknown } };
+    expect(update.set.unconfirmedFunding).toEqual(expected);
+    // One read per distinct funding tx; the seller's cat input is not read.
+    expect(electrs.getTxIo.mock.calls).toEqual([[UNCONF], [CONF]]);
+  });
+
+  it('accepts the bid and records nothing for a funding tx electrs cannot read at that moment', async () => {
+    const offer = buildSignedTestBuyOffer({
+      sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
+      priceSats: BID_SATS,
+      buyerFunding: [{ txid: testFundingTxid(0xaa), vout: 1, value: 60_000 }],
+    });
+    const electrs = createElectrsMock({ prevouts: offer.prevouts, txIo: { [testFundingTxid(0xaa)]: 'unknown' } });
+    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow()]) });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, electrs as never);
+
+    await expect(service.create(validDto({ psbtBase64: offer.base64 }))).resolves.toMatchObject({ bidSats: BID_SATS });
+    expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ unconfirmedFunding: null }));
   });
 
   it('archives the bid a re-bid replaces as `superseded`, opened at its createdAt, and opens the new version now', async () => {

@@ -13,7 +13,7 @@ import {
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { throwCatNotFound, throwOrdLookupFailed } from '../shared/marketplace-errors';
 import { paginationOffset } from '../shared/pagination';
-import { bids } from '../shared/drizzle/schema/bids';
+import { bids, UnconfirmedFunding } from '../shared/drizzle/schema/bids';
 import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
 import {
   CANCELLED,
@@ -246,6 +246,15 @@ export class BidsService {
       //             input is truly bad.
     }
 
+    // (6d) Record every buyer funding tx that is still unconfirmed, with the
+    //      outpoints it spends. A bid with unconfirmed funding is accepted
+    //      like any other; this record is what lets the archiver close it
+    //      once a replacement of that funding tx confirms (`funding-replaced`),
+    //      because the replaced tx itself is then gone from the index. A read
+    //      that fails here records nothing for that tx: the bid is still
+    //      valid, it only keeps the archiver from seeing a later replacement.
+    const unconfirmedFunding = await this.readUnconfirmedFunding(tx);
+
     // (7) Ord cats-bundle check.
     let liveCats: number[] | null;
     try {
@@ -300,6 +309,7 @@ export class BidsService {
           buyerPaymentAddress: dto.buyerPaymentAddress,
           sellerPaymentAddress: dto.sellerPaymentAddress,
           psbtBase64: dto.psbtBase64,
+          unconfirmedFunding,
         })
         .onDuplicateKeyUpdate({
           set: {
@@ -309,6 +319,7 @@ export class BidsService {
             buyerPaymentAddress: dto.buyerPaymentAddress,
             sellerPaymentAddress: dto.sellerPaymentAddress,
             psbtBase64: dto.psbtBase64,
+            unconfirmedFunding,
             // A re-bid opens a new version of the bid; `createdAt` is when
             // this version entered the book (the replaced one is archived
             // with its own opening time).
@@ -422,6 +433,29 @@ export class BidsService {
       ),
       CANCELLED,
     );
+  }
+
+  /**
+   * The distinct buyer funding txs (inputs 1..N) that electrs reports
+   * unconfirmed, each with the outpoints it spends, or null when there is
+   * none. A tx electrs cannot read this moment is left out.
+   */
+  private async readUnconfirmedFunding(tx: btc.Transaction): Promise<UnconfirmedFunding[] | null> {
+    const found: UnconfirmedFunding[] = [];
+    const seen = new Set<string>();
+    for (let i = 1; i < tx.inputsLength; i++) {
+      const op = this.inputOutpoint(tx, i);
+      if (!op || seen.has(op.txid)) continue;
+      seen.add(op.txid);
+      const io = await this.electrsClient.getTxIo(op.txid);
+      if (io === 'unknown' || io === 'not-found') {
+        this.logger.warn(`bid funding tx ${op.txid} unreadable, its replacement cannot be tracked`);
+        continue;
+      }
+      if (io.confirmation !== null) continue;
+      found.push({ txid: op.txid, parents: io.vin.map((v) => ({ txid: v.txid, vout: v.vout })) });
+    }
+    return found.length > 0 ? found : null;
   }
 
   /**

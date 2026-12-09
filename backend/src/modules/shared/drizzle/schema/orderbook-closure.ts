@@ -15,6 +15,10 @@ import { bigint, datetime, int, varchar } from 'drizzle-orm/mysql-core';
  *   than the buyer signed for.
  * - `funding-spent` (bids): a buyer funding input was spent elsewhere, so the
  *   PSBT can no longer be broadcast.
+ * - `funding-replaced` (bids): a buyer funding tx that was unconfirmed at bid
+ *   time can never confirm, because another tx spending one of its inputs
+ *   has confirmed (an RBF replacement, or the buyer spent those coins
+ *   elsewhere). The funding outpoint the PSBT names will never exist.
  * - `invalid-psbt` (bids): the stored PSBT no longer parses.
  * - `cancelled`: the seller or buyer withdrew the row.
  * - `superseded`: the same seller or buyer re-posted on the same key; the new
@@ -27,6 +31,7 @@ export const ORDERBOOK_CLOSE_REASONS = [
   'spent',
   'cats-drift',
   'funding-spent',
+  'funding-replaced',
   'invalid-psbt',
   'cancelled',
   'superseded',

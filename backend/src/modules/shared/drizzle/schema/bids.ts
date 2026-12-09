@@ -15,6 +15,19 @@ import { jsonColumn } from './json-column';
 const jsonNumberArray = jsonColumn<number[]>();
 
 /**
+ * A buyer funding tx that was unconfirmed when the bid was posted, with the
+ * outpoints it spends. If another tx spends one of those outpoints and
+ * confirms, this funding tx can never confirm, and the bid can never be
+ * accepted (`funding-replaced`).
+ */
+export interface UnconfirmedFunding {
+  txid: string;
+  parents: { txid: string; vout: number }[];
+}
+
+const jsonUnconfirmedFunding = jsonColumn<UnconfirmedFunding[]>();
+
+/**
  * The columns of a bid between its id and `created_at`, shared by `bids` and
  * `bids_archive` so an archived row keeps exactly the shape it had in the
  * open book.
@@ -61,6 +74,14 @@ export function bidColumns() {
     // varchar) — a multi-input buyer PSBT with witness data can
     // exceed 4 KB.
     psbtBase64: text('psbt_base64').notNull(),
+
+    // The buyer funding txs that were unconfirmed at bid time, each with the
+    // outpoints it spends. Recorded at POST because a funding tx that is
+    // replaced (RBF) or dropped is no longer readable from the index; the
+    // archiver then sees the replacement through these parent outpoints.
+    // Null for a bid whose funding was all confirmed, and for bids posted
+    // before the column existed.
+    unconfirmedFunding: jsonUnconfirmedFunding('unconfirmed_funding'),
   };
 }
 
@@ -83,9 +104,10 @@ export function bidColumns() {
  * same buyer for the uniqueness gate.
  *
  * Archiver (X.3): moves rows to `bids_archive` when the seller's cat
- * UTXO has moved (PSBT input 0 stale) OR the buyer's funding UTXOs
- * have been spent elsewhere (PSBT inputs 1..N stale), each once the
- * spend has two confirmations. The move is guarded by id and the PSBT
+ * UTXO has moved (PSBT input 0 stale), the buyer's funding UTXOs
+ * have been spent elsewhere (PSBT inputs 1..N stale), or an
+ * unconfirmed funding tx was replaced, each once the deciding spend
+ * has two confirmations. The move is guarded by id and the PSBT
  * it read, the same pattern as the listings archiver (a freshly
  * upserted row stays open).
  */

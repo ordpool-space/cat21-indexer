@@ -8,7 +8,8 @@
  *         BidsService.archiveIfUnchanged / unconfirmedSettleTxids / recordSettleBlock -> jest.fn() (a sibling module)
  * Proves: a bid is archived when the seller's cat left the outpoint (`sold` with price and block when the spend is
  *         this PSBT, `spent` otherwise, `cats-drift` for a changed bundle) or the buyer's funding input is spent
- *         (`funding-spent`), each only once the spend has two confirmations; it stays open on a shallower or
+ *         (`funding-spent`), or a funding tx recorded unconfirmed was replaced (`funding-replaced`), each only once
+ *         the deciding spend has two confirmations; it stays open on a shallower or
  *         unconfirmed spend, an unknown funding tx, an unknown tip, an ord or electrs failure, and archive runs
  *         batch without re-entering
  */
@@ -42,6 +43,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   buyerPaymentAddress: 'bc1q-pay',
   sellerPaymentAddress: 'bc1q-seller-pay',
   psbtBase64: rowPsbt,
+  unconfirmedFunding: null,
   createdAt: new Date(),
   ...over,
 });
@@ -112,6 +114,22 @@ const FUNDING_SPENDS: Record<'spent' | 'spent-1conf' | 'spent-mempool', TxIo> = 
 };
 
 /**
+ * A tx spending a parent of a recorded unconfirmed funding tx, by depth: two
+ * confirmations, one, or in the mempool. `getTxIo` answers them by txid.
+ */
+const REPLACEMENTS: Record<'deep' | 'shallow' | 'mempool', TxIo> = {
+  deep: { txid: 'f1'.repeat(32), vin: [], vout: [], confirmation: { blockHeight: TIP - 1, blockTime: 1_795_001_000 } },
+  shallow: { txid: 'f2'.repeat(32), vin: [], vout: [], confirmation: { blockHeight: TIP, blockTime: 1_795_001_600 } },
+  mempool: { txid: 'f3'.repeat(32), vin: [], vout: [], confirmation: null },
+};
+
+/** The funding tx `FUND_TXID_LIVE` recorded unconfirmed at bid time, spending these two parents. */
+const PARENT_A = { txid: 'a1'.repeat(32), vout: 0 };
+const PARENT_B = { txid: 'a2'.repeat(32), vout: 3 };
+const UNCONFIRMED_FUNDING = [{ txid: FUND_TXID_LIVE, parents: [PARENT_A, PARENT_B] }];
+const key = (p: { txid: string; vout: number }) => `${p.txid}:${p.vout}`;
+
+/**
  * Electrs mock. Buyer funding outpoints (`FUND_TXID_*`) answer from `status`,
  * default 'unspent'; every other outpoint is the cat UTXO, which `catSpend`
  * answers (`getSpendingTx` + `getTxIo`), by default a foreign move with two
@@ -121,11 +139,14 @@ function createElectrsMock(
   status: Record<string, FundingStatus> = {},
   catSpend: { spending: unknown; io?: TxIo | 'unknown' } = { spending: { spent: true, txid: SETTLE_TXID }, io: foreignMove() },
   tip: number | 'unknown' = TIP,
+  parentSpends: Record<string, { spent: true; txid: string } | { spent: false } | 'unknown'> = {},
 ) {
   const isFunding = (txid: string) => txid === FUND_TXID_LIVE || txid === FUND_TXID_SPENT;
   return {
     getTipHeight: jest.fn().mockResolvedValue(tip),
-    getSpendingTx: jest.fn().mockImplementation((txid: string, _vout: number) => {
+    getSpendingTx: jest.fn().mockImplementation((txid: string, vout: number) => {
+      const parent = parentSpends[`${txid}:${vout}`];
+      if (parent !== undefined) return Promise.resolve(parent);
       if (!isFunding(txid)) return Promise.resolve(catSpend.spending);
       const s = status[txid] ?? 'unspent';
       if (s === 'unknown') return Promise.resolve('unknown');
@@ -133,7 +154,7 @@ function createElectrsMock(
       return Promise.resolve({ spent: true, txid: FUNDING_SPENDS[s].txid });
     }),
     getTxIo: jest.fn().mockImplementation((txid: string) => {
-      const funding = Object.values(FUNDING_SPENDS).find((io) => io.txid === txid);
+      const funding = [...Object.values(FUNDING_SPENDS), ...Object.values(REPLACEMENTS)].find((io) => io.txid === txid);
       return Promise.resolve(funding ?? catSpend.io);
     }),
   };
@@ -403,6 +424,83 @@ describe('BidsArchiver.runArchive — buyer-side (funding UTXO liveness)', () =>
     await archiver.runArchive();
     // Mutation check: closing on an 'unknown' outspend would close every bid
     // on a transient outage; this then reds.
+    expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('BidsArchiver.runArchive — replaced funding (unconfirmed at bid time)', () => {
+
+  beforeEach(() => {
+    stubPsbt([FUND_TXID_LIVE]);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const ord = () => ({ getCatsAtOutput: jest.fn().mockResolvedValue([42]) });
+
+  it('archives as `funding-replaced` once another tx spending a funding parent has two confirmations', async () => {
+    // FUND_TXID_LIVE was replaced: the index no longer knows it (its outpoint
+    // reads 'unknown'), and PARENT_B is spent by the replacement two blocks deep.
+    const electrs = createElectrsMock({ [FUND_TXID_LIVE]: 'unknown' }, undefined, TIP, {
+      [key(PARENT_A)]: { spent: false },
+      [key(PARENT_B)]: { spent: true, txid: REPLACEMENTS.deep.txid },
+    });
+    const bidsSvc = createBidsSvc();
+    const archiver = new BidsArchiver(drizzleWithRows([row({ unconfirmedFunding: UNCONFIRMED_FUNDING })]) as never, ord() as never, electrs as never, bidsSvc as never);
+    await archiver.runArchive();
+    expect(bidsSvc.archiveIfUnchanged).toHaveBeenCalledWith('uuid-x', rowPsbt, {
+      reason: 'funding-replaced',
+      settleTxid: null,
+      saleSats: null,
+      settleBlock: null,
+    });
+  });
+
+  it('keeps the bid while the replacement is one block deep or in the mempool', async () => {
+    for (const replacement of [REPLACEMENTS.shallow, REPLACEMENTS.mempool]) {
+      const electrs = createElectrsMock({ [FUND_TXID_LIVE]: 'unknown' }, undefined, TIP, {
+        [key(PARENT_A)]: { spent: true, txid: replacement.txid },
+        [key(PARENT_B)]: { spent: false },
+      });
+      const bidsSvc = createBidsSvc();
+      const archiver = new BidsArchiver(drizzleWithRows([row({ unconfirmedFunding: UNCONFIRMED_FUNDING })]) as never, ord() as never, electrs as never, bidsSvc as never);
+      await archiver.runArchive();
+      expect([replacement.txid, bidsSvc.archiveIfUnchanged.mock.calls.length]).toEqual([replacement.txid, 0]);
+    }
+  });
+
+  it('keeps the bid when the parents are spent by the funding tx itself (it confirmed, or is still pending)', async () => {
+    const electrs = createElectrsMock({}, undefined, TIP, {
+      [key(PARENT_A)]: { spent: true, txid: FUND_TXID_LIVE },
+      [key(PARENT_B)]: { spent: true, txid: FUND_TXID_LIVE },
+    });
+    const bidsSvc = createBidsSvc();
+    const archiver = new BidsArchiver(drizzleWithRows([row({ unconfirmedFunding: UNCONFIRMED_FUNDING })]) as never, ord() as never, electrs as never, bidsSvc as never);
+    await archiver.runArchive();
+    expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
+    // Both parents were read; the funding tx's own spend of them is never read as a replacement.
+    expect(electrs.getTxIo).not.toHaveBeenCalled();
+  });
+
+  it('keeps the bid when a parent outspend cannot be read', async () => {
+    const electrs = createElectrsMock({ [FUND_TXID_LIVE]: 'unknown' }, undefined, TIP, {
+      [key(PARENT_A)]: 'unknown',
+      [key(PARENT_B)]: 'unknown',
+    });
+    const bidsSvc = createBidsSvc();
+    const archiver = new BidsArchiver(drizzleWithRows([row({ unconfirmedFunding: UNCONFIRMED_FUNDING })]) as never, ord() as never, electrs as never, bidsSvc as never);
+    await archiver.runArchive();
+    expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
+  });
+
+  it('reads no parent for a bid without recorded unconfirmed funding', async () => {
+    const electrs = createElectrsMock();
+    const bidsSvc = createBidsSvc();
+    const archiver = new BidsArchiver(drizzleWithRows([row({ unconfirmedFunding: null })]) as never, ord() as never, electrs as never, bidsSvc as never);
+    await archiver.runArchive();
+    expect(spendLookups(electrs)).toEqual([[FUND_TXID_LIVE, 0]]);
     expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
   });
 });

@@ -113,6 +113,13 @@
       "when": 1796774400000,
       "tag": "0015_mint_value_and_nullable_sat",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1796834287080,
+      "tag": "0016_bids_unconfirmed_funding",
+      "breakpoints": true
     }
   ]
 }
