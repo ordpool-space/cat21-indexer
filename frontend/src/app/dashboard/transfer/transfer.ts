@@ -37,6 +37,7 @@ import { rescanFundingCoin } from '../../shared/rescan-funding-coin';
 import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { CatUtxoLookupService, MyCatHolding } from '../../shared/cat-utxo-lookup.service';
 import { rxResourceFixed } from '../../shared/rx-resource-fixed';
+import { CatSatAssets } from '../../shared/cat-sat-assets/cat-sat-assets';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow, transactionRows } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
@@ -47,7 +48,7 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
+  imports: [CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -85,6 +86,9 @@ export class Transfer {
   };
 
   private snap = signal<TransferSnapshot>(this.orch.getSnapshot());
+
+  /** Everything on the cat's sat; the SDK lets it move as one (CatSatAssets). */
+  readonly catUtxoContent = computed(() => this.snap().catUtxoContent);
 
   readonly txLinkBase = 'https://ordpool.space/tx/';
 

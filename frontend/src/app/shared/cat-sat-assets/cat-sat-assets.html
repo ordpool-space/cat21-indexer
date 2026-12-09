@@ -1,0 +1,16 @@
+@if (show()) {
+  <div class="c21-reason" [attr.data-testid]="testidPrefix() + '-sat-assets'">
+    <p>{{ lead() }}</p>
+    <ul>
+      @for (a of links(); track a.key) {
+        <li [attr.data-testid]="testidPrefix() + '-sat-asset-' + a.kind">
+          @if (a.route; as route) {
+            <a [routerLink]="route">{{ a.label }}</a>
+          } @else if (a.href; as href) {
+            <a [href]="href" target="_blank" rel="noopener">{{ a.label }}</a>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+}

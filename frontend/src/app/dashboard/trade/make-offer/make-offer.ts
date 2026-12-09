@@ -28,6 +28,7 @@ import {
   estimateMakeOfferBeforeConnect,
 } from 'ordpool-sdk';
 
+import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
@@ -61,7 +62,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-make-offer',
   templateUrl: './make-offer.html',
-  imports: [RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
+  imports: [CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MakeOffer {
@@ -103,6 +104,9 @@ export class MakeOffer {
   };
 
   private snap = signal<CreateOfferSnapshot>(this.orch.getSnapshot());
+
+  /** Everything on the cat's sat; the SDK lets it move as one (CatSatAssets). */
+  readonly catUtxoContent = computed(() => this.snap().catUtxoContent);
 
   // ---------- Deep-link prefill (via router withComponentInputBinding) ----------
   //

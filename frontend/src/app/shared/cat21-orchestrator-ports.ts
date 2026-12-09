@@ -2,6 +2,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   Cat21Service,
   Cat21SdkConfig,
+  CatUtxoContentPort,
   ContentScanPort,
   FundingTopologySetting,
   Network,
@@ -23,6 +24,11 @@ import {
  *                    `has-assets`. Fail-closed: for an unknown / still-scanning
  *                    coin `classify` rejects, so the coin is bucketed `failed`
  *                    and never read as "nothing on the coin".
+ *  - `catUtxoContent` -> the same scanner's `inspectCatUtxo`: what sits on the
+ *                    cat UTXO a transfer or an offer moves. The SDK decides
+ *                    from it whether the UTXO may move (everything on the
+ *                    cat's sat moves as one; another sat, runes or unknown
+ *                    content is refused) and names every asset either way.
  *  - `broadcast`  -> `Cat21Service.postTransaction` (resolves to the txid)
  *  - `network`    -> the app's configured Bitcoin network
  *  - `fundingTopology` -> `'derive'` opts a flow into the asset-to-miner
@@ -44,6 +50,7 @@ import {
 export interface Cat21OrchestratorPorts {
   getUtxos(paymentAddress: string): Promise<TxnOutput[]>;
   scan: ContentScanPort;
+  catUtxoContent: CatUtxoContentPort;
   broadcast(signedTxHex: string): Promise<string>;
   network: Network;
   fundingTopology?: FundingTopologySetting;
@@ -69,9 +76,14 @@ export function cat21OrchestratorPorts(
     // `UtxoContentScanner.autoScan`'s 50 000-sat cap would then leave a larger
     // asset coin showing "not scanned" in the picker while the SDK has already
     // classified it. A caller without a scanner (a test) gets a fresh one.
-    scan: scanner ?? new UtxoContentScanner(config),
+    ...withScanner(scanner ?? new UtxoContentScanner(config)),
     broadcast: (signedTxHex) => firstValueFrom(cat21.postTransaction(signedTxHex)),
     network,
     ...(fundingTopology ? { fundingTopology } : {}),
   };
+}
+
+/** One scanner instance serves both the funding scan and the cat UTXO read. */
+function withScanner(scanner: UtxoContentScanner): Pick<Cat21OrchestratorPorts, 'scan' | 'catUtxoContent'> {
+  return { scan: scanner, catUtxoContent: scanner };
 }

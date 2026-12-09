@@ -1,0 +1,341 @@
+/**
+ * @test-kind e2e
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT),
+ *         ord-stock (E2E_ORD_STOCK_HOST_PORT), cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from
+ *         cat21-ord), cat21-wallet (.crx)
+ * Faked:  /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real
+ *         electrs. No /output mock: the cat UTXO read hits both real ords.
+ * Proves: a sat that carries more than one asset (a cat and its bonus cat; a cat and an ord inscription)
+ *         moves as one through transfer, make-offer and accept on cat21.space. Before the click, the page
+ *         names every asset on the sat, each linked, at 1280 and 390 px; after it, the receiver holds all
+ *         of them, read from cat21-ord and stock ord. A cat UTXO with an inscription on ANOTHER sat is
+ *         refused, and the refusal names both assets before anything is signed.
+ *
+ * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-04 and SEND-02, ord's `offer
+ * accept` as changed by hans-crypto/ord#5): the only spec that drives this shape through our own
+ * pages and a real wallet. The unit specs fake the cat UTXO read and cannot see a page that hides the
+ * list or a port wired to the wrong index. Do not delete it as redundant with cat-sat-assets.spec.
+ *
+ * The fixtures are built on the chain the way our own architecture builds them
+ * (lib/sat-unit-fixtures.ts): a lockTime-21 transfer mints a bonus cat onto the moved cat's sat, a
+ * lockTime-21 inscribe puts a cat onto the inscription's sat.
+ */
+/* eslint-disable no-console */
+import { test, expect, BrowserContext, Page, Locator } from '@playwright/test';
+import * as path from 'node:path';
+import * as fs from 'node:fs';
+import { hex } from '@scure/base';
+
+import {
+  approveCat21WalletConnectPopup,
+  approveCat21WalletSignPopup,
+  closeCat21WalletPage,
+  fundCommonSats,
+  getTx,
+  installCat21WalletOrdRoutes,
+  installContextErrorGuard,
+  installLeatherOfflineRoutes,
+  launchWalletContext,
+  mineBlocks,
+  onboardCat21Wallet,
+  regtestServiceUrls,
+  regtestWallet,
+  rpc,
+  waitForElectrsSync,
+  waitForOrdStockSync,
+  waitForOrdSync,
+  waitForTxConfirmed,
+} from 'ordpool-sdk/e2e';
+import { buildCat21BuyOfferPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
+
+import { readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-fixtures';
+
+const FRONTEND_URL = regtestServiceUrls().app;
+const BACKEND_URL = regtestServiceUrls().appBackend;
+
+const SDK_E2E_DIR = path.resolve(__dirname, '../../node_modules/ordpool-sdk/e2e');
+const EXT_PATH = process.env.CAT21WALLET_EXT_PATH ?? path.join(SDK_E2E_DIR, 'extensions/cat21wallet');
+const RESULTS_DIR = path.resolve(__dirname, '../../test-results');
+
+const DESKTOP = { width: 1280, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+let context: BrowserContext;
+let browserErrorGuard: ReturnType<typeof installContextErrorGuard>;
+let wallet: { paymentAddress: string; ordinalsAddress: string };
+
+test.describe.configure({ mode: 'serial' });
+
+async function shot(p: Page, name: string): Promise<void> {
+  await p.screenshot({ path: path.resolve(RESULTS_DIR, `sat-unit-${name}.png`), fullPage: true });
+}
+
+const bitcoindAddress = (type: 'bech32' | 'bech32m'): string =>
+  rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', type).trim();
+
+async function confirmed(txid: string): Promise<void> {
+  const tip = mineBlocks(1);
+  await waitForElectrsSync(tip);
+  await waitForTxConfirmed(txid);
+  await waitForOrdSync(tip);
+  await waitForOrdStockSync(tip);
+}
+
+/** Connect cat21-wallet via the mint page and read both of its addresses. */
+async function connectAndReadAddresses(page: Page): Promise<{ paymentAddress: string; ordinalsAddress: string }> {
+  await page.goto(`${FRONTEND_URL}/dashboard/mint`, { waitUntil: 'domcontentloaded' });
+  const connectedBtn = page.getByTestId('wallet-connected-btn');
+  await expect(connectedBtn.or(page.getByTestId('mint-cta'))).toBeVisible();
+  if (!(await connectedBtn.isVisible())) {
+    const knownBefore = new Set(context.pages());
+    await page.getByTestId('wallet-connect-btn').first().click();
+    const picker = page.getByTestId('wallet-pick-cat21wallet').first();
+    await expect(picker).toBeVisible();
+    await picker.click();
+    await approveCat21WalletConnectPopup(context, knownBefore);
+    await expect(connectedBtn).toBeVisible();
+  }
+  await connectedBtn.click();
+  const payEl = page.getByTestId('wallet-payment-address-full');
+  await expect(payEl).toHaveText(/^bcrt1q/);
+  const ordEl = page.getByTestId('wallet-ordinals-address-full');
+  await expect(ordEl).toHaveText(/^bcrt1p/);
+  const result = { paymentAddress: (await payEl.textContent())!.trim(), ordinalsAddress: (await ordEl.textContent())!.trim() };
+  await connectedBtn.click();
+  return result;
+}
+
+/**
+ * Before the click: the page shows the list of everything on the sat, or its
+ * error line. A refusal (the SDK's `cat-utxo-refused` sentence) fails here
+ * with its own text as the cause. Every asset is named and linked; no link
+ * points at a sat page; the list is visible at 1280 and at 390.
+ */
+async function expectSatAssetsBeforeClick(page: Page, prefix: string, unit: SatUnit, name: string): Promise<void> {
+  const list = page.getByTestId(`${prefix}-sat-assets`);
+  const error = page.getByTestId(`${prefix}-error`);
+  await expect(list.or(error)).toBeVisible();
+  if (await error.isVisible()) {
+    throw new Error(`${prefix}: the page refused the sat instead of naming it: ${await error.innerText()}`);
+  }
+  for (const n of unit.catNumbers) {
+    await expect(list.getByRole('link', { name: `Cat #${n}`, exact: true })).toHaveAttribute('href', `/cat/${n}`);
+  }
+  for (const id of unit.inscriptionIds) {
+    await expect(list.getByRole('link', { name: `inscription ${id}`, exact: true })).toHaveAttribute('href', new RegExp(`artifact=${id}$`));
+  }
+  await expect(page.locator('a[href*="/sat/null"]')).toHaveCount(0);
+  for (const [label, size] of [['1280', DESKTOP], ['390', PHONE]] as const) {
+    await page.setViewportSize(size);
+    await list.scrollIntoViewIfNeeded();
+    await expect(list).toBeInViewport();
+    await shot(page, `${name}-before-click-${label}`);
+  }
+  await page.setViewportSize(DESKTOP);
+}
+
+/** The txid in a success card's explorer link. */
+async function successTxid(card: Locator): Promise<string> {
+  await expect(card).toBeVisible();
+  const href = await card.locator('a').first().getAttribute('href');
+  const match = href?.match(/\/tx\/([0-9a-f]{64})/);
+  if (!match) throw new Error(`no txid in the success link ${href}`);
+  return match[1];
+}
+
+/** Output 0 of `txid` pays `address` and carries every asset of `unit` (and possibly a new bonus cat). */
+async function expectUnitAt(txid: string, unit: SatUnit, address: string): Promise<SatUnit> {
+  await confirmed(txid);
+  const tx = await getTx(txid);
+  expect(tx.vout[0].scriptpubkey_address).toBe(address);
+  const after = await readSatUnit(txid, 0, tx.vout[0].value);
+  for (const n of unit.catNumbers) expect(after.catNumbers).toContain(n);
+  expect(after.inscriptionIds).toEqual(expect.arrayContaining(unit.inscriptionIds));
+  expect(after.satpoints).toEqual([`${txid}:0:0`]);
+  return after;
+}
+
+async function waitForBackendCat(catNumber: number): Promise<void> {
+  await expect.poll(
+    async () => (await fetch(`${BACKEND_URL}/api/cat/${catNumber}`)).status,
+    { message: `backend never served /api/cat/${catNumber}` },
+  ).toBe(200);
+}
+
+test.beforeAll(async () => {
+  if (!fs.existsSync(path.join(EXT_PATH, 'manifest.json'))) {
+    throw new Error(`CAT-21 wallet extension not unpacked at ${EXT_PATH}.`);
+  }
+  context = await launchWalletContext({ wallet: 'cat21wallet', extensionPath: EXT_PATH });
+  await installLeatherOfflineRoutes(context);
+  await installCat21WalletOrdRoutes(context);
+  browserErrorGuard = installContextErrorGuard(context);
+
+  let [worker] = context.serviceWorkers();
+  if (!worker) worker = await context.waitForEvent('serviceworker');
+  const extensionId = worker.url().split('/')[2];
+  const primer = await context.newPage();
+  await onboardCat21Wallet(primer, extensionId);
+  await closeCat21WalletPage(primer);
+
+  const page = await context.newPage();
+  wallet = await connectAndReadAddresses(page);
+  await page.close();
+  // Clean funding for the transfers' fees and the offers' price.
+  await fundCommonSats(wallet.paymentAddress, 0.02);
+  browserErrorGuard.assertClean();
+});
+
+test.afterEach(() => {
+  browserErrorGuard.assertClean();
+});
+
+test.afterAll(async () => {
+  await context?.close();
+});
+
+const KINDS: Array<[SatUnitKind, string]> = [
+  ['bonus-cat', 'a cat and its bonus cat'],
+  ['inscription', 'a cat and an ord inscription'],
+];
+
+for (const [kind, what] of KINDS) {
+  test(`transfer moves a sat with ${what} as one`, async () => {
+    const unit = await seedSatUnit(kind, wallet.ordinalsAddress);
+    console.log(`[transfer:${kind}] unit ${JSON.stringify(unit)}`);
+    const recipient = bitcoindAddress('bech32m');
+
+    const page = await context.newPage();
+    await page.setViewportSize(DESKTOP);
+    const url = new URL(`${FRONTEND_URL}/dashboard/transfer`);
+    url.searchParams.set('catTxid', unit.txid);
+    url.searchParams.set('catVout', String(unit.vout));
+    await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('transfer-recipient-input').fill(recipient);
+
+    await expectSatAssetsBeforeClick(page, 'transfer', unit, `transfer-${kind}`);
+
+    const cta = page.getByTestId('transfer-cta');
+    await expect(cta).toBeEnabled();
+    const knownBefore = new Set(context.pages());
+    await cta.click();
+    await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
+    const txid = await successTxid(page.getByTestId('transfer-success'));
+
+    const after = await expectUnitAt(txid, unit, recipient);
+    console.log(`[transfer:${kind}] at the recipient: ${JSON.stringify(after)}`);
+    await page.close();
+  });
+
+  test(`make-offer buys a sat with ${what} as one`, async () => {
+    const seller = bitcoindAddress('bech32m');
+    const sellerPayment = bitcoindAddress('bech32');
+    const unit = await seedSatUnit(kind, seller);
+    console.log(`[make-offer:${kind}] unit ${JSON.stringify(unit)}`);
+    await waitForBackendCat(unit.catNumbers[0]);
+
+    const page = await context.newPage();
+    await page.setViewportSize(DESKTOP);
+    await page.goto(`${FRONTEND_URL}/dashboard/trade/make`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('make-offer-cat-number-input').fill(String(unit.catNumbers[0]));
+    await page.getByTestId('make-offer-lookup-cta').click();
+    await expect(page.getByTestId('make-offer-resolved')).toBeVisible();
+    await page.getByTestId('make-offer-seller-payment-input').fill(sellerPayment);
+    await page.getByTestId('make-offer-price-input').fill('1000');
+
+    await expectSatAssetsBeforeClick(page, 'make-offer', unit, `make-offer-${kind}`);
+
+    const cta = page.getByTestId('make-offer-cta');
+    await expect(cta).toBeEnabled();
+    const knownBefore = new Set(context.pages());
+    await cta.click();
+    await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
+    await expect(page.getByTestId('make-offer-success')).toBeVisible();
+    await page.getByTestId('make-offer-raw-offer-summary').click();
+    const offer = (await page.getByTestId('make-offer-artifact-textarea').inputValue()).trim();
+
+    // The seller (bitcoind) signs its cat input and broadcasts.
+    const processed = JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${offer}`, 'sign=true', 'finalize=true')) as { psbt: string; hex?: string };
+    const settleHex = processed.hex ?? (JSON.parse(rpc('finalizepsbt', processed.psbt)) as { hex: string }).hex;
+    const settleTxid = rpc('sendrawtransaction', settleHex).trim();
+
+    const after = await expectUnitAt(settleTxid, unit, wallet.ordinalsAddress);
+    console.log(`[make-offer:${kind}] at the buyer: ${JSON.stringify(after)}`);
+    await page.close();
+  });
+
+  test(`accept sells a sat with ${what} as one`, async () => {
+    const unit = await seedSatUnit(kind, wallet.ordinalsAddress);
+    console.log(`[accept:${kind}] unit ${JSON.stringify(unit)}`);
+
+    // The buyer (bitcoind) funds and signs an offer for the wallet's sat.
+    const buyerPayment = bitcoindAddress('bech32');
+    const buyerReceive = bitcoindAddress('bech32m');
+    const buyerChange = bitcoindAddress('bech32');
+    const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', buyerPayment, '0.001').trim();
+    await confirmed(fundTxid);
+    const fundTx = await getTx(fundTxid);
+    const fundVout = fundTx.vout.findIndex((o) => o.scriptpubkey_address === buyerPayment);
+    const unitTx = await getTx(unit.txid);
+    const built = buildCat21BuyOfferPsbt({
+      network: Network.Regtest,
+      // bitcoind's wallet signs the buyer side; the offer's input sequence is the
+      // same for every wallet type, so the type names no particular wallet here.
+      walletType: KnownOrdinalWalletType.cat21wallet,
+      sellerInput: { txid: unit.txid, vout: unit.vout, value: unit.value, scriptPubKey: hex.decode(unitTx.vout[unit.vout].scriptpubkey) },
+      buyerInputs: [{ txid: fundTxid, vout: fundVout, value: fundTx.vout[fundVout].value, scriptPubKey: hex.decode(fundTx.vout[fundVout].scriptpubkey) }],
+      destinations: { buyerReceiveAddress: buyerReceive, sellerPaymentAddress: wallet.paymentAddress, buyerChangeAddress: buyerChange },
+      priceSats: 21_000,
+      feeSats: 2_000,
+    });
+    const signedOffer = (JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false')) as { psbt: string }).psbt;
+
+    const page = await context.newPage();
+    await page.setViewportSize(DESKTOP);
+    const url = new URL(`${FRONTEND_URL}/dashboard/trade/accept`);
+    url.searchParams.set('offer', signedOffer);
+    url.searchParams.set('catTxid', unit.txid);
+    url.searchParams.set('catVout', String(unit.vout));
+    await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+
+    await expectSatAssetsBeforeClick(page, 'accept-offer', unit, `accept-${kind}`);
+
+    const cta = page.getByTestId('accept-offer-sign-cta');
+    await expect(cta).toBeEnabled();
+    const knownBefore = new Set(context.pages());
+    await cta.click();
+    await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
+    const txid = await successTxid(page.getByTestId('accept-offer-success'));
+
+    const after = await expectUnitAt(txid, unit, buyerReceive);
+    console.log(`[accept:${kind}] at the buyer: ${JSON.stringify(after)}`);
+    await page.close();
+  });
+}
+
+test('a cat UTXO with an inscription on another sat is refused, and the refusal names both', async () => {
+  const unit = await seedSatUnit('other-sat', wallet.ordinalsAddress);
+  console.log(`[other-sat] unit ${JSON.stringify(unit)}`);
+
+  const page = await context.newPage();
+  await page.setViewportSize(DESKTOP);
+  const url = new URL(`${FRONTEND_URL}/dashboard/transfer`);
+  url.searchParams.set('catTxid', unit.txid);
+  url.searchParams.set('catVout', String(unit.vout));
+  await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('transfer-recipient-input').fill(bitcoindAddress('bech32m'));
+
+  const error = page.getByTestId('transfer-error');
+  await expect(error).toBeVisible();
+  await expect(error).toContainText(`Cat #${unit.catNumbers[0]}`);
+  await expect(error).toContainText(`inscription ${unit.inscriptionIds[0]}`);
+  await expect(page.getByTestId('transfer-cta')).toBeDisabled();
+  for (const [label, size] of [['1280', DESKTOP], ['390', PHONE]] as const) {
+    await page.setViewportSize(size);
+    await error.scrollIntoViewIfNeeded();
+    await expect(error).toBeInViewport();
+    await shot(page, `other-sat-refused-${label}`);
+  }
+  await page.close();
+});

@@ -14,9 +14,11 @@ import {
   formatSatAmount,
   parseAcceptOfferQueryParams,
   toPaymentAddress,
+  UtxoContentScanner,
   WalletService,
 } from 'ordpool-sdk';
 
+import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
 import { bitcoinNetwork } from '../../../shared/sdk-tokens';
 
 import { CatUtxoLookupService, MyCatHolding, findHoldingAtOutpoint } from '../../../shared/cat-utxo-lookup.service';
@@ -30,7 +32,7 @@ import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 @Component({
   selector: 'app-accept-offer',
   templateUrl: './accept-offer.html',
-  imports: [RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine],
+  imports: [CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptOffer implements OnInit {
@@ -42,8 +44,10 @@ export class AcceptOffer implements OnInit {
 
   /**
    * The framework-agnostic accept-offer orchestrator, CONSTRUCTED. Accept
-   * carries no funding (the buyer already funded the PSBT), so it needs only a
-   * broadcast port + network. `postTransaction` resolves to a txid, which we
+   * carries no funding (the buyer already funded the PSBT), so it needs a
+   * broadcast port, the network, and the shared scanner's cat UTXO read (the
+   * SDK refuses to sell a cat UTXO ord would not move and names what is on
+   * it). `postTransaction` resolves to a txid, which we
    * wrap into the port's `BroadcastOutcome` (offers are standard-size -> mempool).
    *
    * The `inject(..., { optional: true }) ??` prefix is the unit-test seam: in
@@ -58,10 +62,14 @@ export class AcceptOffer implements OnInit {
       return new Cat21AcceptOfferOrchestrator({
         broadcast: (hex) => firstValueFrom(cat21.postTransaction(hex)).then((txid) => ({ txid, channel: 'mempool' as const })),
         network,
+        catUtxoContent: inject(UtxoContentScanner),
       });
     })();
 
   private snap = signal<AcceptOfferSnapshot>(this.orch.getSnapshot());
+
+  /** Everything on the cat's sat; the SDK lets it move as one (CatSatAssets). */
+  readonly catUtxoContent = computed(() => this.snap().catUtxoContent);
 
   readonly txLinkBase = 'https://ordpool.space/tx/';
 
@@ -406,6 +414,8 @@ export function rejectionToHuman(reason: Cat21OfferRejectionReason, detail?: str
       return `The buyer hasn't signed one of their funding inputs. ${detail ?? ''}`.trim();
     case 'signature-invalid':
       return `A buyer signature in the offer doesn't verify against the coin it spends. ${detail ?? ''}`.trim();
+    case 'seller-input-signed':
+      return `The offer already carries a signature on your cat's input. An offer must leave that input for you to sign. ${detail ?? ''}`.trim();
     default: {
       // Compile-time exhaustiveness: a new Cat21OfferRejectionReason in the
       // SDK fails the build here instead of silently hitting a generic string.

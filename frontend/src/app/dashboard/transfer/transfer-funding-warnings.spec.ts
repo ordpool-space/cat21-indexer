@@ -54,6 +54,7 @@ import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
 import { FUNDING_TEST_CONFIG, FundingFetch, installFundingFetch } from '../../testing/funding-fetch.fixtures';
+import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
   TEST_ORDINALS_ADDRESS,
@@ -99,6 +100,8 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring }) {
   const orch = new Cat21TransferOrchestrator({
     ...cat21OrchestratorPorts(cat21, FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'),
     scan: ports[opts.scan ?? 'scanner'],
+    // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
+    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint) },
   });
   const wallets = new WalletServiceStub();
 

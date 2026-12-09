@@ -11,6 +11,7 @@
  *         own sentence, the URL prefills offer and cat outpoint, the wallet drives the expected cat and payout
  *         address, and accept signs input 0 and broadcasts
  */
+import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { jest, describe, it, expect, afterEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
@@ -24,6 +25,7 @@ import {
   CatOutpoint,
   Network,
   WalletService,
+  CatUtxoContent,
 } from 'ordpool-sdk';
 import {
   TEST_OFFER_BUYER_ORDINALS_ADDRESS,
@@ -95,10 +97,15 @@ afterEach(() => {
   provider = null;
 });
 
-async function setup(queryParams: Record<string, string> = {}) {
+async function setup(queryParams: Record<string, string> = {}, catUtxo?: (outpoint: string) => CatUtxoContent) {
   const broadcast = jest.fn(async (signedTxHex: string): Promise<BroadcastOutcome> =>
     ({ txid: `txid-of-${signedTxHex.length}`, channel: 'mempool' }));
-  const orchestrator = new Cat21AcceptOfferOrchestrator({ broadcast, network: Network.Mainnet });
+  // The cat UTXO holds its cat alone; these specs are about the offer, not the cat UTXO check.
+  const orchestrator = new Cat21AcceptOfferOrchestrator({
+    broadcast,
+    network: Network.Mainnet,
+    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (catUtxo ?? oneCatUtxo)(outpoint) },
+  });
   // Spies call through: the orchestrator keeps its real behaviour, the spec
   // only reads what the component asked of it.
   const spies = {
@@ -154,8 +161,8 @@ async function setup(queryParams: Record<string, string> = {}) {
  * URL, and the seller actually holding that cat (the A14 precondition:
  * a URL outpoint is only honoured once it resolves to a real holding).
  */
-async function sellerReady(holdings: MyCatHolding[] = [CAT_HOLDING]) {
-  const ctx = await setup({ catTxid: CAT.txid, catVout: String(CAT.vout) });
+async function sellerReady(holdings: MyCatHolding[] = [CAT_HOLDING], catUtxo?: (outpoint: string) => CatUtxoContent) {
+  const ctx = await setup({ catTxid: CAT.txid, catVout: String(CAT.vout) }, catUtxo);
   ctx.lookup.getMyHoldingsImpl.mockReturnValue(of(holdings));
   ctx.walletService.connectedWalletSubject.next(testWallet());
   await ctx.settle();
@@ -307,6 +314,52 @@ describe('AcceptOffer: the orchestrator verdict surfaces to the UI', () => {
   });
 });
 
+/**
+ * The seller sells the cat's whole sat. The SDK reads the cat UTXO through
+ * `catUtxoContent` and lets the accept through when every cat and inscription
+ * on it shares the cat's satpoint, the way ord's `offer accept` decides it; the
+ * page names all of them before the seller signs. An asset on another sat is
+ * refused, and the refusal names it. Shapes: `inspectCatUtxoViaOrd`'s answer.
+ */
+describe('AcceptOffer: everything on the cat\'s sat is sold together', () => {
+  const onSat = (outpoint: string, offset: number) => `${outpoint}:${offset}`;
+  const sameSat = (outpoint: string): CatUtxoContent => ({
+    indexed: true,
+    assets: [
+      { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+      { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 4242, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+      { kind: 'inscription', id: `${'c'.repeat(64)}i0`, number: 7, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+    ],
+    runeNames: [],
+  });
+  const otherSat = (outpoint: string): CatUtxoContent => ({
+    indexed: true,
+    assets: [
+      { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+      { kind: 'inscription', id: `${'c'.repeat(64)}i0`, number: 7, satpoint: onSat(outpoint, 1), sat: 1_000_001 },
+    ],
+    runeNames: [],
+  });
+
+  it('a sat with two cats and an inscription: the accept goes through and the page holds all three', async () => {
+    const { component, settle } = await sellerReady([CAT_HOLDING], sameSat);
+    component.onPasteChange(buildOfferPsbt());
+    await settle();
+
+    expect(component.canAccept()).toBe(true);
+    expect(component.catUtxoContent()?.assets.map((a) => a.number)).toEqual([42, 4242, 7]);
+  });
+
+  it('an inscription on another sat of the cat UTXO: the accept is refused and the refusal names it', async () => {
+    const { component, settle } = await sellerReady([CAT_HOLDING], otherSat);
+    component.onPasteChange(buildOfferPsbt());
+    await settle();
+
+    expect(component.canAccept()).toBe(false);
+    expect(component.errorLine()).toContain(`inscription ${'c'.repeat(64)}i0`);
+  });
+});
+
 describe('rejectionToHuman: one sentence per SDK rejection reason', () => {
 
   const REJECTION_CASES: Array<[string, string]> = [
@@ -326,6 +379,7 @@ describe('rejectionToHuman: one sentence per SDK rejection reason', () => {
     ['cat-output-not-spendable', 'The cat output has no valid address, so it would be unspendable.'],
     ['cat-output-wrong-address', "The cat output is going to a different address than the buyer's receive address."],
     ['change-output-wrong-address', "The buyer's change output is going to an unexpected address."],
+    ['seller-input-signed', "The offer already carries a signature on your cat's input. An offer must leave that input for you to sign."],
   ];
 
   it.each(REJECTION_CASES)('rejection reason %s maps to the expected human string', (reason, expected) => {

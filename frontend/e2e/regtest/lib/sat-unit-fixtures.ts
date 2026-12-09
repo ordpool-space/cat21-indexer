@@ -1,0 +1,236 @@
+/**
+ * Regtest outputs whose sat carries more than one asset, built on the chain
+ * the way our own architecture builds them (ordpool-sdk e2e/chain/
+ * sat-unit.chain.spec.ts is the reference):
+ *
+ * - `bonus-cat`: a cat minted to a throwaway key, then transferred with the
+ *   SDK (lockTime 21) to the recipient. The transfer mints a bonus cat onto
+ *   the first sat of output 0, the sat the moved cat rides: two cats, one sat.
+ * - `inscription`: an SDK inscribe (reveal lockTime 21) to the recipient. ord
+ *   indexes the inscription and cat21-ord a cat, both on the first sat of the
+ *   reveal's output 0.
+ * - `other-sat`: a cat and an inscribed coin merged by a lockTime-0 tx into one
+ *   output for the recipient: the cat at offset 0, the inscription at offset
+ *   546. Two sats, which the SDK refuses to move.
+ *
+ * Everything here is created on the regtest chain and read back from the two
+ * indexes (cat21-ord for cats, stock ord for inscriptions); nothing is mocked.
+ */
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { hex } from '@scure/base';
+import * as btc from '@scure/btc-signer';
+import {
+  assetDetailOfClassification,
+  classifyOutpoint,
+  ContentScanPort,
+  createInscribeTransactions,
+  executeTransfer,
+  inspectCatUtxoViaOrd,
+  KnownOrdinalWalletType,
+  Network,
+  toScureNetwork,
+} from 'ordpool-sdk/core';
+import {
+  fundCommonSats,
+  getUtxos,
+  mineBlocks,
+  postTx,
+  regtestServiceUrls,
+  seedInscribedCoin,
+  seedListedCat,
+  waitForElectrsSync,
+  waitForOrdStockSync,
+  waitForOrdSync,
+  waitForTxConfirmed,
+} from 'ordpool-sdk/e2e';
+
+const NET = Network.Regtest;
+const SCURE = toScureNetwork(NET);
+const FEE_RATE = 2;
+const URLS = regtestServiceUrls();
+
+export type SatUnitKind = 'bonus-cat' | 'inscription' | 'other-sat';
+
+/** An output with what the two indexes say sits on it. */
+export interface SatUnit {
+  txid: string;
+  vout: number;
+  value: number;
+  /** Cat numbers on the output (cat21-ord), ascending. */
+  catNumbers: number[];
+  /** Ord inscription ids on the output (stock ord). */
+  inscriptionIds: string[];
+  /** The distinct satpoints the cats and inscriptions sit on. */
+  satpoints: string[];
+}
+
+interface Party {
+  priv: Uint8Array;
+  pub: Uint8Array;
+  xonly: Uint8Array;
+  payment: string;
+  ordinals: string;
+  ordinalsScript: Uint8Array;
+}
+
+function party(): Party {
+  const priv = secp256k1.utils.randomPrivateKey();
+  const pub = secp256k1.getPublicKey(priv, true);
+  const xonly = pub.subarray(1, 33);
+  const p2tr = btc.p2tr(xonly, undefined, SCURE, true);
+  return { priv, pub, xonly, payment: btc.p2wpkh(pub, SCURE).address!, ordinals: p2tr.address!, ordinalsScript: p2tr.script };
+}
+
+const ORD_URLS = { ordApiUrl: URLS.ordStock, cat21OrdApiUrl: URLS.ord };
+
+/**
+ * The SDK's content scan for the fixture's own funding coins, from the
+ * stateless `classifyOutpoint` (the `UtxoContentScanner` class lives in the
+ * browser entry). Fail closed as the scanner is: only an indexed coin with
+ * nothing on it is clean; an unindexed one rejects.
+ */
+const fixtureScan: ContentScanPort = {
+  classify: async (outpoint: string) => {
+    const c = await classifyOutpoint(outpoint, ORD_URLS);
+    if (!c.indexed || !c.rarityChecked) throw new Error(`content of ${outpoint} is unknown`);
+    return c.clean ? { verdict: 'clean' } : { verdict: 'has-assets', assets: assetDetailOfClassification(c) };
+  },
+};
+
+async function ordJson<T>(base: string, path: string): Promise<T> {
+  const res = await fetch(`${base}${path}`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`${base}${path} answered ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
+async function confirm(txid: string): Promise<void> {
+  const tip = mineBlocks(1);
+  await waitForElectrsSync(tip);
+  await waitForTxConfirmed(txid);
+  await waitForOrdSync(tip);
+  await waitForOrdStockSync(tip);
+}
+
+/** What cat21-ord and stock ord say sits on `outpoint`. */
+export async function readSatUnit(txid: string, vout: number, value: number): Promise<SatUnit> {
+  const outpoint = `${txid}:${vout}`;
+  const catOut = await ordJson<{ cats: string[] }>(URLS.ord, `/output/${outpoint}`);
+  const ordOut = await ordJson<{ inscriptions: string[] }>(URLS.ordStock, `/output/${outpoint}`);
+  const cats = await Promise.all(catOut.cats.map((id) => ordJson<{ number: number; satpoint: string }>(URLS.ord, `/inscription/${id}`)));
+  const inscriptions = await Promise.all(ordOut.inscriptions.map((id) => ordJson<{ satpoint: string }>(URLS.ordStock, `/inscription/${id}`)));
+  return {
+    txid,
+    vout,
+    value,
+    catNumbers: cats.map((c) => c.number).sort((a, b) => a - b),
+    inscriptionIds: [...ordOut.inscriptions],
+    satpoints: [...new Set([...cats.map((c) => c.satpoint), ...inscriptions.map((i) => i.satpoint)])],
+  };
+}
+
+function signAll(p: Party, psbt: Uint8Array, indexes: number[]): btc.Transaction {
+  const tx = btc.Transaction.fromPSBT(psbt, { allowUnknownInputs: true });
+  for (const i of indexes) tx.signIdx(p.priv, i, [btc.SigHash.DEFAULT, btc.SigHash.ALL]);
+  return tx;
+}
+
+/** A cat plus the bonus cat its lockTime-21 transfer mints onto the same sat, at `recipient`. */
+async function seedBonusCatUnit(recipient: string): Promise<SatUnit> {
+  const p = party();
+  await fundCommonSats(p.payment, 0.01);
+  const cat = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
+  const out = await executeTransfer(
+    {
+      walletType: KnownOrdinalWalletType.cat21wallet,
+      network: NET,
+      ordinalsPublicKey: p.xonly,
+      ordinalsAddress: p.ordinals,
+      paymentPublicKey: p.pub,
+      paymentAddress: p.payment,
+      catUtxo: { txid: cat.txid, vout: cat.vout, value: cat.value },
+      recipientAddress: recipient,
+      feeRatePerVbyte: FEE_RATE,
+    },
+    {
+      utxos: { spendableUtxos: async (addr: string) => (await getUtxos(addr)).map((u) => ({ txid: u.txid, vout: u.vout, value: u.value })) },
+      scan: fixtureScan,
+      catUtxoContent: { inspectCatUtxo: (outpoint: string) => inspectCatUtxoViaOrd(outpoint, ORD_URLS) },
+      sign: {
+        sign: async (psbt: Uint8Array, indexes: 'all' | number[]) => {
+          const tx = btc.Transaction.fromPSBT(psbt, { allowUnknownInputs: true });
+          const idxs = indexes === 'all' ? Array.from({ length: tx.inputsLength }, (_, i) => i) : indexes;
+          const signed = signAll(p, psbt, idxs);
+          signed.finalize();
+          return { hex: signed.hex, weight: signed.weight };
+        },
+      },
+      broadcast: { broadcast: async (txHex: string) => ({ txid: await postTx(txHex), channel: 'mempool' as const }) },
+    },
+    { assetSpend: 'refuse' },
+  );
+  await confirm(out.txid);
+  return readSatUnit(out.txid, 0, cat.value);
+}
+
+/** An inscription and a cat on one sat (reveal lockTime 21), at `recipient`. */
+async function seedInscriptionUnit(recipient: string): Promise<SatUnit> {
+  const p = party();
+  await fundCommonSats(p.payment, 0.01);
+  const [funding] = await getUtxos(p.payment);
+  const inscribed = createInscribeTransactions({
+    paymentOutput: { txid: funding.txid, vout: funding.vout, value: funding.value, status: { confirmed: true } },
+    paymentPublicKey: p.pub,
+    paymentAddress: p.payment,
+    recipientAddress: recipient,
+    body: new TextEncoder().encode(`sat unit ${hex.encode(p.xonly).slice(0, 8)}`),
+    contentType: 'text/plain;charset=utf-8',
+    feeRatePerVbyte: FEE_RATE,
+    network: NET,
+  });
+  if (btc.Transaction.fromRaw(hex.decode(inscribed.revealHex)).lockTime !== 21) {
+    throw new Error('seedInscriptionUnit: the SDK reveal is not lockTime 21, so no cat lands on the inscription sat');
+  }
+  const commit = signAll(p, inscribed.commitPsbt, [0]);
+  commit.finalize();
+  await postTx(commit.hex);
+  await confirm(inscribed.commitTxid);
+  await postTx(inscribed.revealHex);
+  await confirm(inscribed.revealTxid);
+  const [out] = (await getUtxos(recipient)).filter((u) => u.txid === inscribed.revealTxid && u.vout === 0);
+  if (!out) throw new Error(`seedInscriptionUnit: ${inscribed.revealTxid}:0 is not at ${recipient}`);
+  return readSatUnit(out.txid, 0, out.value);
+}
+
+/** A cat at offset 0 and an inscription at offset 546 of one output, at `recipient`. */
+async function seedOtherSatUnit(recipient: string): Promise<SatUnit> {
+  const p = party();
+  await fundCommonSats(p.payment, 0.01);
+  const cat = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
+  const inscribed = await seedInscribedCoin({ address: p.ordinals, valueSats: 546 });
+  const [fee] = await getUtxos(p.payment);
+  const merge = new btc.Transaction({ lockTime: 0 });
+  merge.addInput({ txid: cat.txid, index: cat.vout, witnessUtxo: { script: p.ordinalsScript, amount: BigInt(cat.value) }, tapInternalKey: p.xonly });
+  merge.addInput({ txid: inscribed.txid, index: inscribed.vout, witnessUtxo: { script: p.ordinalsScript, amount: BigInt(inscribed.value) }, tapInternalKey: p.xonly });
+  merge.addInput({ txid: fee.txid, index: fee.vout, witnessUtxo: { script: btc.p2wpkh(p.pub, SCURE).script, amount: BigInt(fee.value) } });
+  merge.addOutputAddress(recipient, BigInt(cat.value + inscribed.value), SCURE);
+  merge.addOutputAddress(p.payment, BigInt(fee.value - 2_000), SCURE);
+  for (let i = 0; i < 3; i++) merge.signIdx(p.priv, i);
+  merge.finalize();
+  const txid = await postTx(merge.hex);
+  await confirm(txid);
+  return readSatUnit(txid, 0, cat.value + inscribed.value);
+}
+
+/** Build an output of `kind` for `recipient` and check it is what its name says. */
+export async function seedSatUnit(kind: SatUnitKind, recipient: string): Promise<SatUnit> {
+  const unit = kind === 'bonus-cat'
+    ? await seedBonusCatUnit(recipient)
+    : kind === 'inscription'
+      ? await seedInscriptionUnit(recipient)
+      : await seedOtherSatUnit(recipient);
+  const expected = { 'bonus-cat': { cats: 2, inscriptions: 0, sats: 1 }, inscription: { cats: 1, inscriptions: 1, sats: 1 }, 'other-sat': { cats: 1, inscriptions: 1, sats: 2 } }[kind];
+  if (unit.catNumbers.length !== expected.cats || unit.inscriptionIds.length !== expected.inscriptions || unit.satpoints.length !== expected.sats) {
+    throw new Error(`seedSatUnit(${kind}): expected ${JSON.stringify(expected)}, the indexes report ${JSON.stringify(unit)}`);
+  }
+  return unit;
+}
