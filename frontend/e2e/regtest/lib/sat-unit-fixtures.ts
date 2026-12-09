@@ -36,6 +36,7 @@ import {
   mineBlocks,
   postTx,
   regtestServiceUrls,
+  rpc,
   seedInscribedCoin,
   seedListedCat,
   waitForElectrsSync,
@@ -103,6 +104,13 @@ async function ordJson<T>(base: string, path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Both ords have indexed the current tip: the SDK reads a cat UTXO from both. */
+async function indexesAtTip(): Promise<void> {
+  const tip = Number(rpc('getblockcount').trim());
+  await waitForOrdSync(tip);
+  await waitForOrdStockSync(tip);
+}
+
 async function confirm(txid: string): Promise<void> {
   const tip = mineBlocks(1);
   await waitForElectrsSync(tip);
@@ -139,6 +147,8 @@ async function seedBonusCatUnit(recipient: string): Promise<SatUnit> {
   const p = party();
   await fundCommonSats(p.payment, 0.01);
   const cat = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
+  // The transfer reads the cat UTXO from both ords; wait until both have its block.
+  await indexesAtTip();
   const out = await executeTransfer(
     {
       walletType: KnownOrdinalWalletType.cat21wallet,
