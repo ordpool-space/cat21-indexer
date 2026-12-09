@@ -90,6 +90,13 @@ function mine(blocks = 1): void {
   bcli('generatetoaddress', String(blocks), addr);
 }
 
+/** Mine one more block and wait until electrs reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
+async function mineSecondConfirmation(electrs: { getTipHeight(): Promise<number | 'unknown'> }): Promise<void> {
+  mine(1);
+  const height = Number(bcli('getblockcount'));
+  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `electrs to reach tip ${height}`);
+}
+
 async function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -236,6 +243,16 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
       const io = await electrsClient.getTxIo(moveTxid);
       return typeof io === 'object' && io.confirmation ? io : null;
     }, `electrs to report ${moveTxid} confirmed`);
+
+    // One confirmation is not enough to close: a one-block reorg could undo it.
+    await pruner.runPrune();
+    const stillOpen = await drizzle.db
+      .select()
+      .from(bids)
+      .where(and(eq(bids.catTxid, mintTxid), eq(bids.catVout, 0)));
+    expect(stillOpen).toHaveLength(1);
+
+    await mineSecondConfirmation(electrsClient);
     await pruner.runPrune();
 
     const after = await drizzle.db

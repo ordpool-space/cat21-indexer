@@ -6,7 +6,8 @@
  *         TxIo shape is the one getTxIo reduces the captured test/fixtures/esplora answers to)
  * Proves: a listing is archived when its cat left the signed outpoint, as `sold` with price and block
  *         for a sale to its payTo, `spent` for any other spend, `unknown` when electrs still reports
- *         the outpoint unspent; it stays open on an ord failure or an electrs blip
+ *         the outpoint unspent, each spend only once it has two confirmations; it stays open on a
+ *         shallower or unconfirmed spend, an unknown tip, an ord failure or an electrs blip
  */
 import type { TxIo } from '../sync/electrs-client.service';
 import { ListingsPruner } from './listings.pruner';
@@ -48,9 +49,13 @@ function spendOf(r: { catTxid: string; catVout: number; payTo: string }, sale: b
   };
 }
 
-/** electrs answering every outpoint with `spending`, and `getTxIo` with `io`. */
-function electrsWith(spending: unknown, io?: TxIo | 'unknown') {
+/** The tip at which `spendOf`'s block (900 001) has two confirmations (`ORDERBOOK_CLOSE_CONFIRMATIONS`). */
+const TIP = 900_002;
+
+/** electrs answering every outpoint with `spending`, `getTxIo` with `io`, and the tip with `tip`. */
+function electrsWith(spending: unknown, io?: TxIo | 'unknown', tip: number | 'unknown' = TIP) {
   return {
+    getTipHeight: jest.fn().mockResolvedValue(tip),
     getSpendingTx: jest.fn().mockResolvedValue(spending),
     getTxIo: jest.fn().mockResolvedValue(io),
   };
@@ -159,6 +164,28 @@ describe('ListingsPruner.runPrune', () => {
     const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
     await pruner.runPrune();
     expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
+  });
+
+  it('leaves a moved listing open while the spend is one block deep or unconfirmed', async () => {
+    const r = row();
+    const ord = { getCatCurrentLocation: jest.fn().mockResolvedValue({ txid: OTHER_TXID, vout: 0 }) };
+    for (const io of [spendOf(r, true), { ...spendOf(r, true), confirmation: null }]) {
+      const svc = listingsSvc();
+      const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, io, 900_001);
+      const pruner = new ListingsPruner(drizzleWithRows([r]) as never, ord as never, svc as never, electrs as never);
+      await pruner.runPrune();
+      expect(svc.archiveByIdIfUnchanged).not.toHaveBeenCalled();
+    }
+  });
+
+  it('closes nothing in a run without a tip height (confirmations cannot be counted)', async () => {
+    const ord = { getCatCurrentLocation: jest.fn().mockResolvedValue(null) };
+    const svc = listingsSvc();
+    const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(row(), false), 'unknown');
+    const pruner = new ListingsPruner(drizzleWithRows([row()]) as never, ord as never, svc as never, electrs as never);
+    await pruner.runPrune();
+    expect(ord.getCatCurrentLocation).not.toHaveBeenCalled();
+    expect(svc.archiveByIdIfUnchanged).not.toHaveBeenCalled();
   });
 
   it('does NOT close a listing when ord errors (transient — retry next tick)', async () => {

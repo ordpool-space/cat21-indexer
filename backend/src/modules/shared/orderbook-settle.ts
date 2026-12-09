@@ -72,24 +72,48 @@ export function listingSaleSats(
 }
 
 /**
+ * Confirmations a spend needs before the orderbook closes a row on it: the
+ * block that confirms it plus one more, so a one-block reorg cannot close an
+ * order that is still live. Bids and listings go in as soon as they are
+ * posted, unconfirmed inputs included; they come out only on a spend that
+ * deep. An unconfirmed or once-confirmed spend, or one the index cannot read
+ * (a mempool tx it does not know), leaves the row open until a later run.
+ */
+export const ORDERBOOK_CLOSE_CONFIRMATIONS = 2;
+
+/** Confirmations of `tx` at best block `tip`; 0 while unconfirmed. */
+export function confirmationsAt(tx: TxIo, tip: number): number {
+  return tx.confirmation ? tip - tx.confirmation.blockHeight + 1 : 0;
+}
+
+/** Whether `tx` is confirmed deep enough to close an order on (`ORDERBOOK_CLOSE_CONFIRMATIONS`). */
+export function closesOrder(tx: TxIo, tip: number): boolean {
+  return confirmationsAt(tx, tip) >= ORDERBOOK_CLOSE_CONFIRMATIONS;
+}
+
+/**
  * How the cat UTXO a row pinned has been spent, as far as electrs can say:
  *
  * - `{ kind: 'spent', spend }`: the spending tx, read in full.
  * - `{ kind: 'unspent' }`: electrs still reports the outpoint unspent.
  * - `'defer'`: electrs could not answer (a blip, or a spend whose tx is
- *   not yet readable). The pruner leaves the row open and asks again on
- *   its next run, so it never archives a reason it did not read.
+ *   not yet readable), or the spend is not yet confirmed deep enough
+ *   (`closesOrder` at `tip`). The pruner leaves the row open and asks again
+ *   on its next run, so it never archives a reason it did not read and never
+ *   closes on a spend a reorg could undo.
  */
 export async function readCatUtxoSpend(
   electrs: Pick<ElectrsClientService, 'getSpendingTx' | 'getTxIo'>,
   txid: string,
   vout: number,
+  tip: number,
 ): Promise<{ kind: 'spent'; spend: TxIo } | { kind: 'unspent' } | 'defer'> {
   const outspend = await electrs.getSpendingTx(txid, vout);
   if (outspend === 'unknown') return 'defer';
   if (!outspend.spent) return { kind: 'unspent' };
   const spend = await electrs.getTxIo(outspend.txid);
   if (spend === 'unknown' || spend === 'not-found') return 'defer';
+  if (!closesOrder(spend, tip)) return 'defer';
   return { kind: 'spent', spend };
 }
 

@@ -3,13 +3,14 @@
  * Real:   BidsPruner, @scure/btc-signer, @scure/base; the stored PSBTs are real buy-offers built and buyer-signed
  *         by the SDK's buildSignedTestBuyOffer (ordpool-sdk/testing, fixed test keys)
  * Faked:  Drizzle db -> select().from() returning hand-written rows
- *         OrdClientService.getCatsAtOutput, ElectrsClientService.getOutpointStatus / isOutpointSpent /
- *         getSpendingTx / getTxIo -> jest.fn() (hand-written; TxIo is the shape getTxIo reduces the captured
- *         test/fixtures/esplora answers to)
+ *         OrdClientService.getCatsAtOutput, ElectrsClientService.getTipHeight / getSpendingTx / getTxIo ->
+ *         jest.fn() (hand-written; TxIo is the shape getTxIo reduces the captured test/fixtures/esplora answers to)
  *         BidsService.archiveIfUnchanged / unconfirmedSettleTxids / recordSettleBlock -> jest.fn() (a sibling module)
  * Proves: a bid is archived when the seller's cat left the outpoint (`sold` with price and block when the spend is
  *         this PSBT, `spent` otherwise, `cats-drift` for a changed bundle) or the buyer's funding input is spent
- *         (`funding-spent`); it stays open on an ord or electrs failure, and prune runs batch without re-entering
+ *         (`funding-spent`), each only once the spend has two confirmations; it stays open on a shallower or
+ *         unconfirmed spend, an unknown funding tx, an unknown tip, an ord or electrs failure, and prune runs
+ *         batch without re-entering
  */
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
@@ -93,28 +94,53 @@ function foreignMove(): TxIo {
   };
 }
 
+/** The tip at which `SETTLE_BLOCK` has exactly two confirmations (`ORDERBOOK_CLOSE_CONFIRMATIONS`). */
+const TIP = SETTLE_BLOCK.blockHeight + 1;
+
 /**
- * Electrs mock. Per-txid status map for the buyer inputs — omitted txids
- * default to 'unspent'. The pruner uses `getOutpointStatus` (tri-state);
- * the legacy boolean helper delegates. `catSpend` answers how the cat
- * UTXO was spent (`getSpendingTx` + `getTxIo`); by default by a foreign move.
+ * How a buyer funding outpoint stands: unspent, spent by a tx with two
+ * confirmations, with one, or still in the mempool, or unreadable (an
+ * electrs blip, or a funding tx the index does not know).
+ */
+type FundingStatus = 'unspent' | 'spent' | 'spent-1conf' | 'spent-mempool' | 'unknown';
+
+/** The tx that spent a funding outpoint, one txid per status so `getTxIo` can answer it. */
+const FUNDING_SPENDS: Record<'spent' | 'spent-1conf' | 'spent-mempool', TxIo> = {
+  spent: { txid: 'e1'.repeat(32), vin: [], vout: [], confirmation: { blockHeight: TIP - 1, blockTime: 1_795_001_000 } },
+  'spent-1conf': { txid: 'e2'.repeat(32), vin: [], vout: [], confirmation: { blockHeight: TIP, blockTime: 1_795_001_600 } },
+  'spent-mempool': { txid: 'e3'.repeat(32), vin: [], vout: [], confirmation: null },
+};
+
+/**
+ * Electrs mock. Buyer funding outpoints (`FUND_TXID_*`) answer from `status`,
+ * default 'unspent'; every other outpoint is the cat UTXO, which `catSpend`
+ * answers (`getSpendingTx` + `getTxIo`), by default a foreign move with two
+ * confirmations at `tip`.
  */
 function createElectrsMock(
-  status: Record<string, 'spent' | 'unspent' | 'unknown'> = {},
+  status: Record<string, FundingStatus> = {},
   catSpend: { spending: unknown; io?: TxIo | 'unknown' } = { spending: { spent: true, txid: SETTLE_TXID }, io: foreignMove() },
+  tip: number | 'unknown' = TIP,
 ) {
-  const resolve = (txid: string): 'spent' | 'unspent' | 'unknown' => status[txid] ?? 'unspent';
+  const isFunding = (txid: string) => txid === FUND_TXID_LIVE || txid === FUND_TXID_SPENT;
   return {
-    getOutpointStatus: jest.fn().mockImplementation((txid: string, _vout: number) => {
-      return Promise.resolve(resolve(txid));
+    getTipHeight: jest.fn().mockResolvedValue(tip),
+    getSpendingTx: jest.fn().mockImplementation((txid: string, _vout: number) => {
+      if (!isFunding(txid)) return Promise.resolve(catSpend.spending);
+      const s = status[txid] ?? 'unspent';
+      if (s === 'unknown') return Promise.resolve('unknown');
+      if (s === 'unspent') return Promise.resolve({ spent: false });
+      return Promise.resolve({ spent: true, txid: FUNDING_SPENDS[s].txid });
     }),
-    isOutpointSpent: jest.fn().mockImplementation((txid: string, _vout: number) => {
-      return Promise.resolve(resolve(txid) === 'spent');
+    getTxIo: jest.fn().mockImplementation((txid: string) => {
+      const funding = Object.values(FUNDING_SPENDS).find((io) => io.txid === txid);
+      return Promise.resolve(funding ?? catSpend.io);
     }),
-    getSpendingTx: jest.fn().mockResolvedValue(catSpend.spending),
-    getTxIo: jest.fn().mockResolvedValue(catSpend.io),
   };
 }
+
+/** The outpoints the pruner asked electrs about, in order. */
+const spendLookups = (electrs: ReturnType<typeof createElectrsMock>) => electrs.getSpendingTx.mock.calls;
 
 /** BidsService with an empty pending-settle queue and a recording archive. */
 function createBidsSvc() {
@@ -147,7 +173,7 @@ describe('BidsPruner.runPrune — seller-side (cat UTXO drift)', () => {
     const pruner = new BidsPruner(drizzle as never, ord as never, electrs as never, bidsSvc as never);
     await pruner.runPrune();
     expect(ord.getCatsAtOutput).not.toHaveBeenCalled();
-    expect(electrs.getOutpointStatus).not.toHaveBeenCalled();
+    expect(electrs.getSpendingTx).not.toHaveBeenCalled();
     expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
   });
 
@@ -161,7 +187,7 @@ describe('BidsPruner.runPrune — seller-side (cat UTXO drift)', () => {
     expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
     // Both checks ran.
     expect(ord.getCatsAtOutput).toHaveBeenCalledTimes(1);
-    expect(electrs.getOutpointStatus).toHaveBeenCalledTimes(1);
+    expect(spendLookups(electrs)).toEqual([[FUND_TXID_LIVE, 0]]);
   });
 
   it('archives as `spent` with the settle tx and block when the UTXO no longer holds cats after a foreign move (skips buyer-side check)', async () => {
@@ -184,7 +210,7 @@ describe('BidsPruner.runPrune — seller-side (cat UTXO drift)', () => {
       settleBlock: { height: 900_003, time: 1_795_001_200 },
     });
     // Buyer-side check is short-circuited when seller-side already closed the row.
-    expect(electrs.getOutpointStatus).not.toHaveBeenCalled();
+    expect(spendLookups(electrs)).toEqual([[REAL_TXID, 0]]);
   });
 
   it('archives as `sold` with the bid as price when the cat UTXO was spent by exactly this PSBT', async () => {
@@ -230,6 +256,28 @@ describe('BidsPruner.runPrune — seller-side (cat UTXO drift)', () => {
     expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
   });
 
+  it('leaves the bids on a moved cat UTXO open while the spend is one block deep or unconfirmed', async () => {
+    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(null) };
+    for (const io of [foreignMove(), { ...foreignMove(), confirmation: null }]) {
+      const bidsSvc = createBidsSvc();
+      // The tip is the settle block itself: one confirmation for foreignMove().
+      const electrs = createElectrsMock({}, { spending: { spent: true, txid: SETTLE_TXID }, io }, SETTLE_BLOCK.blockHeight);
+      const pruner = new BidsPruner(drizzleWithRows([row()]) as never, ord as never, electrs as never, bidsSvc as never);
+      await pruner.runPrune();
+      expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
+    }
+  });
+
+  it('closes nothing in a run without a tip height (confirmations cannot be counted)', async () => {
+    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(null) };
+    const electrs = createElectrsMock({}, undefined, 'unknown');
+    const bidsSvc = createBidsSvc();
+    const pruner = new BidsPruner(drizzleWithRows([row()]) as never, ord as never, electrs as never, bidsSvc as never);
+    await pruner.runPrune();
+    expect(ord.getCatsAtOutput).not.toHaveBeenCalled();
+    expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
+  });
+
   it('archives as `cats-drift` when the live cats bundle differs from the signed one', async () => {
     const drizzle = drizzleWithRows([row({ catsOnUtxo: [42] })]);
     const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42, 99]) };
@@ -238,7 +286,7 @@ describe('BidsPruner.runPrune — seller-side (cat UTXO drift)', () => {
     const pruner = new BidsPruner(drizzle as never, ord as never, electrs as never, bidsSvc as never);
     await pruner.runPrune();
     expect(archived(bidsSvc)).toEqual([['uuid-x', 'cats-drift']]);
-    expect(electrs.getOutpointStatus).not.toHaveBeenCalled();
+    expect(electrs.getSpendingTx).not.toHaveBeenCalled();
   });
 
   it('does NOT close a bid when the ord lookup errors (transient — retry next tick)', async () => {
@@ -296,7 +344,19 @@ describe('BidsPruner.runPrune — buyer-side (funding UTXO liveness)', () => {
     await pruner.runPrune();
     expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
     // Every buyer input is checked, by the outpoint the signed PSBT spends.
-    expect(electrs.getOutpointStatus.mock.calls).toEqual([[FUND_TXID_LIVE, 0], [FUND_TXID_LIVE, 1]]);
+    expect(spendLookups(electrs)).toEqual([[FUND_TXID_LIVE, 0], [FUND_TXID_LIVE, 1]]);
+  });
+
+  it('keeps a bid whose funding UTXO is spent only in the mempool or one block deep (closes at two confirmations)', async () => {
+    stubPsbt([FUND_TXID_SPENT]);
+    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
+    for (const status of ['spent-mempool', 'spent-1conf'] as const) {
+      const bidsSvc = createBidsSvc();
+      const electrs = createElectrsMock({ [FUND_TXID_SPENT]: status });
+      const pruner = new BidsPruner(drizzleWithRows([row()]) as never, ord as never, electrs as never, bidsSvc as never);
+      await pruner.runPrune();
+      expect([status, bidsSvc.archiveIfUnchanged.mock.calls.length]).toEqual([status, 0]);
+    }
   });
 
   it('archives as `invalid-psbt` a bid whose PSBT no longer parses (corrupt row)', async () => {
@@ -310,11 +370,11 @@ describe('BidsPruner.runPrune — buyer-side (funding UTXO liveness)', () => {
     expect(archived(bidsSvc)).toEqual([['uuid-x', 'invalid-psbt']]);
   });
 
-  it('electrs flake keeps the bid (fail-safe: unknown → live, no destructive drop on transient error)', async () => {
-    // getOutpointStatus is tri-state; a transient electrs failure resolves
-    // 'unknown', which the pruner must treat as "not spent → keep". Seed the
-    // funding txid as 'unknown' so this actually drives the fail-safe branch;
-    // the default 'unspent' would only re-run the all-live path above.
+  it('keeps the bid when electrs cannot read a funding outpoint (a blip, or a funding tx the index does not know)', async () => {
+    // getSpendingTx answers 'unknown' for an electrs blip and for a txid the
+    // index does not know (rbitcoin answers 404 there). Neither is a confirmed
+    // spend, so the bid stays and is checked again next run. Seed the funding
+    // txid as 'unknown' so this drives that branch, not the all-live path.
     stubPsbt([FUND_TXID_LIVE]);
     const drizzle = drizzleWithRows([row()]);
     const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
@@ -322,8 +382,8 @@ describe('BidsPruner.runPrune — buyer-side (funding UTXO liveness)', () => {
     const bidsSvc = createBidsSvc();
     const pruner = new BidsPruner(drizzle as never, ord as never, electrs as never, bidsSvc as never);
     await pruner.runPrune();
-    // Mutation check: adding `|| status === 'unknown'` to the pruner's spent
-    // test would close every bid on a transient outage; this then reds.
+    // Mutation check: closing on an 'unknown' outspend would close every bid
+    // on a transient outage; this then reds.
     expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
   });
 });

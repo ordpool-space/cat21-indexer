@@ -108,6 +108,14 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
     // One failing row must not stop the rows after it; the run still fails
     // visibly at the end (see PruneFailures).
     const failures = await beginPruneRun(this.listingsService, this.electrsClient, this.logger);
+    // Every close needs the spend's confirmations; without the tip none can be
+    // counted, so this run closes nothing and the next run asks again.
+    const tip = await this.electrsClient.getTipHeight();
+    if (tip === 'unknown') {
+      this.logger.warn('Prune: no tip height from electrs, closing nothing this run');
+      failures.throwIfAny(this.logger, 'Listings prune');
+      return;
+    }
     const allListings = await this.drizzle.db.select().from(listings);
     if (allListings.length === 0) {
       this.logger.debug('Prune: nothing to check');
@@ -138,7 +146,7 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
       // it): the sell intent is void. Read how the outpoint was spent before
       // closing, so the archive records a sale with its price.
       await failures.attempt(`listing ${row.id} (cat #${row.catNumber})`, async () => {
-        const closure = await this.closureFor(row);
+        const closure = await this.closureFor(row, tip);
         if (closure === 'defer') {
           electrsDeferred++;
           return;
@@ -160,10 +168,11 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
    * when the spending tx has the shape of a sale to this listing's `payTo`
    * (`listingSaleSats`), `spent` with the spending txid for any other spend,
    * `unknown` when electrs still reports the outpoint unspent, and `'defer'`
-   * when electrs cannot answer this run.
+   * when electrs cannot answer this run or the spend is not yet confirmed
+   * deep enough (`ORDERBOOK_CLOSE_CONFIRMATIONS`).
    */
-  private async closureFor(row: typeof listings.$inferSelect): Promise<OrderbookClosure | 'defer'> {
-    const read = await readCatUtxoSpend(this.electrsClient, row.catTxid, row.catVout);
+  private async closureFor(row: typeof listings.$inferSelect, tip: number): Promise<OrderbookClosure | 'defer'> {
+    const read = await readCatUtxoSpend(this.electrsClient, row.catTxid, row.catVout, tip);
     if (read === 'defer') return 'defer';
     if (read.kind === 'unspent') return closureWithoutSettle('unknown');
     return settleClosure(read.spend, listingSaleSats(row, read.spend));

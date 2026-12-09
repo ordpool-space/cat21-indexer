@@ -84,6 +84,13 @@ function mine(blocks = 1): void {
   bcli('generatetoaddress', String(blocks), addr);
 }
 
+/** Mine one more block and wait until electrs reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
+async function mineSecondConfirmation(electrs: { getTipHeight(): Promise<number | 'unknown'> }): Promise<void> {
+  mine(1);
+  const height = Number(bcli('getblockcount'));
+  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `electrs to reach tip ${height}`);
+}
+
 async function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -250,6 +257,13 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
       return typeof io === 'object' && io.confirmation ? io : null;
     }, `electrs to report ${settleTxid} confirmed`);
 
+    // One confirmation is not enough to close: a one-block reorg could undo it.
+    await listingsPruner.runPrune();
+    await bidsPruner.runPrune();
+    expect(await listingsService.findByCatNumber(catNumber)).not.toBeNull();
+    expect(await bidsService.findByOutpoint(NETWORK, mintTxid, 0)).toHaveLength(1);
+
+    await mineSecondConfirmation(electrsClient);
     await listingsPruner.runPrune();
     await bidsPruner.runPrune();
 

@@ -13,8 +13,11 @@ import * as btc from '@scure/btc-signer';
 
 import type { TxIo } from '../sync/electrs-client.service';
 import {
+  closesOrder,
   confirmArchivedSettles,
+  confirmationsAt,
   listingSaleSats,
+  ORDERBOOK_CLOSE_CONFIRMATIONS,
   readCatUtxoSpend,
   settleClosure,
   spendSettlesBid,
@@ -128,21 +131,39 @@ describe('readCatUtxoSpend', () => {
     getSpendingTx: jest.fn().mockResolvedValue(spending),
     getTxIo: jest.fn().mockResolvedValue(io),
   });
+  /** The tip at which the settle tx (block 838 656) has `n` confirmations. */
+  const tipFor = (n: number) => 838_656 + n - 1;
 
-  it('returns the spending tx read in full', async () => {
+  it('returns the spending tx read in full once it has two confirmations', async () => {
     const e = electrs({ spent: true, txid: SETTLE_TXID }, settleIo());
-    expect(await readCatUtxoSpend(e, CAT_TXID, 0)).toEqual({ kind: 'spent', spend: settleIo() });
+    expect(await readCatUtxoSpend(e, CAT_TXID, 0, tipFor(2))).toEqual({ kind: 'spent', spend: settleIo() });
     expect(e.getTxIo).toHaveBeenCalledWith(SETTLE_TXID);
   });
 
+  it('defers a spend confirmed only once, and one still in the mempool (a reorg could undo it)', async () => {
+    expect(await readCatUtxoSpend(electrs({ spent: true, txid: SETTLE_TXID }, settleIo()), CAT_TXID, 0, tipFor(1))).toBe('defer');
+    const mempool = { ...settleIo(), confirmation: null };
+    expect(await readCatUtxoSpend(electrs({ spent: true, txid: SETTLE_TXID }, mempool), CAT_TXID, 0, tipFor(9))).toBe('defer');
+  });
+
   it('returns unspent when electrs reports the outpoint unspent', async () => {
-    expect(await readCatUtxoSpend(electrs({ spent: false }, null), CAT_TXID, 0)).toEqual({ kind: 'unspent' });
+    expect(await readCatUtxoSpend(electrs({ spent: false }, null), CAT_TXID, 0, tipFor(2))).toEqual({ kind: 'unspent' });
   });
 
   it('defers on an outspend blip, and on a spending tx electrs cannot read yet', async () => {
-    expect(await readCatUtxoSpend(electrs('unknown', null), CAT_TXID, 0)).toBe('defer');
-    expect(await readCatUtxoSpend(electrs({ spent: true, txid: SETTLE_TXID }, 'unknown'), CAT_TXID, 0)).toBe('defer');
-    expect(await readCatUtxoSpend(electrs({ spent: true, txid: SETTLE_TXID }, 'not-found'), CAT_TXID, 0)).toBe('defer');
+    expect(await readCatUtxoSpend(electrs('unknown', null), CAT_TXID, 0, tipFor(2))).toBe('defer');
+    expect(await readCatUtxoSpend(electrs({ spent: true, txid: SETTLE_TXID }, 'unknown'), CAT_TXID, 0, tipFor(2))).toBe('defer');
+    expect(await readCatUtxoSpend(electrs({ spent: true, txid: SETTLE_TXID }, 'not-found'), CAT_TXID, 0, tipFor(2))).toBe('defer');
+  });
+});
+
+describe('closesOrder (ORDERBOOK_CLOSE_CONFIRMATIONS)', () => {
+  it('closes at two confirmations and not before; never while unconfirmed', () => {
+    expect(ORDERBOOK_CLOSE_CONFIRMATIONS).toBe(2);
+    expect(confirmationsAt(settleIo(), 838_656)).toBe(1);
+    expect(closesOrder(settleIo(), 838_656)).toBe(false);
+    expect(closesOrder(settleIo(), 838_657)).toBe(true);
+    expect(closesOrder({ ...settleIo(), confirmation: null }, 900_000)).toBe(false);
   });
 });
 

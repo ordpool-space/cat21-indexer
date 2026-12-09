@@ -38,6 +38,7 @@ interface EsploraResponse {
   status: number;
   ok: boolean;
   json(): Promise<unknown>;
+  text(): Promise<string>;
 }
 
 /**
@@ -97,7 +98,12 @@ export class ElectrsClientService {
           res.on('end', () => {
             const status = res.statusCode ?? 0;
             const body = Buffer.concat(chunks).toString('utf8');
-            resolve({ status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) as unknown });
+            resolve({
+              status,
+              ok: status >= 200 && status < 300,
+              json: async () => JSON.parse(body) as unknown,
+              text: async () => body,
+            });
           });
         },
       );
@@ -268,6 +274,32 @@ export class ElectrsClientService {
       this.logger.warn(`electrs ${label} malformed JSON: ${err instanceof Error ? err.message : err}`);
       return 'unknown';
     }
+  }
+
+  /**
+   * Height of the best block, from Esplora's `/blocks/tip/height` (a plain
+   * number). `'unknown'` on any failure or an answer that is not a height;
+   * a pruner then closes nothing that run, because it cannot count
+   * confirmations.
+   */
+  async getTipHeight(): Promise<number | 'unknown'> {
+    let res: EsploraResponse;
+    try {
+      res = await this.request('/blocks/tip/height');
+    } catch (err) {
+      this.logger.warn(`electrs tip height fetch failed: ${err instanceof Error ? err.message : err}`);
+      return 'unknown';
+    }
+    if (!res.ok) {
+      this.logger.warn(`electrs tip height returned ${res.status}`);
+      return 'unknown';
+    }
+    const height = Number((await res.text()).trim());
+    if (!Number.isSafeInteger(height) || height < 0) {
+      this.logger.warn('electrs tip height is not a block height');
+      return 'unknown';
+    }
+    return height;
   }
 
   /**

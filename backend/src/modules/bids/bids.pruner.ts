@@ -6,7 +6,7 @@ import * as btc from '@scure/btc-signer';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
 import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
-import { beginPruneRun, readCatUtxoSpend, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
+import { beginPruneRun, closesOrder, readCatUtxoSpend, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
 import { PruneFailures } from '../shared/prune-failures';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
@@ -25,12 +25,15 @@ import { BidsService } from './bids.service';
  *      1..N) have been spent elsewhere — the buyer's wallet moved
  *      the funds via some other tx after posting the bid, so the
  *      PSBT's inputs are void. Detected via electrs `/tx/{txid}/
- *      outspend/{vout}` per input.
+ *      outspend/{vout}` per input, then the spending tx's block.
  *
  * Either one → the PSBT would be rejected by the mempool if the
  * seller tried to accept it. Keeping such bids open fills the
  * orderbook with dead entries; sellers waste time clicking Accept
- * on bids that always fail. They leave the open book on sight.
+ * on bids that always fail. A bid leaves the open book only once the
+ * spend that ends it has `ORDERBOOK_CLOSE_CONFIRMATIONS` confirmations:
+ * a spend in the mempool or one block deep can still be undone, and a
+ * funding tx the index does not know may yet be mined.
  *
  * Nothing is deleted. The bid moves to `bids_archive` with how it
  * ended. When the cat UTXO was spent, electrs names the spending tx:
@@ -108,6 +111,14 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
     // One failing row must not stop the rows after it; the run still fails
     // visibly at the end (see PruneFailures).
     const failures = await beginPruneRun(this.bidsService, this.electrsClient, this.logger);
+    // Every close needs the spend's confirmations; without the tip none can be
+    // counted, so this run closes nothing and the next run asks again.
+    const tip = await this.electrsClient.getTipHeight();
+    if (tip === 'unknown') {
+      this.logger.warn('Prune: no tip height from electrs, closing nothing this run');
+      failures.throwIfAny(this.logger, 'Bids prune');
+      return;
+    }
     const allBids = await this.drizzle.db.select().from(bids);
     if (allBids.length === 0) {
       this.logger.debug('Prune: nothing to check');
@@ -149,7 +160,7 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
       // held any). Read how it was spent once for the whole group, so a
       // sale archives as `sold` and every competing bid as `spent`.
       if (live === null || live.length === 0) {
-        const read = await readCatUtxoSpend(this.electrsClient, txid, vout);
+        const read = await readCatUtxoSpend(this.electrsClient, txid, vout, tip);
         if (read === 'defer') {
           electrsDeferred += group.length;
           continue;
@@ -183,7 +194,7 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
         // If ANY input is spent, the PSBT is unbroadcastable.
         let buyerInputsAllLive: boolean | null;
         try {
-          buyerInputsAllLive = await this.checkBuyerInputsLive(row.psbtBase64);
+          buyerInputsAllLive = await this.checkBuyerInputsLive(row.psbtBase64, tip);
         } catch (err) {
           this.logger.warn(
             `Prune: failed to parse PSBT for bid ${row.id}: ${err instanceof Error ? err.message : err}`,
@@ -214,26 +225,18 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Parse the stored PSBT, extract inputs 1..N (input 0 is the seller's
-   * cat UTXO — that's the seller-side check's job), and query electrs
-   * for each. Returns:
-   *   true  → every buyer input is still spendable
-   *   false → at least one buyer input is 'spent' (per electrs's
-   *           tri-state check, which includes phantom-txid 404s)
+   * cat UTXO — that's the seller-side check's job), and ask electrs how each
+   * was spent. Returns:
+   *   true  → no buyer input is spent by a tx confirmed deep enough
+   *   false → at least one buyer input is spent by a tx with
+   *           `ORDERBOOK_CLOSE_CONFIRMATIONS` or more confirmations
    *
-   * Uses the tri-state `getOutpointStatus`:
-   *   - 'spent'   → this bid is unbroadcastable → prune it
-   *   - 'unspent' → this input is fine → check the next
-   *   - 'unknown' → electrs blipped (5xx, network, malformed JSON) →
-   *                 fail-safe: treat as still live so a transient
-   *                 electrs failure can't destroy every legitimate
-   *                 bid. Bid gets re-checked next tick.
-   *
-   * Phantom-txid case (a made-up funding input an attacker POSTs, or a
-   * never-broadcast / orphaned txid) resolves to 'spent' via
-   * getOutpointStatus's `/tx` existence probe, not 'unknown', so the
-   * pruner drops it instead of leaving it forever.
+   * Only a confirmed spend closes the bid. A spend still in the mempool or
+   * confirmed once, a funding tx the index does not know (a mempool tx it
+   * missed, or one dropped and never mined), and an electrs blip all keep
+   * the bid open; it is checked again on the next run.
    */
-  private async checkBuyerInputsLive(psbtBase64: string): Promise<boolean | null> {
+  private async checkBuyerInputsLive(psbtBase64: string, tip: number): Promise<boolean | null> {
     const bytes = base64.decode(psbtBase64);
     const tx = btc.Transaction.fromPSBT(bytes, {
       allowUnknowInput: true,
@@ -245,10 +248,11 @@ export class BidsPruner implements OnModuleInit, OnModuleDestroy {
       if (!inp.txid) continue;
       const txid = hex.encode(inp.txid);
       const vout = inp.index ?? 0;
-      const status = await this.electrsClient.getOutpointStatus(txid, vout);
-      if (status === 'spent') return false;
-      // 'unknown' or 'unspent' → keep checking the next input.
-      // 'unknown' does NOT drop the bid (fail-safe).
+      const outspend = await this.electrsClient.getSpendingTx(txid, vout);
+      if (outspend === 'unknown' || !outspend.spent) continue;
+      const spend = await this.electrsClient.getTxIo(outspend.txid);
+      if (spend === 'unknown' || spend === 'not-found') continue;
+      if (closesOrder(spend, tip)) return false;
     }
     return true;
   }
