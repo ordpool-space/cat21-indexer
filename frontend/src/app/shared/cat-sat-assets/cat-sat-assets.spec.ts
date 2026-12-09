@@ -69,6 +69,19 @@ describe('CatSatAssets', () => {
     expect(second.getAttribute('href')).toBe(`https://ordpool.space/tx/${'b'.repeat(64)}?artifact=${BONUS_ID}`);
   });
 
+  it('a cursed cat (negative number) keeps its label but links to its transaction, not to a cat page', () => {
+    const el = render(content([
+      { kind: 'cat', id: CAT_ID, number: 0, satpoint: `${OUTPOINT}:0`, sat: 1_000_000 },
+      { kind: 'cat', id: BONUS_ID, number: -1, satpoint: `${OUTPOINT}:0`, sat: 1_000_000 },
+    ]));
+
+    const links = [...el.querySelectorAll('li a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
+    expect(links).toEqual([
+      ['Cat #0', '/cat/0'],
+      ['Cat #-1', `https://ordpool.space/tx/${'b'.repeat(64)}?artifact=${BONUS_ID}`],
+    ]);
+  });
+
   it('a cat alone on its sat renders nothing', () => {
     const el = render(content([{ kind: 'cat', id: CAT_ID, number: 42, satpoint: `${OUTPOINT}:0`, sat: 1_000_000 }]));
     expect(el.querySelector('[data-testid="accept-offer-sat-assets"]')).toBeNull();

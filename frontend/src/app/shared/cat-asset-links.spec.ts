@@ -35,6 +35,11 @@ describe('catAssetLinks', () => {
     expect(catAssetLinks({ catIds: [ID_A, ID_B] }).map((l) => l.label)).toEqual([ID_A, ID_B]);
   });
 
+  it('a cursed cat (negative number) gets no cat page: it joins the unnumbered fallback', () => {
+    const links = catAssetLinks({ catIds: ['a'.repeat(64) + 'i0'], cats: [{ id: 'a'.repeat(64) + 'i0', number: -1 }], catSat: null });
+    expect(links).toEqual([{ key: 'a'.repeat(64) + 'i0', label: 'a'.repeat(64) + 'i0', href: `https://ordpool.space/tx/${'a'.repeat(64)}?artifact=${'a'.repeat(64)}i0` }]);
+  });
+
   it('returns nothing for a coin without cats', () => {
     expect(catAssetLinks({ catIds: [], cats: [], catSat: null })).toEqual([]);
   });
