@@ -33,9 +33,10 @@ const GENDER_VALUES     = ['Male', 'Female'] as const;
 // never produces a teal hue. See ordpool-parser cat-color-category.ts
 // for the assignment logic.
 const COLOR_VALUES      = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'black', 'white', 'fire', 'saturated'] as const;
-// ORIGIN trait — separate from category. 'genesis' = the 1-of-1 genesis
-// cat; 'normal' = everything else. Selecting both ORs them (returns
-// everything).
+// ORIGIN trait, separate from category. 'genesis' = every cat with the
+// genesis trait (ordpool-parser: catHash[0] === 79, about 1 in 256; many
+// cats, the Genesis Cat #0 among them); 'normal' = everything else.
+// Selecting both ORs them (returns everything).
 const GENESIS_VALUES    = ['genesis', 'normal'] as const;
 // RARITY presets — single-value rank ceilings within the active
 // category. 'top10' means rarityRank ≤ 10, 'top100' ≤ 100, 'top1k'
@@ -170,7 +171,7 @@ export class CatDto {
   @ApiProperty({ description: 'Timestamp when the cat was minted (ISO 8601)', example: '2024-01-03T21:04:46.000Z' })
   mintedAt!: string;
 
-  @ApiPropertyOptional({ description: 'Address that received the first output of the mint transaction. Null for OP_RETURN outputs (cat is free).', example: 'bc1p85ra9kv6a48yvk4mq4hx08wxk6t32tdjw9ylahergexkymsc3uwsdrx6sh' })
+  @ApiPropertyOptional({ description: 'Address of the first output of the mint transaction, as ord reports it. Null when the script of that output has no address (OP_RETURN, P2PK, bare multisig).', example: 'bc1p85ra9kv6a48yvk4mq4hx08wxk6t32tdjw9ylahergexkymsc3uwsdrx6sh' })
   mintedBy!: string | null;
 
   @ApiProperty({ description: 'Total fees paid to process the mint transaction (Unit: sats)', example: 40834 })
@@ -185,11 +186,11 @@ export class CatDto {
   @ApiProperty({ description: 'Fee rate paid to mint this cat (Unit: sat/vB). Determines the color of the cat.', example: 231.68 })
   feeRate!: number;
 
-  @ApiProperty({ description: 'The ordinal satoshi number associated with this cat', example: 596964966600565 })
-  sat!: number;
+  @ApiProperty({ description: 'The ordinal satoshi number associated with this cat. Null for a cat that has no sat (minted from a zero-value input, "unbound" in ord).', example: 596964966600565, type: Number, nullable: true })
+  sat!: number | null;
 
-  @ApiProperty({ description: 'Value of the first output of the mint transaction (Unit: sats)', example: 546 })
-  value!: number;
+  @ApiProperty({ description: 'Value of the first output of the mint transaction (Unit: sats). Fixed at mint; it does not follow the cat when it moves. Null while the indexer has not yet read it from the mint transaction.', example: 546, type: Number, nullable: true })
+  value!: number | null;
 
   @ApiProperty({
     description: 'Category based on cat number. sub1 holds the Genesis Cat only; the rest partition cats 1..999 999 by smallest-applicable band. Empty string is reserved for cats >= 1 000 000 (the TBD band).',

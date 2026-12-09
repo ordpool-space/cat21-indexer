@@ -1,15 +1,31 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
-import { eq, inArray, isNull, max, sum } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, max, sum } from 'drizzle-orm';
 import { Cat21ParserService, getCatColorCategory, RarityToken, scoreAndRank } from 'ordpool-parser';
 import { CacheService } from '../shared/cache/cache.service';
 import { CATEGORIES, deriveCategory } from '../shared/categories';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { cats } from '../shared/drizzle/schema/cats';
+import { ElectrsClientService } from './electrs-client.service';
 import { OrdCatDetail, OrdClientService } from './ord-client.service';
 import { readSyncIntervalMsFromEnv } from './sync-interval';
 
 const BATCH_SIZE = 50;
+
+/** Rows per mint-value backfill page, and electrs lookups in flight at once. */
+const MINT_VALUE_BACKFILL_PAGE = 200;
+const MINT_VALUE_BACKFILL_CONCURRENCY = 8;
+
+/** A cat as ord reports it, plus the value of its mint transaction's first output. */
+interface SyncedCat {
+  detail: OrdCatDetail;
+  mintValue: number;
+}
+
+/** The mint txid of a cat: ord ids it as `<mint txid>i0`. */
+function mintTxidOf(detail: OrdCatDetail): string {
+  return detail.id.replace(/i\d+$/, '');
+}
 
 @Injectable()
 export class SyncService implements OnModuleInit {
@@ -24,6 +40,7 @@ export class SyncService implements OnModuleInit {
   constructor(
     private readonly drizzle: DrizzleService,
     private readonly ordClient: OrdClientService,
+    private readonly electrsClient: ElectrsClientService,
     private readonly cache: CacheService,
   ) {}
 
@@ -58,6 +75,89 @@ export class SyncService implements OnModuleInit {
           `Boot-time backfill failed: ${e instanceof Error ? e.message : String(e)}`,
         );
       });
+    // A separate chain: it costs one electrs lookup per row, so it must not
+    // hold back the rarity recompute.
+    this.backfillMintValue().catch((e) => {
+      this.logger.warn(
+        `Mint-value backfill failed: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    });
+  }
+
+  /**
+   * The value of the mint transaction's first output, in sats, read from
+   * electrs `/tx/<txid>`. That is the value the cat was minted on (CAT-21
+   * README: the mint assigns the cat to the first sat of the first output).
+   * ord's `value` on `/cat/<n>` is the value of the output holding the cat
+   * NOW (cat21-ord `index.rs`), which changes whenever the cat moves, so it
+   * is never stored. Throws when electrs cannot answer: the caller retries
+   * rather than store a value it could not read.
+   */
+  private async readMintOutputValue(txid: string): Promise<number> {
+    const tx = await this.electrsClient.getTxIo(txid);
+    if (tx === 'not-found' || tx === 'unknown') {
+      throw new Error(`electrs could not read mint tx ${txid} (${tx})`);
+    }
+    const first = tx.vout[0];
+    if (!first) {
+      throw new Error(`mint tx ${txid} has no outputs`);
+    }
+    return first.value;
+  }
+
+  /** ord's detail for cat `n` plus its mint output value; null when ord does not know the cat. */
+  private async fetchCat(n: number): Promise<SyncedCat | null> {
+    const detail = await this.ordClient.getCat(n);
+    if (!detail) return null;
+    return { detail, mintValue: await this.readMintOutputValue(mintTxidOf(detail)) };
+  }
+
+  /**
+   * Fill `value` on rows where it is NULL with the mint output value. Walks
+   * the table by cat number, so a row electrs cannot answer stays NULL and is
+   * counted, and the walk moves on; the next boot retries it. The API reports
+   * such a cat's value as null until then.
+   */
+  async backfillMintValue(): Promise<void> {
+    let after = -1;
+    let filled = 0;
+    let failed = 0;
+    while (true) {
+      const rows = await this.drizzle.db
+        .select({ catNumber: cats.catNumber, txHash: cats.txHash })
+        .from(cats)
+        .where(and(isNull(cats.value), gt(cats.catNumber, after)))
+        .orderBy(asc(cats.catNumber))
+        .limit(MINT_VALUE_BACKFILL_PAGE);
+      if (rows.length === 0) break;
+
+      for (let i = 0; i < rows.length; i += MINT_VALUE_BACKFILL_CONCURRENCY) {
+        const chunk = rows.slice(i, i + MINT_VALUE_BACKFILL_CONCURRENCY);
+        const results = await Promise.allSettled(chunk.map((r) => this.readMintOutputValue(r.txHash)));
+        for (let j = 0; j < chunk.length; j++) {
+          const r = results[j];
+          if (r.status === 'rejected') {
+            failed++;
+            this.logger.warn(
+              `Mint-value backfill: cat #${chunk[j].catNumber} left NULL: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`,
+            );
+            continue;
+          }
+          await this.drizzle.db
+            .update(cats)
+            .set({ value: r.value })
+            .where(eq(cats.catNumber, chunk[j].catNumber));
+          filled++;
+        }
+      }
+
+      after = rows[rows.length - 1].catNumber;
+      this.logger.log(`Mint-value backfill: ${filled} filled, ${failed} left NULL (up to #${after})`);
+      if (rows.length < MINT_VALUE_BACKFILL_PAGE) break;
+    }
+    if (filled > 0 || failed > 0) {
+      this.logger.log(`Mint-value backfill complete: ${filled} filled, ${failed} left NULL`);
+    }
   }
 
   private async backfillDominantColorCategory(): Promise<void> {
@@ -155,13 +255,13 @@ export class SyncService implements OnModuleInit {
         const numbers = Array.from({ length: batchEnd - nextCatNumber }, (_, i) => nextCatNumber + i);
 
         const settled = await Promise.allSettled(
-          numbers.map((n) => this.ordClient.getCat(n)),
+          numbers.map((n) => this.fetchCat(n)),
         );
 
         // Walk the batch in order. Take the contiguous prefix of
         // successful lookups; the first null / rejected result stops
         // the tick.
-        const details: OrdCatDetail[] = [];
+        const details: SyncedCat[] = [];
         for (let i = 0; i < settled.length; i++) {
           const r = settled[i];
           const detail = r.status === 'fulfilled' ? r.value : null;
@@ -183,7 +283,7 @@ export class SyncService implements OnModuleInit {
         if (details.length === 0) break;
 
         // Process and insert
-        const rows = details.map((detail) => {
+        const rows = details.map(({ detail, mintValue }) => {
           // ord serves block_hash inline on /cat/<n>, and always has a header
           // for an indexed inscription, so a missing hash means a malformed
           // response. Fail the pass instead of storing a cat that cannot be
@@ -193,7 +293,7 @@ export class SyncService implements OnModuleInit {
           if (!blockHash) {
             throw new Error(`Cat #${detail.number} has no block_hash`);
           }
-          const txid = detail.id.replace(/i\d+$/, '');
+          const txid = mintTxidOf(detail);
 
           const parsed = Cat21ParserService.parse({
             txid,
@@ -222,7 +322,7 @@ export class SyncService implements OnModuleInit {
             size: detail.size,
             feeRate,
             sat: detail.sat,
-            value: detail.value,
+            value: mintValue,
             category: deriveCategory(detail.number),
             genesis: traits?.genesis ?? false,
             catColors: traits?.catColors ?? [],

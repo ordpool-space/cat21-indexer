@@ -263,7 +263,7 @@ export class CatsController {
   }
 
   @Get('cats/numbers/:itemsPerPage/:currentPage')
-  @ApiOperation({ summary: 'Get paginated cat numbers', description: 'Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort=rarity to order by global rarityBits DESC (rarest across the whole collection, the Genesis Cat first). Max 100 items per page.' })
+  @ApiOperation({ summary: 'Get paginated cat numbers', description: 'Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort=rarity to order by the rank of each cat inside its own category (rarityRank ASC, ties by catNumber, unranked cats last), so the categories interleave: rank 1 of every category (the Genesis Cat, then the rarest sub1k, sub10k, ... cat), then rank 2, and so on. It is not a global rarityBits order. Max 100 items per page.' })
   @ApiParam({ name: 'itemsPerPage', description: 'Number of cats per page (max 100)', example: 48 })
   @ApiParam({ name: 'currentPage', description: 'Page number (1-based)', example: 1 })
   @ApiQuery({ name: 'sort', required: false, description: 'Sort order: "newest" (default) or "rarity".', enum: ['newest', 'rarity'] })

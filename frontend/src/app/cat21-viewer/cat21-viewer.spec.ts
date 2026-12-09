@@ -6,7 +6,7 @@ import { Cat21Viewer } from './cat21-viewer';
 
 /**
  * The mint-price readout. `mintPrice` must format the whole amount the minter
- * paid, the cat UTXO's value PLUS the mint fee (sats), with a current-USD
+ * paid, the mint output's value PLUS the mint fee (sats), with a current-USD
  * equivalent, and must NOT read `feeRate` (sat/vB) or the fee alone. The value,
  * fee and feeRate here are deliberately distinct sentinels so a wrong field or
  * a dropped term changes the string.
@@ -57,6 +57,12 @@ describe('Cat21Viewer mint price', () => {
 
     fixture.componentRef.setInput('cat', undefined);
     expect(component.showMintPrice()).toBe(false);
+  });
+
+  it('hides the mint price while the mint output value is unknown (value null, cat21 mapping IDX-03)', () => {
+    fixture.componentRef.setInput('cat', { ...cat, value: null } as unknown as CatDto);
+    expect(component.showMintPrice()).toBe(false);
+    expect(component.mintPrice()).toBe('');
   });
 });
 
@@ -129,5 +135,19 @@ describe('Cat21Viewer genesis price row (#0 only)', () => {
   it('renders no 21 BTC price row for any other cat', () => {
     const text = renderedText({ ...fullCat, catNumber: 42 } as CatDto);
     expect(text).not.toContain('21 BTC');
+  });
+
+  it('names no sat and links nowhere for a cat without a sat (unbound, cat21 mapping MISS-02)', () => {
+    renderedText({ ...fullCat, sat: null } as CatDto);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="cat-sat-none"]')?.textContent).toBe('none');
+    expect(el.querySelector('a[href^="/sat/"]')).toBeNull();
+  });
+
+  it('links the sat of a bound cat', () => {
+    renderedText(fullCat);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[href="/sat/596964966600565"]')?.textContent).toBe('596964966600565');
+    expect(el.querySelector('[data-testid="cat-sat-none"]')).toBeNull();
   });
 });

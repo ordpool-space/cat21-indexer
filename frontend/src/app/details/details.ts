@@ -444,11 +444,12 @@ export class Details {
   openSellModal(): void {
     if (this.sellButtonState() !== 'enabled') return;
     // Default the ask to the whole amount the minter put into this cat: the
-    // sats on the cat UTXO plus the mint fee (the same "Mint Price" shown on the
+    // value of the mint output plus the mint fee (the same "Mint Price" shown on the
     // detail page). It gives the seller a sensible floor to adjust from rather
-    // than a blank field; empty only when the cat data isn't loaded.
+    // than a blank field; empty when the cat data isn't loaded or the indexer
+    // has not read the mint output value yet.
     const cat = this.catResource.value();
-    this.askInput.set(cat ? String(cat.value + cat.fee) : '');
+    this.askInput.set(cat && cat.value !== null ? String(cat.value + cat.fee) : '');
     this.copyStatus.set('idle');
     this.modalRef = this.modalService.open(this.sellModalTemplate(), {
       ariaLabelledBy: 'sell-listing-title',

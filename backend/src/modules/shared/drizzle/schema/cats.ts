@@ -25,15 +25,23 @@ export const cats = mysqlTable(
     blockHash: varchar('block_hash', { length: 64 }).notNull(),
     blockHeight: int('block_height').notNull(),
     mintedAt: datetime('minted_at', { mode: 'date', fsp: 3 }).notNull(),
-    mintedBy: varchar('minted_by', { length: 256 }), // null for OP_RETURN outputs (cat is free)
+    // Address of the mint tx's first output, as ord's `minted_by`. Null when that
+    // output's script has no address: OP_RETURN, but also spendable P2PK or bare
+    // multisig, so null does not mean the cat is free.
+    mintedBy: varchar('minted_by', { length: 256 }),
 
     // Transaction data (from ord)
     fee: bigint('fee', { mode: 'number' }).notNull(),
     weight: int('weight').notNull(),
     size: int('size').notNull(),
     feeRate: double('feerate').notNull(),
-    sat: bigint('sat', { mode: 'number' }).notNull(),
-    value: bigint('value', { mode: 'number' }).notNull(),
+    // ord's `sat`; null when the cat has no sat (an unbound cat, minted from a
+    // zero-value input 0, cat21-ord inscription_updater.rs `unbound`).
+    sat: bigint('sat', { mode: 'number' }),
+    // Value of the mint tx's first output in sats, read from electrs at sync.
+    // Fixed for life, unlike ord's `value`, which follows the cat's current
+    // output. Null until the boot-time backfill has read it.
+    value: bigint('value', { mode: 'number' }),
 
     // Category (derived from catNumber)
     category: varchar('category', { length: 50 }).notNull().default(''),

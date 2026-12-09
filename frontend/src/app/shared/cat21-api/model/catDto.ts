@@ -35,7 +35,7 @@ export interface CatDto {
      */
     mintedAt: string;
     /**
-     * Address that received the first output of the mint transaction. Null for OP_RETURN outputs (cat is free).
+     * Address of the first output of the mint transaction, as ord reports it. Null when the script of that output has no address (OP_RETURN, P2PK, bare multisig).
      */
     mintedBy?: string | null;
     /**
@@ -55,13 +55,13 @@ export interface CatDto {
      */
     feeRate: number;
     /**
-     * The ordinal satoshi number associated with this cat
+     * The ordinal satoshi number associated with this cat. Null for a cat that has no sat (minted from a zero-value input, \"unbound\" in ord).
      */
-    sat: number;
+    sat: number | null;
     /**
-     * Value of the first output of the mint transaction (Unit: sats)
+     * Value of the first output of the mint transaction (Unit: sats). Fixed at mint; it does not follow the cat when it moves. Null while the indexer has not yet read it from the mint transaction.
      */
-    value: number;
+    value: number | null;
     /**
      * Category based on cat number. sub1 holds the Genesis Cat only; the rest partition cats 1..999 999 by smallest-applicable band. Empty string is reserved for cats >= 1 000 000 (the TBD band).
      */

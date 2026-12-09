@@ -5,6 +5,10 @@
  *         SyncService.getSyncHealth -> hand-written object
  * Proves: health, status, single-cat, paginated, SVG, facet and sample reads map rows to DTOs and go through the cache
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { drizzle as mysqlDrizzle } from 'drizzle-orm/mysql2';
+import { cats } from '../shared/drizzle/schema/cats';
 import { CacheService } from '../shared/cache/cache.service';
 import { CatsService } from './cats.service';
 import { GENESIS_ROW, GENESIS_DTO } from './__fixtures__/genesis-cat';
@@ -219,6 +223,26 @@ describe('CatsService', () => {
     });
   });
 
+  describe('getCatSvg (cat21 mapping IDX-07)', () => {
+    it('serves the Genesis Cat byte-identical to the parser reference SVG', async () => {
+      const drizzle = createMockDrizzle({
+        where: jest.fn().mockResolvedValue([{
+          txHash: GENESIS_ROW.txHash,
+          weight: GENESIS_ROW.weight,
+          fee: GENESIS_ROW.fee,
+          blockHash: GENESIS_ROW.blockHash,
+        }]),
+      });
+      const service = new CatsService(drizzle as any, new CacheService(), createMockSync() as any);
+      const reference = readFileSync(
+        join(__dirname, '../../../test/fixtures/parser/cat21_0_98316dcb21daaa221865208fe0323616ee6dd84e6020b78bc6908e914ac03892.svg'),
+        'utf8',
+      );
+
+      expect(await service.getCatSvg(0)).toBe(reference);
+    });
+  });
+
   describe('mapToDto', () => {
     it('should handle null mintedBy', async () => {
       const row = { ...GENESIS_ROW, mintedBy: null };
@@ -416,6 +440,31 @@ describe('CatsService.getCatNumbers', () => {
 
     expect(res.catNumbers).toEqual([0, 777]);
     expect(res).toMatchObject({ total: 100, currentPage: 1, itemsPerPage: 25 });
+  });
+});
+
+/**
+ * cat21 mapping RAR-11: `?sort=rarity` orders by the per-band `rarityRank`,
+ * so the bands interleave (rank 1 of every band, then rank 2, ...); it is NOT
+ * a global `rarityBits` order. The orderBy the service passes is compiled with
+ * a real drizzle MySQL builder (`drizzle.mock()`, no connection) to the SQL
+ * that reaches MariaDB.
+ */
+describe('CatsService.getCatNumbers rarity order (cat21 mapping RAR-11)', () => {
+  it('orders by rarityRank (NULL last), then catNumber, never by rarityBits', async () => {
+    const cache = new CacheService();
+    cache.setTotals(100, 99);
+    const drizzle = createMockDrizzle({ offset: jest.fn().mockResolvedValue([]) });
+    const service = new CatsService(drizzle as any, cache, createMockSync() as any);
+
+    await service.getCatNumbers(25, 1, 'rarity');
+
+    const query = mysqlDrizzle.mock().select({ catNumber: cats.catNumber }).from(cats);
+    const orderArgs = drizzle.db.orderBy.mock.calls[0] as Parameters<typeof query.orderBy>;
+    const compiled = query.orderBy(...orderArgs).toSQL().sql;
+    expect(compiled).toBe(
+      'select `cat_number` from `cats` order by `cats`.`rarity_rank` IS NULL, `cats`.`rarity_rank`, `cats`.`cat_number`',
+    );
   });
 });
 

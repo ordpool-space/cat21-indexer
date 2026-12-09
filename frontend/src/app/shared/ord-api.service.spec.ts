@@ -46,16 +46,15 @@ describe('OrdApiService', () => {
     expect(owner).toBe('bc1p-owner');
   });
 
-  it('getBlock omits the page param on page 0 and includes it when > 0', () => {
+  it('getBlock asks for page 0 on the bare route and for page N as a path segment (cat21 mapping ORD-01)', () => {
     service.getBlock(800000).subscribe();
-    const r0 = http.expectOne((r) => r.url === `${environment.ordExplorer}/inscriptions/block/800000`);
-    expect(r0.request.params.has('page')).toBe(false);
-    r0.flush({ ids: [], cat_numbers: [], more: false, page_index: 0 });
+    const r0 = http.expectOne(`${environment.ordExplorer}/inscriptions/block/800000`);
+    expect(r0.request.params.keys()).toEqual([]);
+    r0.flush({ ids: [], cat_numbers: [], more: true, page_index: 0 });
 
     service.getBlock(800000, 2).subscribe();
-    const r1 = http.expectOne(
-      (r) => r.url === `${environment.ordExplorer}/inscriptions/block/800000` && r.params.get('page') === '2',
-    );
+    const r1 = http.expectOne(`${environment.ordExplorer}/inscriptions/block/800000/2`);
+    expect(r1.request.params.keys()).toEqual([]);
     r1.flush({ ids: [], cat_numbers: [], more: false, page_index: 2 });
   });
 

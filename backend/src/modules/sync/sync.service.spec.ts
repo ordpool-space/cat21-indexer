@@ -1,12 +1,22 @@
 /**
  * @test-kind unit
  * Real:   SyncService, deriveCategory
- * Faked:  OrdClientService, CatsService, CacheService, Drizzle db -> hand-written jest.fn() doubles
+ * Faked:  OrdClientService, ElectrsClientService, CatsService, CacheService, Drizzle db -> hand-written jest.fn() doubles
+ *         (cat #68's ord and electrs answers are captured mainnet responses, test/fixtures/{ord,esplora})
  *         SyncService.sync, backfillDominantColorCategory, recomputeRarityForAllCategories, logger.warn -> jest.spyOn on the SUT (the @Interval wrapper and the init chain only)
- * Proves: categories are disjoint bands; sync inserts new cats with traits, records health, and the init backfill chain survives a failing step
+ * Proves: categories are disjoint bands; sync inserts new cats with traits and their mint output value, records health, and the init backfill chain survives a failing step
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { deriveCategory } from '../shared/categories';
+import { parseTxIo } from './electrs-client.service';
 import { SyncService } from './sync.service';
+
+const FIXTURES = join(__dirname, '../../../test/fixtures');
+const CAT68_MINT_TXID = '0000473ab92938e77126c968807e81e393b094de7cdb04035f24fafc932f183c';
+/** cat21-ord `/cat/68` and our electrs `/tx/<mint txid>`, both captured 2026-12-08 (README in each folder). */
+const CAT68_ORD = JSON.parse(readFileSync(join(FIXTURES, 'ord/cat-68.json'), 'utf8'));
+const CAT68_MINT_TX = JSON.parse(readFileSync(join(FIXTURES, `esplora/tx-${CAT68_MINT_TXID}.json`), 'utf8'));
 
 describe('deriveCategory', () => {
   it('should return sub1 for the Genesis Cat (cat #0) only', () => {
@@ -75,6 +85,20 @@ describe('SyncService', () => {
     };
   }
 
+  /** An Esplora `/tx` reduced to `TxIo`, for the mint tx of the cat whose txid encodes its number. */
+  function mintTxIo(txid: string) {
+    const n = parseInt(txid, 16);
+    return {
+      txid,
+      vin: [{ txid: 'ab'.repeat(32), vout: 0, prevoutValue: 10_000 }],
+      vout: [
+        { scriptpubkey: '5120' + '00'.repeat(32), address: 'bc1p...', value: 546 + n },
+        { scriptpubkey: '0014' + '00'.repeat(20), address: 'bc1q...', value: 5_000 },
+      ],
+      confirmation: { blockHeight: 800000 + n, blockTime: 1700000000 + n },
+    };
+  }
+
   function createMocks(localMax: number | null = null, remoteMax = 5) {
     const insertMock = jest.fn().mockReturnValue({
       ignore: jest.fn().mockReturnValue({
@@ -97,8 +121,13 @@ describe('SyncService', () => {
     };
 
     const cache = { onNewCatsSynced: jest.fn() };
-    const service = new SyncService(drizzle as any, ordClient as any, cache as any);
-    return { service, drizzle, ordClient, insertMock, cache };
+    // electrs answers each mint txid with a first output of 546 + the cat
+    // number, so a row's `value` shows which tx it was read from.
+    const electrsClient = {
+      getTxIo: jest.fn().mockImplementation((txid: string) => Promise.resolve(mintTxIo(txid))),
+    };
+    const service = new SyncService(drizzle as any, ordClient as any, electrsClient as any, cache as any);
+    return { service, drizzle, ordClient, electrsClient, insertMock, cache };
   }
 
   // --- Basic sync algorithm ---
@@ -266,6 +295,88 @@ describe('SyncService', () => {
     expect(insertedValues[0].catNumber).toBe(0);
   });
 
+  // --- Mint value (cat21 mapping IDX-03) ---
+
+  function insertedRows(insertMock: jest.Mock) {
+    return insertMock.mock.results[0].value.ignore.mock.results[0].value.values.mock.calls[0][0];
+  }
+
+  it('stores the mint output value, not the value of the output the cat sits on now (cat #68)', async () => {
+    const { service, ordClient, electrsClient, insertMock } = createMocks(67, 68);
+    ordClient.getCat.mockResolvedValue(CAT68_ORD);
+    electrsClient.getTxIo.mockResolvedValue(parseTxIo(CAT68_MINT_TX));
+
+    await service.sync();
+
+    expect(electrsClient.getTxIo).toHaveBeenCalledWith(CAT68_MINT_TXID);
+    const [row] = insertedRows(insertMock);
+    expect(CAT68_ORD.value).toBe(3079999884264);
+    expect(row.value).toBe(2312);
+  });
+
+  it('copies ord fields, renders traits with the parser and bands with deriveCategory (cat #68; cat21 mapping IDX-01, IDX-02, IDX-04, IDX-05, CAT-01)', async () => {
+    const { service, ordClient, electrsClient, insertMock } = createMocks(67, 68);
+    ordClient.getCat.mockResolvedValue(CAT68_ORD);
+    electrsClient.getTxIo.mockResolvedValue(parseTxIo(CAT68_MINT_TX));
+
+    await service.sync();
+
+    // Expected values: backend2.cat21.space /api/cat/68 on 2026-12-08, whose
+    // traits a fresh parser run reproduced (mapping verifier, 1064 cats, 0 diffs).
+    expect(insertedRows(insertMock)[0]).toMatchObject({
+      catNumber: 68,
+      txHash: CAT68_MINT_TXID,
+      blockHash: '0000000000000000000329f3b03cd24d5d0fb0782bb199ad4d2f781c9aaae78e',
+      blockHeight: 837970,
+      mintedAt: new Date('2024-04-06T12:37:19.000Z'),
+      mintedBy: 'bc1p76gl0c0kyeqvhaxg9rccfwuan2d6jkcyxlvz2chts5gf99s4qjysmk5x0t',
+      fee: 1386,
+      weight: 616,
+      size: 205,
+      feeRate: 9,
+      sat: 213114546148717,
+      category: 'sub1k',
+      genesis: false,
+      catColors: ['#0f3300', '#1d6600', '#42e500', '#92ff66', '#faff99'],
+      gender: 'Male',
+      designIndex: 123,
+      designPose: 'Stalking',
+      designExpression: 'Shy',
+      designPattern: 'Eyepatch',
+      designFacing: 'Right',
+      laserEyes: 'Green',
+      background: 'Block9',
+      backgroundColors: ['#1d3300', '#0f1900', '#162600', '#ff9900', '#cc7a00', '#ffad33'],
+      crown: 'None',
+      glasses: 'None',
+      glassesColors: [],
+    });
+  });
+
+  it('refuses to advance past a cat whose mint tx electrs cannot read', async () => {
+    const { service, electrsClient, insertMock } = createMocks(-1, 2);
+    electrsClient.getTxIo.mockImplementation((txid: string) =>
+      Promise.resolve(parseInt(txid, 16) === 1 ? 'unknown' : mintTxIo(txid)),
+    );
+
+    await service.sync();
+
+    const rows = insertedRows(insertMock);
+    expect(rows.map((r: { catNumber: number }) => r.catNumber)).toEqual([0]);
+    expect(rows[0].value).toBe(546);
+  });
+
+  it('stores a null sat for an unbound cat (cat21 mapping MISS-02)', async () => {
+    const { service, ordClient, insertMock } = createMocks(-1, 0);
+    ordClient.getCat.mockResolvedValue({ ...makeCat(0), sat: null, value: null });
+
+    await service.sync();
+
+    const [row] = insertedRows(insertMock);
+    expect(row.sat).toBeNull();
+    expect(row.value).toBe(546);
+  });
+
   it('should reset syncing flag after error (allows retry on next tick)', async () => {
     const { service, ordClient } = createMocks(0, 5);
     ordClient.getLatestCatNumber.mockRejectedValue(new Error('network down'));
@@ -296,6 +407,16 @@ describe('SyncService', () => {
 
     await service.sync();
     expect(insertMock).toHaveBeenCalled();
+  });
+
+  it('never fetches a cursed (negative-numbered) cat, a deliberate deviation (cat21 mapping PROTO-05)', async () => {
+    // ord numbers a cursed cat -(n+1). The sync walks localMax+1 .. remoteMax,
+    // so a negative newest number syncs nothing and a negative number is never
+    // requested. Mainnet has no cursed cat (ord /status `cursed_cats: 0`).
+    const { service, ordClient, insertMock } = createMocks(-1, -3);
+    await service.sync();
+    expect(ordClient.getCat).not.toHaveBeenCalled();
+    expect(insertMock).not.toHaveBeenCalled();
   });
 
   it('should handle getLatestCatNumber returning -1 (ord has no cats)', async () => {
@@ -334,18 +455,21 @@ describe('SyncService', () => {
       const { service } = createMocks();
       const backfill = jest.spyOn(service as unknown as { backfillDominantColorCategory: () => Promise<void> }, 'backfillDominantColorCategory').mockResolvedValue(undefined);
       const rarity = jest.spyOn(service as unknown as { recomputeRarityForAllCategories: () => Promise<void> }, 'recomputeRarityForAllCategories').mockResolvedValue(undefined);
+      const mintValue = jest.spyOn(service, 'backfillMintValue').mockResolvedValue(undefined);
 
       await service.onModuleInit();
       await new Promise((r) => setImmediate(r)); // flush the fire-and-forget chain
 
       expect(backfill).toHaveBeenCalledTimes(1);
       expect(rarity).toHaveBeenCalledTimes(1);
+      expect(mintValue).toHaveBeenCalledTimes(1);
     });
 
     it('swallows a backfill failure (onModuleInit resolves, warn logged, rarity skipped)', async () => {
       const { service } = createMocks();
       jest.spyOn(service as unknown as { backfillDominantColorCategory: () => Promise<void> }, 'backfillDominantColorCategory').mockRejectedValue(new Error('boom'));
       const rarity = jest.spyOn(service as unknown as { recomputeRarityForAllCategories: () => Promise<void> }, 'recomputeRarityForAllCategories').mockResolvedValue(undefined);
+      jest.spyOn(service, 'backfillMintValue').mockResolvedValue(undefined);
       const warn = jest.spyOn((service as unknown as { logger: { warn: (m: string) => void } }).logger, 'warn').mockImplementation(() => {});
 
       await expect(service.onModuleInit()).resolves.toBeUndefined();
@@ -353,6 +477,60 @@ describe('SyncService', () => {
 
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('Boot-time backfill failed: boom'));
       expect(rarity).not.toHaveBeenCalled(); // .then(rarity) skipped, chain went to .catch
+    });
+  });
+
+  describe('backfillMintValue', () => {
+    /** A drizzle double whose select returns the given pages in order and records every UPDATE. */
+    function backfillDb(pages: { catNumber: number; txHash: string }[][]) {
+      const limit = jest.fn();
+      for (const page of pages) limit.mockResolvedValueOnce(page);
+      limit.mockResolvedValue([]);
+      const updates: { value: number; where: unknown }[] = [];
+      return {
+        updates,
+        db: {
+          select: jest.fn(() => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit }) }) }) })),
+          update: jest.fn(() => ({
+            set: (set: { value: number }) => ({
+              where: (where: unknown) => {
+                updates.push({ value: set.value, where });
+                return Promise.resolve(undefined);
+              },
+            }),
+          })),
+        },
+      };
+    }
+
+    it('fills each NULL row with its mint tx first-output value', async () => {
+      const drizzle = backfillDb([[{ catNumber: 68, txHash: CAT68_MINT_TXID }]]);
+      const electrsClient = { getTxIo: jest.fn().mockResolvedValue(parseTxIo(CAT68_MINT_TX)) };
+      const service = new SyncService(drizzle as any, {} as any, electrsClient as any, {} as any);
+
+      await service.backfillMintValue();
+
+      expect(electrsClient.getTxIo).toHaveBeenCalledWith(CAT68_MINT_TXID);
+      expect(drizzle.updates.map((u) => u.value)).toEqual([2312]);
+    });
+
+    it('leaves a row electrs cannot answer NULL, warns, and fills the rest', async () => {
+      const drizzle = backfillDb([[
+        { catNumber: 1, txHash: (1).toString(16).padStart(64, '0') },
+        { catNumber: 2, txHash: (2).toString(16).padStart(64, '0') },
+      ]]);
+      const electrsClient = {
+        getTxIo: jest.fn().mockImplementation((txid: string) =>
+          Promise.resolve(parseInt(txid, 16) === 1 ? 'not-found' : mintTxIo(txid)),
+        ),
+      };
+      const service = new SyncService(drizzle as any, {} as any, electrsClient as any, {} as any);
+      const warn = jest.spyOn((service as unknown as { logger: { warn: (m: string) => void } }).logger, 'warn').mockImplementation(() => {});
+
+      await service.backfillMintValue();
+
+      expect(drizzle.updates.map((u) => u.value)).toEqual([548]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('cat #1 left NULL'));
     });
   });
 
@@ -370,7 +548,7 @@ describe('SyncService', () => {
           update: jest.fn(() => ({ set: () => ({ where: updateWhere }) })),
         },
       };
-      const service = new SyncService(drizzle as any, {} as any, {} as any);
+      const service = new SyncService(drizzle as any, {} as any, {} as any, {} as any);
 
       await (service as unknown as { backfillDominantColorCategory: () => Promise<void> }).backfillDominantColorCategory();
 
@@ -386,7 +564,7 @@ describe('SyncService', () => {
           update: jest.fn(),
         },
       };
-      const service = new SyncService(drizzle as any, {} as any, {} as any);
+      const service = new SyncService(drizzle as any, {} as any, {} as any, {} as any);
       await (service as unknown as { backfillDominantColorCategory: () => Promise<void> }).backfillDominantColorCategory();
       expect(drizzle.db.update).not.toHaveBeenCalled();
     });

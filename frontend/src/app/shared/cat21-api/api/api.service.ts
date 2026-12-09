@@ -167,7 +167,7 @@ export class ApiService extends BaseService {
 
     /**
      * Get paginated cat numbers
-     * Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort&#x3D;rarity to order by global rarityBits DESC (rarest across the whole collection, the Genesis Cat first). Max 100 items per page.
+     * Returns only cat numbers (no traits). Default sort is newest-first (catNumber DESC); pass ?sort&#x3D;rarity to order by the rank of each cat inside its own category (rarityRank ASC, ties by catNumber, unranked cats last), so the categories interleave: rank 1 of every category (the Genesis Cat, then the rarest sub1k, sub10k, ... cat), then rank 2, and so on. It is not a global rarityBits order. Max 100 items per page.
      * @endpoint get /api/cats/numbers/{itemsPerPage}/{currentPage}
      * @param itemsPerPage Number of cats per page (max 100)
      * @param currentPage Page number (1-based)

@@ -39,16 +39,18 @@ export class Cat21Viewer {
 
   /**
    * The mint price: the whole amount the minter converted into this cat, in
-   * sats, with a current-USD equivalent. That is the cat UTXO's own value (the
-   * sats that now live on the cat) PLUS the fee paid to mine the mint tx: the
-   * net liquid sats that left the minter's wallet (funding minus change). Fee
-   * alone understates it; the value is locked on the cat, so it is part of what
+   * sats, with a current-USD equivalent. That is the value of the mint
+   * transaction's first output (the output the cat was minted on, fixed for
+   * life; the API's `value`) PLUS the fee paid to mine the mint tx: the net
+   * liquid sats that left the minter's wallet (funding minus change). Fee alone
+   * understates it; the first output is locked on the cat, so it is part of what
    * the cat cost. The sats are the stable record; the USD floats with today's
-   * price.
+   * price. Empty while the indexer has not read the mint output yet.
    */
   readonly mintPrice = computed(() => {
     const cat = this.cat();
-    return cat ? formatSatsWithUsd(cat.value + cat.fee, this.btcUsd()) : '';
+    if (!cat || cat.value === null) return '';
+    return formatSatsWithUsd(cat.value + cat.fee, this.btcUsd());
   });
 
   /**
@@ -56,11 +58,12 @@ export class Cat21Viewer {
    * carries a static lore Price of 21 BTC; showing its mint fee beside that
    * would read as a second, contradictory price on the one cat whose price is
    * fixed by the lore. Every other cat has no lore price, so the mint fee is
-   * the only price it has.
+   * the only price it has. Hidden too while the mint output value is unknown
+   * (`value` null), because a fee alone would understate the price.
    */
   readonly showMintPrice = computed(() => {
     const cat = this.cat();
-    return !!cat && cat.catNumber !== 0;
+    return !!cat && cat.catNumber !== 0 && cat.value !== null;
   });
 
   constructor() {

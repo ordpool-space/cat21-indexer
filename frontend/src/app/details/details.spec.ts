@@ -8,6 +8,7 @@
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 
@@ -411,6 +412,35 @@ describe('Details: catOutpoint intent-lock (stale detection)', () => {
     walletService.connectedWalletSubject.next(wallet());
     for (let i = 0; i < 5; i++) await Promise.resolve();
     expect(component.buyButtonState()).toBe('stale');
+  });
+
+  describe('sell ask prefill (cat21 mapping IDX-03)', () => {
+    async function openSellWith(value: number | null) {
+      const { fixture, component, walletService } = await setup({
+        realTemplate: true,
+        owner: () => of(WALLET_ORDINALS),
+        cat: { catNumber: 68, txHash: MINT_TXID, value, fee: 1386 },
+      });
+      walletService.connectedWalletSubject.next(wallet());
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      fixture.detectChanges();
+      expect(component.sellButtonState()).toBe('enabled');
+      // The modal itself is not under test; the prefill is set before it opens.
+      const open = jest.spyOn(TestBed.inject(NgbModal), 'open').mockReturnValue({} as never);
+      component.openSellModal();
+      expect(open).toHaveBeenCalledTimes(1);
+      return component;
+    }
+
+    it('prefills the ask with the mint output value plus the mint fee', async () => {
+      const component = await openSellWith(2312);
+      expect(component.askInput()).toBe('3698');
+    });
+
+    it('leaves the ask empty while the mint output value is unknown (value null)', async () => {
+      const component = await openSellWith(null);
+      expect(component.askInput()).toBe('');
+    });
   });
 
   it('Sell + Send buttons IGNORE stale: they are the current owner\'s actions', async () => {

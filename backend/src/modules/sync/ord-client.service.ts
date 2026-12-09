@@ -7,13 +7,14 @@ const FETCH_TIMEOUT_MS = 30_000;
 export interface OrdCatDetail {
   id: string;
   number: number;
-  minted_by: string | null;    // first owner from mint tx output 0
-  sat: number;
+  minted_by: string | null;    // address of mint tx output 0; null when its script has no address
+  sat: number | null;          // null for an unbound cat (no sat)
   fee: number;
   height: number;
   block_hash: string | null;   // hash of the mining block; with txid + fee + weight it renders the cat
   timestamp: number;
-  value: number;
+  /** Value of the output holding the cat NOW (null when it sits on no output). Never stored: see SyncService.readMintOutputValue. */
+  value: number | null;
   weight: number;
   size: number;
 }

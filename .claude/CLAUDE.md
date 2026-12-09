@@ -7,6 +7,12 @@ Guidance for Claude Code in this repo. Two independent projects (no shared root 
 
 E2E rules (data-testid first, click not `goto`, wait on states, regtest / wallet-load) live at [`~/Work/ordpool/E2E_BEST_PRACTICES.md`](../../E2E_BEST_PRACTICES.md). Read it before touching a spec.
 
+## RULE: The source-to-code mappings are binding
+
+- These mappings are binding. Code follows them. Deviations and changes only with the maintainer's explicit yes. Read the mapping before any change in its area.
+- [`docs/cat21-mapping.md`](../docs/cat21-mapping.md): the sync from cat21-ord (fields, mint value, sat, numbering), category via the parser's `deriveCategory`, the cat image, the rarity order of `/api/cats/numbers`, and the frontend's cat21-ord client (block pages, nullable fields).
+- The same rows are data in `backend/src/mapping/cat21-mapping.ts`; `cat21-mapping.spec.ts` fails CI when the doc and the table disagree or a referenced symbol or test is gone. Change both in one commit.
+
 ## Quick Start
 
 ```bash

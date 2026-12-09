@@ -17,9 +17,11 @@ export interface OrdCatInfo {
   address: string | null;
 }
 
+// cat21-ord sends `cat_numbers` as an `Option`: null without `--index-cat21`
+// (cat21-ord `server.rs`). Readers default it to [].
 export interface OrdBlockResponse {
   ids: string[];
-  cat_numbers: number[];
+  cat_numbers: number[] | null;
   more: boolean;
   page_index: number;
 }
@@ -27,7 +29,7 @@ export interface OrdBlockResponse {
 export interface OrdAddressResponse {
   outputs: string[];
   cats: string[];
-  cat_numbers: number[];
+  cat_numbers: number[] | null;
   sat_balance: number;
 }
 
@@ -39,7 +41,7 @@ export interface OrdAddressResponse {
 export interface OrdSatResponse {
   address: string | null;
   block: number;
-  cat_numbers: number[];
+  cat_numbers: number[] | null;
   cats: string[];
   /** Special properties ord assigns to the sat (e.g. uncommon, palindrome, coin). */
   charms: string[];
@@ -70,7 +72,8 @@ export interface OrdInscriptionResponse {
   address: string | null;
   /** `txid:vout:offset`, offset is always `0` for CAT-21 (FIFO). */
   satpoint: string;
-  sat: number;
+  /** Null when ord has no sat for the cat (an unbound cat, or no sat index). */
+  sat: number | null;
 }
 
 /**
@@ -83,7 +86,8 @@ export interface OrdOutputResponse {
   /** scriptPubKey of the output, raw hex bytes. */
   script_pubkey: string;
   cats: string[];
-  sat_ranges: [number, number][];
+  /** Null for a spent output or one ord has not indexed. */
+  sat_ranges: [number, number][] | null;
 }
 
 /**
@@ -102,10 +106,17 @@ export class OrdApiService {
       .pipe(map((info) => info.address));
   }
 
+  /**
+   * One page of a block's cats. ord routes the page as a path segment,
+   * `/inscriptions/block/<height>/<page>` (cat21-ord `server.rs`, route
+   * `/inscriptions/block/{height}/{page}`); a `?page=` query is ignored and
+   * answers page 0. Page 0 uses the bare route.
+   */
   getBlock(height: number, page = 0): Observable<OrdBlockResponse> {
+    const path = page > 0 ? `${height}/${page}` : `${height}`;
     return this.http.get<OrdBlockResponse>(
-      `${environment.ordExplorer}/inscriptions/block/${height}`,
-      { headers: { Accept: 'application/json' }, params: page > 0 ? { page } : {} },
+      `${environment.ordExplorer}/inscriptions/block/${path}`,
+      { headers: { Accept: 'application/json' } },
     );
   }
 
@@ -192,10 +203,11 @@ export class OrdApiService {
    * cat21-ord read. If the two drift, the backend rejects with
    * `cats-bundle-drift`.
    *
-   * Emits `null` when cat21-ord does not know the outpoint (spent, or not
-   * indexed yet) and `[]` for an output that carries no cat. Any other answer
-   * errors the stream, a malformed one included; callers map an error to
-   * `ord-lookup-failed`.
+   * Emits `null` when the output carries no cat any more or never existed
+   * (cat21-ord answers 404, or `spent: true`) and `[]` for an unspent output
+   * that carries no cat. An output cat21-ord has not indexed yet errors the
+   * stream, as does any other answer, a malformed one included; callers map an
+   * error to `ord-lookup-failed`.
    */
   getCatsAtOutput(txid: string, vout: number): Observable<number[] | null> {
     return defer(() => getCatsAtOutput(cat21OrdFetchReader(environment.ordExplorer), txid, vout));

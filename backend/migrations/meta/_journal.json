@@ -106,6 +106,13 @@
       "when": 1795824000000,
       "tag": "0014_orderbook_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1796774400000,
+      "tag": "0015_mint_value_and_nullable_sat",
+      "breakpoints": true
     }
   ]
 }
