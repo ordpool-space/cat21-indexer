@@ -63,7 +63,7 @@
     @if (activeListing(); as listing) {
       <!-- Active orderbook listing for this cat. Signed by the current
            owner via BIP-322 and cross-checked by the backend against
-           the on-chain outpoint before insert; the pruner hourly
+           the on-chain outpoint before insert; the archiver hourly
            re-checks and drops any listing whose cat has moved. If a
            listing is present here, it's currently valid.
 
@@ -138,9 +138,10 @@
       <!-- Active bids panel, every open buyer offer on this cat's
            current UTXO, sorted by price DESC. Each row's PSBT is
            broadcastable as-is once the current owner signs input 0.
-           The pruner drops entries whose cat UTXO has moved OR whose
-           buyer funding UTXOs have been spent elsewhere, so anything
-           visible here is provably still spendable at read time. -->
+           The archiver moves an entry to the archive once its cat UTXO
+           has moved OR a buyer funding UTXO has been spent elsewhere,
+           by a spend with two confirmations. Until then a row stays
+           here, so a spend still in the mempool can make it fail. -->
       <div class="cat-bids-panel" data-testid="cat-bids-panel">
         <h2 class="cat-bids-heading">
           {{ activeBids().length }}

@@ -1,17 +1,17 @@
 import type { Logger } from '@nestjs/common';
 
 /**
- * Failures of one pruner run, collected so one bad row cannot stop the rows
+ * Failures of one archiver run, collected so one bad row cannot stop the rows
  * after it from being checked.
  *
- * A pruner runs each row's close step through `attempt`. A row whose step
+ * An archiver runs each row's close step through `attempt`. A row whose step
  * throws stays open (its archive transaction rolled back) and is recorded
  * with its id and cause; the run goes on with the next row. `throwIfAny`
  * then ends the run as failed: it logs every failure at error level and
  * throws an `AggregateError`, which @nestjs/schedule logs as a failed cron
  * run. The rows that failed are tried again on the next run.
  */
-export class PruneFailures {
+export class ArchiveFailures {
   private readonly failures: { rowId: string; cause: unknown }[] = [];
 
   /** Run `step` for `rowId`; a throw is recorded instead of ending the run. */

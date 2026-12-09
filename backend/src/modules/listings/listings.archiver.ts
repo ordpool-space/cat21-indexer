@@ -4,13 +4,13 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { listings } from '../shared/drizzle/schema/listings';
 import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
-import { beginPruneRun, listingSaleSats, readCatUtxoSpend, settleClosure } from '../shared/orderbook-settle';
+import { beginArchiveRun, listingSaleSats, readCatUtxoSpend, settleClosure } from '../shared/orderbook-settle';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { ListingsService } from './listings.service';
 
 /**
- * Prune stale listings hourly.
+ * Archive stale listings hourly.
  *
  * A listing is "stale" when the cat's current on-chain outpoint no
  * longer matches the one the seller signed against: the cat has
@@ -27,16 +27,16 @@ import { ListingsService } from './listings.service';
  *
  * ## Safe against a seller re-listing mid-run
  *
- * A seller can re-list at a new outpoint DURING the pruner's per-row
+ * A seller can re-list at a new outpoint DURING the archiver's per-row
  * loop:
- *   1. Pruner reads all rows into memory with outpoint X.
+ *   1. Archiver reads all rows into memory with outpoint X.
  *   2. Cat moves on-chain to outpoint Y.
- *   3. Pruner calls ord and gets Y.
+ *   3. Archiver calls ord and gets Y.
  *   4. Meanwhile the seller re-lists (upsert overwrites the row with Y).
- *   5. Pruner sees "row.catTxid (X) ≠ current (Y)" from its stale
+ *   5. Archiver sees "row.catTxid (X) ≠ current (Y)" from its stale
  *      snapshot; closing by cat_number would close the fresh row.
  *
- * So the pruner captures each row's `id` + `signedAt` at snapshot
+ * So the archiver captures each row's `id` + `signedAt` at snapshot
  * time and closes via `archiveByIdIfUnchanged(id, signedAt, …)`, a
  * WHERE id=? AND signed_at=? clause. A concurrent upsert bumps
  * signedAt, so the WHERE no longer matches and the fresh row stays
@@ -44,14 +44,14 @@ import { ListingsService } from './listings.service';
  *
  * ## Re-entrancy guard
  *
- * If ord slows down and a pruner run overruns the hourly tick, the
+ * If ord slows down and an archiver run overruns the hourly tick, the
  * next cron would start against the same table. Guard rejects
  * overlapping runs with a debug log; the current run's finish resets
  * the flag.
  */
 @Injectable()
-export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(ListingsPruner.name);
+export class ListingsArchiver implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(ListingsArchiver.name);
   private running = false;
   private bootTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -63,20 +63,20 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   /* jscpd:ignore-start -- the boot-timer / teardown / re-entrancy-guard / @Cron
-     scaffolding mirrors the bids pruner on purpose. It stays on each concrete
-     pruner rather than a shared base class because @nestjs/schedule discovers
+     scaffolding mirrors the bids archiver on purpose. It stays on each concrete
+     archiver rather than a shared base class because @nestjs/schedule discovers
      @Cron via metadata on the instance's own prototype; an inherited decorated
-     method can silently fail to register, which would stop pruning unnoticed.
-     The real pruning logic (runPruneInner) is entirely distinct per domain. */
+     method can silently fail to register, which would stop archiving unnoticed.
+     The real archiving logic (runArchiveInner) is entirely distinct per domain. */
   onModuleInit(): void {
-    // Fire once at boot so operators see prune activity in the logs
+    // Fire once at boot so operators see archive activity in the logs
     // before the first cron tick. Small delay lets migrations + the
     // sync loop settle. Handle stored so onModuleDestroy can clear
     // (leaks under jest teardown otherwise).
     this.bootTimer = setTimeout(() => {
       this.bootTimer = null;
-      this.runPrune().catch((err) => {
-        this.logger.error('Initial prune failed', err instanceof Error ? err.stack : err);
+      this.runArchive().catch((err) => {
+        this.logger.error('Initial archive run failed', err instanceof Error ? err.stack : err);
       });
     }, 60_000);
   }
@@ -89,37 +89,37 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
   }
 
   @Cron(CronExpression.EVERY_HOUR)
-  async runPrune(): Promise<void> {
+  async runArchive(): Promise<void> {
     if (this.running) {
-      this.logger.debug('Prune: previous run still active, skipping this tick');
+      this.logger.debug('Archive: previous run still active, skipping this tick');
       return;
     }
     this.running = true;
     try {
-      await this.runPruneInner();
+      await this.runArchiveInner();
     } finally {
       this.running = false;
     }
   }
   /* jscpd:ignore-end */
 
-  private async runPruneInner(): Promise<void> {
+  private async runArchiveInner(): Promise<void> {
     const started = Date.now();
     // One failing row must not stop the rows after it; the run still fails
-    // visibly at the end (see PruneFailures).
-    const failures = await beginPruneRun(this.listingsService, this.electrsClient, this.logger);
+    // visibly at the end (see ArchiveFailures).
+    const failures = await beginArchiveRun(this.listingsService, this.electrsClient, this.logger);
     // Every close needs the spend's confirmations; without the tip none can be
     // counted, so this run closes nothing and the next run asks again.
     const tip = await this.electrsClient.getTipHeight();
     if (tip === 'unknown') {
-      this.logger.warn('Prune: no tip height from electrs, closing nothing this run');
-      failures.throwIfAny(this.logger, 'Listings prune');
+      this.logger.warn('Archive: no tip height from electrs, closing nothing this run');
+      failures.throwIfAny(this.logger, 'Listings archive');
       return;
     }
     const allListings = await this.drizzle.db.select().from(listings);
     if (allListings.length === 0) {
-      this.logger.debug('Prune: nothing to check');
-      failures.throwIfAny(this.logger, 'Listings prune');
+      this.logger.debug('Archive: nothing to check');
+      failures.throwIfAny(this.logger, 'Listings archive');
       return;
     }
     let checked = 0;
@@ -135,7 +135,7 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
         // Don't punish a listing for an ord flake — we'll retry it next tick.
         ordErrors++;
         this.logger.warn(
-          `Prune: ord lookup failed for cat #${row.catNumber}: ${err instanceof Error ? err.message : err}`,
+          `Archive: ord lookup failed for cat #${row.catNumber}: ${err instanceof Error ? err.message : err}`,
         );
         continue;
       }
@@ -157,10 +157,10 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
       });
     }
     this.logger.log(
-      `Prune: checked=${checked} dropped=${dropped} ordErrors=${ordErrors} ` +
+      `Archive: checked=${checked} dropped=${dropped} ordErrors=${ordErrors} ` +
         `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`,
     );
-    failures.throwIfAny(this.logger, 'Listings prune');
+    failures.throwIfAny(this.logger, 'Listings archive');
   }
 
   /**
@@ -190,9 +190,9 @@ export class ListingsPruner implements OnModuleInit, OnModuleDestroy {
   ): Promise<void> {
     const closed = await this.listingsService.archiveByIdIfUnchanged(row.id, row.signedAt, closure);
     if (closed) {
-      this.logger.log(`Prune: closed cat #${row.catNumber} as ${closure.reason} — ${detail}`);
+      this.logger.log(`Archive: closed cat #${row.catNumber} as ${closure.reason} — ${detail}`);
     } else {
-      this.logger.log(`Prune: cat #${row.catNumber} was re-listed since the snapshot, left open`);
+      this.logger.log(`Archive: cat #${row.catNumber} was re-listed since the snapshot, left open`);
     }
   }
 }

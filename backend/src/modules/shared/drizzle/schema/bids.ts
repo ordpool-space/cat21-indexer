@@ -31,7 +31,7 @@ export function bidColumns() {
 
     // Snapshot of the cats on the UTXO at bid time. If a cat gets
     // consolidated onto / off the UTXO before the seller accepts,
-    // the pruner sees the drift and evicts the bid.
+    // the archiver sees the drift and moves the bid to `bids_archive`.
     catsOnUtxo: jsonNumberArray('cats_on_utxo').notNull(),
 
     // Denormalised headline for the browse-by-cat index.
@@ -82,11 +82,12 @@ export function bidColumns() {
  * PSBTs that route the cat to the same ordinals address ARE the
  * same buyer for the uniqueness gate.
  *
- * Pruner (X.3): drops rows when the seller's cat UTXO has moved
- * (PSBT input 0 stale) OR the buyer's funding UTXOs have been
- * spent elsewhere (PSBT inputs 1..N stale). Same delete-by-id-
- * guarded-by-signed-time pattern as the listings pruner (avoids
- * killing a freshly-upserted row).
+ * Archiver (X.3): moves rows to `bids_archive` when the seller's cat
+ * UTXO has moved (PSBT input 0 stale) OR the buyer's funding UTXOs
+ * have been spent elsewhere (PSBT inputs 1..N stale), each once the
+ * spend has two confirmations. The move is guarded by id and the PSBT
+ * it read, the same pattern as the listings archiver (a freshly
+ * upserted row stays open).
  */
 export const bids = mysqlTable(
   'bids',

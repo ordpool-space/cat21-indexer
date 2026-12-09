@@ -4,7 +4,7 @@
  * Faked:  Drizzle db -> chainable jest.fn() query builder (hand-written)
  *         OrdClientService -> jest.fn() (hand-written)
  *         Date.now -> jest.spyOn to a fixed second
- * Proves: create checks the session address, network, headline cat and on-chain outpoint before it upserts and archives the listing it replaces; reads, paging bounds; every close (withdraw, pruner, by cat) archives before it deletes
+ * Proves: create checks the session address, network, headline cat and on-chain outpoint before it upserts and archives the listing it replaces; reads, paging bounds; every close (withdraw, archiver, by cat) archives before it deletes
  */
 import { BadRequestException } from '@nestjs/common';
 
@@ -416,7 +416,7 @@ describe('ListingsService.create — happy path + upsert', () => {
     expect(result.catNumber).toBe(0);
   });
 
-  it('throws persist-race when readback returns nothing (concurrent prune)', async () => {
+  it('throws persist-race when readback returns nothing (concurrent archive run)', async () => {
     const ord = createOrdMock();
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([]) });
     const service = new ListingsService(drizzle as never, ord as never, createElectrsMock() as never);
@@ -595,7 +595,7 @@ describe('ListingsService.cancelByCatNumberIfOwnedBy (ownership-scoped withdraw)
   });
 });
 
-describe('ListingsService.archiveByIdIfUnchanged (pruner close)', () => {
+describe('ListingsService.archiveByIdIfUnchanged (archiver close)', () => {
   it('locks the row by both id AND signedAt before archiving it', async () => {
     const lockWhere = jest.fn().mockReturnThis();
     const drizzle = createDrizzleMock({

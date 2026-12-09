@@ -44,7 +44,7 @@ export interface OrderbookClosure {
   saleSats: number | null;
   /**
    * The block that confirmed `settleTxid`, read from electrs. Null without a
-   * settle tx, and null while the settle tx is unconfirmed; the pruner fills
+   * settle tx, and null while the settle tx is unconfirmed; the archiver fills
    * it in once the tx confirms. Never the time the indexer noticed the spend.
    */
   settleBlock: { height: number; time: number } | null;

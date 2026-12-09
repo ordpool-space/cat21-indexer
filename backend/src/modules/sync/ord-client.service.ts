@@ -74,7 +74,7 @@ export class OrdClientService {
    *
    * Used by the listings module to (a) verify that a would-be seller
    * actually controls the cat at insert time and (b) periodically
-   * prune listings whose cats have moved since being listed.
+   * archive listings whose cats have moved since being listed.
    */
   async getCatCurrentLocation(catNumber: number): Promise<CatCurrentLocation | null> {
     const cat = await this.getCat(catNumber);
@@ -97,7 +97,7 @@ export class OrdClientService {
    * The cats riding on a UTXO, ascending and deduped, as the SDK's
    * `getCatsAtOutput` reads them from cat21-ord. The listings module compares
    * them against the seller-signed bundle at insert time, the bids module
-   * against the buyer-signed one, and the bids pruner re-checks both for
+   * against the buyer-signed one, and the bids archiver re-checks both for
    * bundle drift.
    *
    * `null` when cat21-ord answers 404 for the outpoint (unknown or spent),

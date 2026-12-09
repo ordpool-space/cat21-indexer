@@ -184,7 +184,7 @@ export class ListingsService {
     //     uniqueness: a re-listing at a new price replaces the old row
     //     atomically, and the replaced price stays in `listings_archive`
     //     as `superseded`. Server-assigns `signedAt`
-    //     (used by the pruner's id+signedAt race-safe delete) and
+    //     (used by the archiver's id+signedAt race-safe move to the archive) and
     //     stores an empty `signature` — the column is a legacy field
     //     from the pre-session-token per-listing BIP-322 era and no
     //     longer carries authoritative meaning.
@@ -253,7 +253,7 @@ export class ListingsService {
     // response. Query by the new uniqueness key (network + outpoint).
     const persisted = await this.findByOutpoint(dto.network, dto.catTxid, dto.catVout);
     if (!persisted) {
-      // Would only happen under concurrent-delete with a pruner run —
+      // Would only happen when an archiver run moves the row to the archive concurrently —
       // return 400-ish to force the client to retry.
       throw new BadRequestException({
         code: 'persist-race',
@@ -330,7 +330,7 @@ export class ListingsService {
 
   /**
    * Close a listing by cat number (server-side; no signature required) and
-   * archive it with `closure`. The pruner uses `archiveByIdIfUnchanged`
+   * archive it with `closure`. The archiver uses `archiveByIdIfUnchanged`
    * instead to avoid the read-then-close race that would close a
    * freshly-upserted row.
    */
@@ -360,9 +360,9 @@ export class ListingsService {
 
   /**
    * Close a listing by its server-assigned id + expected signedAt and archive
-   * it with `closure`. Used exclusively by the pruner: guarantees the row it
-   * closes is the one it read (the pruner captured `id` at snapshot time). If
-   * a seller re-lists between the pruner's snapshot and this call,
+   * it with `closure`. Used exclusively by the archiver: guarantees the row it
+   * closes is the one it read (the archiver captured `id` at snapshot time). If
+   * a seller re-lists between the archiver's snapshot and this call,
    * `onDuplicateKeyUpdate` swaps `signedAt`; the WHERE no longer matches, so
    * the fresh row stays open. Returns whether a row was closed.
    */

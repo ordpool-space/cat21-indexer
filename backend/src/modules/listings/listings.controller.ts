@@ -36,11 +36,11 @@ import { ListingsService } from './listings.service';
 
 // Per the backend HARD RULE (Cache-Control):
 // - Errors and "not listed" (null) → no-store (a listing can appear or
-//   be pruned at any moment; caching either answer shadows the change).
+//   be archived at any moment; caching either answer shadows the change).
 // - Paginated feed → no header (dynamic, edge bypasses cache).
 // - Single listing → short max-age (60s) so a new listing shows up
 //   within a minute; a stale one for a moved cat is culled by the
-//   pruner within an hour regardless of cache TTL.
+//   archiver within an hour regardless of cache TTL.
 const SINGLE_LISTING_CACHE_CONTROL = 'public, max-age=60, s-maxage=60';
 const NO_STORE = 'no-store';
 
@@ -139,7 +139,7 @@ export class ListingsController {
     description:
       'Paginated feed of all active listings, most-recently-signed first. Bounded at ' +
       '100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes ' +
-      'per listing/prune).',
+      'per listing/archive).',
   })
   @ApiParam({
     name: 'itemsPerPage',
@@ -170,7 +170,7 @@ export class ListingsController {
     description:
       'Removes the listing for cat #catNumber from the open orderbook iff the session token ' +
       "proves control of the listing's `ordinalsAddress`; the row is kept in the orderbook " +
-      'archive as `cancelled`. The pruner uses ListingsService directly and is ' +
+      'archive as `cancelled`. The archiver uses ListingsService directly and is ' +
       "unaffected by this route's auth.",
   })
   @ApiNoContentResponse({ description: 'Withdrawn (or already absent; a wrong-owner request also 204s without leaking whether the row existed).' })

@@ -49,7 +49,7 @@ const DEFAULT_ITEMS_PER_PAGE = 25;
  * `verifyListingSignature`).
  *
  * "Active" here means "still present in the backend's `listings`
- * table". The backend prunes hourly against on-chain state, rows
+ * table". The backend archives hourly against on-chain state, rows
  * for cats that have moved to a new UTXO disappear automatically.
  */
 @Component({
@@ -90,7 +90,7 @@ export class Orderbook {
    * `/dashboard/trade/make`. Threads through everything the seller
    * signed so make-offer's stale-detection can compare against the
    * cat's current outpoint, a listing that's been sitting between
-   * the backend's hourly prunes and now might already be void even
+   * the backend's hourly archives and now might already be void even
    * though the row is present.
    */
   buyQueryParams(row: PersistedCat21Listing): Record<string, string> {

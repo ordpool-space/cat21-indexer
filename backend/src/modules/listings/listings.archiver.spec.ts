@@ -1,6 +1,6 @@
 /**
  * @test-kind unit
- * Real:   ListingsPruner
+ * Real:   ListingsArchiver
  * Faked:  Drizzle db -> select().from() returning hand-written rows
  *         OrdClientService, ListingsService, ElectrsClientService -> jest.fn() (hand-written; the
  *         TxIo shape is the one getTxIo reduces the captured test/fixtures/esplora answers to)
@@ -10,7 +10,7 @@
  *         shallower or unconfirmed spend, an unknown tip, an ord failure or an electrs blip
  */
 import type { TxIo } from '../sync/electrs-client.service';
-import { ListingsPruner } from './listings.pruner';
+import { ListingsArchiver } from './listings.archiver';
 
 const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 const OTHER_TXID = 'ff'.repeat(32);
@@ -78,14 +78,14 @@ function drizzleWithRows(rows: unknown[]) {
   };
 }
 
-describe('ListingsPruner.runPrune', () => {
+describe('ListingsArchiver.runArchive', () => {
 
   it('is a no-op when the table is empty', async () => {
     const drizzle = drizzleWithRows([]);
     const ord = { getCatCurrentLocation: jest.fn() };
     const listings = listingsSvc();
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
+    await archiver.runArchive();
     expect(ord.getCatCurrentLocation).not.toHaveBeenCalled();
     expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
   });
@@ -97,8 +97,8 @@ describe('ListingsPruner.runPrune', () => {
     };
     const listings = listingsSvc();
     const electrs = electrsWith('unknown');
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrs as never);
+    await archiver.runArchive();
     expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
     expect(electrs.getSpendingTx).not.toHaveBeenCalled();
   });
@@ -111,8 +111,8 @@ describe('ListingsPruner.runPrune', () => {
     };
     const listings = listingsSvc();
     const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(r, true, 30_000));
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrs as never);
+    await archiver.runArchive();
     expect(electrs.getSpendingTx).toHaveBeenCalledWith(REAL_TXID, 0);
     expect(listings.archiveByIdIfUnchanged).toHaveBeenCalledWith('uuid-1', 111, {
       reason: 'sold',
@@ -130,8 +130,8 @@ describe('ListingsPruner.runPrune', () => {
     };
     const listings = listingsSvc();
     const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(r, false));
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrs as never);
+    await archiver.runArchive();
     expect(listings.archiveByIdIfUnchanged).toHaveBeenCalledWith('uuid-2', 222, {
       reason: 'spent',
       settleTxid: SPEND_TXID,
@@ -145,8 +145,8 @@ describe('ListingsPruner.runPrune', () => {
     const drizzle = drizzleWithRows([r]);
     const ord = { getCatCurrentLocation: jest.fn().mockResolvedValue(null) };
     const listings = listingsSvc();
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith({ spent: false }) as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrsWith({ spent: false }) as never);
+    await archiver.runArchive();
     expect(listings.archiveByIdIfUnchanged).toHaveBeenCalledWith('uuid-3', 333, {
       reason: 'unknown',
       settleTxid: null,
@@ -161,8 +161,8 @@ describe('ListingsPruner.runPrune', () => {
       getCatCurrentLocation: jest.fn().mockResolvedValue({ txid: OTHER_TXID, vout: 0, ordinalsAddress: ORD_ADDR }),
     };
     const listings = listingsSvc();
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
+    await archiver.runArchive();
     expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
   });
 
@@ -172,8 +172,8 @@ describe('ListingsPruner.runPrune', () => {
     for (const io of [spendOf(r, true), { ...spendOf(r, true), confirmation: null }]) {
       const svc = listingsSvc();
       const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, io, 900_001);
-      const pruner = new ListingsPruner(drizzleWithRows([r]) as never, ord as never, svc as never, electrs as never);
-      await pruner.runPrune();
+      const archiver = new ListingsArchiver(drizzleWithRows([r]) as never, ord as never, svc as never, electrs as never);
+      await archiver.runArchive();
       expect(svc.archiveByIdIfUnchanged).not.toHaveBeenCalled();
     }
   });
@@ -182,8 +182,8 @@ describe('ListingsPruner.runPrune', () => {
     const ord = { getCatCurrentLocation: jest.fn().mockResolvedValue(null) };
     const svc = listingsSvc();
     const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(row(), false), 'unknown');
-    const pruner = new ListingsPruner(drizzleWithRows([row()]) as never, ord as never, svc as never, electrs as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzleWithRows([row()]) as never, ord as never, svc as never, electrs as never);
+    await archiver.runArchive();
     expect(ord.getCatCurrentLocation).not.toHaveBeenCalled();
     expect(svc.archiveByIdIfUnchanged).not.toHaveBeenCalled();
   });
@@ -192,8 +192,8 @@ describe('ListingsPruner.runPrune', () => {
     const drizzle = drizzleWithRows([row()]);
     const ord = { getCatCurrentLocation: jest.fn().mockRejectedValue(new Error('ord flake')) };
     const listings = listingsSvc();
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
+    await archiver.runArchive();
     expect(listings.archiveByIdIfUnchanged).not.toHaveBeenCalled();
   });
 
@@ -212,8 +212,8 @@ describe('ListingsPruner.runPrune', () => {
     };
     const listings = listingsSvc();
     const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(c, false));
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrs as never);
+    await archiver.runArchive();
     expect(listings.archiveByIdIfUnchanged.mock.calls).toEqual([
       ['uuid-c', 3_333, { reason: 'spent', settleTxid: SPEND_TXID, saleSats: null, settleBlock: { height: 900_001, time: 1_795_000_000 } }],
     ]);
@@ -224,8 +224,8 @@ describe('ListingsPruner.runPrune', () => {
     const listings = listingsSvc();
     listings.unconfirmedSettleTxids.mockResolvedValue([SPEND_TXID]);
     const electrs = electrsWith('unknown', spendOf(row(), true));
-    const pruner = new ListingsPruner(drizzle as never, { getCatCurrentLocation: jest.fn() } as never, listings as never, electrs as never);
-    await pruner.runPrune();
+    const archiver = new ListingsArchiver(drizzle as never, { getCatCurrentLocation: jest.fn() } as never, listings as never, electrs as never);
+    await archiver.runArchive();
     expect(listings.recordSettleBlock).toHaveBeenCalledWith(SPEND_TXID, { height: 900_001, time: 1_795_000_000 });
   });
 
@@ -241,18 +241,18 @@ describe('ListingsPruner.runPrune', () => {
       .mockRejectedValueOnce(new Error('Incorrect datetime value'))
       .mockResolvedValueOnce(true);
     const electrs = electrsWith({ spent: true, txid: SPEND_TXID }, spendOf(second, false));
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrs as never);
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrs as never);
 
-    const run = pruner.runPrune();
+    const run = archiver.runArchive();
 
     await expect(run).rejects.toBeInstanceOf(AggregateError);
-    await expect(run).rejects.toThrow('Listings prune: 1 row(s) failed: listing uuid-fail (cat #1)');
+    await expect(run).rejects.toThrow('Listings archive: 1 row(s) failed: listing uuid-fail (cat #1)');
     expect(listings.archiveByIdIfUnchanged.mock.calls.map(([id]) => id)).toEqual(['uuid-fail', 'uuid-ok']);
     await expect(listings.archiveByIdIfUnchanged.mock.results[1].value).resolves.toBe(true);
   });
 
-  it('is re-entrancy safe — a second runPrune call while the first is still active is a no-op', async () => {
-    // Make the first select block until we release it, so the two runPrune
+  it('is re-entrancy safe — a second runArchive call while the first is still active is a no-op', async () => {
+    // Make the first select block until we release it, so the two runArchive
     // calls truly overlap.
     let releaseFirst!: (rows: unknown[]) => void;
     const firstFromPromise = new Promise<unknown[]>((resolve) => { releaseFirst = resolve; });
@@ -262,11 +262,11 @@ describe('ListingsPruner.runPrune', () => {
     const drizzle = { db: { select: jest.fn().mockReturnValue({ from: fromMock }) } };
     const ord = { getCatCurrentLocation: jest.fn() };
     const listings = listingsSvc();
-    const pruner = new ListingsPruner(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
+    const archiver = new ListingsArchiver(drizzle as never, ord as never, listings as never, electrsWith('unknown') as never);
 
-    const inflight = pruner.runPrune();
+    const inflight = archiver.runArchive();
     // Second tick fires while `inflight` is still running; guard should skip.
-    await pruner.runPrune();
+    await archiver.runArchive();
     // The pending-settle pass runs before the select; let the first run reach it.
     await new Promise((r) => setImmediate(r));
     expect(fromMock).toHaveBeenCalledTimes(1);
@@ -275,7 +275,7 @@ describe('ListingsPruner.runPrune', () => {
     await inflight;
     // After the first run completes the guard clears and a subsequent
     // run can start again.
-    await pruner.runPrune();
+    await archiver.runArchive();
     expect(fromMock).toHaveBeenCalledTimes(2);
   });
 });

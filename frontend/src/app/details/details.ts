@@ -127,9 +127,10 @@ export class Details {
    * template just uses `activeListing()` truthy-check to render the
    * badge.
    *
-   * The stale check is server-side (the pruner drops moved cats
-   * hourly), so if a row is present, it's cryptographically signed
-   * for the CURRENT outpoint within the pruner's freshness window.
+   * The stale check is server-side (the archiver moves a listing to
+   * the archive hourly once its cat moved with two confirmations), so
+   * a present row is signed for the cat's outpoint as of the last
+   * archiver run that could count that deep.
    */
   listingResource = rxResourceFixed({
     params: () => ({ catNumber: this.catNumber() }),
@@ -188,7 +189,7 @@ export class Details {
    * Query params for the "Buy" button on the active-listing badge.
    * Threads through everything the seller signed so make-offer's
    * stale-detection can compare against the cat's current outpoint
-   *, a listing might have been pruned in the ~hour window between
+   *, a listing might have been archived in the ~hour window between
    * the seller's sign and the buyer's click.
    */
   readonly listingBuyQueryParams = computed<Record<string, string>>(() => {

@@ -20,8 +20,8 @@ export interface OutspendStatus {
  *   'spent'   — electrs knows this txid AND the vout is spent OR the
  *               txid is unknown to electrs (never broadcast / orphaned
  *               by a deep reorg). Both cases mean the buyer's PSBT
- *               input is unbroadcastable; the caller (pruner /
- *               POST-time validation) treats these identically.
+ *               input is unbroadcastable; POST-time validation treats
+ *               these identically.
  *
  *   'unspent' — electrs knows the txid AND the vout is still spendable.
  *
@@ -42,25 +42,23 @@ interface EsploraResponse {
 }
 
 /**
- * Thin electrs (Esplora API) client. Two consumers:
+ * Thin electrs (Esplora API) client. Consumers:
  *
- *   - `BidsPruner` — walks each active bid's buyer inputs (1..N) and
- *     drops the bid if any input is 'spent'.
+ *   - `BidsArchiver` / `ListingsArchiver` — read how an order's
+ *     outpoints were spent (`getSpendingTx`, `getTxIo`) and the tip
+ *     (`getTipHeight`), and move an order to the archive only on a
+ *     spend with `ORDERBOOK_CLOSE_CONFIRMATIONS` confirmations.
  *
  *   - `BidsService.create` — POST-time validation. Rejects a fresh bid
  *     whose buyer inputs reference outpoints electrs treats as 'spent'
  *     (phantom txid → 404 → 'spent', OR real txid whose vout was
- *     already consumed → outspend true → 'spent'). Prevents the
- *     phantom-input adversarial pattern: an attacker POSTs a PSBT
- *     with a made-up funding txid; without this check, the pruner
- *     would leave the bid alone (electrs 404 = 'unknown' under the
- *     OLD boolean shape) and the bid would pollute the orderbook
- *     forever.
+ *     already consumed → outspend true → 'spent'). A made-up funding
+ *     txid never enters the orderbook, so the archiver never has to
+ *     wait on a funding tx that cannot be mined.
  *
  * Upstream endpoint is Esplora's standard REST surface (Blockstream
- * spec, implemented in ordpool-electrs and mempool.space's electrs
- * fork identically). Prod → `api.ordpool.space/api`; dev/regtest →
- * local instance.
+ * spec), reached at `ELECTRS_API_URL`, or over the Unix socket at
+ * `ELECTRS_SOCKET_PATH` when set.
  */
 @Injectable()
 export class ElectrsClientService {
@@ -134,8 +132,8 @@ export class ElectrsClientService {
 
     // 404 = txid unknown to electrs (never broadcast / orphaned).
     // Callers treat this identically to 'spent' — the outpoint is
-    // unspendable in both cases, so the pruner drops the bid and
-    // POST-time validation rejects the fresh submission.
+    // unspendable in both cases, so POST-time validation rejects the
+    // submission.
     if (res.status === 404) return 'spent';
 
     if (!res.ok) {
@@ -219,7 +217,7 @@ export class ElectrsClientService {
    *
    *   - `{ spent: true, txid }`: the spending tx, mempool or confirmed.
    *   - `{ spent: false }`: still unspent.
-   *   - `'unknown'`: a 5xx / network / shape blip. The archiving pruner
+   *   - `'unknown'`: a 5xx / network / shape blip. The archiving archiver
    *     defers the row to its next run rather than record a reason it
    *     could not read.
    */
@@ -279,7 +277,7 @@ export class ElectrsClientService {
   /**
    * Height of the best block, from Esplora's `/blocks/tip/height` (a plain
    * number). `'unknown'` on any failure or an answer that is not a height;
-   * a pruner then closes nothing that run, because it cannot count
+   * an archiver then closes nothing that run, because it cannot count
    * confirmations.
    */
   async getTipHeight(): Promise<number | 'unknown'> {

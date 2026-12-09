@@ -225,7 +225,7 @@ export class BidsService {
     //      they don't own. Cost: 1..N electrs HTTP calls per POST
     //      (N = buyer input count, typically 1-3). 'unknown' (electrs
     //      blip) is fail-safe: don't reject a legitimate bid because
-    //      electrs momentarily 500'd; the pruner catches truly
+    //      electrs momentarily 500'd; the archiver catches truly
     //      broken bids later.
     for (let i = 1; i < tx.inputsLength; i++) {
       const op = this.inputOutpoint(tx, i);
@@ -242,7 +242,7 @@ export class BidsService {
       }
       // 'unspent' → ok, continue.
       // 'unknown' → fail-safe, don't reject a legitimate bid on an
-      //             electrs blip. Pruner catches this later if the
+      //             electrs blip. Archiver catches this later if the
       //             input is truly bad.
     }
 
@@ -425,8 +425,8 @@ export class BidsService {
   }
 
   /**
-   * Pruner close: archive the bid with `closure` iff it is still the row the
-   * pruner read (same id AND same PSBT). A re-bid by the same buyer mid-run
+   * Archiver close: archive the bid with `closure` iff it is still the row the
+   * archiver read (same id AND same PSBT). A re-bid by the same buyer mid-run
    * keeps the id but replaces the PSBT, so the WHERE no longer matches and
    * the fresh bid stays open instead of being closed with a reason that was
    * read for its predecessor. Returns whether a bid was closed.

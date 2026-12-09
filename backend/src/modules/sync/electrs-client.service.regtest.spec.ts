@@ -9,7 +9,7 @@ import { ElectrsClientService } from './electrs-client.service';
  * (`npm run test:regtest`), never the pure-unit `npm test`.
  *
  * Why this exists: `getOutpointStatus` decides whether a bid's buyer input
- * is spendable, and both the pruner and POST-time validation act on its
+ * is spendable, and both the archiver and POST-time validation act on its
  * answer. A mock can encode whatever `/outspend` shape the author guessed;
  * only a call to real electrs proves the three branches map to the real
  * wire format:
@@ -66,7 +66,7 @@ describe('ElectrsClientService against a REAL regtest electrs (no mock)', () => 
       expect(catOutputStatus).toBe('unspent');
 
       // The funding input the mint consumed is now spent — the exact
-      // 'spent' branch the pruner relies on, proven against real electrs.
+      // 'spent' branch the archiver relies on, proven against real electrs.
       const mintTx = await fetchTxFromElectrs(txid);
       const spentInput = mintTx.vin[0];
       if (!spentInput) throw new Error(`mint tx ${txid} has no inputs`);

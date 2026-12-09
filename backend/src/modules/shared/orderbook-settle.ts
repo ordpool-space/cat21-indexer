@@ -5,7 +5,7 @@ import type { ElectrsClientService, TxIo } from '../sync/electrs-client.service'
 import type { Logger } from '@nestjs/common';
 
 import type { OrderbookClosure } from './drizzle/schema/orderbook-closure';
-import { PruneFailures } from './prune-failures';
+import { ArchiveFailures } from './archive-failures';
 
 /**
  * Does `spend` (the tx that spent a bid's cat UTXO) settle THIS bid?
@@ -18,7 +18,7 @@ import { PruneFailures } from './prune-failures';
  * its scriptSig only when it is finalised, so the PSBT's unsigned txid is not
  * the broadcast txid for such a wallet.
  *
- * Returns false for a PSBT that does not parse; the pruner records that row's
+ * Returns false for a PSBT that does not parse; the archiver records that row's
  * closure from the spend alone.
  */
 export function spendSettlesBid(psbtBase64: string, spend: TxIo): boolean {
@@ -98,7 +98,7 @@ export function closesOrder(tx: TxIo, tip: number): boolean {
  * - `{ kind: 'unspent' }`: electrs still reports the outpoint unspent.
  * - `'defer'`: electrs could not answer (a blip, or a spend whose tx is
  *   not yet readable), or the spend is not yet confirmed deep enough
- *   (`closesOrder` at `tip`). The pruner leaves the row open and asks again
+ *   (`closesOrder` at `tip`). The archiver leaves the row open and asks again
  *   on its next run, so it never archives a reason it did not read and never
  *   closes on a spend a reorg could undo.
  */
@@ -161,19 +161,19 @@ export async function confirmArchivedSettles(
 }
 
 /**
- * Start a pruner run: create the run's failure collector and run the settle
+ * Start an archiver run: create the run's failure collector and run the settle
  * confirmation pass through it, so a failing pass is reported at the end of
  * the run instead of stopping the rows from being checked.
  */
-export async function beginPruneRun(
+export async function beginArchiveRun(
   store: SettleConfirmationStore,
   electrs: Pick<ElectrsClientService, 'getTxIo'>,
   logger: Logger,
-): Promise<PruneFailures> {
-  const failures = new PruneFailures();
+): Promise<ArchiveFailures> {
+  const failures = new ArchiveFailures();
   await failures.attempt('settle confirmation pass', async () => {
     const confirmed = await confirmArchivedSettles(store, electrs);
-    if (confirmed > 0) logger.log(`Prune: recorded the block of ${confirmed} archived settle tx(s)`);
+    if (confirmed > 0) logger.log(`Archive: recorded the block of ${confirmed} archived settle tx(s)`);
   });
   return failures;
 }

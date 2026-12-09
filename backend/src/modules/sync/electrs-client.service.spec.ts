@@ -18,7 +18,7 @@ import { ElectrsClientService } from './electrs-client.service';
  * These specs pin the client's contract with electrs.
  *
  * `getOutpointStatus` returns a tri-state — callers distinguish
- * 'spent' (destructive → prune / reject), 'unspent' (all good), and
+ * 'spent' (destructive → archive / reject), 'unspent' (all good), and
  * 'unknown' (fail-safe, don't mutate).
  *
  * Phantom detection: an outpoint whose txid electrs never saw is
@@ -130,7 +130,7 @@ describe('ElectrsClientService', () => {
     expect(await client.getOutpointStatus(TXID, 0)).toBe('unknown');
   });
 
-  it('collapses a 404 into `spent` (phantom txid → unbroadcastable → prune)', async () => {
+  it('collapses a 404 into `spent` (phantom txid → unbroadcastable → archive)', async () => {
     stubFetch(404, null);
     const client = makeClient();
     expect(await client.getOutpointStatus(TXID, 0)).toBe('spent');

@@ -35,7 +35,7 @@ export function listingColumns() {
     // Snapshot of every cat currently on the UTXO the listing pins.
     // Sorted ascending, deduped — same byte order as the seller's
     // signed `cats=` line. Ord `/output/<outpoint>` is the source
-    // of truth at insert time; the pruner re-checks hourly.
+    // of truth at insert time; the archiver re-checks hourly.
     catsOnUtxo: jsonNumberArray('cats_on_utxo').notNull(),
 
     // Denormalised headline for the (network, headline) sort index.
@@ -88,8 +88,9 @@ export function listingColumns() {
  * Unique per UTXO: at most one active listing per
  * `(network, cat_txid, cat_vout)` — a seller re-listing at a new
  * price overwrites their previous row via onDuplicateKeyUpdate.
- * The pruner deletes by primary key `id` guarded by `signed_at` to
- * avoid killing a freshly-upserted row (see the pruner).
+ * The archiver moves a row to `listings_archive` by primary key `id`
+ * guarded by `signed_at`, so a freshly upserted row stays open (see
+ * the archiver).
  */
 export const listings = mysqlTable(
   'listings',
@@ -106,9 +107,9 @@ export const listings = mysqlTable(
     // re-listing under the same wallet at a new price replaces the
     // previous row atomically via onDuplicateKeyUpdate.
     uniqueIndex('listings_utxo_unique').on(table.network, table.catTxid, table.catVout),
-    // Pruner scan: iterate listings and check outpoint against ord.
+    // Archiver scan: iterate listings and check outpoint against ord.
     // Kept even though (network, cat_txid, cat_vout) is already the
-    // unique index — the pruner scans by outpoint alone and doesn't
+    // unique index — the archiver scans by outpoint alone and doesn't
     // filter by network in the query.
     index('idx_listings_outpoint').on(table.catTxid, table.catVout),
     // Feed sort: most recent first when browsing the orderbook.

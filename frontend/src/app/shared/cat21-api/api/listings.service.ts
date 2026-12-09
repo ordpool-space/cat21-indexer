@@ -108,7 +108,7 @@ export class ListingsService extends BaseService {
 
     /**
      * Withdraw a listing (seller unlists)
-     * Removes the listing for cat #catNumber from the open orderbook iff the session token proves control of the listing\&#39;s &#x60;ordinalsAddress&#x60;; the row is kept in the orderbook archive as &#x60;cancelled&#x60;. The pruner uses ListingsService directly and is unaffected by this route\&#39;s auth.
+     * Removes the listing for cat #catNumber from the open orderbook iff the session token proves control of the listing\&#39;s &#x60;ordinalsAddress&#x60;; the row is kept in the orderbook archive as &#x60;cancelled&#x60;. The archiver uses ListingsService directly and is unaffected by this route\&#39;s auth.
      * @endpoint delete /api/v1/listings/cat/{catNumber}
      * @param catNumber 
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -221,7 +221,7 @@ export class ListingsService extends BaseService {
 
     /**
      * Browse the CAT-21 orderbook
-     * Paginated feed of all active listings, most-recently-signed first. Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes per listing/prune).
+     * Paginated feed of all active listings, most-recently-signed first. Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes per listing/archive).
      * @endpoint get /api/v1/listings/{itemsPerPage}/{currentPage}
      * @param itemsPerPage Page size, 1..100.
      * @param currentPage Page number, 1-indexed.

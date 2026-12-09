@@ -9,21 +9,21 @@ import { bids } from '../shared/drizzle/schema/bids';
 import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
-import { BidsPruner } from './bids.pruner';
+import { BidsArchiver } from './bids.archiver';
 import { BidsService } from './bids.service';
 
 /**
- * REAL integration test — NO MOCK. Runs the BIDS pruner against a live regtest
+ * REAL integration test — NO MOCK. Runs the BIDS archiver against a live regtest
  * cat21-ord + electrs + a live MariaDB (the consumer-environment stack this lane
  * boots), never the pure-unit `npm test`.
  *
- * ## LOAD-BEARING: the bids pruner's only real-ord seam test. Do not delete it.
+ * ## LOAD-BEARING: the bids archiver's only real-ord seam test. Do not delete it.
  *
- * `bids.pruner.spec.ts` mocks `OrdClientService.getCatsAtOutput`, so it proves
+ * `bids.archiver.spec.ts` mocks `OrdClientService.getCatsAtOutput`, so it proves
  * the drop LOGIC but never that the SDK's `getCatsAtOutput` returns `null` for
  * cat21-ord's real 200 `{spent:true, indexed:false, sat_ranges:null}` answer on
  * a spent output. That is exactly the B9 bug: the old SDK THREW there, so the
- * pruner hit `ordErrors++; continue;` and NEVER closed a bid after a sale; a
+ * archiver hit `ordErrors++; continue;` and NEVER closed a bid after a sale; a
  * method-level mock returning `null` agreed with the fix but could not prove the
  * real translation. This spec is where the two meet on real infra.
  *
@@ -31,18 +31,18 @@ import { BidsService } from './bids.service';
  *
  * A cat sold by a FOREIGN settle (not our SDK/wallet, so NOT `nLockTime=21`)
  * leaves the bid's outpoint spent. cat21-ord answers `spent:true` there, the
- * SDK's `getCatsAtOutput` maps that to `null`, the pruner reads it as
+ * SDK's `getCatsAtOutput` maps that to `null`, the archiver reads it as
  * seller-side stale, and the bid leaves the public feed. It is archived as
  * `spent` with the settle tx, because the move is not the bid's PSBT.
  *
  * The foreign settle is a plain bitcoind raw transfer with `locktime=0`
- * (`createrawtransaction` writes the locktime verbatim). For the pruner's
+ * (`createrawtransaction` writes the locktime verbatim). For the archiver's
  * seller-side check that is equivalent to a marketplace accept: it reads only
  * whether the cat still sits on the signed outpoint. This lane runs no
  * ord-stock, so the raw transfer stands in and asserts nothing about locktime.
  *
- * Mutation check: break the pruner's seller-side-stale condition in
- * `bids.pruner.ts` (`live === null || live.length === 0` → `false`); the bid is
+ * Mutation check: break the archiver's seller-side-stale condition in
+ * `bids.archiver.ts` (`live === null || live.length === 0` → `false`); the bid is
  * no longer closed and the final `toHaveLength(0)` turns red.
  */
 
@@ -119,10 +119,10 @@ function configStub(value: string): ConfigService {
   return { getOrThrow: () => value, get: () => undefined } as unknown as ConfigService;
 }
 
-describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mock)', () => {
+describe('BidsArchiver against a REAL regtest cat21-ord + electrs + MariaDB (no mock)', () => {
   let drizzle: DrizzleService;
   let ordClient: OrdClientService;
-  let pruner: BidsPruner;
+  let archiver: BidsArchiver;
   let electrsClient: ElectrsClientService;
 
   // The seeded cat and its FIRST (bid) outpoint.
@@ -139,7 +139,7 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
     ordClient = new OrdClientService(configStub(ORD_API_URL));
     electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
     const bidsService = new BidsService(drizzle, ordClient, electrsClient);
-    pruner = new BidsPruner(drizzle, ordClient, electrsClient, bidsService);
+    archiver = new BidsArchiver(drizzle, ordClient, electrsClient, bidsService);
 
     // --- Seed a bitcoind-owned cat (so bitcoind can later spend it) ---
     // A locktime=21 mint, built with createrawtransaction so the locktime is
@@ -161,7 +161,7 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
     catNumber = cat.number;
 
     // --- Post a bid on the ORIGINAL cat outpoint ---
-    // The PSBT is a placeholder: after the settle the pruner finds the cat
+    // The PSBT is a placeholder: after the settle the archiver finds the cat
     // seller-side stale (getCatsAtOutput -> null on the spent output) and drops
     // the row BEFORE the buyer-side PSBT parse, so its bytes never matter here.
     await drizzle.db.insert(bids).values({
@@ -234,9 +234,9 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
     expect(moved.vout).toBe(0);
     expect(moved.ordinalsAddress).toBe(buyerAddr);
 
-    // --- Effect 2: the bids pruner closes the stale bid ---
+    // --- Effect 2: the bids archiver closes the stale bid ---
     // getCatsAtOutput on the spent outpoint now returns null (cat21-ord answers
-    // spent:true, the SDK maps it), so the pruner reads seller-side stale and
+    // spent:true, the SDK maps it), so the archiver reads seller-side stale and
     // closes the bid. electrs must have indexed the block too, so the archive
     // gets its height.
     await poll(async () => {
@@ -245,7 +245,7 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
     }, `electrs to report ${moveTxid} confirmed`);
 
     // One confirmation is not enough to close: a one-block reorg could undo it.
-    await pruner.runPrune();
+    await archiver.runArchive();
     const stillOpen = await drizzle.db
       .select()
       .from(bids)
@@ -253,7 +253,7 @@ describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mo
     expect(stillOpen).toHaveLength(1);
 
     await mineSecondConfirmation(electrsClient);
-    await pruner.runPrune();
+    await archiver.runArchive();
 
     const after = await drizzle.db
       .select()

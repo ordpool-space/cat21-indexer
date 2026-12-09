@@ -4,7 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import { and, eq } from 'drizzle-orm';
 import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
-import { ListingsPruner } from '../listings/listings.pruner';
+import { ListingsArchiver } from '../listings/listings.archiver';
 import { ListingsService } from '../listings/listings.service';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
@@ -12,12 +12,12 @@ import { listings } from '../shared/drizzle/schema/listings';
 import { bidsArchive, listingsArchive } from '../shared/drizzle/schema/orderbook-archive';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
-import { BidsPruner } from './bids.pruner';
+import { BidsArchiver } from './bids.archiver';
 import { BidsService } from './bids.service';
 
 /**
  * REAL integration test — NO MOCK. A cat is SOLD on regtest through a real
- * buyer-signed PSBT, and both pruners archive the sale. Runs against a live
+ * buyer-signed PSBT, and both archivers archive the sale. Runs against a live
  * regtest bitcoind, electrs, cat21-ord and MariaDB (the consumer-environment
  * stack this lane boots), never the pure-unit `npm test`.
  *
@@ -37,7 +37,7 @@ import { BidsService } from './bids.service';
  *    buyer's change), signed by the buyer's wallet on input 1 with
  *    SIGHASH_ALL. The seller also has a listing on the same cat.
  * 2. The seller signs input 0 and broadcasts; the block confirms it.
- * 3. After both pruners run, the open book no longer holds either row, and
+ * 3. After both archivers run, the open book no longer holds either row, and
  *    the read endpoints' service methods return nothing for the cat.
  * 4. `bids_archive` holds the bid as `sold` with the settle txid, the bid as
  *    price, and the block height and block time bitcoind reports;
@@ -119,8 +119,8 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
   let electrsClient: ElectrsClientService;
   let listingsService: ListingsService;
   let bidsService: BidsService;
-  let listingsPruner: ListingsPruner;
-  let bidsPruner: BidsPruner;
+  let listingsArchiver: ListingsArchiver;
+  let bidsArchiver: BidsArchiver;
 
   // A wallet of its own per run, so the buyer's coins never mix with the seller's
   // and no earlier run's wallet is reused.
@@ -142,8 +142,8 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
     electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
     listingsService = new ListingsService(drizzle, ordClient, electrsClient);
     bidsService = new BidsService(drizzle, ordClient, electrsClient);
-    listingsPruner = new ListingsPruner(drizzle, ordClient, listingsService, electrsClient);
-    bidsPruner = new BidsPruner(drizzle, ordClient, electrsClient, bidsService);
+    listingsArchiver = new ListingsArchiver(drizzle, ordClient, listingsService, electrsClient);
+    bidsArchiver = new BidsArchiver(drizzle, ordClient, electrsClient, bidsService);
 
     // --- The seller's cat: a locktime=21 mint to a seller-wallet address ---
     const funding = bcliJson<Unspent[]>(`-rpcwallet=${WALLET}`, 'listunspent', '1')
@@ -258,14 +258,14 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
     }, `electrs to report ${settleTxid} confirmed`);
 
     // One confirmation is not enough to close: a one-block reorg could undo it.
-    await listingsPruner.runPrune();
-    await bidsPruner.runPrune();
+    await listingsArchiver.runArchive();
+    await bidsArchiver.runArchive();
     expect(await listingsService.findByCatNumber(catNumber)).not.toBeNull();
     expect(await bidsService.findByOutpoint(NETWORK, mintTxid, 0)).toHaveLength(1);
 
     await mineSecondConfirmation(electrsClient);
-    await listingsPruner.runPrune();
-    await bidsPruner.runPrune();
+    await listingsArchiver.runArchive();
+    await bidsArchiver.runArchive();
 
     // --- The open book no longer offers the cat ---
     expect(await listingsService.findByCatNumber(catNumber)).toBeNull();

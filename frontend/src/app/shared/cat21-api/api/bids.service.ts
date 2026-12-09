@@ -129,7 +129,7 @@ export class BidsService extends BaseService {
 
     /**
      * Withdraw a bid (buyer cancels)
-     * Removes the bid uniquely identified by (catTxid, catVout, buyer_ordinals_address) from the open orderbook; the bid is kept in the orderbook archive as &#x60;cancelled&#x60;. Requires the session-token headers (X-Cat21-Session-Address / -Valid-Until / -Signature) proving control of &#x60;?buyer&#x3D;&#x60;. The pruner uses BidsService directly and is unaffected by this route\&#39;s auth.
+     * Removes the bid uniquely identified by (catTxid, catVout, buyer_ordinals_address) from the open orderbook; the bid is kept in the orderbook archive as &#x60;cancelled&#x60;. Requires the session-token headers (X-Cat21-Session-Address / -Valid-Until / -Signature) proving control of &#x60;?buyer&#x3D;&#x60;. The archiver uses BidsService directly and is unaffected by this route\&#39;s auth.
      * @endpoint delete /api/v1/bids/outpoint/{catTxid}/{catVout}
      * @param catTxid Cat UTXO txid.
      * @param catVout 
@@ -287,7 +287,7 @@ export class BidsService extends BaseService {
 
     /**
      * Browse the bid orderbook
-     * Paginated feed of all active bids across the whole marketplace, most-recent first. Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (bid feed changes per bid/prune).
+     * Paginated feed of all active bids across the whole marketplace, most-recent first. Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (bid feed changes per bid/archive).
      * @endpoint get /api/v1/bids/{itemsPerPage}/{currentPage}
      * @param itemsPerPage 
      * @param currentPage 

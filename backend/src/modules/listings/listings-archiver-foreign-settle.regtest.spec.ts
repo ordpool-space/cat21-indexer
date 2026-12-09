@@ -9,18 +9,18 @@ import { listings } from '../shared/drizzle/schema/listings';
 import { listingsArchive } from '../shared/drizzle/schema/orderbook-archive';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
-import { ListingsPruner } from './listings.pruner';
+import { ListingsArchiver } from './listings.archiver';
 import { ListingsService } from './listings.service';
 
 /**
- * REAL integration test — NO MOCK. Runs the LISTINGS pruner against a live
+ * REAL integration test — NO MOCK. Runs the LISTINGS archiver against a live
  * regtest cat21-ord + a live MariaDB (the consumer-environment stack this lane
  * boots), never the pure-unit `npm test`.
  *
- * ## LOAD-BEARING: the pruner's only real-ord seam test. Do not delete it.
+ * ## LOAD-BEARING: the archiver's only real-ord seam test. Do not delete it.
  *
- * `listings.pruner.spec.ts` mocks `OrdClientService`, so it proves the drop
- * LOGIC but never that `getCatCurrentLocation` returns what the pruner reads
+ * `listings.archiver.spec.ts` mocks `OrdClientService`, so it proves the drop
+ * LOGIC but never that `getCatCurrentLocation` returns what the archiver reads
  * against a real cat21-ord after a cat has moved. This spec is the only place
  * the two meet on real infra: a later audit that reads the mock spec and calls
  * this one "redundant" is wrong — the mock cannot catch a wrong-contract bug
@@ -32,21 +32,21 @@ import { ListingsService } from './listings.service';
  * `nLockTime=21` — is processed by the indexer and the orderbook as a valid
  * move, with no locktime assertion anywhere:
  *   1. the cat lands at the buyer (cat21-ord tracks it by sat, locktime-blind),
- *   2. the listings pruner closes the seller's order (its outpoint drifted) and
+ *   2. the listings archiver closes the seller's order (its outpoint drifted) and
  *      archives it as `spent`: the settle tx and its block are recorded, and no
  *      price, because a plain transfer does not pay the listing's `payTo`.
  *
  * The foreign settle here is a plain bitcoind raw transfer with `locktime=0`
  * (`createrawtransaction` writes the locktime verbatim; `fundrawtransaction`
  * and `send` would override it). That is a foreign TRANSFER, not a marketplace
- * offer-accept, but for the LISTINGS pruner the two are equivalent: it reads
+ * offer-accept, but for the LISTINGS archiver the two are equivalent: it reads
  * only the cat's current location (`getCatCurrentLocation`), never the shape of
  * the tx that moved it. A real stock-ord `wallet offer accept` would be the
  * stronger foreign settle; this lane does not run ord-stock (`--with-cat21-ord`
  * only), so the raw transfer stands in, and asserts nothing about locktime.
  *
- * Mutation check: break the pruner's drift condition in
- * `listings.pruner.ts` (`current.txid !== row.catTxid ...` → `false`); the
+ * Mutation check: break the archiver's drift condition in
+ * `listings.archiver.ts` (`current.txid !== row.catTxid ...` → `false`); the
  * order is no longer closed and the final `toHaveLength(0)` turns red.
  */
 
@@ -123,10 +123,10 @@ function configStub(value: string): ConfigService {
   return { getOrThrow: () => value, get: () => undefined } as unknown as ConfigService;
 }
 
-describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', () => {
+describe('ListingsArchiver against a REAL regtest cat21-ord + MariaDB (no mock)', () => {
   let drizzle: DrizzleService;
   let ordClient: OrdClientService;
-  let pruner: ListingsPruner;
+  let archiver: ListingsArchiver;
   let electrsClient: ElectrsClientService;
 
   // The seeded cat and its FIRST (listed) outpoint.
@@ -142,7 +142,7 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
     ordClient = new OrdClientService(configStub(ORD_API_URL));
     electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
     const listingsService = new ListingsService(drizzle, ordClient, electrsClient);
-    pruner = new ListingsPruner(drizzle, ordClient, listingsService, electrsClient);
+    archiver = new ListingsArchiver(drizzle, ordClient, listingsService, electrsClient);
 
     // --- Seed a bitcoind-owned cat (so bitcoind can later spend it) ---
     // A locktime=21 mint, built with createrawtransaction so the locktime is
@@ -241,9 +241,9 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
       return typeof io === 'object' && io.confirmation ? io : null;
     }, `electrs to report ${moveTxid} confirmed`);
 
-    // --- Effect 2: the listings pruner closes the seller's order once the move has two confirmations ---
+    // --- Effect 2: the listings archiver closes the seller's order once the move has two confirmations ---
     // One confirmation is not enough: a one-block reorg could undo it.
-    await pruner.runPrune();
+    await archiver.runArchive();
     const stillOpen = await drizzle.db
       .select()
       .from(listings)
@@ -251,7 +251,7 @@ describe('ListingsPruner against a REAL regtest cat21-ord + MariaDB (no mock)', 
     expect(stillOpen).toHaveLength(1);
 
     await mineSecondConfirmation(electrsClient);
-    await pruner.runPrune();
+    await archiver.runArchive();
 
     const after = await drizzle.db
       .select()

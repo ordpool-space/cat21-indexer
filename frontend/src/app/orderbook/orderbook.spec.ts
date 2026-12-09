@@ -155,7 +155,7 @@ describe('Orderbook: buyQueryParams per row', () => {
     expect(params['catTxid']).toBe('bb'.repeat(32));
     expect(params['catVout']).toBe('3');
     // Intent-lock: make-offer's stale check compares this against the
-    // cat's current outpoint. If the row survived the pruner's cycle
+    // cat's current outpoint. If the row survived the archiver's cycle
     // but got sold in between, the buyer sees "stale" instead of
     // building a doomed PSBT.
     expect(params['fromAsk']).toBe('1');

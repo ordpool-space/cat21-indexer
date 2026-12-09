@@ -136,7 +136,7 @@ export class BidsController {
     description:
       'Paginated feed of all active bids across the whole marketplace, most-recent first. ' +
       'Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (bid feed ' +
-      'changes per bid/prune).',
+      'changes per bid/archive).',
   })
   @ApiParam({ name: 'itemsPerPage', example: 25, schema: { type: 'integer', minimum: 1, maximum: 100 } })
   @ApiParam({ name: 'currentPage', example: 1, schema: { type: 'integer', minimum: 1 } })
@@ -160,7 +160,7 @@ export class BidsController {
       'buyer_ordinals_address) from the open orderbook; the bid is kept in ' +
       'the orderbook archive as `cancelled`. Requires the session-token headers ' +
       '(X-Cat21-Session-Address / -Valid-Until / -Signature) proving ' +
-      'control of `?buyer=`. The pruner uses BidsService directly and ' +
+      'control of `?buyer=`. The archiver uses BidsService directly and ' +
       'is unaffected by this route\'s auth.',
   })
   @ApiParam({ name: 'catTxid', description: 'Cat UTXO txid.' })

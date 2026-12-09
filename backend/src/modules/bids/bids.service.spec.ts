@@ -483,7 +483,7 @@ describe('BidsService.create — happy path + upsert', () => {
     expect(result.cats).toEqual([0, 42, 100]);
   });
 
-  it('throws persist-race when readback returns nothing (concurrent prune)', async () => {
+  it('throws persist-race when readback returns nothing (concurrent archive run)', async () => {
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([]) });
     const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
     await expect(service.create(validDto())).rejects.toMatchObject({
@@ -559,8 +559,8 @@ describe('BidsService.cancelByOutpointAndBuyer', () => {
   });
 });
 
-describe('BidsService.archiveIfUnchanged (pruner close)', () => {
-  it('locks the bid by id AND the PSBT the pruner read, then archives it with the closure', async () => {
+describe('BidsService.archiveIfUnchanged (archiver close)', () => {
+  it('locks the bid by id AND the PSBT the archiver read, then archives it with the closure', async () => {
     let capturedWhere: SQL | undefined;
     const drizzle = createDrizzleMock({
       for: jest.fn().mockResolvedValue([persistedRow({ id: 'bid-1' })]),
