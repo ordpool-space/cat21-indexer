@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
-import { cleanOutputFixture } from 'ordpool-sdk/core';
 import { regtestServiceUrls } from 'ordpool-sdk/e2e';
+
+import { CAPTURED_CLEAN_OUTPUT_BODY } from './captured-clean-output';
 
 const CAT21_ORD_URL = regtestServiceUrls().ord;
 
@@ -35,7 +36,7 @@ export async function routeRealCatUtxo(page: Page, outpoint: string): Promise<vo
     output = await res.json() as { cats: string[] } & Record<string, unknown>;
   }
   if (output.cats.length === 0) throw new Error(`routeRealCatUtxo: cat21-ord lists no cat on ${outpoint} after 60 s`);
-  const body = { ...cleanOutputFixture().ord, ...cleanOutputFixture().cat21Ord, ...output };
+  const body = { ...CAPTURED_CLEAN_OUTPUT_BODY, ...output };
   const cors = { 'access-control-allow-origin': '*' };
   await page.route(`**/output/${outpoint}`, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) }));

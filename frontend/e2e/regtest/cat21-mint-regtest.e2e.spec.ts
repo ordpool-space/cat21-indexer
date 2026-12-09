@@ -5,7 +5,8 @@
  * Faked:  fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), written in the stub, not captured:
  *         /api/v1/fees/precise (static DEFAULT_FEES) and ord /output for both ord URLs; every other
  *         /api/* path is proxied to the real electrs
- *         context route on every /output/<outpoint> -> cleanOutputFixture (ordpool-sdk/core)
+ *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: real ord and
+ *         cat21-ord answers for one clean mainnet coin, captured 2026-12-09)
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
  *         page route on /api/v1/fees/precise -> preciseFeesFixture with an invented spread
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
@@ -40,17 +41,17 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 
-import { cleanOutputFixture, preciseFeesFixture } from 'ordpool-sdk/core';
+import { preciseFeesFixture } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { openCoinList } from './lib/open-coin-list';
+import { CAPTURED_CLEAN_OUTPUT_BODY } from './lib/captured-clean-output';
 
-// Canonical clean `/output` body (indexed, carries nothing), merged across the
-// two ord surfaces the scanner reads (full ord: inscriptions/runes/sat_ranges;
-// cat21-ord: cats). Fixture-derived so it cannot drift from
-// `classifyUtxoContent`'s contract: the fail-closed classifier reads an
-// absent `sat_ranges` as NOT-INDEXED, so a hand-written body without it would
-// class the funding coin unknown and disable the mint button.
-const CLEAN_OUTPUT_BODY = { ...cleanOutputFixture().ord, ...cleanOutputFixture().cat21Ord };
+// Clean `/output` body (indexed, carries nothing): real ord and cat21-ord
+// answers for one clean mainnet coin, captured 2026-12-09
+// (fixtures/clean-output/README.md). The fail-closed classifier reads an absent
+// `sat_ranges` as NOT-INDEXED, so a hand-written body without it would class
+// the funding coin unknown and disable the mint button.
+const CLEAN_OUTPUT_BODY = CAPTURED_CLEAN_OUTPUT_BODY;
 
 // The same merge for a coin carrying a CAT-21 cat (cat21-ord reports the cat,
 // the full ord reports nothing), so the scanner classifies it as an asset coin.

@@ -7,7 +7,8 @@
  *         /api/v1/fees/precise (static DEFAULT_FEES; HIGH_FEES_PRESET posted to /admin/fees is
  *         preciseFeesFixture with an invented spread); ord /output for the frontend's ord URLs;
  *         every other /api/* path is proxied to the real electrs
- *         context route on every /output/<outpoint> -> cleanOutputFixture (ordpool-sdk/core)
+ *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: real ord and
+ *         cat21-ord answers for one clean mainnet coin, captured 2026-12-09)
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
  * Proves: mint round-trip with nLockTime=21 and sequence 0xfffffffd; "Use anyway" spends a cat-flagged
@@ -46,7 +47,7 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 
-import { cleanOutputFixture, Network, preciseFeesFixture } from 'ordpool-sdk/core';
+import { Network, preciseFeesFixture } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { routeRealCatUtxo } from './lib/real-cat-utxo';
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
@@ -54,6 +55,7 @@ import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
 import { openCoinList } from './lib/open-coin-list';
+import { CAPTURED_CLEAN_OUTPUT_BODY } from './lib/captured-clean-output';
 
 // Fixed buyer-ordinals key for the bid's session token: this taproot address
 // only receives the cat and anchors the session, signing no PSBT input, so a
@@ -72,13 +74,12 @@ function bidSessionHeaders(address: string): Record<string, string> {
   };
 }
 
-// Canonical clean `/output` body (indexed, carries nothing), merged across the
-// two ord surfaces the scanner reads (full ord: inscriptions/runes/sat_ranges;
-// cat21-ord: cats). Fixture-derived so it cannot drift from
-// `classifyUtxoContent`'s contract: the fail-closed classifier reads an absent
-// `sat_ranges` as NOT-INDEXED, so a hand-written body without it would class the
-// funding coin unknown and disable the mint button.
-const CLEAN_OUTPUT_BODY = { ...cleanOutputFixture().ord, ...cleanOutputFixture().cat21Ord };
+// Clean `/output` body (indexed, carries nothing): real ord and cat21-ord
+// answers for one clean mainnet coin, captured 2026-12-09
+// (fixtures/clean-output/README.md). The fail-closed classifier reads an absent
+// `sat_ranges` as NOT-INDEXED, so a hand-written body without it would class
+// the funding coin unknown and disable the mint button.
+const CLEAN_OUTPUT_BODY = CAPTURED_CLEAN_OUTPUT_BODY;
 
 // The same merge for a coin carrying a CAT-21 cat (cat21-ord reports the cat,
 // the full ord reports nothing), so the scanner classifies it as an asset coin.
