@@ -1,0 +1,1017 @@
+{
+  "version": "5",
+  "dialect": "mysql",
+  "tables": {
+    "bids": {
+      "name": "bids",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "network": {
+          "name": "network",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_txid": {
+          "name": "cat_txid",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_vout": {
+          "name": "cat_vout",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cats_on_utxo": {
+          "name": "cats_on_utxo",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "headline_cat_number": {
+          "name": "headline_cat_number",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bid_sats": {
+          "name": "bid_sats",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "buyer_ordinals_address": {
+          "name": "buyer_ordinals_address",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "buyer_payment_address": {
+          "name": "buyer_payment_address",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seller_payment_address": {
+          "name": "seller_payment_address",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "psbt_base64": {
+          "name": "psbt_base64",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bids_utxo_buyer_unique": {
+          "name": "bids_utxo_buyer_unique",
+          "columns": [
+            "network",
+            "cat_txid",
+            "cat_vout",
+            "buyer_ordinals_address"
+          ],
+          "isUnique": true
+        },
+        "idx_bids_outpoint": {
+          "name": "idx_bids_outpoint",
+          "columns": [
+            "cat_txid",
+            "cat_vout"
+          ],
+          "isUnique": false
+        },
+        "idx_bids_headline_cat_number": {
+          "name": "idx_bids_headline_cat_number",
+          "columns": [
+            "headline_cat_number"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "bids_id": {
+          "name": "bids_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "cats": {
+      "name": "cats",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_number": {
+          "name": "cat_number",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tx_hash": {
+          "name": "tx_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "block_hash": {
+          "name": "block_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "block_height": {
+          "name": "block_height",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "minted_at": {
+          "name": "minted_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "minted_by": {
+          "name": "minted_by",
+          "type": "varchar(256)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fee": {
+          "name": "fee",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weight": {
+          "name": "weight",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size": {
+          "name": "size",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "feerate": {
+          "name": "feerate",
+          "type": "double",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sat": {
+          "name": "sat",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category": {
+          "name": "category",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "genesis": {
+          "name": "genesis",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "cat_colors": {
+          "name": "cat_colors",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "('[]')"
+        },
+        "gender": {
+          "name": "gender",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "design_index": {
+          "name": "design_index",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "design_pose": {
+          "name": "design_pose",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "design_expression": {
+          "name": "design_expression",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "design_pattern": {
+          "name": "design_pattern",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "design_facing": {
+          "name": "design_facing",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "laser_eyes": {
+          "name": "laser_eyes",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'None'"
+        },
+        "background": {
+          "name": "background",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "background_colors": {
+          "name": "background_colors",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "('[]')"
+        },
+        "crown": {
+          "name": "crown",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'None'"
+        },
+        "glasses": {
+          "name": "glasses",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'None'"
+        },
+        "glasses_colors": {
+          "name": "glasses_colors",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "('[]')"
+        },
+        "dominant_color_category": {
+          "name": "dominant_color_category",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rarity_bits": {
+          "name": "rarity_bits",
+          "type": "double",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rarity_rank": {
+          "name": "rarity_rank",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_cats_block_height": {
+          "name": "idx_cats_block_height",
+          "columns": [
+            "block_height"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_minted_by": {
+          "name": "idx_cats_minted_by",
+          "columns": [
+            "minted_by"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_genesis": {
+          "name": "idx_cats_genesis",
+          "columns": [
+            "genesis"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_design_pose": {
+          "name": "idx_cats_design_pose",
+          "columns": [
+            "design_pose"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_laser_eyes": {
+          "name": "idx_cats_laser_eyes",
+          "columns": [
+            "laser_eyes"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_background": {
+          "name": "idx_cats_background",
+          "columns": [
+            "background"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_crown": {
+          "name": "idx_cats_crown",
+          "columns": [
+            "crown"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_glasses": {
+          "name": "idx_cats_glasses",
+          "columns": [
+            "glasses"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_feerate": {
+          "name": "idx_cats_feerate",
+          "columns": [
+            "feerate"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_dominant_color_category": {
+          "name": "idx_cats_dominant_color_category",
+          "columns": [
+            "dominant_color_category"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_category": {
+          "name": "idx_cats_category",
+          "columns": [
+            "category"
+          ],
+          "isUnique": false
+        },
+        "idx_cats_category_rarity_rank": {
+          "name": "idx_cats_category_rarity_rank",
+          "columns": [
+            "category",
+            "rarity_rank"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "cats_id": {
+          "name": "cats_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "cats_cat_number_unique": {
+          "name": "cats_cat_number_unique",
+          "columns": [
+            "cat_number"
+          ]
+        },
+        "cats_tx_hash_unique": {
+          "name": "cats_tx_hash_unique",
+          "columns": [
+            "tx_hash"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "listings": {
+      "name": "listings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "network": {
+          "name": "network",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_number": {
+          "name": "cat_number",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cats_on_utxo": {
+          "name": "cats_on_utxo",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "headline_cat_number": {
+          "name": "headline_cat_number",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ask_sats": {
+          "name": "ask_sats",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pay_to": {
+          "name": "pay_to",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_txid": {
+          "name": "cat_txid",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_vout": {
+          "name": "cat_vout",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ordinals_address": {
+          "name": "ordinals_address",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "signed_at": {
+          "name": "signed_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "signature": {
+          "name": "signature",
+          "type": "varchar(512)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "listings_utxo_unique": {
+          "name": "listings_utxo_unique",
+          "columns": [
+            "network",
+            "cat_txid",
+            "cat_vout"
+          ],
+          "isUnique": true
+        },
+        "idx_listings_outpoint": {
+          "name": "idx_listings_outpoint",
+          "columns": [
+            "cat_txid",
+            "cat_vout"
+          ],
+          "isUnique": false
+        },
+        "idx_listings_signed_at": {
+          "name": "idx_listings_signed_at",
+          "columns": [
+            "signed_at"
+          ],
+          "isUnique": false
+        },
+        "idx_listings_headline_cat_number": {
+          "name": "idx_listings_headline_cat_number",
+          "columns": [
+            "headline_cat_number"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "listings_id": {
+          "name": "listings_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "bids_archive": {
+      "name": "bids_archive",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bid_id": {
+          "name": "bid_id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "network": {
+          "name": "network",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_txid": {
+          "name": "cat_txid",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_vout": {
+          "name": "cat_vout",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cats_on_utxo": {
+          "name": "cats_on_utxo",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "headline_cat_number": {
+          "name": "headline_cat_number",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bid_sats": {
+          "name": "bid_sats",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "buyer_ordinals_address": {
+          "name": "buyer_ordinals_address",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "buyer_payment_address": {
+          "name": "buyer_payment_address",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seller_payment_address": {
+          "name": "seller_payment_address",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "psbt_base64": {
+          "name": "psbt_base64",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "close_reason": {
+          "name": "close_reason",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "settle_txid": {
+          "name": "settle_txid",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sale_sats": {
+          "name": "sale_sats",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "settle_block_height": {
+          "name": "settle_block_height",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "settle_block_time": {
+          "name": "settle_block_time",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_bids_archive_reason_block_time": {
+          "name": "idx_bids_archive_reason_block_time",
+          "columns": [
+            "close_reason",
+            "settle_block_time"
+          ],
+          "isUnique": false
+        },
+        "idx_bids_archive_headline_closed": {
+          "name": "idx_bids_archive_headline_closed",
+          "columns": [
+            "headline_cat_number",
+            "closed_at"
+          ],
+          "isUnique": false
+        },
+        "idx_bids_archive_opened_closed": {
+          "name": "idx_bids_archive_opened_closed",
+          "columns": [
+            "opened_at",
+            "closed_at"
+          ],
+          "isUnique": false
+        },
+        "idx_bids_archive_block_height": {
+          "name": "idx_bids_archive_block_height",
+          "columns": [
+            "settle_block_height"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "bids_archive_id": {
+          "name": "bids_archive_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "listings_archive": {
+      "name": "listings_archive",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "network": {
+          "name": "network",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_number": {
+          "name": "cat_number",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cats_on_utxo": {
+          "name": "cats_on_utxo",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "headline_cat_number": {
+          "name": "headline_cat_number",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ask_sats": {
+          "name": "ask_sats",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pay_to": {
+          "name": "pay_to",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_txid": {
+          "name": "cat_txid",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cat_vout": {
+          "name": "cat_vout",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ordinals_address": {
+          "name": "ordinals_address",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "signed_at": {
+          "name": "signed_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "signature": {
+          "name": "signature",
+          "type": "varchar(512)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "close_reason": {
+          "name": "close_reason",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "settle_txid": {
+          "name": "settle_txid",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sale_sats": {
+          "name": "sale_sats",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "settle_block_height": {
+          "name": "settle_block_height",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "settle_block_time": {
+          "name": "settle_block_time",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_listings_archive_reason_block_time": {
+          "name": "idx_listings_archive_reason_block_time",
+          "columns": [
+            "close_reason",
+            "settle_block_time"
+          ],
+          "isUnique": false
+        },
+        "idx_listings_archive_headline_closed": {
+          "name": "idx_listings_archive_headline_closed",
+          "columns": [
+            "headline_cat_number",
+            "closed_at"
+          ],
+          "isUnique": false
+        },
+        "idx_listings_archive_opened_closed": {
+          "name": "idx_listings_archive_opened_closed",
+          "columns": [
+            "opened_at",
+            "closed_at"
+          ],
+          "isUnique": false
+        },
+        "idx_listings_archive_block_height": {
+          "name": "idx_listings_archive_block_height",
+          "columns": [
+            "settle_block_height"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "listings_archive_id": {
+          "name": "listings_archive_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    }
+  },
+  "views": {},
+  "_meta": {
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "tables": {},
+    "indexes": {}
+  },
+  "id": "3d349e39-fae5-47a0-b215-de4468be771a",
+  "prevId": "eb3ff0b4-f440-4911-bc37-a9635c31e65c"
+}
