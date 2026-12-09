@@ -1,0 +1,11 @@
+# 2026-12-09T14:51:44+01:00 rbitcoin 5add9fb6db3ae8838200fde80c496fb9c8dae10c, binary sha256 3aa47d63d95d8f3e82b7e70d179fe19540ad04d63ac9c043e99d80ddb07eff04, GET /tx/484b0fee5a450f29e0fb2f38115624a0952b6341a4498bd02718ec17dfd1e2a2
+HTTP/1.1 200 OK
+content-type: application/json
+x-bitcoin-chain-tip: 00000000000000000000e94b70a6e15ae49fb5ee46363ef668372b90c12f1986
+x-bitcoin-chain-tip-height: 979434
+access-control-expose-headers: X-Bitcoin-Chain-Tip, X-Bitcoin-Chain-Tip-Height
+x-powered-by: rbitcoin-esplora/0.10.99-302e31302e3939
+content-length: 1776
+date: Wed, 09 Dec 2026 13:51:44 GMT
+
+{"fee":12036,"locktime":21,"sigops":1,"size":259,"status":{"block_hash":"000000000000000000024b6a6c76d9dba8279ec2576a1a999c4d03c9c7990656","block_height":838625,"block_time":1712765327,"confirmed":true},"txid":"484b0fee5a450f29e0fb2f38115624a0952b6341a4498bd02718ec17dfd1e2a2","version":2,"vin":[{"inner_redeemscript_asm":"OP_0 OP_PUSHBYTES_20 636f600b925221188303a2b7996260bd13615dc6","is_coinbase":false,"prevout":{"scriptpubkey":"a9140bb02c6c1c044b49c48bcfce489529871b2970c587","scriptpubkey_address":"32kpQQSats8JNBtD931rZYmQKE3NiDCsdb","scriptpubkey_asm":"OP_HASH160 OP_PUSHBYTES_20 0bb02c6c1c044b49c48bcfce489529871b2970c5 OP_EQUAL","scriptpubkey_type":"p2sh","value":57522},"scriptsig":"160014636f600b925221188303a2b7996260bd13615dc6","scriptsig_asm":"OP_PUSHBYTES_22 0014636f600b925221188303a2b7996260bd13615dc6","sequence":4294967293,"txid":"8d1b996a2cd77bf105a7ed970d186514fa448e7f761386a0dfe83531b5b76079","vout":1,"witness":["3045022100d691dd1ed7e32d6842bedfe46fde1a36225e2225fc1d0745c027ed9d2553df1602202fad3f8b332624a931132b9e6f8cb1ba3b83bc910e250e4f3eb925674962664901","02c1632beb1b763b7d26fee320d0eeb81f9bb15245a29b8b7f721a17aba46ae8a8"]}],"vout":[{"scriptpubkey":"5120e98eb40e0da410a1b74f5b2626208b2fa0a59b9b723edfb4afffe368a3191723","scriptpubkey_address":"bc1pax8tgrsd5sg2rd60tvnzvgyt97s2txumwgldld90ll3k3gcezu3ss6wd4x","scriptpubkey_asm":"OP_PUSHNUM_1 OP_PUSHBYTES_32 e98eb40e0da410a1b74f5b2626208b2fa0a59b9b723edfb4afffe368a3191723","scriptpubkey_type":"v1_p2tr","value":546},{"scriptpubkey":"a9140bb02c6c1c044b49c48bcfce489529871b2970c587","scriptpubkey_address":"32kpQQSats8JNBtD931rZYmQKE3NiDCsdb","scriptpubkey_asm":"OP_HASH160 OP_PUSHBYTES_20 0bb02c6c1c044b49c48bcfce489529871b2970c5 OP_EQUAL","scriptpubkey_type":"p2sh","value":44940}],"weight":706}

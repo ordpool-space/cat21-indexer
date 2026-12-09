@@ -51,7 +51,8 @@ describe('ElectrsClientService', () => {
   });
 
   function makeClient(): ElectrsClientService {
-    const cfg = { getOrThrow: jest.fn().mockReturnValue(BASE_URL) } as unknown as ConfigService;
+    // No ELECTRS_SOCKET_PATH: the client uses HTTP (fetch), which this spec fakes.
+    const cfg = { getOrThrow: jest.fn().mockReturnValue(BASE_URL), get: jest.fn().mockReturnValue(undefined) } as unknown as ConfigService;
     return new ElectrsClientService(cfg);
   }
 

@@ -1,0 +1,11 @@
+# 2026-12-09T14:51:44+01:00 rbitcoin 5add9fb6db3ae8838200fde80c496fb9c8dae10c, binary sha256 3aa47d63d95d8f3e82b7e70d179fe19540ad04d63ac9c043e99d80ddb07eff04, GET /tx/fc76a36620762a8c4e849af2ee0047df959a8693a2124254e4d428e8170f7c4c
+HTTP/1.1 200 OK
+content-type: application/json
+x-bitcoin-chain-tip: 00000000000000000000e94b70a6e15ae49fb5ee46363ef668372b90c12f1986
+x-bitcoin-chain-tip-height: 979434
+access-control-expose-headers: X-Bitcoin-Chain-Tip, X-Bitcoin-Chain-Tip-Height
+x-powered-by: rbitcoin-esplora/0.10.99-302e31302e3939
+content-length: 1309
+date: Wed, 09 Dec 2026 13:51:44 GMT
+
+{"fee":17,"locktime":0,"sigops":1,"size":222,"status":{"confirmed":false},"txid":"fc76a36620762a8c4e849af2ee0047df959a8693a2124254e4d428e8170f7c4c","version":2,"vin":[{"is_coinbase":false,"prevout":{"scriptpubkey":"0014bc6416ea6081cb7662199ef494d4fcdd14a713bc","scriptpubkey_address":"bc1qh3jpd6nqs89hvcsenm6ff48um522wyau99nx3v","scriptpubkey_asm":"OP_0 OP_PUSHBYTES_20 bc6416ea6081cb7662199ef494d4fcdd14a713bc","scriptpubkey_type":"v0_p2wpkh","value":621},"scriptsig":"","scriptsig_asm":"","sequence":4294967293,"txid":"2b290e787c8546dc492f22a261dd55098bbeb8cfa8f5c883b59a235f00104db3","vout":0,"witness":["3045022100c1dc2860dd8d94c8de48f1742f085e79793cc1287ee8ee2538f0b6eb012708e4022043b008ce703ab2cbf529f75521b5e5730e50f58400532e4060ea5566061c44a101","0215648a5773b9541fb7fb3f1b14bd65d79f172714dd1fa4b12486cc20edaed994"]}],"vout":[{"scriptpubkey":"0014bc6416ea6081cb7662199ef494d4fcdd14a713bc","scriptpubkey_address":"bc1qh3jpd6nqs89hvcsenm6ff48um522wyau99nx3v","scriptpubkey_asm":"OP_0 OP_PUSHBYTES_20 bc6416ea6081cb7662199ef494d4fcdd14a713bc","scriptpubkey_type":"v0_p2wpkh","value":604},{"scriptpubkey":"6a5d1214011400ff7f818cec82d08bc0a88281d215","scriptpubkey_asm":"OP_RETURN OP_PUSHNUM_13 OP_PUSHBYTES_18 14011400ff7f818cec82d08bc0a88281d215","scriptpubkey_type":"op_return","value":0}],"weight":558}

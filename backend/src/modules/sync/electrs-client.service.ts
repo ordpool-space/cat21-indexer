@@ -1,3 +1,5 @@
+import { request as httpRequest } from 'node:http';
+
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -31,6 +33,13 @@ export interface OutspendStatus {
  */
 export type OutpointStatus = 'spent' | 'unspent' | 'unknown';
 
+/** What the client reads of an Esplora answer, over HTTP (`fetch`) or the Unix socket. */
+interface EsploraResponse {
+  status: number;
+  ok: boolean;
+  json(): Promise<unknown>;
+}
+
 /**
  * Thin electrs (Esplora API) client. Two consumers:
  *
@@ -56,27 +65,60 @@ export type OutpointStatus = 'spent' | 'unspent' | 'unknown';
 export class ElectrsClientService {
   private readonly logger = new Logger(ElectrsClientService.name);
   private readonly baseUrl: string;
+  private readonly socketPath: string | undefined;
 
   constructor(configService: ConfigService) {
     this.baseUrl = configService.getOrThrow<string>('ELECTRS_API_URL');
+    this.socketPath = configService.get<string>('ELECTRS_SOCKET_PATH') || undefined;
+  }
+
+  /**
+   * GET an Esplora path (`/tx/<txid>`, `/tx/<txid>/outspend/<vout>`). With
+   * `ELECTRS_SOCKET_PATH` set, over that Unix socket (rbitcoin's Esplora
+   * socket on the production server, routes at the root); otherwise from
+   * `ELECTRS_API_URL` over HTTP. Rejects on a transport failure or after
+   * `FETCH_TIMEOUT_MS`; every caller maps a rejection to its own 'unknown'.
+   */
+  private request(path: string): Promise<EsploraResponse> {
+    const socketPath = this.socketPath;
+    if (!socketPath) {
+      return fetch(`${this.baseUrl}${path}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+    }
+    return new Promise((resolve, reject) => {
+      const req = httpRequest(
+        { socketPath, path, method: 'GET', headers: { Accept: 'application/json', Host: 'localhost' }, timeout: FETCH_TIMEOUT_MS },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('error', reject);
+          res.on('end', () => {
+            const status = res.statusCode ?? 0;
+            const body = Buffer.concat(chunks).toString('utf8');
+            resolve({ status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) as unknown });
+          });
+        },
+      );
+      req.on('timeout', () => req.destroy(new Error(`timed out after ${FETCH_TIMEOUT_MS} ms`)));
+      req.on('error', reject);
+      req.end();
+    });
   }
 
   /**
    * Preferred entry point. See `OutpointStatus` for the tri-state
    * semantics. A txid electrs never saw is a phantom and unspendable, so
-   * it collapses into `'spent'`. Some electrs builds signal that with a
-   * `/outspend` 404; ours instead answers `{ spent: false }` for an
-   * unknown txid, so a `{ spent: false }` result is confirmed against a
-   * `/tx` existence probe before the outpoint is called spendable.
+   * it collapses into `'spent'`. rbitcoin's Esplora signals that with a
+   * `/outspend` 404; electrs answers `{ spent: false }` for an unknown
+   * txid, so a `{ spent: false }` result is confirmed against a `/tx`
+   * existence probe before the outpoint is called spendable.
    */
   async getOutpointStatus(txid: string, vout: number): Promise<OutpointStatus> {
-    const url = `${this.baseUrl}/tx/${txid}/outspend/${vout}`;
-    let res: Response;
+    let res: EsploraResponse;
     try {
-      res = await fetch(url, {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
+      res = await this.request(`/tx/${txid}/outspend/${vout}`);
     } catch (err) {
       this.logger.warn(
         `electrs outspend fetch failed for ${txid}:${vout}: ${err instanceof Error ? err.message : err}`,
@@ -135,18 +177,15 @@ export class ElectrsClientService {
    * phantom outpoint on its own.
    */
   /**
-   * GET `/tx/<txid>` with the shared timeout. Returns the raw `Response`,
+   * GET `/tx/<txid>` with the shared timeout. Returns the response,
    * or the `'unknown'` sentinel on a network / timeout blip so every
    * caller fails safe on transport errors the same way; each caller maps
    * the HTTP status itself, because a 404 means different things to them
    * ('missing' vs 'not-found').
    */
-  private async fetchTx(txid: string): Promise<Response | 'unknown'> {
+  private async fetchTx(txid: string): Promise<EsploraResponse | 'unknown'> {
     try {
-      return await fetch(`${this.baseUrl}/tx/${txid}`, {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
+      return await this.request(`/tx/${txid}`);
     } catch (err) {
       this.logger.warn(
         `electrs /tx fetch failed for ${txid}: ${err instanceof Error ? err.message : err}`,
@@ -211,12 +250,9 @@ export class ElectrsClientService {
 
   /** GET a JSON body; `'not-found'` on 404, `'unknown'` on any other failure. */
   private async getJson(path: string, label: string): Promise<unknown> {
-    let res: Response;
+    let res: EsploraResponse;
     try {
-      res = await fetch(`${this.baseUrl}${path}`, {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
+      res = await this.request(path);
     } catch (err) {
       this.logger.warn(`electrs ${label} fetch failed: ${err instanceof Error ? err.message : err}`);
       return 'unknown';

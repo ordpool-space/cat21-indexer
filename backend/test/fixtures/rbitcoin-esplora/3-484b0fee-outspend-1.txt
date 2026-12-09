@@ -1,0 +1,11 @@
+# 2026-12-09T14:51:36+01:00 rbitcoin 5add9fb6db3ae8838200fde80c496fb9c8dae10c, binary sha256 3aa47d63d95d8f3e82b7e70d179fe19540ad04d63ac9c043e99d80ddb07eff04, GET /tx/484b0fee5a450f29e0fb2f38115624a0952b6341a4498bd02718ec17dfd1e2a2/outspend/1
+HTTP/1.1 200 OK
+content-type: application/json
+x-bitcoin-chain-tip: 00000000000000000000e94b70a6e15ae49fb5ee46363ef668372b90c12f1986
+x-bitcoin-chain-tip-height: 979434
+access-control-expose-headers: X-Bitcoin-Chain-Tip, X-Bitcoin-Chain-Tip-Height
+x-powered-by: rbitcoin-esplora/0.10.99-302e31302e3939
+content-length: 250
+date: Wed, 09 Dec 2026 13:51:36 GMT
+
+{"spent":true,"status":{"block_hash":"00000000000000000001f2fa38c036edc385487c0226fbffc8bfe72c5a655899","block_height":838656,"block_time":1712783853,"confirmed":true},"txid":"2b2a24a9cd1892c9a0ae3dbfa8b01017c3ff6a9cb9083e34ff7061777d8658a7","vin":0}

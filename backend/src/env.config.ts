@@ -84,14 +84,23 @@ export class EnvironmentVariables {
   CORS_EXTRA_ORIGINS: string = '';
 
   /**
-   * Esplora-style electrs base URL — used by the bids pruner to check
-   * buyer funding UTXOs for liveness (`/tx/<txid>/outspend/<vout>`).
-   * Prod uses `https://api.ordpool.space/api` (ordpool-backend's
-   * transparent electrs proxy on happysrv). Dev + regtest override.
+   * Esplora base URL over HTTP: `/tx/<txid>` (mint value, listings, bid
+   * prevouts) and `/tx/<txid>/outspend/<vout>` (bid and order liveness).
+   * Defaults to `https://api.ordpool.space/api`; dev and regtest point it
+   * at their own electrs. Ignored while `ELECTRS_SOCKET_PATH` is set.
    */
   @IsString()
   @IsUrl(HTTP_URL)
   ELECTRS_API_URL: string = 'https://api.ordpool.space/api';
+
+  /**
+   * Unix socket of an Esplora server with its routes at the root, used
+   * instead of `ELECTRS_API_URL` when set. Production sets rbitcoin's
+   * `/run/rbitcoin/esplora.sock`; the service user needs the socket's group.
+   */
+  @IsOptional()
+  @IsString()
+  ELECTRS_SOCKET_PATH?: string;
 
   /**
    * Bitcoin network this deployment targets. Prod defaults to

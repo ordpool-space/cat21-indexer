@@ -27,7 +27,7 @@ const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
 function realService(): ElectrsClientService {
   // Minimal ConfigService stub: the ONLY thing mocked is config lookup; the
   // electrs HTTP calls are 100% real against the live regtest index.
-  return new ElectrsClientService({ getOrThrow: () => ELECTRS_API_URL } as never);
+  return new ElectrsClientService({ getOrThrow: () => ELECTRS_API_URL, get: () => undefined } as never);
 }
 
 /** The one Esplora `/tx/<txid>` field this spec reads: the mint's inputs. */

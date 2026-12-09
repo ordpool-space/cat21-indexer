@@ -108,7 +108,8 @@ const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${stackPort('mariadb')}/cat21`;
 
 function configStub(value: string): ConfigService {
-  return { getOrThrow: () => value } as unknown as ConfigService;
+  // `get` answers nothing: no ELECTRS_SOCKET_PATH, so the electrs client uses HTTP.
+  return { getOrThrow: () => value, get: () => undefined } as unknown as ConfigService;
 }
 
 describe('BidsPruner against a REAL regtest cat21-ord + electrs + MariaDB (no mock)', () => {

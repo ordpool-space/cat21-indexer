@@ -1,0 +1,11 @@
+# 2026-12-09T14:51:36+01:00 rbitcoin 5add9fb6db3ae8838200fde80c496fb9c8dae10c, binary sha256 3aa47d63d95d8f3e82b7e70d179fe19540ad04d63ac9c043e99d80ddb07eff04, GET /tx/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff/outspend/0
+HTTP/1.1 404 Not Found
+content-type: text/plain; charset=utf-8
+x-bitcoin-chain-tip: 00000000000000000000e94b70a6e15ae49fb5ee46363ef668372b90c12f1986
+x-bitcoin-chain-tip-height: 979434
+access-control-expose-headers: X-Bitcoin-Chain-Tip, X-Bitcoin-Chain-Tip-Height
+x-powered-by: rbitcoin-esplora/0.10.99-302e31302e3939
+content-length: 9
+date: Wed, 09 Dec 2026 13:51:36 GMT
+
+Not Found
