@@ -22,7 +22,7 @@
  * lockTime-21 inscribe puts a cat onto the inscription's sat.
  */
 /* eslint-disable no-console */
-import { test, expect, BrowserContext, Page, Locator } from '@playwright/test';
+import { test, expect, BrowserContext, Page } from '@playwright/test';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { hex } from '@scure/base';
@@ -135,9 +135,17 @@ async function expectSatAssetsBeforeClick(page: Page, prefix: string, unit: SatU
   await page.setViewportSize(DESKTOP);
 }
 
-/** The txid in a success card's explorer link. */
-async function successTxid(card: Locator): Promise<string> {
-  await expect(card).toBeVisible();
+/**
+ * The txid in the success card's explorer link. If the page shows its error
+ * line instead (the SDK refused when the person clicked), fail with that text.
+ */
+async function successTxid(page: Page, prefix: string): Promise<string> {
+  const card = page.getByTestId(`${prefix}-success`);
+  const error = page.getByTestId(`${prefix}-error`);
+  await expect(card.or(error)).toBeVisible();
+  if (await error.isVisible()) {
+    throw new Error(`${prefix}: the click was refused: ${await error.innerText()}`);
+  }
   const href = await card.locator('a').first().getAttribute('href');
   const match = href?.match(/\/tx\/([0-9a-f]{64})/);
   if (!match) throw new Error(`no txid in the success link ${href}`);
@@ -221,7 +229,7 @@ for (const [kind, what] of KINDS) {
     const knownBefore = new Set(context.pages());
     await cta.click();
     await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
-    const txid = await successTxid(page.getByTestId('transfer-success'));
+    const txid = await successTxid(page, 'transfer');
 
     const after = await expectUnitAt(txid, unit, recipient);
     console.log(`[transfer:${kind}] at the recipient: ${JSON.stringify(after)}`);
@@ -251,7 +259,10 @@ for (const [kind, what] of KINDS) {
     const knownBefore = new Set(context.pages());
     await cta.click();
     await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
-    await expect(page.getByTestId('make-offer-success')).toBeVisible();
+    const made = page.getByTestId('make-offer-success');
+    const madeError = page.getByTestId('make-offer-error');
+    await expect(made.or(madeError)).toBeVisible();
+    if (await madeError.isVisible()) throw new Error(`make-offer: the click was refused: ${await madeError.innerText()}`);
     await page.getByTestId('make-offer-raw-offer-summary').click();
     const offer = (await page.getByTestId('make-offer-artifact-textarea').inputValue()).trim();
 
@@ -306,7 +317,7 @@ for (const [kind, what] of KINDS) {
     const knownBefore = new Set(context.pages());
     await cta.click();
     await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
-    const txid = await successTxid(page.getByTestId('accept-offer-success'));
+    const txid = await successTxid(page, 'accept-offer');
 
     const after = await expectUnitAt(txid, unit, buyerReceive);
     console.log(`[accept:${kind}] at the buyer: ${JSON.stringify(after)}`);

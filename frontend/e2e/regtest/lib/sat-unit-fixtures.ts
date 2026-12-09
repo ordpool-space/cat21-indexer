@@ -228,8 +228,12 @@ export async function seedSatUnit(kind: SatUnitKind, recipient: string): Promise
     : kind === 'inscription'
       ? await seedInscriptionUnit(recipient)
       : await seedOtherSatUnit(recipient);
+  // An SDK inscribe mints a cat with the commit tx too (lockTime 21), and the
+  // reveal carries it onto the inscription's sat beside its own: at least one
+  // cat there, often two. Every kind fixes the inscription count and the sats.
   const expected = { 'bonus-cat': { cats: 2, inscriptions: 0, sats: 1 }, inscription: { cats: 1, inscriptions: 1, sats: 1 }, 'other-sat': { cats: 1, inscriptions: 1, sats: 2 } }[kind];
-  if (unit.catNumbers.length !== expected.cats || unit.inscriptionIds.length !== expected.inscriptions || unit.satpoints.length !== expected.sats) {
+  const catsOk = kind === 'inscription' ? unit.catNumbers.length >= expected.cats : unit.catNumbers.length === expected.cats;
+  if (!catsOk || unit.inscriptionIds.length !== expected.inscriptions || unit.satpoints.length !== expected.sats) {
     throw new Error(`seedSatUnit(${kind}): expected ${JSON.stringify(expected)}, the indexes report ${JSON.stringify(unit)}`);
   }
   return unit;

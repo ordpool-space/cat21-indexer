@@ -48,6 +48,7 @@ import {
 
 import { cleanOutputFixture, Network, preciseFeesFixture } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
+import { routeRealCatUtxo } from './lib/real-cat-utxo';
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
@@ -966,6 +967,8 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   acceptUrl.searchParams.set('catVout', '0');
 
   const page = await context.newPage();
+  // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
+  await routeRealCatUtxo(page, `${sharedMintTxid}:0`);
   await page.goto(acceptUrl.toString(), { waitUntil: 'domcontentloaded' });
   await shot(page, 'offer-01-accept-loaded');
 
@@ -1105,6 +1108,8 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   transferUrl.searchParams.set('catVout', '0');
 
   const page = await context.newPage();
+  // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
+  await routeRealCatUtxo(page, `${freshTxid}:0`);
   // Capture the browser console so the SDK's cat21-transfer-sim-error
   // log surfaces here — the orchestrator's catch clause console.errors
   // the underlying throw before returning insufficient=true.
@@ -1240,6 +1245,8 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
 
   // ─── Navigate WITHOUT any URL override — the picker must do the work ───
   const page = await context.newPage();
+  // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
+  await routeRealCatUtxo(page, `${freshTxid}:0`);
   page.on('console', (msg) => {
     const text = msg.text();
     if (text.includes('cat21-transfer-sim') || msg.type() === 'error') {
@@ -1509,6 +1516,8 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
   acceptUrl.searchParams.set('catVout', '0');
 
   const page = await context.newPage();
+  // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
+  await routeRealCatUtxo(page, `${freshMintTxid}:0`);
   await page.goto(acceptUrl.toString(), { waitUntil: 'domcontentloaded' });
   await shot(page, 'bid-mkt-01-accept-loaded');
 

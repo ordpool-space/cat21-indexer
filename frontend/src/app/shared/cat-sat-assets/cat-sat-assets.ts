@@ -31,6 +31,9 @@ interface SatAssetLink {
   templateUrl: './cat-sat-assets.html',
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // No box of its own: the forms space their sections with a gap, and an empty
+  // host would add one (a cat alone on its sat renders nothing).
+  host: { style: 'display: contents' },
 })
 export class CatSatAssets {
   readonly content = input<CatUtxoContent | null>(null);
