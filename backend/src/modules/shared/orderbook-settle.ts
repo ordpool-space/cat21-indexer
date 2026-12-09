@@ -76,7 +76,12 @@ export function listingSaleSats(
  * block that confirms it plus one more, so a one-block reorg cannot close an
  * order that is still live. Bids and listings go in as soon as they are
  * posted, unconfirmed inputs included; they come out only on a spend that
- * deep. An unconfirmed or once-confirmed spend, or one the index cannot read
+ * deep.
+ *
+ * A mempool spend decides nothing: competing settles of the same order race
+ * on fee until one confirms, which is how Bitcoin settles a conflict. The
+ * order therefore stays open until a spend is two blocks deep. This is the
+ * rule, not a delay to tune away. An unconfirmed or once-confirmed spend, or one the index cannot read
  * (a mempool tx it does not know), leaves the row open until a later run.
  */
 export const ORDERBOOK_CLOSE_CONFIRMATIONS = 2;
