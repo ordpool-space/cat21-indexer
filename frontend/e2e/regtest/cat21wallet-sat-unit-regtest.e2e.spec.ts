@@ -10,7 +10,7 @@
  *         moves as one through transfer, make-offer and accept on cat21.space. Before the click, the page
  *         names every asset on the sat, each linked, at 1280 and 390 px; after it, the receiver holds all
  *         of them, read from cat21-ord and stock ord. A cat UTXO with an inscription on ANOTHER sat is
- *         refused, and the refusal names that inscription before anything is signed.
+ *         refused, and the refusal names the cat and the inscription before anything is signed.
  *
  * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-04 and SEND-02, ord's `offer
  * accept` as changed by hans-crypto/ord#5): the only spec that drives this shape through our own
@@ -325,7 +325,7 @@ for (const [kind, what] of KINDS) {
   });
 }
 
-test('a cat UTXO with an inscription on another sat is refused, and the refusal names that inscription', async () => {
+test('a cat UTXO with an inscription on another sat is refused, and the refusal names the cat and the inscription', async () => {
   const unit = await seedSatUnit('other-sat', wallet.ordinalsAddress);
   console.log(`[other-sat] unit ${JSON.stringify(unit)}`);
 
@@ -339,11 +339,12 @@ test('a cat UTXO with an inscription on another sat is refused, and the refusal 
 
   const error = page.getByTestId('transfer-error');
   await expect(error).toBeVisible();
-  // The SDK's sentence (catUtxoRefusal 'additional-inscriptions') names the
-  // outpoint and every asset on another sat than the cat.
-  await expect(error).toContainText(`${unit.txid}:${unit.vout}`);
-  await expect(error).toContainText(`inscription ${unit.inscriptionIds[0]}`);
-  await expect(error).toContainText('on another sat than the cat');
+  // The SDK's sentence (catUtxoRefusal 'additional-inscriptions') names
+  // everything on the coin: what shares the cat's sat, then what sits on
+  // another sat.
+  await expect(error).toHaveText(
+    `${unit.txid}:${unit.vout} carries Cat #${unit.catNumbers[0]} and, on another sat, inscription ${unit.inscriptionIds[0]}. Moving it would move all of them.`,
+  );
   await expect(page.getByTestId('transfer-cta')).toBeDisabled();
   for (const [label, size] of [['1280', DESKTOP], ['390', PHONE]] as const) {
     await page.setViewportSize(size);

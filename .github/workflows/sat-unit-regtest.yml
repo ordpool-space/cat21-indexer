@@ -5,7 +5,7 @@ name: E2E (regtest sat unit, cat21-wallet)
 # on a real regtest stack with cat21-wallet, ZERO mock. Before each click the
 # page names everything on the sat; after it the receiver holds all of it, read
 # from cat21-ord and stock ord. A cat UTXO with an inscription on another sat is
-# refused, naming the inscription. Both ords run (--with-cat21-ord --with-ord-stock): the
+# refused, naming the cat and the inscription. Both ords run (--with-cat21-ord --with-ord-stock): the
 # SDK reads the cat UTXO from both, and the fixtures inscribe on the stock one.
 # make-offer also needs the NestJS backend for its cat lookup, which the shared
 # stack runs.
