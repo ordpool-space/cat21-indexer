@@ -22,8 +22,8 @@ interface SatAssetLink {
  * when every cat and inscription on it shares one sat, the way ord's own
  * `offer accept` decides it; those assets cannot be separated, so the page
  * says which ones go. A sat with the cat alone renders nothing. Labels come
- * from the SDK (`catUtxoAssetLabel`); a cat with a non-negative number links
- * to its page here, anything else to the transaction that created it. The sat number is not
+ * from the SDK (`catUtxoAssetLabel`); a numbered cat links to its page here,
+ * anything else to the transaction that created it. The sat number is not
  * shown, so a missing one can never become a link.
  */
 @Component({
@@ -43,9 +43,7 @@ export class CatSatAssets {
 
   readonly links = computed<SatAssetLink[]>(() =>
     (this.content()?.assets ?? []).map((a) => {
-      // A cursed cat carries a negative number (cat21-ord numbers it -(n+1)),
-      // and the indexer has no page for it: link its transaction instead.
-      const numberedCat = a.kind === 'cat' && a.number !== null && a.number >= 0;
+      const numberedCat = a.kind === 'cat' && a.number !== null;
       return {
         key: a.id,
         kind: a.kind,

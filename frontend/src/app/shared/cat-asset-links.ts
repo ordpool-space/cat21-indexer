@@ -37,8 +37,7 @@ export function catAssetLinks(content: CatAssetContent): CatAssetLink[] {
   const links: CatAssetLink[] = [];
   const unnumbered: string[] = [];
   for (const cat of cats) {
-    // A cursed cat (negative number, cat21-ord's -(n+1)) has no page here.
-    if (cat.number === null || cat.number < 0) {
+    if (cat.number === null) {
       unnumbered.push(cat.id);
     } else {
       links.push({ key: cat.id, label: `Cat #${cat.number}`, href: `/cat/${cat.number}` });
