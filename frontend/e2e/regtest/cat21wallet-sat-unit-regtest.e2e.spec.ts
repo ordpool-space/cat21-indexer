@@ -120,7 +120,10 @@ async function expectSatAssetsBeforeClick(page: Page, prefix: string, unit: SatU
     throw new Error(`${prefix}: the page refused the sat instead of naming it: ${await error.innerText()}`);
   }
   for (const n of unit.catNumbers) {
-    await expect(list.getByRole('link', { name: `Cat #${n}`, exact: true })).toHaveAttribute('href', `/cat/${n}`);
+    // A cursed cat (negative number; regtest makes them below the jubilee
+    // height) has no cat page and links to the transaction that created it.
+    const href = n >= 0 ? `/cat/${n}` : /^https:\/\/ordpool\.space\/tx\/[0-9a-f]{64}\?artifact=[0-9a-f]{64}i\d+$/;
+    await expect(list.getByRole('link', { name: `Cat #${n}`, exact: true })).toHaveAttribute('href', href);
   }
   for (const id of unit.inscriptionIds) {
     await expect(list.getByRole('link', { name: `inscription ${id}`, exact: true })).toHaveAttribute('href', new RegExp(`artifact=${id}$`));
