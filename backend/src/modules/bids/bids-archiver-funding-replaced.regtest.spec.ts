@@ -166,10 +166,11 @@ describe('BidsArchiver archives a bid whose unconfirmed funding tx was replaced 
     expect(unconfirmedFunding[0].parents).toEqual([{ txid: parent.txid, vout: parent.vout }]);
 
     const placeholder = new btc.Transaction({ allowUnknownInputs: true, allowUnknownOutputs: true });
-    const p2tr = hex.decode('5120' + '11'.repeat(32));
-    placeholder.addInput({ txid: mintTxid, index: 0, witnessUtxo: { script: p2tr, amount: BigInt(CAT_SATS) } });
-    placeholder.addInput({ txid: fundingTxid, index: 0, witnessUtxo: { script: p2tr, amount: BigInt(FUNDING_SATS) } });
-    placeholder.addOutput({ script: p2tr, amount: BigInt(CAT_SATS) });
+    // Any 20 bytes form a valid P2WPKH script; the archiver never reads it.
+    const p2wpkh = hex.decode('0014' + '11'.repeat(20));
+    placeholder.addInput({ txid: mintTxid, index: 0, witnessUtxo: { script: p2wpkh, amount: BigInt(CAT_SATS) } });
+    placeholder.addInput({ txid: fundingTxid, index: 0, witnessUtxo: { script: p2wpkh, amount: BigInt(FUNDING_SATS) } });
+    placeholder.addOutput({ script: p2wpkh, amount: BigInt(CAT_SATS) });
     await drizzle.db.insert(bids).values({
       network: bidNetwork,
       catTxid: mintTxid,

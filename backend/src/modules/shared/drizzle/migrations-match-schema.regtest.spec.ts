@@ -3,8 +3,8 @@
  * Real:   MariaDB of the regtest stack, DrizzleService.onModuleInit (applies every file in migrations/), the latest
  *         drizzle-kit snapshot in migrations/meta
  * Faked:  ConfigService -> a stub answering DATABASE_URL
- * Proves: the database the migrations build has exactly the tables, columns (type, nullability), primary keys and
- *         indexes the schema code declares, as drizzle-kit's latest snapshot records them. A migration that drifts
+ * Proves: the database the migrations build has exactly the tables, columns (type, nullability), primary keys,
+ *         indexes and unique constraints the schema code declares, as drizzle-kit's latest snapshot records them. A migration that drifts
  *         from the schema, or a schema change shipped without its migration, reds here.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -24,6 +24,8 @@ interface SnapshotTable {
   columns: Record<string, SnapshotColumn>;
   indexes: Record<string, { name: string; columns: string[]; isUnique: boolean }>;
   compositePrimaryKeys: Record<string, { columns: string[] }>;
+  /** Column-level `.unique()`; MariaDB builds each as a unique index of that name. */
+  uniqueConstraints: Record<string, { name: string; columns: string[] }>;
 }
 
 /** The snapshot drizzle-kit wrote with the newest migration. */
@@ -56,6 +58,10 @@ describe('the migrations build the schema the code declares (regtest MariaDB)', 
   beforeAll(async () => {
     drizzle = new DrizzleService(configStub(DATABASE_URL));
     await drizzle.onModuleInit();
+  });
+
+  afterAll(async () => {
+    await drizzle?.onModuleDestroy();
   });
 
   async function rows<T>(query: ReturnType<typeof sql>): Promise<T[]> {
@@ -93,9 +99,10 @@ describe('the migrations build the schema the code declares (regtest MariaDB)', 
         Object.values(table.columns).map((c) => [c.name, { type: asMariaDbType(c.type), notNull: c.notNull }]),
       ),
       primaryKey: Object.values(table.compositePrimaryKeys)[0]?.columns ?? [],
-      indexes: Object.fromEntries(
-        Object.values(table.indexes).map((i) => [i.name, { columns: i.columns, isUnique: i.isUnique }]),
-      ),
+      indexes: Object.fromEntries([
+        ...Object.values(table.indexes).map((i) => [i.name, { columns: i.columns, isUnique: i.isUnique }]),
+        ...Object.values(table.uniqueConstraints).map((u) => [u.name, { columns: u.columns, isUnique: true }]),
+      ]),
     });
 
     const tables = [...new Set(columns.map((r) => r.t))].sort();
