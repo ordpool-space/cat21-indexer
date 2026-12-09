@@ -43,13 +43,14 @@ const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
 
 /**
  * Pick the right Cache-Control for a cat detail response. Cats whose
- * category is closed AND whose rarity has been computed are fully
- * frozen — immutable. Everything else gets the short TTL so rarity
- * updates can propagate.
+ * category is closed AND whose rarity and mint value have been computed
+ * are fully frozen — immutable. Everything else gets the short TTL so
+ * rarity updates and the mint-value backfill propagate.
  */
 function cacheControlFor(cat: CatDto): string {
   const range = CATEGORY_RANGES[cat.category];
   const closed =
+    cat.value !== null &&
     cat.rarityRank !== null &&
     cat.rarityCategoryTotal !== null &&
     range !== undefined &&

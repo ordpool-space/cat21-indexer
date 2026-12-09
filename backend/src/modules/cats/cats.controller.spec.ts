@@ -68,6 +68,24 @@ describe('CatsController', () => {
       );
     });
 
+    it('caches a cat of a closed category with rarity and mint value immutably', async () => {
+      const frozen = { ...mockCat, category: 'sub1', rarityRank: 1, rarityCategoryTotal: 1, value: 546 };
+      (service.getCatByNumber as jest.Mock).mockResolvedValue(frozen);
+      const reply = createMockReply();
+
+      await controller.getCatByNumber(0, reply);
+      expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'public, max-age=86400, s-maxage=31536000, immutable');
+    });
+
+    it('keeps the short TTL while the mint value is not backfilled (value null, cat21 mapping IDX-03)', async () => {
+      const pending = { ...mockCat, category: 'sub1', rarityRank: 1, rarityCategoryTotal: 1, value: null };
+      (service.getCatByNumber as jest.Mock).mockResolvedValue(pending);
+      const reply = createMockReply();
+
+      await controller.getCatByNumber(0, reply);
+      expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'public, max-age=60, s-maxage=300');
+    });
+
     it('should throw NotFoundException for unknown cat', async () => {
       (service.getCatByNumber as jest.Mock).mockResolvedValue(null);
       const reply = createMockReply();

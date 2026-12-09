@@ -75,6 +75,7 @@ export const CAT21_MAPPING: readonly Cat21MappingRow[] = [
     code: [
       { file: SYNC, symbol: 'private async readMintOutputValue(' },
       { file: SYNC, symbol: 'async backfillMintValue()' },
+      { file: 'backend/src/modules/cats/cats.controller.ts', symbol: 'cat.value !== null &&' },
       { file: 'frontend/src/app/cat21-viewer/cat21-viewer.ts', symbol: 'readonly mintPrice = computed(' },
     ],
     tests: [
@@ -84,6 +85,7 @@ export const CAT21_MAPPING: readonly Cat21MappingRow[] = [
       { file: SYNC_SPEC, name: 'leaves a row electrs cannot answer NULL, warns, and fills the rest' },
       { file: SYNC_REGTEST, name: 'stores the mint output value while ord reports the grown output' },
       { file: SYNC_REGTEST, name: 'the boot-time backfill refills a NULL value from the mint tx' },
+      { file: 'backend/src/modules/cats/cats.controller.spec.ts', name: 'keeps the short TTL while the mint value is not backfilled (value null, cat21 mapping IDX-03)' },
       { file: 'frontend/src/app/cat21-viewer/cat21-viewer.spec.ts', name: 'hides the mint price while the mint output value is unknown (value null, cat21 mapping IDX-03)' },
       { file: 'frontend/src/app/details/details.spec.ts', name: 'prefills the ask with the mint output value plus the mint fee' },
     ],
