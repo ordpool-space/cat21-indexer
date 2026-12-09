@@ -138,8 +138,8 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     }
 
     let checked = 0;
-    let droppedSellerSide = 0;
-    let droppedBuyerSide = 0;
+    let archivedSellerSide = 0;
+    let archivedBuyerSide = 0;
     let ordErrors = 0;
     let electrsDeferred = 0;
     for (const [outpoint, group] of grouped) {
@@ -172,7 +172,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
               ? closureWithoutSettle('cats-drift')
               : settleClosure(read.spend, spendSettlesBid(row.psbtBase64, read.spend) ? row.bidSats : null);
           await this.archiveRow(failures, row, closure, `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[]`);
-          droppedSellerSide++;
+          archivedSellerSide++;
         }
         continue;
       }
@@ -186,7 +186,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
             closureWithoutSettle('cats-drift'),
             `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[${live.join(',')}]`,
           );
-          droppedSellerSide++;
+          archivedSellerSide++;
           continue;
         }
         // Buyer-side liveness check — per-input electrs outspend.
@@ -201,7 +201,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
           );
           // A PSBT that can't parse anymore is corrupt — close it.
           await this.archiveRow(failures, row, closureWithoutSettle('invalid-psbt'), 'PSBT parse failed');
-          droppedBuyerSide++;
+          archivedBuyerSide++;
           continue;
         }
         if (buyerInputsAllLive === false) {
@@ -211,13 +211,13 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
             closureWithoutSettle('funding-spent'),
             'at least one buyer funding UTXO spent',
           );
-          droppedBuyerSide++;
+          archivedBuyerSide++;
         }
       }
     }
     this.logger.log(
-      `Archive: checked=${checked} droppedSellerSide=${droppedSellerSide} ` +
-        `droppedBuyerSide=${droppedBuyerSide} ordErrors=${ordErrors} ` +
+      `Archive: checked=${checked} archivedSellerSide=${archivedSellerSide} ` +
+        `archivedBuyerSide=${archivedBuyerSide} ordErrors=${ordErrors} ` +
         `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`,
     );
     failures.throwIfAny(this.logger, 'Bids archive');
