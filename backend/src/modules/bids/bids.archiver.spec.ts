@@ -359,6 +359,25 @@ describe('BidsArchiver.runArchive — buyer-side (funding UTXO liveness)', () =>
     }
   });
 
+  it('keeps a bid whose funding tx the index does not know yet, and archives it once a spend of that input has two confirmations', async () => {
+    // Run 1: the funding txid is unknown to the index (rbitcoin answers the
+    // outspend with 404, which getSpendingTx reports as 'unknown'). Run 2:
+    // the index knows it, and the input has been spent by a tx two blocks deep.
+    stubPsbt([FUND_TXID_SPENT]);
+    const status: Record<string, FundingStatus> = { [FUND_TXID_SPENT]: 'unknown' };
+    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
+    const electrs = createElectrsMock(status);
+    const bidsSvc = createBidsSvc();
+    const pruner = new BidsArchiver(drizzleWithRows([row()]) as never, ord as never, electrs as never, bidsSvc as never);
+
+    await pruner.runArchive();
+    expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
+
+    status[FUND_TXID_SPENT] = 'spent';
+    await pruner.runArchive();
+    expect(archived(bidsSvc)).toEqual([['uuid-x', 'funding-spent']]);
+  });
+
   it('archives as `invalid-psbt` a bid whose PSBT no longer parses (corrupt row)', async () => {
     // Valid base64, not a PSBT: the bytes a corrupted row would carry.
     const drizzle = drizzleWithRows([row({ psbtBase64: 'AAECAw==' })]);
