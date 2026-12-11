@@ -772,7 +772,8 @@ test('/cat/N?ask=X: owner-variant ask banner is visible on the seller\'s own lin
   await page.goto(`${FRONTEND_URL}/cat/${N}?ask=21000`, { waitUntil: 'domcontentloaded' });
   const banner = page.getByTestId('ask-banner');
   await expect(banner).toBeVisible();
-  await expect(banner).toContainText(/your ask for this cat is 21000 sats/i);
+  // The SDK money shape: sats grouped with no-break spaces (\s matches them), then the USD value of the lane's rate.
+  await expect(banner).toContainText(/your ask for this cat is 21\s000\ssat \(\$\d+\.\d{2}\)\./i);
   await shot(page, 'detail-03-ask-banner-owner');
   await page.close();
 });

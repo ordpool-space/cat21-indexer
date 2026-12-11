@@ -303,7 +303,8 @@ test('orderbook: a listing published from the Sell modal is a row, and Buy opens
   const row = book.getByTestId('orderbook-row');
   await expect(row).toHaveCount(1);
   await expect(row.getByTestId('orderbook-row-cat')).toHaveText(new RegExp(`Cat #${N}\\b`));
-  await expect(row.getByTestId('orderbook-row-price')).toHaveText(/21,000 sats/);
+  // The SDK money shape: sats grouped with no-break spaces (\s matches them), the USD value of the lane's rate below.
+  await expect(row.getByTestId('orderbook-row-price')).toHaveText(/^21\s000\ssat\s*\$\d+\.\d{2}$/);
   await shot(book, '03-book-with-listing');
 
   await row.getByTestId('orderbook-row-buy').click();
