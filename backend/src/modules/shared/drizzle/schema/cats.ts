@@ -10,6 +10,7 @@ import {
   datetime,
   index,
 } from 'drizzle-orm/mysql-core';
+import { sql } from 'drizzle-orm';
 import { jsonColumn } from './json-column';
 
 const jsonStringArray = jsonColumn<string[]>();
@@ -79,6 +80,11 @@ export const cats = mysqlTable(
     // Computed via ordpool-parser's scoreAndRank.
     rarityBits: double('rarity_bits'),
     rarityRank: int('rarity_rank'),
+    // `rarity_rank IS NULL`, stored, so the rarity sort (unranked cats last,
+    // then rank, then cat number) is three plain columns an index can
+    // serve. An `IS NULL` expression in ORDER BY forces MariaDB to sort
+    // every matching row on each request.
+    rarityUnranked: boolean('rarity_unranked').generatedAlwaysAs(sql`\`rarity_rank\` IS NULL`, { mode: 'stored' }),
   },
   (t) => [
     index('idx_cats_block_height').on(t.blockHeight),
@@ -95,5 +101,10 @@ export const cats = mysqlTable(
     // Composite index for "list cats in category by rank" — the primary
     // query path for the rarity-sorted gallery.
     index('idx_cats_category_rarity_rank').on(t.category, t.rarityRank),
+    // The rarity sort in index order: /api/cats/numbers?sort=rarity walks the
+    // first, a category gallery sorted by rarity (/api/cats/search with one
+    // category and sort=rarity) walks the second. No filesort for either.
+    index('idx_cats_rarity_order').on(t.rarityUnranked, t.rarityRank, t.catNumber),
+    index('idx_cats_category_rarity_order').on(t.category, t.rarityUnranked, t.rarityRank, t.catNumber),
   ],
 );

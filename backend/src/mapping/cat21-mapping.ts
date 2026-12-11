@@ -145,7 +145,7 @@ export const CAT21_MAPPING: readonly Cat21MappingRow[] = [
     network: 'all',
     deviation: 'fixed',
     code: [
-      { file: 'backend/src/modules/cats/cats.service.ts', symbol: '.orderBy(sql`${cats.rarityRank} IS NULL`, cats.rarityRank, cats.catNumber)' },
+      { file: 'backend/src/modules/cats/cats.service.ts', symbol: 'export const RARITY_ORDER = [cats.rarityUnranked, cats.rarityRank, cats.catNumber] as const;' },
       { file: 'backend/src/modules/cats/cats.controller.ts', symbol: 'It is not a global rarityBits order.' },
     ],
     tests: [{ file: 'backend/src/modules/cats/cats.service.spec.ts', name: 'orders by rarityRank (NULL last), then catNumber, never by rarityBits' }],

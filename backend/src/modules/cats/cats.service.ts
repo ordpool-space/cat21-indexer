@@ -73,6 +73,13 @@ export function searchFiltersKey(filters: SearchFilters): string {
     .join('&');
 }
 
+/**
+ * The rarity sort: unranked cats last, then `rarityRank` ascending, ties by
+ * `catNumber`. Three plain columns in index order (idx_cats_rarity_order,
+ * and idx_cats_category_rarity_order behind a category filter).
+ */
+export const RARITY_ORDER = [cats.rarityUnranked, cats.rarityRank, cats.catNumber] as const;
+
 interface SearchSummary {
   total: number;
   facets: FacetCounts;
@@ -270,7 +277,9 @@ export class CatsService {
     // means "rank 1 of each band" floats up first (cat #0 from sub1,
     // then the rank-1 from sub1k, sub10k, ...), then rank 2, then 3.
     // Tie-break by catNumber so the order is deterministic. Cats whose
-    // rarity hasn't been computed yet (NULL rank) sort last.
+    // rarity hasn't been computed yet (NULL rank) sort last, through the
+    // stored `rarity_unranked` column; idx_cats_rarity_order serves the
+    // whole ORDER BY, so a page is an index walk, not a sort.
     if (sort === 'rarity') {
       const offset = (currentPage - 1) * itemsPerPage;
       // Past the last cat: empty without a query (caps a deep OFFSET).
@@ -280,7 +289,7 @@ export class CatsService {
       const rows = await this.drizzle.db
         .select({ catNumber: cats.catNumber })
         .from(cats)
-        .orderBy(sql`${cats.rarityRank} IS NULL`, cats.rarityRank, cats.catNumber)
+        .orderBy(...RARITY_ORDER)
         .limit(itemsPerPage)
         .offset(offset);
       return {
@@ -334,9 +343,10 @@ export class CatsService {
     // (lower = rarer, tiebreaker pins cat-number). Across categories, ranks
     // aren't comparable, but search always pins exactly one category so
     // we get a meaningful rarest-first list. NULL ranks (rarity not yet
-    // computed) sort last via the `IS NULL` cascade.
+    // computed) sort last via the stored `rarity_unranked` column, which
+    // idx_cats_category_rarity_order serves in index order.
     const orderClause = sort === 'rarity'
-      ? [sql`${cats.rarityRank} IS NULL`, cats.rarityRank, cats.catNumber] as const
+      ? RARITY_ORDER
       : [desc(cats.catNumber)] as const;
 
     // Summary (total + facets) and page in parallel, each from its own

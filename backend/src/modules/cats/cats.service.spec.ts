@@ -7,6 +7,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { SQL } from 'drizzle-orm';
+import { MySqlDialect } from 'drizzle-orm/mysql-core';
 import { drizzle as mysqlDrizzle } from 'drizzle-orm/mysql2';
 import { cats } from '../shared/drizzle/schema/cats';
 import { CacheService } from '../shared/cache/cache.service';
@@ -463,8 +465,14 @@ describe('CatsService.getCatNumbers rarity order (cat21 mapping RAR-11)', () => 
     const orderArgs = drizzle.db.orderBy.mock.calls[0] as Parameters<typeof query.orderBy>;
     const compiled = query.orderBy(...orderArgs).toSQL().sql;
     expect(compiled).toBe(
-      'select `cat_number` from `cats` order by `cats`.`rarity_rank` IS NULL, `cats`.`rarity_rank`, `cats`.`cat_number`',
+      'select `cat_number` from `cats` order by `cats`.`rarity_unranked`, `cats`.`rarity_rank`, `cats`.`cat_number`',
     );
+    // NULL last: `rarity_unranked` is the stored column `rarity_rank IS NULL` (false sorts before true).
+    const generated = cats.rarityUnranked.generated?.as;
+    expect(typeof generated === 'object' && generated !== null && 'queryChunks' in generated
+      ? new MySqlDialect().sqlToQuery(generated as SQL).sql
+      : generated).toBe('`rarity_rank` IS NULL');
+    expect(cats.rarityUnranked.generated?.mode).toBe('stored');
   });
 });
 

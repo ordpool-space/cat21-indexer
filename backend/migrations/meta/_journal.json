@@ -120,6 +120,13 @@
       "when": 1796834287080,
       "tag": "0016_bids_unconfirmed_funding",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1796985926408,
+      "tag": "0017_rarity_order_index",
+      "breakpoints": true
     }
   ]
 }
