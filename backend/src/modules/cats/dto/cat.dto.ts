@@ -446,7 +446,7 @@ export class SyncHealthDto {
 
 export class ExtendedHealthDto {
   @ApiProperty({
-    description: 'Rollup status: "ok" when DB is reachable and sync is fresh; "degraded" when DB is reachable but sync is stalled; "down" when the DB ping failed.',
+    description: 'Rollup status: "ok" when DB is reachable, sync is fresh and cat images render their text; "degraded" when DB is reachable but sync is stalled or imageText is "boxes"; "down" when the DB ping failed.',
     example: 'ok',
     enum: ['ok', 'degraded', 'down'],
   })
@@ -470,6 +470,15 @@ export class ExtendedHealthDto {
 
   @ApiProperty({ description: 'Result of a live SELECT 1 against the database', type: DatabaseHealthDto })
   database!: DatabaseHealthDto;
+
+  @ApiProperty({
+    description:
+      'Whether text in cat images renders as glyphs, checked once at boot by rendering a word in the two font families the cat SVGs use. ' +
+      '"ok": the bundled fonts work. "boxes": no usable font, letters would render as boxes, so image.webp and social.png answer 503 until fixed.',
+    example: 'ok',
+    enum: ['ok', 'boxes'],
+  })
+  imageText!: 'ok' | 'boxes';
 
   @ApiProperty({ description: 'Last sync cycle outcome and freshness signal', type: SyncHealthDto })
   sync!: SyncHealthDto;

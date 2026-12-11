@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, count, desc, eq, inArray, lte, max, sql, sum, type SQL } from 'drizzle-orm';
 import { type MySqlColumn } from 'drizzle-orm/mysql-core';
 import { Cat21ParserService } from 'ordpool-parser';
+import { renderFontsReady } from '../../render-fonts';
 import { CacheService } from '../shared/cache/cache.service';
 import { ExpiringCache } from '../shared/cache/expiring-cache';
 import { CATEGORY_RANGES } from '../shared/categories';
@@ -133,10 +134,14 @@ export class CatsService {
     const stalled =
       secondsSinceLastSuccess === null || secondsSinceLastSuccess > SYNC_STALL_SECONDS;
 
+    // Whether cat images can render their text (render-fonts.ts). 'boxes'
+    // means image.webp and social.png answer 503 until fonts are back.
+    const imageText = (await renderFontsReady()) ? 'ok' : 'boxes';
+
     let status: 'ok' | 'degraded' | 'down';
     if (!reachable) {
       status = 'down';
-    } else if (stalled) {
+    } else if (stalled || imageText === 'boxes') {
       status = 'degraded';
     } else {
       status = 'ok';
@@ -149,6 +154,7 @@ export class CatsService {
       version: process.env.npm_package_version ?? '0.1.0',
       memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
       database: { reachable, latencyMs, error: dbError },
+      imageText,
       sync: {
         lastSuccessAt: syncHealth.lastSuccessAt?.toISOString() ?? null,
         lastErrorAt: syncHealth.lastErrorAt?.toISOString() ?? null,

@@ -3,7 +3,7 @@
  * Real:   CatsService, CacheService
  * Faked:  Drizzle db -> chainable jest.fn() query builder returning GENESIS_ROW (cats/__fixtures__/genesis-cat)
  *         SyncService.getSyncHealth -> hand-written object
- * Proves: health, status, single-cat, paginated, SVG, facet and sample reads map rows to DTOs and go through the cache
+ * Proves: health (extendedHealth also reports imageText and degrades on "boxes"), status, single-cat, paginated, SVG, facet and sample reads map rows to DTOs and go through the cache
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,6 +14,11 @@ import { cats } from '../shared/drizzle/schema/cats';
 import { CacheService } from '../shared/cache/cache.service';
 import { CatsService } from './cats.service';
 import { GENESIS_ROW, GENESIS_DTO } from './__fixtures__/genesis-cat';
+
+// Whether cat images render their text is decided per process from the fonts
+// on disk (render-fonts.spec proves that half); here it is a switch per test.
+jest.mock('../../render-fonts', () => ({ renderFontsReady: jest.fn(async () => true) }));
+const renderFontsReady = (): jest.Mock => jest.requireMock('../../render-fonts').renderFontsReady as jest.Mock;
 
 function createMockDrizzle(overrides: Record<string, any> = {}) {
   const chainable = {
@@ -287,6 +292,25 @@ describe('CatsService', () => {
       expect(result.sync.stalled).toBe(false);
       expect(result.sync.lastSuccessAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(result.sync.secondsSinceLastSuccess).toBeLessThan(5);
+      expect(result.imageText).toBe('ok');
+    });
+
+    it('imageText "boxes" when cat images cannot render their text, and the status is degraded', async () => {
+      renderFontsReady().mockResolvedValueOnce(false);
+      const service = new CatsService(createMockDrizzle() as any, new CacheService(), createMockSync({ lastSuccessAt: new Date() }) as any);
+      const result = await service.getExtendedHealth();
+      expect(result.imageText).toBe('boxes');
+      expect(result.status).toBe('degraded');
+      expect(result.sync.stalled).toBe(false);
+      expect(result.database.reachable).toBe(true);
+    });
+
+    it('a DB that is down stays "down" even when the image text is broken too', async () => {
+      renderFontsReady().mockResolvedValueOnce(false);
+      const drizzle = createMockDrizzle({ execute: jest.fn().mockRejectedValue(new Error('gone')) });
+      const service = new CatsService(drizzle as any, new CacheService(), createMockSync({ lastSuccessAt: new Date() }) as any);
+      const result = await service.getExtendedHealth();
+      expect(result).toMatchObject({ status: 'down', imageText: 'boxes' });
     });
 
     it('should return status down when DB ping fails', async () => {
