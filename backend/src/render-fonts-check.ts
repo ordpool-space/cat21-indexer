@@ -4,7 +4,7 @@ import * as sharp from 'sharp';
 // which fonts the process uses (FONTCONFIG_FILE) before anything renders.
 
 /** One word in a family, as a small SVG, rendered to raw pixels. */
-async function renderWord(family: string): Promise<Buffer> {
+export async function renderWord(family: string): Promise<Buffer> {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="32">` +
     `<rect width="160" height="32" fill="#fff"/>` +
