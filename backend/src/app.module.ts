@@ -15,10 +15,11 @@ import { SyncModule } from './modules/sync/sync.module';
     ConfigModule.forRoot({ isGlobal: true, validate }),
     ScheduleModule.forRoot(),
     // Throttler set up but NOT registered as a global guard. Individual
-    // routes opt in via @UseGuards(ThrottlerGuard) + @Throttle(...).
-    // Keeps the high-traffic browse endpoints (/cats, /cats/numbers,
-    // /cats/search) un-rate-limited; only the abuse-prone endpoints
-    // (currently /cats/search/random) get bounded.
+    // routes opt in via @UseGuards(ThrottlerGuard) + @Throttle(...), each
+    // with its own budget. The browse endpoints answered from memory
+    // (/cats, /cats/numbers) stay un-rate-limited; the ones that reach the
+    // database per call (/cats/search, /cats/search/random, the orderbook
+    // writes) get bounded.
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }]),
     DrizzleModule,
     CatsModule,

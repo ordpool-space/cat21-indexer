@@ -41,6 +41,9 @@ const IMMUTABLE_CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, immut
 // absorbs traffic bursts; rarity updates propagate within minutes.
 const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
 
+/** Per-IP budget of `/api/cats/search/:itemsPerPage/:currentPage`. */
+export const SEARCH_REQUESTS_PER_MINUTE = 120;
+
 /**
  * Pick the right Cache-Control for a cat detail response. Cats whose
  * category is closed AND whose rarity and mint value have been computed
@@ -319,14 +322,25 @@ export class CatsController {
     return { catNumber };
   }
 
+  // Rate-limited because an uncached search costs a COUNT, the page query
+  // and fifteen facet queries. The service caches each filter set for 60 s,
+  // so the limit bounds what a single client can push past that cache by
+  // walking filter combinations and page numbers. The homepage gallery uses
+  // this route for every visitor, one call per page or tab change, so the
+  // limit leaves a person clicking through pages far from it.
   @Get('cats/search/:itemsPerPage/:currentPage')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: SEARCH_REQUESTS_PER_MINUTE } })
+  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded: wait a minute and try again' })
   @ApiOperation({
     summary: 'Search cats by traits',
     description:
       'Returns paginated cat numbers matching the supplied trait filters. ' +
       'Each filter accepts a comma-separated list of values (OR within a filter). ' +
       'Multiple filters are AND-combined. An empty filter (no query params) ' +
-      'returns the full result set, equivalent to /cats/numbers/.',
+      'returns the full result set, equivalent to /cats/numbers/. ' +
+      'Answers are cached for 60 seconds, so a cat minted in that window can be missing. ' +
+      'Rate-limited to 120 requests per minute per IP.',
   })
   @ApiParam({ name: 'itemsPerPage', description: 'Number of cats per page (max 100)', example: 48 })
   @ApiParam({ name: 'currentPage', description: 'Page number (1-based)', example: 1 })

@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, lte, max, sql, sum, type SQL } from 'dri
 import { type MySqlColumn } from 'drizzle-orm/mysql-core';
 import { Cat21ParserService } from 'ordpool-parser';
 import { CacheService } from '../shared/cache/cache.service';
+import { ExpiringCache } from '../shared/cache/expiring-cache';
 import { CATEGORY_RANGES } from '../shared/categories';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { cats } from '../shared/drizzle/schema/cats';
@@ -41,15 +42,57 @@ const RARITY_THRESHOLDS: Record<string, number> = {
 
 const SYNC_STALL_SECONDS = 300;
 
+/**
+ * How long a search answer is served from memory. One uncached search costs
+ * a COUNT, the page query and fifteen facet queries; within this window a
+ * repeated search costs none, and a new page of the same filters costs the
+ * page query alone. New cats show up in search after at most this long.
+ */
+export const SEARCH_CACHE_TTL_MS = 60_000;
+/** Distinct filter sets (and, separately, distinct pages) kept in memory. */
+export const SEARCH_CACHE_MAX_ENTRIES = 1_000;
+
+/** Search fields in a fixed order, so the cache key does not depend on query order. */
+const SEARCH_FIELDS: readonly (keyof SearchFilters)[] = [
+  'eyes', 'pose', 'expression', 'pattern', 'background', 'crown',
+  'glasses', 'category', 'gender', 'color', 'genesis', 'rarity',
+];
+
+/**
+ * Cache key of a filter set. Values are deduplicated and sorted, because the
+ * predicate is the same for `Red,Blue` and `Blue,Red` (OR within a field) and
+ * for `top10,top100` and `top100,top10` (the broadest ceiling wins).
+ */
+export function searchFiltersKey(filters: SearchFilters): string {
+  return SEARCH_FIELDS
+    .map((field) => {
+      const values = filters[field];
+      return values && values.length > 0 ? `${field}=${[...new Set(values)].sort().join(',')}` : '';
+    })
+    .filter((part) => part !== '')
+    .join('&');
+}
+
+interface SearchSummary {
+  total: number;
+  facets: FacetCounts;
+}
+
 @Injectable()
 export class CatsService {
   private readonly startedAt = Date.now();
+  // Total and facets depend on the filters only; the page also on sort and position.
+  private readonly searchSummaries: ExpiringCache<string, SearchSummary>;
+  private readonly searchPages: ExpiringCache<string, number[]>;
 
   constructor(
     private readonly drizzle: DrizzleService,
     private readonly cache: CacheService,
     private readonly sync: SyncService,
-  ) {}
+  ) {
+    this.searchSummaries = new ExpiringCache(SEARCH_CACHE_TTL_MS, SEARCH_CACHE_MAX_ENTRIES);
+    this.searchPages = new ExpiringCache(SEARCH_CACHE_TTL_MS, SEARCH_CACHE_MAX_ENTRIES);
+  }
 
   getHealth(): HealthDto {
     return {
@@ -278,6 +321,7 @@ export class CatsService {
 
     const where = buildSearchWhere(filters);
     const offset = (currentPage - 1) * itemsPerPage;
+    const filtersKey = searchFiltersKey(filters);
 
     // Rarity sort: within a category, rarityRank is a strict total order
     // (lower = rarer, tiebreaker pins cat-number). Across categories, ranks
@@ -288,19 +332,27 @@ export class CatsService {
       ? [sql`${cats.rarityRank} IS NULL`, cats.rarityRank, cats.catNumber] as const
       : [desc(cats.catNumber)] as const;
 
-    // Page + total + facets in parallel. Facets fan out into one query per
-    // dimension, all dispatched together — see searchFacets for the per-
-    // dimension shape.
-    const [[totalRow], rows, facets] = await Promise.all([
-      this.drizzle.db.select({ count: count() }).from(cats).where(where),
-      this.drizzle.db
-        .select({ catNumber: cats.catNumber })
-        .from(cats)
-        .where(where)
-        .orderBy(...orderClause)
-        .limit(itemsPerPage)
-        .offset(offset),
-      this.searchFacets(filters),
+    // Summary (total + facets) and page in parallel, each from its own
+    // cache. Facets fan out into one query per dimension, all dispatched
+    // together; see searchFacets for the per-dimension shape.
+    const [summary, catNumbers] = await Promise.all([
+      this.searchSummaries.getOrLoad(filtersKey, async () => {
+        const [[totalRow], facets] = await Promise.all([
+          this.drizzle.db.select({ count: count() }).from(cats).where(where),
+          this.searchFacets(filters),
+        ]);
+        return { total: totalRow.count, facets };
+      }),
+      this.searchPages.getOrLoad(`${filtersKey}|${sort}|${itemsPerPage}|${currentPage}`, async () => {
+        const rows = await this.drizzle.db
+          .select({ catNumber: cats.catNumber })
+          .from(cats)
+          .where(where)
+          .orderBy(...orderClause)
+          .limit(itemsPerPage)
+          .offset(offset);
+        return rows.map((r) => r.catNumber);
+      }),
     ]);
 
     // `categoryTotal` is the unfiltered drop size of the active category.
@@ -310,11 +362,11 @@ export class CatsService {
     const categoryTotal = single ? categoryPopulation(single, this.cache.getLastSyncedCatNumber()) : null;
 
     return {
-      catNumbers: rows.map((r) => r.catNumber),
-      total: totalRow.count,
+      catNumbers,
+      total: summary.total,
       currentPage,
       itemsPerPage,
-      facets,
+      facets: summary.facets,
       categoryTotal,
     };
   }
