@@ -2,13 +2,14 @@
  * @test-kind unit
  * Real:   NoStoreOnErrorFilter
  * Faked:  HttpAdapterHost -> { setHeader, reply: jest.fn() } (hand-written adapter surface)
- * Proves: every HttpException, a ThrottlerException and an unknown error get Cache-Control: no-store before the reply
+ * Proves: every HttpException, a ThrottlerException and an unknown error get Cache-Control: no-store before the reply;
+ *         a busy database (statement timeout, full pool queue) gets 503 with Retry-After, any other SQL error 500
  */
 import { ArgumentsHost, BadRequestException, HttpException } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { ThrottlerException } from '@nestjs/throttler';
 
-import { NoStoreOnErrorFilter } from './no-store-on-error.filter';
+import { DB_BUSY_RETRY_AFTER_SECONDS, NoStoreOnErrorFilter } from './no-store-on-error.filter';
 
 /**
  * The filter's contract: attach `Cache-Control: no-store` to every
@@ -82,5 +83,32 @@ describe('NoStoreOnErrorFilter', () => {
       expect.objectContaining({ statusCode: 500 }),
       500,
     );
+  });
+
+  // Shapes as drizzle-orm 0.45.4 + mysql2 3.24.6 hand them to a caller on MariaDB 10.11, observed by
+  // drizzle.pool-limits.regtest.spec.ts: a DrizzleQueryError whose `cause` carries errno 1969 (no `code`),
+  // and mysql2's own Error('Queue limit reached.') from the pool.
+  const statementTimeout = Object.assign(new Error('Failed query: SELECT SLEEP(2)'), {
+    cause: Object.assign(new Error('Query execution was interrupted (max_statement_time exceeded)'), { errno: 1969 }),
+  });
+  const queueFull = new Error('Queue limit reached.');
+
+  it.each([
+    ['a statement aborted at max_statement_time', statementTimeout],
+    ['a full pool queue', queueFull],
+  ])('answers %s with 503, Retry-After and no-store', (_label, err) => {
+    const { host, adapterHost, setHeader, reply, response } = createHostAndAdapter();
+    new NoStoreOnErrorFilter(adapterHost).catch(err, host);
+    expect(setHeader).toHaveBeenCalledWith(response, 'Cache-Control', 'no-store');
+    expect(setHeader).toHaveBeenCalledWith(response, 'Retry-After', String(DB_BUSY_RETRY_AFTER_SECONDS));
+    expect(reply).toHaveBeenCalledWith(response, { statusCode: 503, message: 'Database busy, try again shortly' }, 503);
+  });
+
+  it('an SQL error with another errno stays a 500 without Retry-After', () => {
+    const { host, adapterHost, setHeader, reply, response } = createHostAndAdapter();
+    const other = Object.assign(new Error('Failed query'), { cause: Object.assign(new Error('syntax'), { errno: 1064 }) });
+    new NoStoreOnErrorFilter(adapterHost).catch(other, host);
+    expect(setHeader).not.toHaveBeenCalledWith(response, 'Retry-After', expect.anything());
+    expect(reply).toHaveBeenCalledWith(response, expect.objectContaining({ statusCode: 500 }), 500);
   });
 });

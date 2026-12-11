@@ -19,9 +19,33 @@ import { HttpAdapterHost } from '@nestjs/core';
  * get set by the manual pattern. This filter is the single place
  * where every error path picks up `no-store` regardless of who threw.
  *
- * The filter delegates the actual error body/status to Nest's default
- * handler via `httpAdapter.reply` — we ONLY add the header.
+ * The filter renders the error body/status the way Nest's default handler
+ * does and adds the header. One case gets its own status: a database that
+ * refuses work under load (full pool queue, `max_statement_time`) answers
+ * 503 with `Retry-After`, because the request is fine and only the moment
+ * is wrong.
  */
+/** MariaDB error 1969: a statement ran past `max_statement_time` and was aborted. */
+const MARIADB_ER_STATEMENT_TIMEOUT = 1969;
+
+/** Seconds a client is asked to wait after a 503 for a busy database. */
+export const DB_BUSY_RETRY_AFTER_SECONDS = 5;
+
+/**
+ * Whether `exception` (or the error drizzle wrapped in it as `cause`) is the
+ * database refusing work under load: mysql2's pool queue is full, or MariaDB
+ * aborted a statement at `max_statement_time` (see DrizzleService).
+ */
+export function isDatabaseBusy(exception: unknown): boolean {
+  for (let e: unknown = exception, depth = 0; e instanceof Error && depth < 3; e = (e as { cause?: unknown }).cause, depth++) {
+    if (e.message === 'Queue limit reached.') return true;
+    // MariaDB ER_STATEMENT_TIMEOUT. mysql2 has no name for this MariaDB-only
+    // number and leaves `code` unset, so the number is what identifies it.
+    if ((e as { errno?: unknown }).errno === MARIADB_ER_STATEMENT_TIMEOUT) return true;
+  }
+  return false;
+}
+
 @Catch()
 export class NoStoreOnErrorFilter implements ExceptionFilter {
   constructor(private readonly httpAdapterHost: HttpAdapterHost) {}
@@ -41,6 +65,11 @@ export class NoStoreOnErrorFilter implements ExceptionFilter {
         : { statusCode: 500, message: 'Internal server error' };
 
     httpAdapter.setHeader(response, 'Cache-Control', 'no-store');
+    if (!(exception instanceof HttpException) && isDatabaseBusy(exception)) {
+      httpAdapter.setHeader(response, 'Retry-After', String(DB_BUSY_RETRY_AFTER_SECONDS));
+      httpAdapter.reply(response, { statusCode: 503, message: 'Database busy, try again shortly' }, 503);
+      return;
+    }
     httpAdapter.reply(response, body, status);
   }
 }
