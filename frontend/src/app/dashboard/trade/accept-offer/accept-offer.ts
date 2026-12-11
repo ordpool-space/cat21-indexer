@@ -28,11 +28,12 @@ import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice
 import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
+import { OrdAddressNotice } from '../../../shared/ord-address-notice/ord-address-notice';
 
 @Component({
   selector: 'app-accept-offer',
   templateUrl: './accept-offer.html',
-  imports: [CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine],
+  imports: [CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptOffer implements OnInit {

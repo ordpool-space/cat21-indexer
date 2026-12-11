@@ -1,0 +1,15 @@
+<p role="alert" class="c21-reason" [attr.data-testid]="testidPrefix() + '-' + problem()">
+  @switch (problem()) {
+    @case ('too-many-outputs') {
+      This address has more outputs than we can list at once.
+    }
+    @case ('busy') {
+      Our ord index is busy right now.
+      <button type="button" class="c21-link" (click)="retry.emit()" [attr.data-testid]="testidPrefix() + '-retry'">Try again</button>
+    }
+    @default {
+      Couldn't load the cats for this address.
+      <button type="button" class="c21-link" (click)="retry.emit()" [attr.data-testid]="testidPrefix() + '-retry'">Try again</button>
+    }
+  }
+</p>

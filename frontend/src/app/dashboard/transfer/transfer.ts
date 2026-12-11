@@ -42,13 +42,14 @@ import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow, transactionRows } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { CoinListRequest } from '../../shared/coin-list-request';
+import { OrdAddressNotice } from '../../shared/ord-address-notice/ord-address-notice';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
+  imports: [CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, OrdAddressNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {

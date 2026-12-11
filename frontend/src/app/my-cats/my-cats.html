@@ -19,11 +19,8 @@
     <app-cat-gallery [catNumbers]="catNumbers()" emptyMessage="Your wallet doesn't hold any cats yet. Mint one!" />
   } @else if (catsResource.isLoading()) {
     <p aria-live="polite" data-testid="my-cats-loading">Loading your cats...</p>
-  } @else if (catsResource.error()) {
-    <p role="alert" data-testid="my-cats-error">
-      Failed to load cats for your wallet.
-      <a (click)="catsResource.reload()" role="button">Retry</a>
-    </p>
+  } @else if (catsResource.error(); as err) {
+    <app-ord-address-notice [error]="err" testidPrefix="my-cats-error" (retry)="catsResource.reload()" />
   }
 } @else {
   <div class="connect-card" data-testid="my-cats-cta">

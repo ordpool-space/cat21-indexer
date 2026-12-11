@@ -49,6 +49,10 @@
         }
       } @else if (holdingsResource.isLoading() || state() === 'loading-utxos') {
         <p class="c21-reason" aria-live="polite" data-testid="transfer-loading">Checking your cats and coins…</p>
+      } @else if (holdingsResource.error(); as err) {
+        <!-- A failed lookup is not an empty wallet, and it does not show that
+             the linked cat is not yours: say why. -->
+        <app-ord-address-notice [error]="err" testidPrefix="transfer-holdings-error" (retry)="holdingsResource.reload()" />
       } @else if (urlCatOutpoint(); as fromUrl) {
         <!-- Deep-link supplied the cat outpoint, but it is untrusted: only
              pre-select it once the wallet's holdings confirm you hold it. A

@@ -4,12 +4,13 @@ import { RouterLink } from '@angular/router';
 import { environment } from '../../environments/environment';
 import { CatGallery } from '../cat-gallery/cat-gallery';
 import { OrdApiService } from '../shared/ord-api.service';
+import { OrdAddressNotice } from '../shared/ord-address-notice/ord-address-notice';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
 
 @Component({
   selector: 'app-address',
   templateUrl: './address.html',
-  imports: [RouterLink, CatGallery],
+  imports: [RouterLink, CatGallery, OrdAddressNotice],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Address {

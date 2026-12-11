@@ -57,6 +57,9 @@
       }
       @if (!connectedWallet()) {
         <!-- Nothing more until the wallet's cats are known. -->
+      } @else if (holdingsResource.error(); as err) {
+        <!-- A failed lookup is not an empty wallet: say why, never "no cats". -->
+        <app-ord-address-notice [error]="err" testidPrefix="accept-offer-holdings-error" (retry)="holdingsResource.reload()" />
       } @else if (myHoldings().length === 0 && !holdingsResource.isLoading()) {
         <p class="c21-reason" data-testid="accept-offer-no-cats">
           No cats at this wallet's ordinals address. You can only accept an offer for a cat you hold.

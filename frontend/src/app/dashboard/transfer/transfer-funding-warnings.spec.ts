@@ -9,7 +9,8 @@
  *         unnamed-assets only: the orchestrator's scan port answers 'has-assets' with no detail, or with a detail
  *         whose fields are all empty (ContentScanPort shape), the answers a port that cannot name assets gives
  *         HttpClient -> HttpTestingController: cat21-ord /address for the holdings list answers no cats (the
- *         OrdAddressResponse shape ord-api.service.spec pins)
+ *         OrdAddressResponse shape ord-api.service.spec pins), or 400 with the body ord.cat21.space sent on
+ *         2026-12-11 for an address over its output limit, or 503 / 504
  *         the broadcast (POST /api/tx, answered with the txid as esplora does)
  *         window.Cat21Provider (the wallet API) -> installFakeCat21Provider, signing with the test wallet's keys
  *         WalletService -> WalletServiceStub (testing/wallet.fixtures)
@@ -20,7 +21,8 @@
  *         never an empty notice beside an enabled CTA; the asset notice names the coin, keeps the CTA enabled
  *         and the star; a transfer that reaches the orchestrator on expert-required is refused with a
  *         FundingBlockedError whose cause and coin are the ones the warning shows, and signs nothing; on the
- *         notice the CTA transfers the cat, funded by that coin
+ *         notice the CTA transfers the cat, funded by that coin; a holdings lookup that ord refuses (400 too many
+ *         outputs) or cannot serve (503, 504) shows its notice in the cat field instead of "no cats" or a picker
  */
 import { jest, describe, it, expect, afterEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
@@ -164,7 +166,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring }) {
   const cta = () => el.querySelector('button[data-testid="transfer-cta"]') as HTMLButtonElement;
   const star = () => (openList(), el).querySelector('[data-testid="utxo-recommended"]');
 
-  return { fixture, component, el, orch, until, connect, q, cta, star, openList };
+  return { fixture, component, el, orch, until, connect, q, cta, star, openList, http, wallets };
 }
 
 describe('Transfer: the expert-required warning names its cause', () => {
@@ -456,5 +458,29 @@ describe('Transfer: the price before a wallet is connected', () => {
     expect(component.preConnectCost()).toBeNull();
     expect(el.querySelector('[data-testid="transfer-estimate-section"]')).toBeNull();
     expect(el.querySelector('[data-testid="cost-estimate-note"]')).toBeNull();
+  });
+});
+
+describe('Transfer: a failed holdings lookup is not an empty wallet', () => {
+  // The 400 body ord.cat21.space returned for the genesis address on 2026-12-11 (text/plain).
+  const TOO_MANY = 'address bc1q… has 83813 outputs, more than the limit of 10000 per request';
+
+  it.each([
+    [400, TOO_MANY, 'too-many-outputs', 'This address has more outputs than we can list at once.'],
+    [503, 'busy', 'busy', 'Our ord index is busy right now.'],
+    [504, 'timeout', 'busy', 'Our ord index is busy right now.'],
+  ])('/address answering %s: the cat field says why, never "no cats"', async (status, body, problem, sentence) => {
+    const t = await mount({ coins: [fundingCoin(30_000, 0x71)] });
+    const w = testWallet();
+    t.wallets.connectedWalletSubject.next(w);
+    t.fixture.detectChanges();
+    t.http
+      .expectOne(`${environment.ordExplorer}/address/${w.ordinalsAddress}`)
+      .flush(body, { status, statusText: 'Error', headers: { 'content-type': 'text/plain' } });
+    await t.until(() => t.q(`transfer-holdings-error-${problem}`) !== null, `holdings notice ${problem}`);
+    expect(t.q(`transfer-holdings-error-${problem}`)?.textContent).toContain(sentence);
+    expect(t.q('transfer-no-cats')).toBeNull();
+    expect(t.q('transfer-cat-picker')).toBeNull();
+    expect(t.q('transfer-holdings-error-retry') !== null).toBe(problem === 'busy');
   });
 });

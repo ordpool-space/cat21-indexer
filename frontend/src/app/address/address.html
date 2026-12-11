@@ -10,8 +10,8 @@
   <app-cat-gallery [catNumbers]="catNumbers()" emptyMessage="This address has no cats." />
 } @else if (addressResource.isLoading()) {
   <p aria-live="polite" data-testid="address-loading">Loading cats for this address...</p>
-} @else if (addressResource.error()) {
-  <p role="alert" data-testid="address-error">Failed to load address data. <a (click)="addressResource.reload()" role="button">Retry</a></p>
+} @else if (addressResource.error(); as err) {
+  <app-ord-address-notice [error]="err" testidPrefix="address-error" (retry)="addressResource.reload()" />
 }
 
 <a routerLink="/" class="btn btn-primary fw-bold mt-4 mb-4">&laquo; Back</a>
