@@ -2,7 +2,8 @@
  * @test-kind unit
  * Real:   validate() and EnvironmentVariables (class-transformer + class-validator)
  * Faked:  nothing; the input is the env record ConfigModule passes in
- * Proves: the boot refuses an empty or malformed DATABASE_URL, ORD_API_URL, ELECTRS_API_URL and HOST, accepts the
+ * Proves: the boot refuses an empty or malformed DATABASE_URL, ORD_API_URL, ELECTRS_API_URL and HOST, and a missing
+ *         Esplora (neither ELECTRS_API_URL nor ELECTRS_SOCKET_PATH); accepts the
  *         production and regtest-lane values, and never echoes the database URL (it carries the password)
  */
 import { isMysqlUrl, validate } from './env.config';
@@ -10,7 +11,7 @@ import { isMysqlUrl, validate } from './env.config';
 const VALID = {
   DATABASE_URL: 'mysql://cat21:cat21@127.0.0.1:3306/cat21',
   ORD_API_URL: 'http://127.0.0.1:8080',
-  ELECTRS_API_URL: 'https://api.ordpool.space/api',
+  ELECTRS_API_URL: 'http://127.0.0.1:3000',
 };
 
 /** The validation error's message, or null when the record is accepted. */
@@ -34,9 +35,21 @@ describe('validate: the env the backend boots with', () => {
     })).toBeNull();
   });
 
-  it('keeps the defaults for an unset ORD_API_URL and ELECTRS_API_URL', () => {
-    const v = validate({ DATABASE_URL: VALID.DATABASE_URL });
-    expect([v.ORD_API_URL, v.ELECTRS_API_URL]).toEqual(['https://ord.cat21.space', 'https://api.ordpool.space/api']);
+  it('keeps the default for an unset ORD_API_URL', () => {
+    const v = validate({ DATABASE_URL: VALID.DATABASE_URL, ELECTRS_API_URL: VALID.ELECTRS_API_URL });
+    expect(v.ORD_API_URL).toBe('https://ord.cat21.space');
+  });
+
+  it('has no default Esplora: without ELECTRS_API_URL and ELECTRS_SOCKET_PATH the boot is refused', () => {
+    expect(refusal({ DATABASE_URL: VALID.DATABASE_URL })).toContain(
+      'ELECTRS_API_URL or ELECTRS_SOCKET_PATH must be set (the Esplora the backend reads)',
+    );
+  });
+
+  it('ELECTRS_SOCKET_PATH alone suffices; ELECTRS_API_URL then stays unset', () => {
+    const v = validate({ DATABASE_URL: VALID.DATABASE_URL, ELECTRS_SOCKET_PATH: '/run/rbitcoin/esplora.sock' });
+    expect(v.ELECTRS_API_URL).toBeUndefined();
+    expect(v.ELECTRS_SOCKET_PATH).toBe('/run/rbitcoin/esplora.sock');
   });
 
   it.each([

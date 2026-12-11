@@ -61,7 +61,9 @@ describe('ElectrsClientService over the rbitcoin Esplora socket (captured answer
     });
     await new Promise<void>((resolve) => server.listen(socketPath, resolve));
     client = new ElectrsClientService({
-      getOrThrow: () => 'http://127.0.0.1:1',
+      // The env of a socket-only deployment: ELECTRS_API_URL is not set, so
+      // getOrThrow would fail the boot if the client still asked for it.
+      getOrThrow: (key: string) => { throw new Error(`${key} is not set`); },
       get: (key: string) => (key === 'ELECTRS_SOCKET_PATH' ? socketPath : undefined),
     } as never);
   });

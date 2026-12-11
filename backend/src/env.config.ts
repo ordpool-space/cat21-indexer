@@ -1,5 +1,6 @@
 import { plainToClass, Transform } from 'class-transformer';
 import {
+  IsDefined,
   IsIn,
   IsNotEmpty,
   IsNumber,
@@ -9,6 +10,7 @@ import {
   Max,
   Min,
   ValidateBy,
+  ValidateIf,
   validateSync,
 } from 'class-validator';
 
@@ -86,12 +88,16 @@ export class EnvironmentVariables {
   /**
    * Esplora base URL over HTTP: `/tx/<txid>` (mint value, listings, bid
    * prevouts) and `/tx/<txid>/outspend/<vout>` (bid and order liveness).
-   * Defaults to `https://api.ordpool.space/api`; dev and regtest point it
-   * at their own electrs. Ignored while `ELECTRS_SOCKET_PATH` is set.
+   * Required unless `ELECTRS_SOCKET_PATH` is set, and then ignored. There
+   * is no default: a public URL would route every lookup through our own
+   * Cloudflare edge and its rate limit, so each deployment names its
+   * Esplora (production the loopback electrs, regtest the stack's).
    */
+  @ValidateIf((env: EnvironmentVariables) => !env.ELECTRS_SOCKET_PATH)
+  @IsDefined({ message: 'ELECTRS_API_URL or ELECTRS_SOCKET_PATH must be set (the Esplora the backend reads)' })
   @IsString()
   @IsUrl(HTTP_URL)
-  ELECTRS_API_URL: string = 'https://api.ordpool.space/api';
+  ELECTRS_API_URL?: string;
 
   /**
    * Unix socket of an Esplora server with its routes at the root, used

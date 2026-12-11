@@ -63,12 +63,13 @@ interface EsploraResponse {
 @Injectable()
 export class ElectrsClientService {
   private readonly logger = new Logger(ElectrsClientService.name);
-  private readonly baseUrl: string;
+  private readonly baseUrl: string | undefined;
   private readonly socketPath: string | undefined;
 
   constructor(configService: ConfigService) {
-    this.baseUrl = configService.getOrThrow<string>('ELECTRS_API_URL');
     this.socketPath = configService.get<string>('ELECTRS_SOCKET_PATH') || undefined;
+    // The env validation requires one of the two; the URL only without a socket.
+    this.baseUrl = this.socketPath ? undefined : configService.getOrThrow<string>('ELECTRS_API_URL');
   }
 
   /**
@@ -81,7 +82,7 @@ export class ElectrsClientService {
   private request(path: string): Promise<EsploraResponse> {
     const socketPath = this.socketPath;
     if (!socketPath) {
-      return fetch(`${this.baseUrl}${path}`, {
+      return fetch(`${String(this.baseUrl)}${path}`, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
