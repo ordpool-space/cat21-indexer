@@ -45,6 +45,7 @@ jobs:
         cp package.json dist/
         cp package-lock.json dist/
         cp -r migrations dist/migrations
+        cp -r fonts dist/fonts
         cd dist && node -e "
           const pkg = require('./package.json');
           pkg.scripts = { start: 'node main.js' };

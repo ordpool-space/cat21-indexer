@@ -7,7 +7,8 @@
  * Proves: a non-canonical cat number (leading zeros, -0) or any query string answers 308 to the canonical URL with an
  *         edge-cacheable Cache-Control and never reaches the service; a canonical image is rendered once and then
  *         served from memory; concurrent requests share one render; a 404 is never kept, so a cat that syncs later
- *         appears; a non-number stays 400
+ *         appears; a non-number stays 400; while text cannot render as glyphs (render fonts missing) image.webp and
+ *         social.png answer 503 no-store without rendering or keeping anything, and image.svg still answers
  */
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
@@ -19,6 +20,11 @@ import { THROTTLER_OPTIONS } from '../shared/throttle-tracker';
 import { NoStoreOnErrorFilter } from '../shared/no-store-on-error.filter';
 import { CatsController } from './cats.controller';
 import { CatsService } from './cats.service';
+
+// Whether text renders as glyphs is decided per process from the fonts on disk
+// (render-fonts.spec proves that half); here it is the switch a test flips.
+jest.mock('../../render-fonts', () => ({ renderFontsReady: jest.fn(async () => true) }));
+const fontsReady = (): jest.Mock => jest.requireMock('../../render-fonts').renderFontsReady as jest.Mock;
 
 // sharp itself, wrapped in a call counter, so a test can tell a render from a cache hit.
 jest.mock('sharp', () => {
@@ -37,6 +43,7 @@ describe('image routes: canonical URL redirect and in-process cache', () => {
 
   beforeEach(async () => {
     (jest.requireMock('sharp') as jest.Mock).mockClear();
+    fontsReady().mockResolvedValue(true);
     getCatSvg = jest.fn().mockResolvedValue(SVG);
     getCatByNumber = jest.fn().mockResolvedValue({ backgroundColors: ['#123456'] });
     const module = await Test.createTestingModule({
@@ -114,5 +121,26 @@ describe('image routes: canonical URL redirect and in-process cache', () => {
     const synced = await get('/api/cat/11/image.webp');
     expect(synced.statusCode).toBe(200);
     expect(getCatSvg).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['image.webp', 'image/webp'],
+    ['social.png', 'image/png'],
+  ])('%s while text cannot render as glyphs: 503 no-store, nothing rendered or kept; once fonts are back, 200', async (file, type) => {
+    fontsReady().mockResolvedValue(false);
+    const refused = await get(`/api/cat/13/${file}`);
+    expect(refused.statusCode).toBe(503);
+    expect(refused.headers['cache-control']).toBe('no-store');
+    expect(sharpCalls()).toBe(0);
+
+    fontsReady().mockResolvedValue(true);
+    const served = await get(`/api/cat/13/${file}`);
+    expect(served.statusCode).toBe(200);
+    expect(served.headers['content-type']).toBe(type);
+  });
+
+  it('image.svg needs no fonts on the server (the browser sets the text): 200 while fonts are missing', async () => {
+    fontsReady().mockResolvedValue(false);
+    expect((await get('/api/cat/13/image.svg')).statusCode).toBe(200);
   });
 });

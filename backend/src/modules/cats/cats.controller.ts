@@ -2,7 +2,9 @@ import {
   Controller,
   Get,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
+  OnModuleInit,
   Param,
   ParseIntPipe,
   Query,
@@ -27,6 +29,7 @@ import {
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import * as sharp from 'sharp';
+import { renderFontsReady } from '../../render-fonts';
 import { ExpiringCache } from '../shared/cache/expiring-cache';
 import { CATEGORY_RANGES } from '../shared/categories';
 import { CatsService, type SearchFilters } from './cats.service';
@@ -108,8 +111,28 @@ function cacheControlFor(cat: CatDto): string {
 
 @ApiTags('api')
 @Controller('api')
-export class CatsController {
+export class CatsController implements OnModuleInit {
+  private readonly logger = new Logger(CatsController.name);
+
   constructor(private readonly catsService: CatsService) {}
+
+  /** Checks at boot that cat images can render text; says so loudly when not. */
+  async onModuleInit(): Promise<void> {
+    if (!(await renderFontsReady())) {
+      this.logger.error('Text in cat images does not render as glyphs (render fonts missing): image.webp and social.png answer 503 until fixed');
+    }
+  }
+
+  /**
+   * Throws 503 while text cannot render as glyphs. A cat image rendered then
+   * would show boxes instead of the whitepaper or manifesto text and stay at
+   * the edge for a year, so no image is better than that one.
+   */
+  private async assertRenderFonts(): Promise<void> {
+    if (!(await renderFontsReady())) {
+      throw new ServiceUnavailableException('Cat images cannot be rendered right now');
+    }
+  }
 
   @Get('health')
   @ApiOperation({ summary: 'Health check', description: 'Lean liveness probe: confirms the Node process is alive. Used by Koyeb container health checks; does NOT query the database. For truthful service health (DB reachability, sync freshness), use /api/extendedHealth.' })
@@ -222,6 +245,7 @@ export class CatsController {
   @ApiProduces('image/webp')
   @ApiOkResponse({ description: 'WebP image of the cat' })
   @ApiPermanentRedirectResponse({ description: 'Non-canonical URL: Location names /api/cat/<n>/image.webp' })
+  @ApiServiceUnavailableResponse({ description: 'Text in cat images cannot render right now (render fonts missing); never cached' })
   @ApiNotFoundResponse({ description: 'No cat found with this number' })
   async getCatWebp(
     @Param('catNumber', ParseIntPipe) catNumber: number,
@@ -230,6 +254,7 @@ export class CatsController {
   ) {
     if (redirectToCanonical(request, reply, catNumber, 'image.webp')) return;
     const webp = await noStoreOnError(reply, this.webps.getOrLoad(catNumber, async () => {
+      await this.assertRenderFonts();
       const svg = await this.catSvg(catNumber);
       try {
         return await sharp(Buffer.from(svg))
@@ -257,6 +282,7 @@ export class CatsController {
   @ApiProduces('image/png')
   @ApiOkResponse({ description: '1200x630 PNG social-share card' })
   @ApiPermanentRedirectResponse({ description: 'Non-canonical URL: Location names /api/cat/<n>/social.png' })
+  @ApiServiceUnavailableResponse({ description: 'Text in cat images cannot render right now (render fonts missing); never cached' })
   @ApiNotFoundResponse({ description: 'No cat found with this number' })
   async getCatSocialCard(
     @Param('catNumber', ParseIntPipe) catNumber: number,
@@ -267,6 +293,7 @@ export class CatsController {
     const card = await noStoreOnError(reply, this.socialCards.getOrLoad(catNumber, async () => {
       const cat = await this.catsService.getCatByNumber(catNumber);
       if (!cat) throw new NotFoundException(`Cat #${catNumber} not found`);
+      await this.assertRenderFonts();
       const svg = await this.catSvg(catNumber);
 
       // og:image spec target — the 1.91:1 card platforms render at large size.
