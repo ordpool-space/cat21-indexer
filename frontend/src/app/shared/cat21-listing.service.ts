@@ -43,6 +43,9 @@ export type CreateListingErrorCode =
   | 'wallet-swapped-mid-sign'
   | 'wallet-not-connected'
   | 'network-error'
+  // Client-side: the SDK refuses the cat coin (another cat or an inscription
+  // on another sat, runes, unknown content), so an accept could never settle.
+  | 'cat-coin-refused'
   // Session-guard rejections (401 from Cat21SessionGuard):
   | 'session-headers-missing'
   | 'session-malformed-timestamp'

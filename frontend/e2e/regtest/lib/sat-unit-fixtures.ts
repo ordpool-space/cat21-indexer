@@ -12,6 +12,8 @@
  * - `other-sat`: a cat and an inscribed coin merged by a lockTime-0 tx into one
  *   output for the recipient: the cat at offset 0, the inscription at offset
  *   546. Two sats, which the SDK refuses to move.
+ * - `second-cat`: two cats merged the same way: one cat at offset 0, the other
+ *   at offset 546. Two cats on two sats, which the SDK refuses to move.
  *
  * Everything here is created on the regtest chain and read back from the two
  * indexes (cat21-ord for cats, stock ord for inscriptions); nothing is mocked.
@@ -50,7 +52,7 @@ const SCURE = toScureNetwork(NET);
 const FEE_RATE = 2;
 const URLS = regtestServiceUrls();
 
-export type SatUnitKind = 'bonus-cat' | 'inscription' | 'other-sat';
+export type SatUnitKind = 'bonus-cat' | 'inscription' | 'other-sat' | 'second-cat';
 
 /** An output with what the two indexes say sits on it. */
 export interface SatUnit {
@@ -211,24 +213,47 @@ async function seedInscriptionUnit(recipient: string): Promise<SatUnit> {
   return readSatUnit(out.txid, 0, out.value);
 }
 
+/**
+ * Merges two coins of `p`'s ordinals address into output 0 for `recipient` with
+ * a lockTime-0 tx (no bonus cat): `first` lands at offset 0, `second` at offset
+ * `first.value`. A payment coin pays the fee.
+ */
+async function mergeTwoCoins(
+  p: Party,
+  first: { txid: string; vout: number; value: number },
+  second: { txid: string; vout: number; value: number },
+  recipient: string,
+): Promise<SatUnit> {
+  const [fee] = await getUtxos(p.payment);
+  const merge = new btc.Transaction({ lockTime: 0 });
+  merge.addInput({ txid: first.txid, index: first.vout, witnessUtxo: { script: p.ordinalsScript, amount: BigInt(first.value) }, tapInternalKey: p.xonly });
+  merge.addInput({ txid: second.txid, index: second.vout, witnessUtxo: { script: p.ordinalsScript, amount: BigInt(second.value) }, tapInternalKey: p.xonly });
+  merge.addInput({ txid: fee.txid, index: fee.vout, witnessUtxo: { script: btc.p2wpkh(p.pub, SCURE).script, amount: BigInt(fee.value) } });
+  merge.addOutputAddress(recipient, BigInt(first.value + second.value), SCURE);
+  merge.addOutputAddress(p.payment, BigInt(fee.value - 2_000), SCURE);
+  for (let i = 0; i < 3; i++) merge.signIdx(p.priv, i);
+  merge.finalize();
+  const txid = await postTx(merge.hex);
+  await confirm(txid);
+  return readSatUnit(txid, 0, first.value + second.value);
+}
+
 /** A cat at offset 0 and an inscription at offset 546 of one output, at `recipient`. */
 async function seedOtherSatUnit(recipient: string): Promise<SatUnit> {
   const p = party();
   await fundCommonSats(p.payment, 0.01);
   const cat = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
   const inscribed = await seedInscribedCoin({ address: p.ordinals, valueSats: 546 });
-  const [fee] = await getUtxos(p.payment);
-  const merge = new btc.Transaction({ lockTime: 0 });
-  merge.addInput({ txid: cat.txid, index: cat.vout, witnessUtxo: { script: p.ordinalsScript, amount: BigInt(cat.value) }, tapInternalKey: p.xonly });
-  merge.addInput({ txid: inscribed.txid, index: inscribed.vout, witnessUtxo: { script: p.ordinalsScript, amount: BigInt(inscribed.value) }, tapInternalKey: p.xonly });
-  merge.addInput({ txid: fee.txid, index: fee.vout, witnessUtxo: { script: btc.p2wpkh(p.pub, SCURE).script, amount: BigInt(fee.value) } });
-  merge.addOutputAddress(recipient, BigInt(cat.value + inscribed.value), SCURE);
-  merge.addOutputAddress(p.payment, BigInt(fee.value - 2_000), SCURE);
-  for (let i = 0; i < 3; i++) merge.signIdx(p.priv, i);
-  merge.finalize();
-  const txid = await postTx(merge.hex);
-  await confirm(txid);
-  return readSatUnit(txid, 0, cat.value + inscribed.value);
+  return mergeTwoCoins(p, cat, inscribed, recipient);
+}
+
+/** One cat at offset 0 and another cat at offset 546 of one output, at `recipient`. */
+async function seedSecondCatUnit(recipient: string): Promise<SatUnit> {
+  const p = party();
+  await fundCommonSats(p.payment, 0.01);
+  const first = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
+  const second = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
+  return mergeTwoCoins(p, first, second, recipient);
 }
 
 /** Build an output of `kind` for `recipient` and check it is what its name says. */
@@ -237,11 +262,13 @@ export async function seedSatUnit(kind: SatUnitKind, recipient: string): Promise
     ? await seedBonusCatUnit(recipient)
     : kind === 'inscription'
       ? await seedInscriptionUnit(recipient)
-      : await seedOtherSatUnit(recipient);
+      : kind === 'second-cat'
+        ? await seedSecondCatUnit(recipient)
+        : await seedOtherSatUnit(recipient);
   // An SDK inscribe mints a cat with the commit tx too (lockTime 21), and the
   // reveal carries it onto the inscription's sat beside its own: at least one
   // cat there, often two. Every kind fixes the inscription count and the sats.
-  const expected = { 'bonus-cat': { cats: 2, inscriptions: 0, sats: 1 }, inscription: { cats: 1, inscriptions: 1, sats: 1 }, 'other-sat': { cats: 1, inscriptions: 1, sats: 2 } }[kind];
+  const expected = { 'bonus-cat': { cats: 2, inscriptions: 0, sats: 1 }, inscription: { cats: 1, inscriptions: 1, sats: 1 }, 'other-sat': { cats: 1, inscriptions: 1, sats: 2 }, 'second-cat': { cats: 2, inscriptions: 0, sats: 2 } }[kind];
   const catsOk = kind === 'inscription' ? unit.catNumbers.length >= expected.cats : unit.catNumbers.length === expected.cats;
   if (!catsOk || unit.inscriptionIds.length !== expected.inscriptions || unit.satpoints.length !== expected.sats) {
     throw new Error(`seedSatUnit(${kind}): expected ${JSON.stringify(expected)}, the indexes report ${JSON.stringify(unit)}`);

@@ -3,7 +3,9 @@
  * Real:   Details component
  * Faked:  WalletService -> WalletServiceStub (testing/wallet.fixtures)
  *         ApiService, OrdApiService, CatUtxoLookupService, Cat21ListingService, Cat21BidsService -> jest.fn() stubs (hand-written; sibling modules)
- * Proves: the sell permalink, buy query params, button states, ask parsing, outpoint intent-lock and the orderbook publish flow
+ *         UtxoContentScanner -> `inspectCatUtxo` stub answering CatUtxoContent in the shape `inspectCatUtxoViaOrd` returns (oneCatUtxo)
+ * Proves: the sell permalink, buy query params, button states, ask parsing, outpoint intent-lock and the orderbook publish flow,
+ *         which reads the cat coin with the SDK's accept rule and never publishes a refused coin
  */
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
@@ -12,7 +14,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 
-import { BuyOfferTargetCat, KnownOrdinalWalletType, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BuyOfferTargetCat, CatUtxoContent, KnownOrdinalWalletType, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
@@ -20,6 +22,7 @@ import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.servic
 import { Cat21ListingService } from '../shared/cat21-listing.service';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
+import { oneCatUtxo } from '../testing/orchestrator-ports.fixtures';
 import { makeWallet, WalletServiceStub } from '../testing/wallet.fixtures';
 
 // ---------------------------------------------------------------------------
@@ -80,6 +83,14 @@ class LookupStub {
   getMyHoldings = jest.fn();
 }
 
+/** Lets a timer turn pass, so the async coin read and its follow-ups settle. */
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** The cat UTXO read the page asks the scanner for; one cat and nothing else unless a test says otherwise. */
+class ScannerStub {
+  readonly inspectCatUtxo = jest.fn(async (outpoint: string): Promise<CatUtxoContent> => oneCatUtxo(outpoint, 42));
+}
+
 class ListingServiceStub {
   publishListing = jest.fn();
   getListingForCat = jest.fn((_: number) => of(null as unknown));
@@ -99,6 +110,8 @@ async function setup(opts: {
   realTemplate?: boolean;
   /** What `GET /api/cat/:n` answers. */
   cat?: unknown;
+  /** What the scanner reads on the cat coin. */
+  catCoin?: (outpoint: string) => Promise<CatUtxoContent>;
 } = {}) {
   const walletService = new WalletServiceStub();
   const api = new ApiServiceStub();
@@ -106,6 +119,8 @@ async function setup(opts: {
   const lookup = new LookupStub();
   const listingService = new ListingServiceStub();
   const bidsService = new BidsServiceStub();
+  const scanner = new ScannerStub();
+  if (opts.catCoin) scanner.inspectCatUtxo.mockImplementation(opts.catCoin);
   if (opts.owner) ordApi.setOwner(opts.owner);
   if (opts.currentTarget) lookup.setTarget(opts.currentTarget);
   if (opts.bids) bidsService.setBids(opts.bids);
@@ -123,6 +138,7 @@ async function setup(opts: {
       { provide: CatUtxoLookupService, useValue: lookup },
       { provide: Cat21ListingService, useValue: listingService },
       { provide: Cat21BidsService, useValue: bidsService },
+      { provide: UtxoContentScanner, useValue: scanner },
     ],
   });
   if (!opts.realTemplate) TestBed.overrideComponent(Details, { set: { template: '', imports: [] } });
@@ -140,7 +156,7 @@ async function setup(opts: {
   await fixture.whenStable();
   fixture.detectChanges();
 
-  return { fixture, component: fixture.componentInstance, walletService, ordApi, api, lookup, listingService, bidsService };
+  return { fixture, component: fixture.componentInstance, walletService, ordApi, api, lookup, listingService, bidsService, scanner };
 }
 
 describe('Details: sell permalink (`generatedPermalink`)', () => {
@@ -502,7 +518,7 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     listingService.publishListing.mockReturnValue(of({ id: 'x' } as never));
 
     component.onCopyPermalinkClick();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    await settle();
     expect(listingService.publishListing).toHaveBeenCalledTimes(1);
     expect(listingService.publishListing.mock.calls[0]?.[0]).toEqual({
       catNumber: 42,
@@ -538,8 +554,8 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     listingService.publishListing.mockReturnValue(of({ id: 'x' } as never));
 
     component.onCopyPermalinkClick();
-    // Sync subscribe, of() is synchronous through the ord + service chain.
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    // The coin read is async; the ord + service chain after it is synchronous (of()).
+    await settle();
     expect(component.orderbookState()).toBe('success');
     expect(component.orderbookError()).toBeNull();
   });
@@ -557,7 +573,7 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     );
 
     component.onCopyPermalinkClick();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    await settle();
     expect(component.orderbookState()).toBe('error');
     expect(component.orderbookError()).toEqual({ code: 'not-current-owner', detail: 'not owner' });
   });
@@ -588,11 +604,108 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
       throwError(() => ({ code: 'wallet-signature-failed', detail: 'rejected' })),
     );
     component.onCopyPermalinkClick();
+    await settle();
     expect(component.orderbookState()).toBe('error');
 
     component.onPublishToOrderbookToggle(false);
     expect(component.orderbookState()).toBe('idle');
     expect(component.orderbookError()).toBeNull();
+  });
+});
+
+
+describe('Details: the cat coin is read with the accept rule before a listing', () => {
+
+  const TXID = 'aa'.repeat(32);
+  const OUTPOINT = `${TXID}:0`;
+
+  /**
+   * Cat #42 at offset 0 and cat #7 at offset 546 of one output: two sats, the
+   * shape `inspectCatUtxoViaOrd` returns for a coin an accept refuses
+   * ('multiple-cats').
+   */
+  const twoCatsOnTwoSats = (outpoint: string): CatUtxoContent => ({
+    indexed: true,
+    assets: [
+      { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+      { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
+    ],
+    runeNames: [],
+  });
+  const REFUSAL = 'This coin carries Cat #42 and, on another sat, Cat #7. Moving it would move all of them.';
+
+  async function owner(catCoin?: (outpoint: string) => Promise<CatUtxoContent>, realTemplate = false) {
+    const ctx = await setup({
+      currentTarget: () => of(targetAt(TXID, 0)),
+      catsAtOutput: () => of([42, 7]),
+      owner: () => of(WALLET_ORDINALS),
+      catCoin,
+      realTemplate,
+    });
+    ctx.walletService.connectedWalletSubject.next(wallet({ ordinalsAddress: WALLET_ORDINALS, paymentAddress: WALLET_PAYMENT }));
+    await settle();
+    ctx.fixture.detectChanges();
+    await settle();
+    return ctx;
+  }
+
+  it('a coin with one cat reads as ok, and the read asked for the current outpoint', async () => {
+    const { component, scanner } = await owner();
+    expect(component.sellButtonState()).toBe('enabled');
+    expect(scanner.inspectCatUtxo).toHaveBeenCalledWith(OUTPOINT);
+    expect(component.catCoinState()).toBe('ok');
+    expect(component.catCoinRefusal()).toBeNull();
+  });
+
+  it('a coin with a second cat on another sat is refused with the SDK sentence, before any click', async () => {
+    const { component } = await owner(async (o) => twoCatsOnTwoSats(o));
+    expect(component.catCoinState()).toBe('refused');
+    expect(component.catCoinRefusal()).toBe(REFUSAL);
+    expect(component.catCoinContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
+  });
+
+  it('Copy on a refused coin copies the link but neither signs nor posts a listing', async () => {
+    const { component, listingService } = await owner(async (o) => twoCatsOnTwoSats(o));
+    component.onAskInputChange('21000');
+    component.onCopyPermalinkClick();
+    await settle();
+    expect(listingService.publishListing).not.toHaveBeenCalled();
+    // The click starts no publish at all: the refusal is already on screen.
+    expect(component.orderbookState()).toBe('idle');
+  });
+
+  it('the Sell modal shows the refusal, links both cats and disables the orderbook opt-in', async () => {
+    const { fixture, component } = await owner(async (o) => twoCatsOnTwoSats(o), true);
+    component.openSellModal();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
+    expect(q('sell-modal-coin-refused')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(`This cat can't be listed. ${REFUSAL}`);
+    const links = [...document.body.querySelectorAll('[data-testid="sell-modal-sat-asset-cat"] a')].map((a) => [a.textContent, a.getAttribute('href')]);
+    expect(links).toEqual([['Cat #42', '/cat/42'], ['Cat #7', '/cat/7']]);
+    component.onAskInputChange('21000');
+    fixture.detectChanges();
+    const optIn = q('sell-modal-publish-to-orderbook') as HTMLInputElement;
+    expect(optIn.disabled).toBe(true);
+    expect(optIn.checked).toBe(false);
+    // Close it while the page still exists, so the modal's teardown finds its DOM.
+    component.closeSellModal();
+    await settle();
+  });
+
+  it('publishListing reads the coin again: a coin refused at click time is not posted, and the error carries the sentence', async () => {
+    // The first read (modal open) says one cat; by the click the coin reads refused.
+    let reads = 0;
+    const { component, listingService, scanner } = await owner(async (o) => (reads++ === 0 ? oneCatUtxo(o, 42) : twoCatsOnTwoSats(o)));
+    expect(component.catCoinState()).toBe('ok');
+    component.onAskInputChange('21000');
+    component.onCopyPermalinkClick();
+    await settle();
+    expect(scanner.inspectCatUtxo).toHaveBeenCalledTimes(2);
+    expect(listingService.publishListing).not.toHaveBeenCalled();
+    expect(component.orderbookState()).toBe('error');
+    expect(component.orderbookError()).toEqual({ code: 'cat-coin-refused', detail: REFUSAL });
   });
 });
 
@@ -764,7 +877,7 @@ describe('Details: publishListing threads the cats bundle from ord (v3 flow)', (
     component.onAskInputChange('21000');
     component.publishToOrderbook.set(true);
     component.onCopyPermalinkClick();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    await settle();
 
     expect(catsSpy).toHaveBeenCalledWith(REAL_TXID, 0);
     expect(spy).toHaveBeenCalledWith(
@@ -794,7 +907,7 @@ describe('Details: publishListing threads the cats bundle from ord (v3 flow)', (
     component.onAskInputChange('21000');
     component.publishToOrderbook.set(true);
     component.onCopyPermalinkClick();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    await settle();
 
     expect(spy).not.toHaveBeenCalled();
     expect(component.orderbookState()).toBe('error');
@@ -816,7 +929,7 @@ describe('Details: publishListing threads the cats bundle from ord (v3 flow)', (
     component.onAskInputChange('21000');
     component.publishToOrderbook.set(true);
     component.onCopyPermalinkClick();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    await settle();
 
     expect(spy).not.toHaveBeenCalled();
     expect(component.orderbookState()).toBe('error');
@@ -843,7 +956,7 @@ describe('Details: orderbook publish is gated by the SDK SignMessage capability'
     component.onAskInputChange('21000');
     component.publishToOrderbook.set(true);
     component.onCopyPermalinkClick();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    await settle();
     return spy;
   }
 

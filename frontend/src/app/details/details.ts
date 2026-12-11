@@ -3,19 +3,24 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, nu
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
-import { EMPTY } from 'rxjs';
+import { EMPTY, from } from 'rxjs';
 import {
   buildAcceptOfferQueryParams,
   buildAskQueryParams,
   buildBuyOfferQueryParams,
   buildTransferQueryParams,
   CatOutpoint,
+  CatUtxoContent,
+  CatUtxoRefusedError,
+  readOfferCatUtxo,
+  UtxoContentScanner,
   WalletCapability,
   WalletService,
   supportsCapability,
 } from 'ordpool-sdk';
 
 import { Cat21Viewer } from '../cat21-viewer/cat21-viewer';
+import { CatSatAssets } from '../shared/cat-sat-assets/cat-sat-assets';
 import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.service';
 import { Cat21ListingService, CreateListingError, PersistedCat21Listing } from '../shared/cat21-listing.service';
@@ -55,11 +60,35 @@ import { ShortenString } from '../shared/shorten-string';
  */
 type ActionButtonState = 'enabled' | 'connect' | 'not-owner' | 'owns-it' | 'free' | 'unknown' | 'stale';
 
+/**
+ * What reading the cat's coin answered for a listing: the content when the
+ * coin may be listed, the SDK's refusal sentence (with what it read) when an
+ * accept would refuse it.
+ */
+type CatCoinCheck =
+  | { state: 'ok'; content: CatUtxoContent }
+  | { state: 'refused'; message: string; content: CatUtxoContent | null };
+
+/**
+ * Reads the cat coin through the same SDK rule an accept applies
+ * (`readOfferCatUtxo`): a coin with another cat or an inscription on another
+ * sat, runes, or unknown content is refused. The refusal is a result here,
+ * not an error, because the page shows it.
+ */
+async function checkCatCoin(target: { txid: string; vout: number }, scanner: UtxoContentScanner): Promise<CatCoinCheck> {
+  try {
+    return { state: 'ok', content: await readOfferCatUtxo({ expectedSellerUtxo: target }, scanner) };
+  } catch (err) {
+    if (err instanceof CatUtxoRefusedError) return { state: 'refused', message: err.message, content: err.content };
+    throw err;
+  }
+}
+
 @Component({
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [DatePipe, RouterLink, Cat21Viewer, ShortenString],
+  imports: [DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',
@@ -76,6 +105,7 @@ export class Details {
   private listingService = inject(Cat21ListingService);
   private bidsService = inject(Cat21BidsService);
   private priceService = inject(PriceService);
+  private scanner = inject(UtxoContentScanner);
 
   readonly catNumber = input(0, { transform: numberAttribute });
 
@@ -236,6 +266,50 @@ export class Details {
       return this.catUtxoLookup.getTargetByMintTx(params.catNumber, params.txHash);
     },
   });
+
+  /**
+   * The cat coin read for a listing, for the owner only. It runs as soon as
+   * the owner could open the Sell modal, so the modal shows a refusal before
+   * the seller clicks: a listing on a coin an accept would refuse could never
+   * settle. `publishListing` reads the coin again before it posts.
+   */
+  catCoinCheckResource = rxResourceFixed({
+    params: () => {
+      const target = this.currentTargetResource.value()?.target;
+      if (!target || this.sellButtonState() !== 'enabled') return null as unknown as { txid: string; vout: number };
+      return { txid: target.txid, vout: target.vout };
+    },
+    stream: ({ params }) => {
+      if (!params) return EMPTY;
+      return from(checkCatCoin(params, this.scanner));
+    },
+  });
+
+  /** `checking` until the read answers; `refused` blocks the orderbook opt-in. */
+  readonly catCoinState = computed<'checking' | 'ok' | 'refused' | 'error'>(() => {
+    if (this.catCoinCheckResource.error()) return 'error';
+    const check = this.catCoinCheckResource.value();
+    return check ? check.state : 'checking';
+  });
+
+  readonly catCoinError = computed<string | null>(() => {
+    const err = this.catCoinCheckResource.error();
+    if (!err) return null;
+    return err instanceof Error ? err.message : String(err);
+  });
+
+  readonly catCoinRefusal = computed<string | null>(() => {
+    const check = this.catCoinCheckResource.value();
+    return check?.state === 'refused' ? check.message : null;
+  });
+
+  /** The sentence before the linked asset list. */
+  readonly catCoinLead = computed(() =>
+    this.catCoinState() === 'refused' ? 'On this coin:' : 'Everything on this sat goes to the buyer with the cat:',
+  );
+
+  /** What the read found on the coin, for the linked asset list. */
+  readonly catCoinContent = computed<CatUtxoContent | null>(() => this.catCoinCheckResource.value()?.content ?? null);
 
   currentOwnerState = computed(() => {
     if (this.currentOwnerResource.error()) return 'error' as const;
@@ -481,8 +555,9 @@ export class Details {
     // a wallet rejection during signing doesn't clobber the copied-URL
     // feedback the user already got. Skipped for watch-only wallets: the
     // opt-in is hidden for them and publishing needs a signMessage they
-    // can't produce.
-    if (this.publishToOrderbook() && this.walletCanSignMessage()) {
+    // can't produce. Skipped for a refused coin: the modal shows why, and
+    // the opt-in is disabled.
+    if (this.publishToOrderbook() && this.walletCanSignMessage() && this.catCoinState() !== 'refused') {
       this.publishListing();
     }
   }
@@ -523,6 +598,30 @@ export class Details {
     }
     this.orderbookState.set('signing');
     this.orderbookError.set(null);
+    // The coin is read again here, not taken from `catCoinCheckResource`: the
+    // seller may click before that read answers, and the coin may have
+    // changed since. A refused coin is never published.
+    checkCatCoin(target, this.scanner).then(
+      (check) => {
+        if (check.state === 'refused') {
+          this.orderbookState.set('error');
+          this.orderbookError.set({ code: 'cat-coin-refused', detail: check.message });
+          return;
+        }
+        this.postListing(target, askSats);
+      },
+      (err: unknown) => {
+        this.orderbookState.set('error');
+        this.orderbookError.set({
+          code: 'ord-lookup-failed',
+          detail: `Couldn't read this coin: ${err instanceof Error ? err.message : String(err)}`,
+        });
+      },
+    );
+  }
+
+  /** Signs the session message and posts the listing for a coin that may be listed. */
+  private postListing(target: { txid: string; vout: number }, askSats: number): void {
     // Fetch the live cats-on-utxo snapshot before signing so the
     // seller commits to the whole bundle (v3 message shape). If the
     // /output call fails, surface as `ord-lookup-failed`, same code

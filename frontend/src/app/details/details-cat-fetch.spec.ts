@@ -17,7 +17,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 
-import { WalletService } from 'ordpool-sdk';
+import { UtxoContentScanner, WalletService } from 'ordpool-sdk';
 
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
@@ -51,6 +51,8 @@ async function mount(answer: (n: number) => Observable<unknown>) {
       { provide: WalletService, useValue: new WalletServiceStub() },
       { provide: Cat21ListingService, useValue: { getListingForCat: jest.fn(() => of(null)), publishListing: jest.fn() } },
       { provide: Cat21BidsService, useValue: { getBidsForOutpoint: jest.fn(() => of([])), deleteBid: jest.fn() } },
+      // The coin read for a listing runs only for the owner; these pages have none.
+      { provide: UtxoContentScanner, useValue: { inspectCatUtxo: jest.fn() } },
       { provide: cat21Config, useValue: { mempoolApiUrl: 'http://test-mempool', ordApiUrl: 't', cat21OrdApiUrl: 't' } },
     ],
   });

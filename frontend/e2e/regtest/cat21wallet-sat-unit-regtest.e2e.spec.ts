@@ -10,7 +10,9 @@
  *         moves as one through transfer, make-offer and accept on cat21.space. Before the click, the page
  *         names every asset on the sat, each linked, at 1280 and 390 px; after it, the receiver holds all
  *         of them, read from cat21-ord and stock ord. A cat UTXO with an inscription on ANOTHER sat is
- *         refused, and the refusal names the cat and the inscription before anything is signed.
+ *         refused, and the refusal names the cat and the inscription before anything is signed. A cat coin
+ *         with a second cat on another sat cannot be listed: the Sell modal names both cats before the
+ *         click, the orderbook opt-in is off, and the backend holds no listing.
  *
  * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-04 and SEND-02, ord's `offer
  * accept` as changed by hans-crypto/ord#5): the only spec that drives this shape through our own
@@ -352,5 +354,53 @@ test('a cat UTXO with an inscription on another sat is refused, and the refusal 
     await expect(error).toBeInViewport();
     await shot(page, `other-sat-refused-${label}`);
   }
+  await page.close();
+});
+
+test('a cat coin with a second cat on another sat cannot be listed: the Sell modal says why before the click, and nothing is posted', async () => {
+  const unit = await seedSatUnit('second-cat', wallet.ordinalsAddress);
+  console.log(`[second-cat] unit ${JSON.stringify(unit)}`);
+  const [catA, catB] = unit.catNumbers;
+  await waitForBackendCat(catA);
+
+  const page = await context.newPage();
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`${FRONTEND_URL}/cat/${catA}`, { waitUntil: 'domcontentloaded' });
+  const sell = page.getByTestId('cat-action-sell');
+  await expect(sell).toBeEnabled();
+  await sell.click();
+
+  // The SDK's sentence (catUtxoRefusal 'multiple-cats') names the cat on the
+  // cat's sat first and the other one second; which of the two the indexes
+  // list first is theirs to decide, so both orders are the right answer.
+  const refused = page.getByTestId('sell-modal-coin-refused');
+  await expect(refused).toBeVisible();
+  const sentence = (first: number, second: number) =>
+    `This coin carries Cat #${first} and, on another sat, Cat #${second}. Moving it would move all of them.`;
+  const text = (await refused.textContent())?.replace(/\s+/g, ' ').trim();
+  expect([`This cat can't be listed. ${sentence(catA, catB)}`, `This cat can't be listed. ${sentence(catB, catA)}`]).toContain(text);
+
+  // Both cats are named and linked (money-path rule), and the opt-in is off.
+  const assets = page.getByTestId('sell-modal-sat-asset-cat');
+  await expect(assets).toHaveCount(2);
+  await expect(assets.getByRole('link', { name: `Cat #${catA}` })).toHaveAttribute('href', `/cat/${catA}`);
+  await expect(assets.getByRole('link', { name: `Cat #${catB}` })).toHaveAttribute('href', `/cat/${catB}`);
+  await page.getByTestId('sell-modal-ask-input').fill('21000');
+  const optIn = page.getByTestId('sell-modal-publish-to-orderbook');
+  await expect(optIn).toBeDisabled();
+  await expect(optIn).not.toBeChecked();
+
+  for (const [label, size] of [['1280', DESKTOP], ['390', PHONE]] as const) {
+    await page.setViewportSize(size);
+    await refused.scrollIntoViewIfNeeded();
+    await expect(refused).toBeInViewport();
+    await shot(page, `second-cat-listing-refused-${label}`);
+  }
+
+  // Copy still offers the link, but no listing reaches the backend.
+  await page.getByTestId('sell-modal-copy-permalink').click();
+  const listing = await fetch(`${BACKEND_URL}/api/v1/listings/cat/${catA}`);
+  expect(listing.status).toBe(200);
+  expect(await listing.json()).toBeNull();
   await page.close();
 });

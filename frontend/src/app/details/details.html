@@ -377,6 +377,29 @@
       the deal.
     </p>
 
+    <!-- The coin is read with the rule an accept applies; a refusal shows
+         here, before the seller clicks anything. -->
+    @switch (catCoinState()) {
+      @case ('checking') {
+        <div class="alert alert-info" role="status" data-testid="sell-modal-coin-checking">
+          Reading what is on this cat's coin…
+        </div>
+      }
+      @case ('refused') {
+        <div class="alert alert-danger" role="alert" data-testid="sell-modal-coin-refused">
+          <strong>This cat can't be listed.</strong>
+          {{ catCoinRefusal() }}
+        </div>
+      }
+      @case ('error') {
+        <div class="alert alert-danger" role="alert" data-testid="sell-modal-coin-error">
+          <strong>Couldn't read this cat's coin.</strong>
+          {{ catCoinError() }}
+        </div>
+      }
+    }
+    <app-cat-sat-assets [content]="catCoinContent()" [lead]="catCoinLead()" testidPrefix="sell-modal" />
+
     <label class="form-label fw-bold" for="ask-input">Asking price (sats)</label>
     <input
       id="ask-input"
@@ -412,7 +435,8 @@
             type="checkbox"
             class="form-check-input"
             data-testid="sell-modal-publish-to-orderbook"
-            [checked]="publishToOrderbook()"
+            [disabled]="catCoinState() === 'refused'"
+            [checked]="publishToOrderbook() && catCoinState() !== 'refused'"
             (change)="onPublishToOrderbookToggle($any($event.target).checked)" />
           <label class="form-check-label" for="publish-to-orderbook">
             <strong>List on the CAT-21 orderbook (public).</strong>
