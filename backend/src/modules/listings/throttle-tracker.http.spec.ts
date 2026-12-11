@@ -9,6 +9,7 @@ import { ExecutionContext, INestApplication, ValidationPipe } from '@nestjs/comm
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { THROTTLER_OPTIONS } from '../shared/throttle-tracker';
 
 import { Cat21SessionGuard } from '../shared/cat21-session.guard';
 import { ListingsController } from './listings.controller';
@@ -19,7 +20,7 @@ describe('ThrottlerGuard on POST /api/v1/listings: one bucket per client IP', ()
 
   beforeEach(async () => {
     const module = await Test.createTestingModule({
-      imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }])],
+      imports: [ThrottlerModule.forRoot(THROTTLER_OPTIONS)],
       controllers: [ListingsController],
       providers: [{ provide: ListingsService, useValue: { create: jest.fn().mockResolvedValue({ id: 'x' }) } }],
     })

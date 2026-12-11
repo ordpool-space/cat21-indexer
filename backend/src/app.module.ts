@@ -9,6 +9,7 @@ import { BidsModule } from './modules/bids/bids.module';
 import { CatsModule } from './modules/cats/cats.module';
 import { ListingsModule } from './modules/listings/listings.module';
 import { SyncModule } from './modules/sync/sync.module';
+import { THROTTLER_OPTIONS } from './modules/shared/throttle-tracker';
 
 @Module({
   imports: [
@@ -19,8 +20,9 @@ import { SyncModule } from './modules/sync/sync.module';
     // with its own budget. The browse endpoints answered from memory
     // (/cats, /cats/numbers) stay un-rate-limited; the ones that reach the
     // database per call (/cats/search, /cats/search/random, the orderbook
-    // writes) get bounded.
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }]),
+    // writes) get bounded. Every bucket is the visitor's address as
+    // Cloudflare saw it, IPv6 per /64 (throttle-tracker.ts).
+    ThrottlerModule.forRoot(THROTTLER_OPTIONS),
     DrizzleModule,
     CatsModule,
     SyncModule,

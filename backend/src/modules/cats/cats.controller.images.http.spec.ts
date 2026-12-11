@@ -14,6 +14,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { THROTTLER_OPTIONS } from '../shared/throttle-tracker';
 
 import { NoStoreOnErrorFilter } from '../shared/no-store-on-error.filter';
 import { CatsController } from './cats.controller';
@@ -39,7 +40,7 @@ describe('image routes: canonical URL redirect and in-process cache', () => {
     getCatSvg = jest.fn().mockResolvedValue(SVG);
     getCatByNumber = jest.fn().mockResolvedValue({ backgroundColors: ['#123456'] });
     const module = await Test.createTestingModule({
-      imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }])],
+      imports: [ThrottlerModule.forRoot(THROTTLER_OPTIONS)],
       controllers: [CatsController],
       providers: [{ provide: CatsService, useValue: { getCatSvg, getCatByNumber } }],
     }).compile();

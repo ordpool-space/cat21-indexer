@@ -9,6 +9,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { THROTTLER_OPTIONS } from '../shared/throttle-tracker';
 
 import { NoStoreOnErrorFilter } from '../shared/no-store-on-error.filter';
 import { Cat21SessionGuard } from '../shared/cat21-session.guard';
@@ -51,7 +52,7 @@ describe('ListingsController — error responses carry Cache-Control: no-store o
     mockCreate = jest.fn();
     const module = await Test.createTestingModule({
       imports: [
-        ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }]),
+        ThrottlerModule.forRoot(THROTTLER_OPTIONS),
       ],
       controllers: [ListingsController],
       providers: [
@@ -157,7 +158,7 @@ describe('GET /api/v1/listings/cat/:catNumber over HTTP', () => {
   beforeEach(async () => {
     findByCatNumber = jest.fn();
     const module = await Test.createTestingModule({
-      imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }])],
+      imports: [ThrottlerModule.forRoot(THROTTLER_OPTIONS)],
       controllers: [ListingsController],
       providers: [{ provide: ListingsService, useValue: { findByCatNumber } }],
     }).compile();

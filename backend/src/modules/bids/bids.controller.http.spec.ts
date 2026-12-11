@@ -9,6 +9,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { THROTTLER_OPTIONS } from '../shared/throttle-tracker';
 
 import { Cat21SessionGuard } from '../shared/cat21-session.guard';
 import { NoStoreOnErrorFilter } from '../shared/no-store-on-error.filter';
@@ -47,7 +48,7 @@ describe('BidsController — error responses carry Cache-Control: no-store over 
     mockCreate = jest.fn();
     const module = await Test.createTestingModule({
       imports: [
-        ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }]),
+        ThrottlerModule.forRoot(THROTTLER_OPTIONS),
       ],
       controllers: [BidsController],
       providers: [
