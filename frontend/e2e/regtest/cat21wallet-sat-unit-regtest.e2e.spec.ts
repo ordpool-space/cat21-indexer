@@ -343,7 +343,7 @@ test('a cat UTXO with an inscription on another sat is refused, and the refusal 
   // everything on the coin: what shares the cat's sat, then what sits on
   // another sat.
   await expect(error).toHaveText(
-    `${unit.txid}:${unit.vout} carries Cat #${unit.catNumbers[0]} and, on another sat, inscription ${unit.inscriptionIds[0]}. Moving it would move all of them.`,
+    `This coin carries Cat #${unit.catNumbers[0]} and, on another sat, inscription ${unit.inscriptionIds[0]}. Moving it would move all of them.`,
   );
   await expect(page.getByTestId('transfer-cta')).toBeDisabled();
   for (const [label, size] of [['1280', DESKTOP], ['390', PHONE]] as const) {
