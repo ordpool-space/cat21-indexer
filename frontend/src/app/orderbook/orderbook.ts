@@ -1,14 +1,16 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgOptimizedImage } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
-import { buildBuyOfferQueryParams } from 'ordpool-sdk';
+import { buildBuyOfferQueryParams, formatSatsWithUsd } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
 import { PersistedCat21Listing } from '../shared/cat21-listing.service';
+import { catImageLoader } from '../shared/cat-image-loader';
+import { PriceService } from '../shared/price.service';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
 
 /**
@@ -56,12 +58,14 @@ const DEFAULT_ITEMS_PER_PAGE = 25;
   selector: 'app-orderbook',
   templateUrl: './orderbook.html',
   styleUrl: './orderbook.scss',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, NgOptimizedImage, RouterLink],
+  providers: [catImageLoader],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Orderbook {
   private http = inject(HttpClient);
   private router = inject(Router);
+  private priceService = inject(PriceService);
 
   private readonly baseUrl = `${environment.api}/api/v1/listings`;
 
@@ -78,6 +82,29 @@ export class Orderbook {
         .get<PaginatedListings>(`${this.baseUrl}/${params.ipp}/${params.page}`)
         .pipe(catchError(() => of(null))),
   });
+
+  /** Current BTC/USD, or null (regtest, cold start, fetch error): the price then shows sats alone. */
+  private readonly btcUsdResource = rxResourceFixed({
+    stream: () => this.priceService.getBtcUsd(),
+  });
+  private readonly btcUsd = computed(() => this.btcUsdResource.value() ?? null);
+
+  /**
+   * A row's price split for the two lines of the price cell: the sats as the
+   * SDK formats them, and the USD value alone (empty without a rate). The pair
+   * reads exactly as `formatSatsWithUsd`, the family's money shape.
+   */
+  price(row: PersistedCat21Listing): { sats: string; usd: string } {
+    const sats = formatSatsWithUsd(row.askSats, null);
+    const full = formatSatsWithUsd(row.askSats, this.btcUsd());
+    const usd = full.length > sats.length ? full.slice(sats.length).trim().replace(/^\((.*)\)$/, '$1') : '';
+    return { sats, usd };
+  }
+
+  /** The signing time as ISO 8601, for `<time datetime>`. */
+  signedIso(row: PersistedCat21Listing): string {
+    return new Date(row.signedAt * 1000).toISOString();
+  }
 
   readonly totalPages = computed<number>(() => {
     const feed = this.feedResource.value();

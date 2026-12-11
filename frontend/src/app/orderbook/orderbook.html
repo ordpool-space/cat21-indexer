@@ -14,38 +14,47 @@
     </div>
   } @else {
 
-    <table class="table" data-testid="orderbook-table">
+    <table class="ob-table" data-testid="orderbook-table">
       <thead>
         <tr>
-          <th scope="col">Cat</th>
-          <th scope="col">Price</th>
-          <th scope="col">Signed</th>
-          <th scope="col"></th>
+          <th scope="col" class="ob-cat">Cat</th>
+          <th scope="col" class="ob-price">Price</th>
+          <th scope="col" class="ob-signed">Listed</th>
+          <th scope="col" class="ob-action"><span class="visually-hidden">Action</span></th>
         </tr>
       </thead>
       <tbody>
         @for (row of feed.items; track row.id) {
+          @let p = price(row);
           <tr data-testid="orderbook-row">
-            <td>
-              <a
-                [routerLink]="['/cat', row.catNumber]"
-                data-testid="orderbook-row-cat">
-                Cat #{{ row.catNumber }}
+            <td class="ob-cat">
+              <a class="ob-cat-link" [routerLink]="['/cat', row.catNumber]">
+                <img class="ob-thumb" [ngSrc]="'cat/' + row.catNumber + '/image.webp'" width="48" height="48" alt="" />
+                <span data-testid="orderbook-row-cat">Cat #{{ row.catNumber }}</span>
               </a>
+              @if (row.cats.length > 1) {
+                <span class="ob-sub" data-testid="orderbook-row-bundle">bundle of {{ row.cats.length }} cats</span>
+              }
+              <!-- Phones hide the Listed column; the date moves under the cat. -->
+              <time class="ob-sub ob-date-phone" [attr.datetime]="signedIso(row)">{{ (row.signedAt * 1000) | date: 'MMM d, y' }}</time>
             </td>
-            <td data-testid="orderbook-row-price">
-              {{ row.askSats.toLocaleString() }} sats
+            <td class="ob-price" data-testid="orderbook-row-price">
+              <span class="ob-sats">{{ p.sats }}</span>
+              @if (p.usd) {
+                <span class="ob-sub" data-testid="orderbook-row-usd">{{ p.usd }}</span>
+              }
             </td>
-            <td data-testid="orderbook-row-signed-at">
-              <time [attr.datetime]="row.signedAt">
-                {{ (row.signedAt * 1000) | date: 'medium' }}
+            <td class="ob-signed" data-testid="orderbook-row-signed-at">
+              <time [attr.datetime]="signedIso(row)">
+                {{ (row.signedAt * 1000) | date: 'MMM d, y' }}
               </time>
             </td>
-            <td>
+            <td class="ob-action">
               <a
-                class="btn btn-primary btn-sm"
+                class="ob-buy"
                 [routerLink]="['/dashboard/trade/make']"
                 [queryParams]="buyQueryParams(row)"
+                [attr.aria-label]="'Buy cat #' + row.catNumber + ' for ' + p.sats"
                 data-testid="orderbook-row-buy">
                 Buy
               </a>

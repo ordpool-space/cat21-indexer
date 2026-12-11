@@ -12,6 +12,7 @@ import {
   CatOutpoint,
   CatUtxoContent,
   CatUtxoRefusedError,
+  formatSatsWithUsd,
   readOfferCatUtxo,
   UtxoContentScanner,
   WalletCapability,
@@ -333,6 +334,18 @@ export class Details {
     stream: () => this.priceService.getBtcUsd(),
   });
   readonly btcUsd = computed(() => this.btcUsdResource.value() ?? null);
+
+  /** The `?ask=` price as `<n> sat (<usd>)`; the USD half is left out while no rate is known. */
+  readonly askPrice = computed(() => {
+    const ask = this.askSats();
+    return ask === null ? '' : formatSatsWithUsd(ask, this.btcUsd());
+  });
+
+  /** The active orderbook listing's ask as `<n> sat (<usd>)`, same shape as the mint price. */
+  readonly listedPrice = computed(() => {
+    const listing = this.activeListing();
+    return listing ? formatSatsWithUsd(listing.askSats, this.btcUsd()) : '';
+  });
 
   // ---------- Wallet + ownership ----------
 

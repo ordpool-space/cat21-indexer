@@ -28,13 +28,13 @@
     }
   </nav>
 
-  @if (askSats(); as ask) {
+  @if (askSats()) {
     <div class="ask-banner" role="status" data-testid="ask-banner">
       @if (isOwner()) {
-        <strong>Your ask for this cat is {{ ask }} sats.</strong>
+        <strong data-testid="ask-banner-price">Your ask for this cat is {{ askPrice() }}.</strong>
         <span> Anyone with this link can respond with a buy-offer.</span>
       } @else {
-        <strong>This cat is listed for {{ ask }} sats.</strong>
+        <strong data-testid="ask-banner-price">This cat is listed for {{ askPrice() }}.</strong>
         <span> Click <em>Buy this cat</em> below to respond with a signed offer.</span>
       }
     </div>
@@ -74,7 +74,7 @@
            row buttons below so the two Buy affordances never
            disagree. -->
       <div class="cat-listing" role="status" data-testid="cat-active-listing-badge">
-        <strong>Listed for {{ listing.askSats.toLocaleString() }} sats</strong>
+        <strong data-testid="cat-active-listing-price">Listed for {{ listedPrice() }}</strong>
         on the CAT-21 orderbook.
         @if (listing.cats && listing.cats.length > 1) {
           <span class="cat-bundle-note" data-testid="cat-active-listing-bundle">

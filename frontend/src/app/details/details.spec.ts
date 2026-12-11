@@ -20,6 +20,7 @@ import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.service';
 import { Cat21ListingService } from '../shared/cat21-listing.service';
+import { PriceService } from '../shared/price.service';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
 import { oneCatUtxo } from '../testing/orchestrator-ports.fixtures';
@@ -112,6 +113,10 @@ async function setup(opts: {
   cat?: unknown;
   /** What the scanner reads on the cat coin. */
   catCoin?: (outpoint: string) => Promise<CatUtxoContent>;
+  /** The BTC/USD rate PriceService answers; null (no rate) unless a test sets one. */
+  btcUsd?: number | null;
+  /** What `getListingForCat` answers (the active orderbook listing). */
+  listing?: unknown;
 } = {}) {
   const walletService = new WalletServiceStub();
   const api = new ApiServiceStub();
@@ -126,6 +131,7 @@ async function setup(opts: {
   if (opts.bids) bidsService.setBids(opts.bids);
   if (opts.catsAtOutput) ordApi.setCatsAtOutput(opts.catsAtOutput);
   if (opts.cat !== undefined) api.catsControllerGetCatByNumber.mockReturnValue(of(opts.cat));
+  if (opts.listing !== undefined) listingService.getListingForCat.mockReturnValue(of(opts.listing));
 
   TestBed.configureTestingModule({
     imports: [Details],
@@ -139,6 +145,8 @@ async function setup(opts: {
       { provide: Cat21ListingService, useValue: listingService },
       { provide: Cat21BidsService, useValue: bidsService },
       { provide: UtxoContentScanner, useValue: scanner },
+      // The BTC/USD rate is IO (GET <mempool>/api/v1/prices); no spec reaches the network.
+      { provide: PriceService, useValue: { getBtcUsd: () => of(opts.btcUsd ?? null) } },
     ],
   });
   if (!opts.realTemplate) TestBed.overrideComponent(Details, { set: { template: '', imports: [] } });
@@ -1039,5 +1047,27 @@ describe('Details: the page outline', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect([...el.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual(['Cat not found.']);
+  });
+});
+
+describe('Details: prices show sats and their USD value', () => {
+  const LISTING = { id: 'l1', catNumber: 42, cats: [42], askSats: 12_582, catTxid: 'a'.repeat(64), catVout: 0 };
+  // The SDK formatter groups sats and joins the unit with no-break spaces (U+00A0), so a price never wraps.
+  const text = (fixture: { nativeElement: HTMLElement }, testid: string) =>
+    fixture.nativeElement.querySelector(`[data-testid="${testid}"]`)?.textContent?.trim();
+
+  it('the orderbook listing reads "Listed for 12 582 sat ($12.58)" at 100 000 USD per BTC', async () => {
+    const { fixture } = await setup({ realTemplate: true, listing: LISTING, btcUsd: 100_000 });
+    expect(text(fixture, 'cat-active-listing-price')).toBe('Listed for 12\u00a0582\u00a0sat ($12.58)');
+  });
+
+  it('without a rate the USD half is left out, never shown as 0', async () => {
+    const { fixture } = await setup({ realTemplate: true, listing: LISTING, btcUsd: null });
+    expect(text(fixture, 'cat-active-listing-price')).toBe('Listed for 12\u00a0582\u00a0sat');
+  });
+
+  it('the ?ask= banner shows the same shape', async () => {
+    const { fixture } = await setup({ realTemplate: true, ask: '21000', btcUsd: 100_000 });
+    expect(text(fixture, 'ask-banner-price')).toBe('This cat is listed for 21\u00a0000\u00a0sat ($21.00).');
   });
 });

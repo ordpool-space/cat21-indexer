@@ -2,17 +2,21 @@
  * @test-kind unit
  * Real:   Orderbook component, its template and the router
  * Faked:  the backend's GET /api/v1/listings/:ipp/:page -> HttpTestingController (body shape: the backend's PaginatedListingsDto)
- * Proves: the feed asks for the right page (defaults on missing or malformed params), computes the page count, builds the Buy query, renders the error alert with a working Retry, and pages forward
+ * Faked:  PriceService.getBtcUsd -> of(rate) (the BTC/USD rate is IO)
+ * Proves: the feed asks for the right page (defaults on missing or malformed params), computes the page count, builds the Buy query, renders the error alert with a working Retry, and pages forward;
+ *         each row shows thumbnail, cat link, price in sat with its USD value (left out without a rate), date, bundle size and a labelled Buy
  */
 import { describe, expect, it, jest } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { of } from 'rxjs';
 
 import { Network } from 'ordpool-sdk';
 
 import { PersistedCat21Listing } from '../shared/cat21-listing.service';
+import { PriceService } from '../shared/price.service';
 import { Orderbook } from './orderbook';
 
 const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
@@ -41,6 +45,7 @@ async function setup(opts: { ipp?: number; page?: number } = {}) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
+      { provide: PriceService, useValue: { getBtcUsd: () => of(null) } },
     ],
   })
     .overrideComponent(Orderbook, { set: { template: '', imports: [] } })
@@ -167,10 +172,16 @@ describe('Orderbook: buyQueryParams per row', () => {
  * boundary (`HttpTestingController`); everything above it is the real
  * component, its template and the router.
  */
-async function setupRendered() {
+async function setupRendered(btcUsd: number | null = null) {
   await TestBed.configureTestingModule({
     imports: [Orderbook],
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      // The BTC/USD rate is IO (GET <mempool>/api/v1/prices); the spec sets it.
+      { provide: PriceService, useValue: { getBtcUsd: () => of(btcUsd) } },
+    ],
   }).compileComponents();
   const fixture = TestBed.createComponent(Orderbook);
   fixture.detectChanges();
@@ -230,5 +241,45 @@ describe('Orderbook: rendered states', () => {
     await render();
     expect(byTestId('orderbook-row-cat')?.textContent?.trim()).toBe('Cat #7');
     httpMock.verify();
+  });
+});
+
+describe('Orderbook: the listing table', () => {
+  const NBSP = '\u00a0';
+
+  it('a row shows the cat (thumbnail, number, link), the price in sat with USD below, the date and Buy', async () => {
+    const { render, byTestId, httpMock } = await setupRendered(100_000);
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/v1/listings/25/1'))
+      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [listing({ catNumber: 1385, askSats: 12_582 })] });
+    await render();
+
+    expect(byTestId('orderbook-row-cat')?.textContent?.trim()).toBe('Cat #1385');
+    expect(byTestId('orderbook-row-cat')?.closest('a')?.getAttribute('href')).toBe('/cat/1385');
+    expect(byTestId('orderbook-row')?.querySelector('img.ob-thumb')?.getAttribute('src')).toMatch(/\/api\/cat\/1385\/image\.webp$/);
+    expect(byTestId('orderbook-row-price')?.querySelector('.ob-sats')?.textContent?.trim()).toBe(`12${NBSP}582${NBSP}sat`);
+    expect(byTestId('orderbook-row-usd')?.textContent?.trim()).toBe('$12.58');
+    expect(byTestId('orderbook-row-signed-at')?.textContent?.trim()).toBe('Jul 18, 2026');
+    expect(byTestId('orderbook-row-buy')?.getAttribute('aria-label')).toBe(`Buy cat #1385 for 12${NBSP}582${NBSP}sat`);
+    httpMock.verify();
+  });
+
+  it('without a BTC/USD rate the USD line is left out, never shown as 0', async () => {
+    const { render, byTestId, httpMock } = await setupRendered(null);
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/v1/listings/25/1'))
+      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [listing({ askSats: 12_582 })] });
+    await render();
+    expect(byTestId('orderbook-row-price')?.textContent?.trim()).toBe(`12${NBSP}582${NBSP}sat`);
+    expect(byTestId('orderbook-row-usd')).toBeNull();
+  });
+
+  it('a bundle listing says how many cats it carries', async () => {
+    const { render, byTestId, httpMock } = await setupRendered(null);
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/v1/listings/25/1'))
+      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [listing({ cats: [42, 43, 44] })] });
+    await render();
+    expect(byTestId('orderbook-row-bundle')?.textContent?.trim()).toBe('bundle of 3 cats');
   });
 });

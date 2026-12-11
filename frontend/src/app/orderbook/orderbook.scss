@@ -1,8 +1,187 @@
-// Component-scoped styles for the orderbook, kept minimal; the
-// Bootstrap 5 base + shared table.scss handles most of it.
-
 // No own width or padding: the shared .cover-container frame provides both, so
 // the orderbook lines up with every other page instead of a narrower column.
 :host {
   display: block;
+}
+
+// The listings as a pixel table on the orange ground: a white 2px frame and
+// white row rules (the in-page panel pattern), dark ink text, numbers right-
+// aligned so prices line up digit for digit. Bootstrap's table styles are not
+// part of the build, so every rule a readable table needs is here.
+.ob-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 2px solid #fff;
+  margin-bottom: 1.5rem;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 0.6rem 0.75rem;
+    vertical-align: middle;
+    text-align: left;
+  }
+
+  thead th {
+    font-family: "Public Pixel", sans-serif;
+    font-size: var(--fs-xs);
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    background: rgba(0, 0, 0, 0.08);
+    border-bottom: 2px solid #fff;
+  }
+
+  tbody tr + tr td {
+    border-top: 2px dashed #fff;
+  }
+
+  tbody tr:hover td {
+    background: rgba(0, 0, 0, 0.05);
+  }
+
+  .ob-price,
+  .ob-signed {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .ob-action {
+    width: 1%;
+    text-align: right;
+  }
+}
+
+.ob-cat-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: inherit;
+  font-weight: 700;
+}
+
+// The cat thumbnail: pixel art, so it scales without smoothing, framed like
+// the gallery tiles.
+.ob-thumb {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  border: 2px solid #fff;
+  flex: none;
+}
+
+.ob-sats {
+  display: block;
+  font-weight: 700;
+}
+
+// Second line in a cell (USD value, bundle note): smaller, the quiet ink.
+.ob-sub {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--c21-muted);
+}
+
+// Buy: the site's white pixel button with the ink frame (as .c21-btn), small.
+.ob-buy {
+  display: inline-block;
+  padding: 0.45rem 0.9rem;
+  background: var(--c21-surface);
+  color: var(--c21-ink);
+  border: 2px solid var(--c21-ink);
+  font-family: "Public Pixel", sans-serif;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover { background: #f5f5f5; }
+  &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: 2px; }
+}
+
+// The date under the cat exists for phones only.
+.ob-date-phone {
+  display: none;
+}
+
+// Phones: each listing becomes a two-row block, so nothing scrolls sideways:
+// the cat (thumbnail, number, date, bundle) across the top, the price and Buy
+// side by side below it. The column heads go; the cells say what they are.
+@media (max-width: 575.98px) {
+  .ob-date-phone {
+    display: block;
+  }
+
+  .ob-table {
+    display: block;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 0.5rem;
+      align-items: center;
+      padding: 0.5rem;
+    }
+
+    tbody tr + tr {
+      border-top: 2px dashed #fff;
+    }
+
+    tbody tr + tr td {
+      border-top: 0;
+    }
+
+    td {
+      padding: 0;
+    }
+
+    .ob-cat {
+      grid-column: 1 / -1;
+      grid-row: 1;
+    }
+
+    .ob-price {
+      grid-column: 1;
+      grid-row: 2;
+      text-align: left;
+      padding-top: 0.5rem;
+    }
+
+    .ob-action {
+      grid-column: 2;
+      grid-row: 2;
+      width: auto;
+      padding-top: 0.5rem;
+    }
+
+    .ob-signed {
+      display: none;
+    }
+  }
+
+  .ob-cat-link {
+    gap: 0.5rem;
+  }
+
+  .ob-thumb {
+    width: 36px;
+    height: 36px;
+  }
+
+  .ob-buy {
+    padding: 0.4rem 0.7rem;
+  }
+
+  // The amount is one unbreakable run (no-break spaces); the smaller step
+  // keeps an eight-digit price clear of Buy at 320px.
+  .ob-sats {
+    font-size: var(--fs-sm);
+  }
 }
