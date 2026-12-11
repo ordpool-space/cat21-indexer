@@ -247,12 +247,34 @@ async function seedOtherSatUnit(recipient: string): Promise<SatUnit> {
   return mergeTwoCoins(p, cat, inscribed, recipient);
 }
 
+/**
+ * Mints a 546-sat cat to `p`'s ordinals address from `p`'s payment coin
+ * (lockTime 21, non-RBF sequence), change back to the payment address. The
+ * payment coin comes from `fundCommonSats`, whose sats carry nothing, so the
+ * cat's sat carries the cat alone.
+ */
+async function mintCleanCat(p: Party): Promise<{ txid: string; vout: number; value: number }> {
+  const [coin] = await getUtxos(p.payment);
+  const mint = new btc.Transaction({ lockTime: 21 });
+  mint.addInput({ txid: coin.txid, index: coin.vout, sequence: 0xfffffffe, witnessUtxo: { script: btc.p2wpkh(p.pub, SCURE).script, amount: BigInt(coin.value) } });
+  mint.addOutputAddress(p.ordinals, 546n, SCURE);
+  mint.addOutputAddress(p.payment, BigInt(coin.value - 546 - 1_000), SCURE);
+  mint.signIdx(p.priv, 0);
+  mint.finalize();
+  const txid = await postTx(mint.hex);
+  await confirm(txid);
+  return { txid, vout: 0, value: 546 };
+}
+
 /** One cat at offset 0 and another cat at offset 546 of one output, at `recipient`. */
 async function seedSecondCatUnit(recipient: string): Promise<SatUnit> {
   const p = party();
   await fundCommonSats(p.payment, 0.01);
-  const first = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
-  const second = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
+  // Minted here, not with seedListedCat: its funding comes from the shared
+  // regtest wallet by sendtoaddress, so its cat's sat can carry assets an
+  // earlier test sent to that wallet, and this kind fixes the exact count.
+  const first = await mintCleanCat(p);
+  const second = await mintCleanCat(p);
   return mergeTwoCoins(p, first, second, recipient);
 }
 
