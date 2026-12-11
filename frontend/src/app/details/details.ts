@@ -177,12 +177,14 @@ export class Details {
    * resolved yet, when no bids exist, or on error (fail-quiet so a
    * bids-service outage doesn't break the details page).
    */
+  /** The cat's current outpoint, or null until `currentTargetResource` resolves. */
+  private readonly currentOutpoint = computed<{ txid: string; vout: number } | null>(() => {
+    const target = this.currentTargetResource.value()?.target;
+    return target ? { txid: target.txid, vout: target.vout } : null;
+  });
+
   bidsResource = rxResourceFixed({
-    params: () => {
-      const target = this.currentTargetResource.value()?.target;
-      if (!target) return null as unknown as { txid: string; vout: number };
-      return { txid: target.txid, vout: target.vout };
-    },
+    params: () => this.currentOutpoint() as { txid: string; vout: number },
     stream: ({ params }) => {
       if (!params) return EMPTY;
       return this.bidsService.getBidsForOutpoint(params.txid, params.vout);
@@ -274,11 +276,7 @@ export class Details {
    * settle. `publishListing` reads the coin again before it posts.
    */
   catCoinCheckResource = rxResourceFixed({
-    params: () => {
-      const target = this.currentTargetResource.value()?.target;
-      if (!target || this.sellButtonState() !== 'enabled') return null as unknown as { txid: string; vout: number };
-      return { txid: target.txid, vout: target.vout };
-    },
+    params: () => (this.sellButtonState() === 'enabled' ? this.currentOutpoint() : null) as { txid: string; vout: number },
     stream: ({ params }) => {
       if (!params) return EMPTY;
       return from(checkCatCoin(params, this.scanner));
