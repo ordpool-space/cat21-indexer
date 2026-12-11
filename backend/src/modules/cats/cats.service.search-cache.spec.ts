@@ -5,7 +5,8 @@
  *         (groupBy: facet rows, offset: the page, otherwise a COUNT row)
  * Proves: one uncached search runs the COUNT, the page and the facet queries; the same search within 60 s runs none;
  *         another page of the same filters runs the page query alone; a permuted value list hits the same entry;
- *         concurrent identical searches share one load; after 60 s the search loads again; a failed load is not cached
+ *         concurrent identical searches share one load; after 60 s the search loads again; a failed load is not cached;
+ *         a page that starts past the last indexed cat runs no page query, on search and on the rarity-sorted numbers
  */
 import { CacheService } from '../shared/cache/cache.service';
 import { CatsService, SEARCH_CACHE_TTL_MS, searchFiltersKey, type SearchFilters } from './cats.service';
@@ -122,6 +123,31 @@ describe('CatsService.searchCatNumbers: 60 s search cache', () => {
     expect(queries.slice(before).filter((q) => q === 'page')).toHaveLength(0);
     expect(queries.length - before).toBe(1 + FACET_QUERIES);
     expect(result).toMatchObject({ catNumbers: [42, 7], total: 2 });
+  });
+});
+
+describe('currentPage past the last cat costs no query', () => {
+  it('search: the last page with cats queries, the page after it does not', async () => {
+    const { db, queries } = countingDb();
+    const service = serviceWith(db); // 100 cats indexed
+    await service.searchCatNumbers(RED, 48, 3); // offset 96 < 100
+    expect(queries.filter((q) => q === 'page')).toHaveLength(1);
+    const before = queries.length;
+    const past = await service.searchCatNumbers(RED, 48, 4); // offset 144 >= 100
+    expect(queries.slice(before)).toEqual([]);
+    expect(past).toMatchObject({ catNumbers: [], total: 2, currentPage: 4 });
+    const far = await service.searchCatNumbers(RED, 48, 1e15);
+    expect(queries.slice(before)).toEqual([]);
+    expect(far.catNumbers).toEqual([]);
+  });
+
+  it('cats/numbers?sort=rarity: the page after the last cat runs no query', async () => {
+    const { db, queries } = countingDb();
+    const service = serviceWith(db);
+    expect(await service.getCatNumbers(48, 3, 'rarity')).toMatchObject({ catNumbers: [42, 7], total: 100 });
+    expect(queries).toEqual(['page']);
+    expect(await service.getCatNumbers(48, 4, 'rarity')).toEqual({ catNumbers: [], total: 100, currentPage: 4, itemsPerPage: 48 });
+    expect(queries).toEqual(['page']);
   });
 });
 

@@ -273,6 +273,10 @@ export class CatsService {
     // rarity hasn't been computed yet (NULL rank) sort last.
     if (sort === 'rarity') {
       const offset = (currentPage - 1) * itemsPerPage;
+      // Past the last cat: empty without a query (caps a deep OFFSET).
+      if (offset >= total) {
+        return { catNumbers: [], total, currentPage, itemsPerPage };
+      }
       const rows = await this.drizzle.db
         .select({ catNumber: cats.catNumber })
         .from(cats)
@@ -320,6 +324,9 @@ export class CatsService {
     await this.ensureTotalsPrimed();
 
     const where = buildSearchWhere(filters);
+    // A page that starts past the last indexed cat is empty for every
+    // filter set, so it is answered without a query. That caps what a
+    // deep `currentPage` (an OFFSET the database has to walk) can cost.
     const offset = (currentPage - 1) * itemsPerPage;
     const filtersKey = searchFiltersKey(filters);
 
@@ -344,6 +351,7 @@ export class CatsService {
         return { total: totalRow.count, facets };
       }),
       this.searchPages.getOrLoad(`${filtersKey}|${sort}|${itemsPerPage}|${currentPage}`, async () => {
+        if (offset >= this.cache.getTotalCatCount()) return [];
         const rows = await this.drizzle.db
           .select({ catNumber: cats.catNumber })
           .from(cats)
