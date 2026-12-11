@@ -7,9 +7,15 @@
  */
 import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import * as sharp from 'sharp';
+import type { FastifyRequest } from 'fastify';
 import { CatsController } from './cats.controller';
 import { CatsService } from './cats.service';
 import { GENESIS_DTO } from './__fixtures__/genesis-cat';
+
+/** The two request fields redirectToCanonical reads, for a canonical URL. */
+function imageRequest(raw: string, file: string): FastifyRequest {
+  return { params: { catNumber: raw }, url: `/api/cat/${raw}/${file}` } as unknown as FastifyRequest;
+}
 
 const mockCat = GENESIS_DTO;
 
@@ -175,14 +181,14 @@ describe('CatsController', () => {
       (service.getCatSvg as jest.Mock).mockResolvedValue(null);
       const reply = createMockReply();
 
-      await expect(controller.getCatSvg(999999, reply)).rejects.toThrow(NotFoundException);
+      await expect(controller.getCatSvg(999999, imageRequest('999999', 'image.svg'), reply)).rejects.toThrow(NotFoundException);
     });
 
     it('should send SVG with correct headers', async () => {
       (service.getCatSvg as jest.Mock).mockResolvedValue('<svg>test</svg>');
       const reply = createMockReply();
 
-      await controller.getCatSvg(0, reply);
+      await controller.getCatSvg(0, imageRequest('0', 'image.svg'), reply);
       expect(reply.header).toHaveBeenCalledWith('Content-Type', 'image/svg+xml');
       expect(reply.header).toHaveBeenCalledWith(
         'Content-Disposition',
@@ -201,7 +207,7 @@ describe('CatsController', () => {
       (service.getCatSvg as jest.Mock).mockResolvedValue(null);
       const reply = createMockReply();
 
-      await expect(controller.getCatWebp(999999, reply)).rejects.toThrow(NotFoundException);
+      await expect(controller.getCatWebp(999999, imageRequest('999999', 'image.webp'), reply)).rejects.toThrow(NotFoundException);
     });
 
     it('should send WebP with correct headers for valid cat', async () => {
@@ -210,7 +216,7 @@ describe('CatsController', () => {
       );
       const reply = createMockReply();
 
-      await controller.getCatWebp(0, reply);
+      await controller.getCatWebp(0, imageRequest('0', 'image.webp'), reply);
       expect(reply.header).toHaveBeenCalledWith('Content-Type', 'image/webp');
       expect(reply.header).toHaveBeenCalledWith(
         'Content-Disposition',
@@ -223,7 +229,7 @@ describe('CatsController', () => {
       (service.getCatSvg as jest.Mock).mockResolvedValue('not-valid-svg');
       const reply = createMockReply();
 
-      await expect(controller.getCatWebp(0, reply)).rejects.toThrow(InternalServerErrorException);
+      await expect(controller.getCatWebp(0, imageRequest('0', 'image.webp'), reply)).rejects.toThrow(InternalServerErrorException);
     });
   });
 
@@ -235,7 +241,7 @@ describe('CatsController', () => {
       (service.getCatByNumber as jest.Mock).mockResolvedValue(null);
       const reply = createMockReply();
 
-      await expect(controller.getCatSocialCard(999999, reply)).rejects.toThrow(NotFoundException);
+      await expect(controller.getCatSocialCard(999999, imageRequest('999999', 'social.png'), reply)).rejects.toThrow(NotFoundException);
     });
 
     it('should throw NotFoundException when the SVG is missing', async () => {
@@ -243,7 +249,7 @@ describe('CatsController', () => {
       (service.getCatSvg as jest.Mock).mockResolvedValue(null);
       const reply = createMockReply();
 
-      await expect(controller.getCatSocialCard(0, reply)).rejects.toThrow(NotFoundException);
+      await expect(controller.getCatSocialCard(0, imageRequest('0', 'social.png'), reply)).rejects.toThrow(NotFoundException);
     });
 
     it('should send a PNG card with immutable headers for a valid cat', async () => {
@@ -251,7 +257,7 @@ describe('CatsController', () => {
       (service.getCatSvg as jest.Mock).mockResolvedValue(validSvg);
       const reply = createMockReply();
 
-      await controller.getCatSocialCard(0, reply);
+      await controller.getCatSocialCard(0, imageRequest('0', 'social.png'), reply);
       expect(reply.header).toHaveBeenCalledWith('Content-Type', 'image/png');
       expect(reply.header).toHaveBeenCalledWith(
         'Content-Disposition',
@@ -269,7 +275,7 @@ describe('CatsController', () => {
       (service.getCatSvg as jest.Mock).mockResolvedValue(validSvg);
       const reply = createMockReply();
 
-      await controller.getCatSocialCard(0, reply);
+      await controller.getCatSocialCard(0, imageRequest('0', 'social.png'), reply);
       const sent = (reply.send as jest.Mock).mock.calls[0][0] as Buffer;
       const meta = await sharp(sent).metadata();
       expect(meta.width).toBe(1200);
@@ -281,7 +287,7 @@ describe('CatsController', () => {
       (service.getCatSvg as jest.Mock).mockResolvedValue(validSvg);
       const reply = createMockReply();
 
-      await controller.getCatSocialCard(0, reply);
+      await controller.getCatSocialCard(0, imageRequest('0', 'social.png'), reply);
       // The (0,0) corner is untouched by the centred cat, so it exposes the
       // full-bleed background — genesis-orange #ff9900 = rgb(255,153,0).
       const sent = (reply.send as jest.Mock).mock.calls[0][0] as Buffer;
@@ -335,7 +341,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
     it('sends the svg with immutable cache + svg content-type', async () => {
       const { controller } = make({ getCatSvg: jest.fn().mockResolvedValue(VALID_SVG) });
       const reply = createMockReply();
-      await controller.getCatSvg(0, reply);
+      await controller.getCatSvg(0, imageRequest('0', 'image.svg'), reply);
       expect(reply.header).toHaveBeenCalledWith('Content-Type', 'image/svg+xml');
       expect(reply.send).toHaveBeenCalledWith(VALID_SVG);
     });
@@ -343,7 +349,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
     it('404s with no-store when the cat has no svg', async () => {
       const { controller } = make({ getCatSvg: jest.fn().mockResolvedValue(null) });
       const reply = createMockReply();
-      await expect(controller.getCatSvg(999, reply)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.getCatSvg(999, imageRequest('999', 'image.svg'), reply)).rejects.toBeInstanceOf(NotFoundException);
       expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
     });
   });
@@ -352,7 +358,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
     it('renders a WebP buffer from the svg and sends it with immutable cache', async () => {
       const { controller } = make({ getCatSvg: jest.fn().mockResolvedValue(VALID_SVG) });
       const reply = createMockReply();
-      await controller.getCatWebp(0, reply);
+      await controller.getCatWebp(0, imageRequest('0', 'image.webp'), reply);
       expect(reply.header).toHaveBeenCalledWith('Content-Type', 'image/webp');
       const sent = reply.send.mock.calls[0][0];
       expect(Buffer.isBuffer(sent)).toBe(true);
@@ -362,14 +368,14 @@ describe('CatsController — extended health, image endpoints, pagination clamps
     it('404s with no-store when the cat has no svg', async () => {
       const { controller } = make({ getCatSvg: jest.fn().mockResolvedValue(null) });
       const reply = createMockReply();
-      await expect(controller.getCatWebp(999, reply)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.getCatWebp(999, imageRequest('999', 'image.webp'), reply)).rejects.toBeInstanceOf(NotFoundException);
       expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
     });
 
     it('500s with no-store when the svg cannot be rendered', async () => {
       const { controller } = make({ getCatSvg: jest.fn().mockResolvedValue('this is not valid svg or image data') });
       const reply = createMockReply();
-      await expect(controller.getCatWebp(0, reply)).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(controller.getCatWebp(0, imageRequest('0', 'image.webp'), reply)).rejects.toBeInstanceOf(InternalServerErrorException);
       expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
     });
   });
@@ -381,7 +387,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
         getCatSvg: jest.fn().mockResolvedValue(VALID_SVG),
       });
       const reply = createMockReply();
-      await controller.getCatSocialCard(0, reply);
+      await controller.getCatSocialCard(0, imageRequest('0', 'social.png'), reply);
       expect(reply.header).toHaveBeenCalledWith('Content-Type', 'image/png');
       const sent = reply.send.mock.calls[0][0] as Buffer;
       // PNG magic + IHDR: signature is 8 bytes; width/height are big-endian
@@ -394,7 +400,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
     it('404s with no-store when the cat is missing', async () => {
       const { controller } = make({ getCatByNumber: jest.fn().mockResolvedValue(null) });
       const reply = createMockReply();
-      await expect(controller.getCatSocialCard(999, reply)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.getCatSocialCard(999, imageRequest('999', 'social.png'), reply)).rejects.toBeInstanceOf(NotFoundException);
       expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
     });
 
@@ -404,7 +410,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
         getCatSvg: jest.fn().mockResolvedValue('not valid svg'),
       });
       const reply = createMockReply();
-      await expect(controller.getCatSocialCard(0, reply)).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(controller.getCatSocialCard(0, imageRequest('0', 'social.png'), reply)).rejects.toBeInstanceOf(InternalServerErrorException);
       expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
     });
   });

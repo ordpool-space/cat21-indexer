@@ -6,6 +6,7 @@ import {
   Param,
   ParseIntPipe,
   Query,
+  Req,
   Res,
   ServiceUnavailableException,
   UseGuards,
@@ -16,6 +17,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiPermanentRedirectResponse,
   ApiProduces,
   ApiQuery,
   ApiServiceUnavailableResponse,
@@ -23,8 +25,9 @@ import {
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import type { FastifyReply } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import * as sharp from 'sharp';
+import { ExpiringCache } from '../shared/cache/expiring-cache';
 import { CATEGORY_RANGES } from '../shared/categories';
 import { CatsService, type SearchFilters } from './cats.service';
 import { CatDto, CatNumbersPaginatedResultDto, CatSearchQueryDto, CatSearchResultDto, CatsPaginatedResultDto, ExtendedHealthDto, FeeRateSampleDto, HealthDto, StatusDto } from './dto/cat.dto';
@@ -40,6 +43,48 @@ const IMMUTABLE_CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, immut
 // each time a new cat mints into the same category. Short edge cache
 // absorbs traffic bursts; rarity updates propagate within minutes.
 const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
+
+/**
+ * Images kept in memory per kind (LRU). Measured with the parser and sharp
+ * on cat #0 and on one other parser input: an SVG is 23 to 84 kB, a WebP thumbnail 1.4 to 9.3 kB, a
+ * social card 27 to 47 kB. At those sizes the three maps hold about
+ * 25 + 19 + 9.5 MB when full. The WebP map is the largest because the
+ * gallery requests thumbnails most and rendering one is the costly step.
+ */
+export const IMAGE_CACHE_ENTRIES = { svg: 300, webp: 2_000, social: 200 } as const;
+
+/**
+ * Answer 308 with the canonical image URL when this request spelled the cat
+ * number non-canonically (`007`, `+7`, `-0`) or carried a query string, and
+ * return true. Every spelling and every query is its own edge cache key, so
+ * without this each variant of one image would reach the origin and render
+ * again. The redirect itself is permanent and edge-cacheable.
+ */
+export function redirectToCanonical(request: FastifyRequest, reply: FastifyReply, catNumber: number, file: string): boolean {
+  const raw = (request.params as Record<string, string | undefined>).catNumber;
+  const hasQuery = request.url.includes('?');
+  if (raw === String(catNumber) && !hasQuery) return false;
+  reply
+    .code(308)
+    .header('Location', `/api/cat/${catNumber}/${file}`)
+    .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+    .send();
+  return true;
+}
+
+/**
+ * Await `work`; when it fails, mark the reply `no-store` before rethrowing,
+ * because a 404 for a not-yet-synced cat must never be edge-cached (see the
+ * repo's Cache-Control rule).
+ */
+async function noStoreOnError<T>(reply: FastifyReply, work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (err) {
+    reply.header('Cache-Control', 'no-store');
+    throw err;
+  }
+}
 
 /** Per-IP budget of `/api/cats/search/:itemsPerPage/:currentPage`. */
 export const SEARCH_REQUESTS_PER_MINUTE = 120;
@@ -133,32 +178,37 @@ export class CatsController {
     return cat;
   }
 
-  /**
-   * Load the cat's SVG or 404. Sets `no-store` before throwing, because a
-   * not-yet-synced cat's 404 must never be edge-cached (see the repo's
-   * Cache-Control rule).
-   */
-  private async loadCatSvgOrThrow(catNumber: number, reply: FastifyReply): Promise<string> {
-    const svg = await this.catsService.getCatSvg(catNumber);
-    if (!svg) {
-      reply.header('Cache-Control', 'no-store');
-      throw new NotFoundException(`Cat #${catNumber} not found`);
-    }
-    return svg;
+  // Rendered images per cat, kept in memory once made: the art is fixed per
+  // cat, so an entry never goes stale. Each map is bounded (LRU), concurrent
+  // requests for one image share one render, and a 404 or a failed render
+  // is never kept (a cat that syncs later must appear).
+  private readonly svgs = new ExpiringCache<number, string>(Infinity, IMAGE_CACHE_ENTRIES.svg);
+  private readonly webps = new ExpiringCache<number, Buffer>(Infinity, IMAGE_CACHE_ENTRIES.webp);
+  private readonly socialCards = new ExpiringCache<number, Buffer>(Infinity, IMAGE_CACHE_ENTRIES.social);
+
+  /** The cat's SVG, or a NotFoundException. */
+  private catSvg(catNumber: number): Promise<string> {
+    return this.svgs.getOrLoad(catNumber, async () => {
+      const svg = await this.catsService.getCatSvg(catNumber);
+      if (!svg) throw new NotFoundException(`Cat #${catNumber} not found`);
+      return svg;
+    });
   }
 
   @Get('cat/:catNumber/image.svg')
-  @ApiOperation({ summary: 'Get cat SVG image', description: 'Returns the cat as an SVG image. The image is deterministically generated from the transaction and block hash.' })
+  @ApiOperation({ summary: 'Get cat SVG image', description: 'Returns the cat as an SVG image. The image is deterministically generated from the transaction and block hash. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.' })
   @ApiParam({ name: 'catNumber', description: 'Cat number (0-based)', example: 0 })
   @ApiProduces('image/svg+xml')
   @ApiOkResponse({ description: 'SVG image of the cat' })
+  @ApiPermanentRedirectResponse({ description: 'Non-canonical URL: Location names /api/cat/<n>/image.svg' })
   @ApiNotFoundResponse({ description: 'No cat found with this number' })
   async getCatSvg(
     @Param('catNumber', ParseIntPipe) catNumber: number,
+    @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ) {
-    const svg = await this.loadCatSvgOrThrow(catNumber, reply);
-
+    if (redirectToCanonical(request, reply, catNumber, 'image.svg')) return;
+    const svg = await noStoreOnError(reply, this.catSvg(catNumber));
     return reply
       .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
       .header('Content-Type', 'image/svg+xml')
@@ -167,87 +217,89 @@ export class CatsController {
   }
 
   @Get('cat/:catNumber/image.webp')
-  @ApiOperation({ summary: 'Get cat WebP image', description: 'Returns the cat as a lossless WebP image (440x440). Optimized for gallery thumbnails.' })
+  @ApiOperation({ summary: 'Get cat WebP image', description: 'Returns the cat as a lossless WebP image (440x440). Optimized for gallery thumbnails. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.' })
   @ApiParam({ name: 'catNumber', description: 'Cat number (0-based)', example: 0 })
   @ApiProduces('image/webp')
   @ApiOkResponse({ description: 'WebP image of the cat' })
+  @ApiPermanentRedirectResponse({ description: 'Non-canonical URL: Location names /api/cat/<n>/image.webp' })
   @ApiNotFoundResponse({ description: 'No cat found with this number' })
   async getCatWebp(
     @Param('catNumber', ParseIntPipe) catNumber: number,
+    @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ) {
-    const svg = await this.loadCatSvgOrThrow(catNumber, reply);
-
-    try {
-      const webp = await sharp(Buffer.from(svg))
-        .resize(440, 440)
-        .webp({ lossless: true })
-        .toBuffer();
-
-      return reply
-        .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
-        .header('Content-Type', 'image/webp')
-        .header('Content-Disposition', `inline; filename="cat21-${catNumber}.webp"`)
-        .send(webp);
-    } catch {
-      reply.header('Cache-Control', 'no-store');
-      throw new InternalServerErrorException(`Failed to render image for cat #${catNumber}`);
-    }
+    if (redirectToCanonical(request, reply, catNumber, 'image.webp')) return;
+    const webp = await noStoreOnError(reply, this.webps.getOrLoad(catNumber, async () => {
+      const svg = await this.catSvg(catNumber);
+      try {
+        return await sharp(Buffer.from(svg))
+          .resize(440, 440)
+          .webp({ lossless: true })
+          .toBuffer();
+      } catch {
+        throw new InternalServerErrorException(`Failed to render image for cat #${catNumber}`);
+      }
+    }));
+    return reply
+      .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+      .header('Content-Type', 'image/webp')
+      .header('Content-Disposition', `inline; filename="cat21-${catNumber}.webp"`)
+      .send(webp);
   }
 
   @Get('cat/:catNumber/social.png')
   @ApiOperation({
     summary: 'Get cat social-share card',
     description:
-      'Returns a 1200x630 PNG card sized for Open Graph / Twitter previews. The cat art is composited onto a full-bleed field of its own background colour, so a shared /cat/:catNumber link shows the specific cat instead of the generic site preview.',
+      'Returns a 1200x630 PNG card sized for Open Graph / Twitter previews. The cat art is composited onto a full-bleed field of its own background colour, so a shared /cat/:catNumber link shows the specific cat instead of the generic site preview. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.',
   })
   @ApiParam({ name: 'catNumber', description: 'Cat number (0-based)', example: 0 })
   @ApiProduces('image/png')
   @ApiOkResponse({ description: '1200x630 PNG social-share card' })
+  @ApiPermanentRedirectResponse({ description: 'Non-canonical URL: Location names /api/cat/<n>/social.png' })
   @ApiNotFoundResponse({ description: 'No cat found with this number' })
   async getCatSocialCard(
     @Param('catNumber', ParseIntPipe) catNumber: number,
+    @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ) {
-    const cat = await this.catsService.getCatByNumber(catNumber);
-    const svg = cat ? await this.catsService.getCatSvg(catNumber) : null;
-    if (!cat || !svg) {
-      reply.header('Cache-Control', 'no-store');
-      throw new NotFoundException(`Cat #${catNumber} not found`);
-    }
+    if (redirectToCanonical(request, reply, catNumber, 'social.png')) return;
+    const card = await noStoreOnError(reply, this.socialCards.getOrLoad(catNumber, async () => {
+      const cat = await this.catsService.getCatByNumber(catNumber);
+      if (!cat) throw new NotFoundException(`Cat #${catNumber} not found`);
+      const svg = await this.catSvg(catNumber);
 
-    // og:image spec target — the 1.91:1 card platforms render at large size.
-    const CARD_WIDTH = 1200;
-    const CARD_HEIGHT = 630;
-    // Cat art sized to sit inside the 630 height with breathing room.
-    const CAT_SIZE = 560;
-    // Full-bleed background = the cat's own background colour, so the square
-    // art (which already carries that colour) melts into the card with no
-    // visible seam. Genesis-orange fallback if a cat has no colour recorded.
-    const background = cat.backgroundColors?.[0] ?? '#ff9900';
+      // og:image spec target — the 1.91:1 card platforms render at large size.
+      const CARD_WIDTH = 1200;
+      const CARD_HEIGHT = 630;
+      // Cat art sized to sit inside the 630 height with breathing room.
+      const CAT_SIZE = 560;
+      // Full-bleed background = the cat's own background colour, so the square
+      // art (which already carries that colour) melts into the card with no
+      // visible seam. Genesis-orange fallback if a cat has no colour recorded.
+      const background = cat.backgroundColors?.[0] ?? '#ff9900';
 
-    try {
-      const catPng = await sharp(Buffer.from(svg))
-        .resize(CAT_SIZE, CAT_SIZE)
-        .png()
-        .toBuffer();
+      try {
+        const catPng = await sharp(Buffer.from(svg))
+          .resize(CAT_SIZE, CAT_SIZE)
+          .png()
+          .toBuffer();
 
-      const card = await sharp({
-        create: { width: CARD_WIDTH, height: CARD_HEIGHT, channels: 4, background },
-      })
-        .composite([{ input: catPng, gravity: 'center' }])
-        .png()
-        .toBuffer();
-
-      return reply
-        .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
-        .header('Content-Type', 'image/png')
-        .header('Content-Disposition', `inline; filename="cat21-${catNumber}-social.png"`)
-        .send(card);
-    } catch {
-      reply.header('Cache-Control', 'no-store');
-      throw new InternalServerErrorException(`Failed to render social card for cat #${catNumber}`);
-    }
+        return await sharp({
+          create: { width: CARD_WIDTH, height: CARD_HEIGHT, channels: 4, background },
+        })
+          .composite([{ input: catPng, gravity: 'center' }])
+          .png()
+          .toBuffer();
+      } catch {
+        throw new InternalServerErrorException(`Failed to render social card for cat #${catNumber}`);
+      }
+    }));
+    return reply
+      .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+      .header('Content-Type', 'image/png')
+      .header('Content-Disposition', `inline; filename="cat21-${catNumber}-social.png"`)
+      .send(card);
   }
 
   @Get('cats/:itemsPerPage/:currentPage')
