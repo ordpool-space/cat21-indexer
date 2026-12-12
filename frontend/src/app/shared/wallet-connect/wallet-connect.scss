@@ -26,15 +26,14 @@
   &:focus-visible { outline: 2px solid black; outline-offset: 2px; }
 }
 
-// Connected: the same ink frame as Connect, the wallet's logo and name
+// Connected: the same white frame as Connect, the wallet's logo and name
 // (FAMILY_UX, one header button on all three sites).
 .wallet-button-connected {
   background: transparent;
-  border-color: var(--c21-ink);
-  color: var(--c21-ink);
+  border-color: #fff;
+  color: #fff;
 
-  &:hover { background: rgba(0, 0, 0, 0.08); }
-  &:focus-visible { outline-color: var(--c21-ink); }
+  &:focus-visible { outline-color: #fff; }
 }
 
 // The wallet's logo: real artwork from the SDK, not pixel type, the size of
@@ -47,23 +46,21 @@
 }
 
 // Disconnected connect button: a frame button in the site's skin, the same
-// on every width (the sister sites draw it the same way). Ink frame and ink
-// label on the orange ground, no fill: ink on #FF9900 is 6.89:1, white on it
-// is 2.14:1, so the label and the wallet glyph (a non-text element owing 3:1)
-// both read.
+// on every width (the sister sites draw it the same way). White frame and
+// white label on the orange ground, no fill: a control label is white on
+// Bitcoin orange (HQ FAMILY_UX, "White on Bitcoin orange is the brand").
 .wallet-button-connect {
   background: transparent;
-  border-color: var(--c21-ink);
-  color: var(--c21-ink);
+  border-color: #fff;
+  color: #fff;
 
-  &:hover { background: rgba(0, 0, 0, 0.08); }
-  &:focus-visible { outline-color: var(--c21-ink); }
+  &:focus-visible { outline-color: #fff; }
 }
 
 // The pixelated wallet glyph. cat21.space draws its own (the family shares the
 // connect WORDS via the SDK, never the icon); crispEdges keeps the pixel look.
-// Inherits the button's dark ink via currentColor, so it clears 3:1 on the
-// white fill without a hardcoded colour that could drift from the label.
+// Inherits the button's label colour via currentColor, so the glyph never
+// drifts from the label.
 .wallet-icon {
   flex: 0 0 auto;
   width: 16px;

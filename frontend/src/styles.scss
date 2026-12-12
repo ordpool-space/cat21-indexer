@@ -82,16 +82,15 @@ strong {
   font-weight: 700;
 }
 
-// Pixel headings take their surface's colour, like body copy and links below:
-// dark ink #282828 on the orange body (6.89:1), white inside the dark popups.
-// White on #FF9900 is 2.14:1 and fails even the 3.0 large-text bar at any size,
-// so a heading is NOT exempt from contrast for being brand type, the pixel
-// font + weight + size carry "brand type", never lightness (the one axis this
-// orange ground doesn't have).
+// Pixel headings are white on the orange ground, as the Bitcoin logo is white
+// on orange (HQ FAMILY_UX, "White on Bitcoin orange is the brand, for controls
+// and headings"). White on #FF9900 measures 2.14:1, accepted for headings and
+// control labels only; running text and exact values stay dark ink. A heading
+// on a white surface takes the surface's ink (.c21-success below).
 h1, h2, h3, h4 {
   font-family: "Public Pixel", sans-serif;
   font-weight: 700;
-  color: inherit;
+  color: #fff;
 }
 h1 { font-size: var(--fs-2xl); }
 
@@ -101,6 +100,7 @@ h1 { font-size: var(--fs-2xl); }
 h1.c21-text-heading {
   font: inherit;
   font-weight: 700;
+  color: inherit;
   margin: 0;
 }
 h2 { font-size: var(--fs-xl); }
@@ -161,6 +161,7 @@ a.btn {
 .page-item.disabled .page-link {
   opacity: 0.4;
   background: transparent;
+  color: white;
 }
 
 // ngbTooltip body content. Bootstrap's default centers it, which
@@ -495,20 +496,24 @@ a.btn {
 }
 
 // A secondary button beside a field (the cat number's "Look up"): no fill,
-// a solid ink frame, the field's padding and size, so it is exactly as tall
-// as the field. Disabled keeps the solid frame and quiets the label; the
-// dashed outline belongs to the primary button alone.
+// a solid white frame and a white label on the orange ground (a control
+// label, so white per HQ FAMILY_UX), the field's padding and size, so it is
+// exactly as tall as the field. Disabled keeps the solid frame and quiets the
+// label; the dashed outline belongs to the primary button alone.
 .c21-btn.c21-btn-secondary {
   width: auto;
   padding: 0.5rem 0.9rem;
   background: transparent;
+  color: #fff;
+  border-color: #fff;
   font-weight: 400;
 
-  &:hover:not(:disabled) { background: rgba(0, 0, 0, 0.08); }
+  &:hover:not(:disabled) { background: rgba(0, 0, 0, 0.15); }
+  &:focus-visible { outline-color: #fff; }
 
   &:disabled {
     border-style: solid;
-    color: var(--c21-muted);
+    color: rgba(255, 255, 255, 0.6);
   }
 }
 
@@ -589,7 +594,7 @@ a.btn {
   display: grid;
   gap: var(--c21-gap-sm);
 
-  h2 { margin: 0; font-size: var(--c21-fs-body); }
+  h2 { margin: 0; font-size: var(--c21-fs-body); color: inherit; }
   p { margin: 0; }
 }
 

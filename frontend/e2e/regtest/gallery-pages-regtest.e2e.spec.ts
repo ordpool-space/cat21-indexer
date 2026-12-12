@@ -6,8 +6,9 @@
  *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
  * Proves: the address, block and sat pages list the cats cat21-ord indexed there, say so when there
- *         are none, and link to each other and to the cat detail page; browser errors on our pages
- *         fail each test
+ *         are none, and link to each other and to the cat detail page; headings and control labels are
+ *         white on the Bitcoin orange ground while running text and exact values stay dark ink (HQ
+ *         FAMILY_UX "White on Bitcoin orange is the brand"); browser errors on our pages fail each test
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
@@ -67,6 +68,25 @@ async function shot(p: Page, name: string): Promise<void> {
     fullPage: true,
   });
 }
+
+/**
+ * An element's text colour and the colour of the first ancestor (itself
+ * included) that paints a background: the pair the eye sees.
+ */
+async function textOnGround(p: Page, selector: string): Promise<{ text: string; ground: string }> {
+  return p.locator(selector).first().evaluate((el) => {
+    let ground = 'none';
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const bg = getComputedStyle(e).backgroundColor;
+      if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') { ground = bg; break; }
+    }
+    return { text: getComputedStyle(el).color, ground };
+  });
+}
+
+const BITCOIN_ORANGE = 'rgb(255, 153, 0)';
+const WHITE = 'rgb(255, 255, 255)';
+const INK = 'rgb(40, 40, 40)';
 
 /** cat21-ord's JSON answer for a path. */
 async function ordJson<T>(pathname: string): Promise<T> {
@@ -234,6 +254,29 @@ test.describe('Cross-links from the cat detail page', () => {
     await page.locator('a[href^="/sat/"]').first().click();
     await expect(page).toHaveURL(new RegExp(`/sat/${sat}$`));
     await expect(page.getByTestId('sat-heading')).toHaveText(`Sat ${sat.toLocaleString('en-US')}`);
+    await page.close();
+  });
+});
+
+test.describe('White on Bitcoin orange (HQ FAMILY_UX)', () => {
+  test('headings and control labels are white on orange, running text and exact values dark ink', async () => {
+    const { owner } = galleryCat;
+    const page = await context.newPage();
+    await page.goto(`${FRONTEND_URL}/address/${owner}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('address-cat-count')).toHaveText('Cats (1)');
+
+    const white = {
+      'page heading (h1)': '[data-testid="address-heading"]',
+      'section heading (h2)': '[data-testid="address-cat-count"]',
+      'header Connect button': '[data-testid="wallet-connect-btn"]',
+      'family footer heading': '[data-testid="family-footer"] h2',
+    };
+    for (const [name, selector] of Object.entries(white)) {
+      expect(await textOnGround(page, selector), name).toEqual({ text: WHITE, ground: BITCOIN_ORANGE });
+    }
+    // The exception covers labels and headings only: the address is a value
+    // a person reads exactly, so it stays dark ink on the same ground.
+    expect(await textOnGround(page, '[data-testid="address-value"]'), 'the address').toEqual({ text: INK, ground: BITCOIN_ORANGE });
     await page.close();
   });
 });
