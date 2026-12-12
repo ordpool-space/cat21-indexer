@@ -100,16 +100,15 @@ Components: `start/` (homepage + gallery), `details/` (single cat), `cat21-viewe
 - Category-band sourcing, rarity citations to `CAT21-RARITY-SCORE.md`, and sync-loop fire-and-forget rationale are not reconstructable from code.
 Ref: workspace HQ "Keep JSDoc and "why" comments in every cleanup pass".
 
-## RULE: cat21.space is a custom orange theme with dark body text
+## RULE: cat21.space is Bitcoin orange: white headings and controls, dark running text
 
-Palette: Bitcoin orange `#FF9900` (`$bitcoin`/`$body-bg`, page background), ink `#282828` (`$body-color`, body text AND headings on orange; also the dark popup surface), white `#fff` (header nav+logo, pixel-button chrome, all text inside dark popups), danger `#dc3545`/`#f8d7da`.
+Palette: `#FF9900` page ground, ink `#282828` (running text, exact values, status labels; also the dark popup surface), white `#fff`, danger `#dc3545`/`#f8d7da`.
 
-- ALL text on the orange ground is dark ink, headings included (`h1`-`h4` take `color: inherit`), because white on `#FF9900` is 2.14:1 (fails WCAG AA at any size, below the 3.0 large-text bar) and `#282828` on it is 6.89:1. Do NOT restore white headings on orange.
-- Mechanism: `$body-color: #282828` (`_adjust-bootstrap.scss`); `h1,h2,h3,h4 { color: inherit }` (`styles.scss`); surface-aware `color: inherit` on anything rendered on BOTH orange and a dark popup (`strong`, `a`, `.tool-card`, `pending-cats`). Never hardcode `color: white` on a shared/body element.
-- White stays white: pixel headings, header nav+logo, pixel-button chrome (`.category-tab`, `.page-link`, `.pixel-select`, `.wallet-button`, `.trait`, fee tiles), everything inside dark popups. Dark popups (connect modal, connected-wallet popover) set `#282828` via `--bs-modal-*`/`--bs-popover-*`, not `$body-color`.
-- Active/selected: white fill, orange text for nav/tabs/buttons, but dark `#282828` where a value must be read precisely (selected fee tier), since orange-on-white is also 2.14:1.
-Known residual (by choice, not a bug): inactive fee-tier rates + manual input are white control-chrome; only the selected tier is dark-on-white.
-<!-- long-rule: load-bearing colour decision table + don't-revert list -->
+- Headings (`h1`-`h4`, footer heading) and control labels on orange are white (HQ FAMILY_UX "White on Bitcoin orange is the brand"), 2.14:1 accepted. `h1.c21-text-heading` is body type and takes the ink.
+- Running text, exact values (addresses, amounts, fees, txids) and status labels stay ink, at least 4.5:1. The primary money button (`.c21-btn`) names an amount, so its label stays ink.
+- A selected control is marked by fill or border, never by dark text: filled white with orange text (nav item, category tab, pager, trait); unselected is white text on a white border. Hover never darkens a label.
+- A heading on a white surface (`.c21-success`) takes the surface's ink. Dark popups set `#282828` via `--bs-modal-*`/`--bs-popover-*`.
+- Pinned by `gallery-pages-regtest.e2e.spec.ts` ("White on Bitcoin orange").
 
 ## RULE: Don't use Bootstrap semantic surface vars for normal-site panels
 
