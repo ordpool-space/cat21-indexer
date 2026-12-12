@@ -3,8 +3,9 @@
  * Real:   environment.prod.ts and environment.ts as the build ships them
  * Faked:  nothing
  * Proves: every base URL cat21.space calls or links to sits on our own
- *         infrastructure (HQ CLAUDE.md, "No mainnet dependency on
- *         mempool.space" and "No closed-source backend behind our products").
+ *         infrastructure (HQ CLAUDE.md, the rules against a mainnet
+ *         dependency on the competitor's explorer and against a closed-source
+ *         backend behind our products).
  *         The family host guard (scripts/check-mempool-space.sh) sees only a
  *         host written out literally; this pins the base URLs themselves, so a
  *         URL assembled from parts or a third-party host fails here too.
