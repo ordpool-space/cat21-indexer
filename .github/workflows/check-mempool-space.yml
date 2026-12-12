@@ -1,0 +1,23 @@
+name: Check mempool host
+
+# Fails the build when a tracked file names the competitor's explorer host
+# outside scripts/mempool-space-allowlist.txt (workspace HQ rules on that host
+# and on mainnet dependencies). The script is the family's canonical copy,
+# carried verbatim. This file never spells the host out, so it does not match
+# itself.
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [ main, stage_prod ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Self-test the guard
+        run: scripts/check-mempool-space.sh --self-test
+      - name: Run the guard
+        run: scripts/check-mempool-space.sh

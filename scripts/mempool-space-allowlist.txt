@@ -1,0 +1,2 @@
+# cat21-indexer: every tracked line naming the host, with its reason.
+# Format and rules: scripts/check-mempool-space.sh. Empty: no line here names it.
