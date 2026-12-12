@@ -8,7 +8,8 @@
  * Proves: the address, block and sat pages list the cats cat21-ord indexed there, say so when there
  *         are none, and link to each other and to the cat detail page; headings and control labels are
  *         white on the Bitcoin orange ground while running text and exact values stay dark ink (HQ
- *         FAMILY_UX "White on Bitcoin orange is the brand"); browser errors on our pages fail each test
+ *         FAMILY_UX "White on Bitcoin orange is the brand"), a selected control (current nav item, selected trait) is
+ *         filled white with orange text and the burger is white; browser errors on our pages fail each test
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
@@ -24,6 +25,7 @@ import {
   installLeatherOfflineRoutes,
   installCat21WalletOrdRoutes,
   closeCat21WalletPage,
+  clickUntilEffect,
   SeededListedCat,
   regtestServiceUrls,
   regtestWallet,
@@ -277,6 +279,32 @@ test.describe('White on Bitcoin orange (HQ FAMILY_UX)', () => {
     // The exception covers labels and headings only: the address is a value
     // a person reads exactly, so it stays dark ink on the same ground.
     expect(await textOnGround(page, '[data-testid="address-value"]'), 'the address').toEqual({ text: INK, ground: BITCOIN_ORANGE });
+    await page.close();
+  });
+
+  test('a selected control is filled white with orange text, the burger is white', async () => {
+    const page = await context.newPage();
+    await page.goto(`${FRONTEND_URL}/address/${galleryCat.owner}`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('nav-search').click();
+    // The trait rows re-render when the facet counts arrive, and a click on the
+    // row being replaced is lost; retry while nothing is selected yet.
+    const pressed = page.locator('[data-testid="trait-option"][aria-pressed="true"]');
+    await clickUntilEffect(page.getByTestId('trait-option').first(), pressed.first(), {
+      label: 'first trait option',
+      stillPreClick: async () => (await pressed.count()) === 0,
+    });
+
+    // Selected is marked by the white fill, never by dark text (HQ FAMILY_UX).
+    expect(await textOnGround(page, '[data-testid="nav-search"]'), 'current nav item').toEqual({ text: BITCOIN_ORANGE, ground: WHITE });
+    expect(await textOnGround(page, '[data-testid="trait-option"][aria-pressed="true"]'), 'selected trait').toEqual({ text: BITCOIN_ORANGE, ground: WHITE });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const toggle = page.getByTestId('nav-toggle');
+    await expect(toggle).toBeVisible();
+    expect(await textOnGround(page, '[data-testid="nav-toggle"]'), 'burger, closed').toEqual({ text: WHITE, ground: BITCOIN_ORANGE });
+    await toggle.click();
+    await expect(toggle).toHaveClass(/is-open/);
+    expect((await textOnGround(page, '[data-testid="nav-toggle"]')).text, 'burger, open').toBe(WHITE);
     await page.close();
   });
 });

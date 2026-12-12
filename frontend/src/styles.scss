@@ -441,8 +441,12 @@ a.btn {
     font-size: var(--c21-fs-body);
   }
 
+  // A disabled select has no fill, so its label sits on the orange ground: a
+  // control label, white with a white dashed frame (HQ FAMILY_UX).
   select:disabled {
     background: transparent;
+    color: #fff;
+    border-color: #fff;
     border-style: dashed;
     opacity: 1;
   }

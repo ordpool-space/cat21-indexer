@@ -95,13 +95,14 @@
   }
 }
 
-// The current page is "locked in": a filled dark-ink box, not a thin
-// underline (a hairline fights the pixel CI). White text on the dark fill
-// reads as the pressed / active tab.
+// The current page is "locked in": a filled box, not a thin underline (a
+// hairline fights the pixel CI). White fill with orange text, the selected
+// state of every control on cat21.space (HQ FAMILY_UX: on an orange page an
+// orange fill is invisible, so selected is filled white).
 .nav-link-active,
 .nav-link-active:hover {
-  background: #282828;
-  color: #fff;
+  background: #fff;
+  color: #FF9900;
   text-decoration: none;
 }
 
@@ -120,11 +121,14 @@
   background: transparent;
   border: 2px solid white;
   border-radius: 0;
+  // The bars paint white themselves; the button's own colour is white too, so
+  // its accessible label and anything currentColor reads white on orange.
+  color: #fff;
   cursor: pointer;
   image-rendering: pixelated;
 
   &:hover { background: rgba(0, 0, 0, 0.15); }
-  &:focus-visible { outline: 2px solid black; outline-offset: 2px; }
+  &:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 }
 
 .nav-toggle-bar {

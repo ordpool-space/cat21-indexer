@@ -21,9 +21,8 @@
 }
 
 // Each option is a real button styled to match the rest of the pixelated
-// UI. Inactive: white outline on the orange background. Active: black
-// fill, orange text, mirroring the inverted-pill feel of the rest of
-// the site.
+// UI. Inactive: white outline on the orange background. Active: white
+// fill, orange text, like the selected category tab and pager.
 .trait {
   flex: 0 0 auto;
   padding: 0.25rem 0.7rem;
@@ -40,10 +39,12 @@
     background: rgba(0, 0, 0, 0.15);
   }
 
+  // Selected: white fill, orange text, the selected state of every control on
+  // cat21.space (HQ FAMILY_UX).
   &.trait-on {
-    background: #000;
+    background: #fff;
     color: #FF9900;
-    border-color: #000;
+    border-color: #fff;
     font-weight: bold;
   }
 
