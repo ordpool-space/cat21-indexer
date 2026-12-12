@@ -286,11 +286,22 @@ test.describe('White on Bitcoin orange (HQ FAMILY_UX)', () => {
     const page = await context.newPage();
     await page.goto(`${FRONTEND_URL}/address/${galleryCat.owner}`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('nav-search').click();
+
+    // Open the gallery cat's own category, so its trait rows have chips on
+    // this lane's small chain (the default tab can be empty here, leaving only
+    // the rarity row, whose "all" clears a filter and is never selected).
+    const catRes = await fetch(`${BACKEND_URL}/api/cat/${galleryCat.cat.catNumber}`);
+    expect(catRes.status, 'the gallery cat from the backend').toBe(200);
+    const { category } = (await catRes.json()) as { category: string };
+    const tab = page.getByRole('navigation', { name: 'Cat category' }).getByRole('button', { name: category, exact: true });
+    await clickUntilEffect(tab, page.locator('.category-tab[aria-pressed="true"]', { hasText: category }), { label: `category tab ${category}` });
+
     // The trait rows re-render when the facet counts arrive, and a click on the
     // row being replaced is lost; retry while nothing is selected yet.
+    const colors = page.getByRole('group', { name: 'COLOR', exact: true }).getByTestId('trait-option');
     const pressed = page.locator('[data-testid="trait-option"][aria-pressed="true"]');
-    await clickUntilEffect(page.getByTestId('trait-option').first(), pressed.first(), {
-      label: 'first trait option',
+    await clickUntilEffect(colors.first(), pressed.first(), {
+      label: 'first colour option',
       stillPreClick: async () => (await pressed.count()) === 0,
     });
 
