@@ -30,6 +30,16 @@ export class FamilyFooter {
   ];
   readonly members = ORDPOOL_FAMILY;
 
+  /**
+   * The risk line under the family grid, on every page. CAT-21 is a meme and
+   * says so (HQ CLAUDE.md, Mission: playful, never vague about the risk), so
+   * the line jokes about the nLockTime belief and states total loss plainly.
+   * It sits after the grid, not in the lede, so the footer still greets first.
+   * The about page carries the long form ("Degen warning").
+   */
+  readonly riskLine =
+    'CAT-21 is a meme. If you believe a cat appears whenever nLockTime is 21, you are crazy enough to trade one. You can lose everything at any time, and that is part of the game.';
+
   /** This site's key in the family, so its own row renders as "you're here". */
   readonly currentKey = 'cat21' as const;
 }

@@ -5,11 +5,11 @@
 // structure/hierarchy/rhythm, NOT hex: ordpool's ground is black and leans on
 // light text; cat21.space's ground is #FF9900 orange, which has no light side.
 //
-// COLOUR RULE (binding, measured): on #FF9900 white is 2.14:1 and muted grey is
-// 2.19:1, both unreadable; only dark ink #282828 works (6.89:1). Every text
-// element is #282828, pinned EXPLICITLY (never `inherit`), because the card is a
-// link now and an inherited link colour on this ground would be orange-on-orange
-// (~1:1) and the claim line would silently vanish.
+// COLOUR RULE (binding, measured): the pixel heading is white on #FF9900 (HQ
+// FAMILY_UX, 2.14:1, accepted for headings only). Every text element below it is
+// dark ink #282828 (6.89:1), pinned EXPLICITLY (never `inherit`), because the
+// card is a link and an inherited link colour on this ground would be
+// orange-on-orange (~1:1) and the claim line would silently vanish.
 .family-footer {
   margin-top: 3.5rem;
   padding: 2.25rem 0 2.75rem;
@@ -175,6 +175,18 @@
   color: #282828;
   font-size: var(--fs-xs);
   line-height: 1.45;
+}
+
+// The risk line closes the footer: running text, so dark ink, a step below the
+// lede, centred under the grid at the lede's reading width.
+.family-risk {
+  color: #282828;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  max-width: 60ch;
+  margin: 1.5rem auto 0;
+  text-align: center;
+  text-wrap: balance;
 }
 
 // Narrow: 4 -> 2 (tablet) -> 1 (phone). Cards get wider as columns drop, so the
