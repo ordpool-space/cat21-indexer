@@ -143,7 +143,7 @@ async function mount(opts: { ports?: FakePorts; ordApi?: OrdApiServiceStub; bids
       { provide: CatUtxoLookupService, useValue: lookup },
       { provide: OrdApiService, useValue: ordApi },
       { provide: Cat21BidsService, useValue: bidsService },
-      { provide: cat21Config, useValue: { ordApiUrl: 't', cat21OrdApiUrl: 't', slipstreamApiUrl: 't' } },
+      { provide: cat21Config, useValue: { ordApiUrl: 't', cat21OrdApiUrl: 't' } },
       { provide: bitcoinNetwork, useValue: Network.Mainnet },
     ],
   })

@@ -45,7 +45,7 @@ describe('AcceptOffer: a failed holdings lookup is not an empty wallet', () => {
         { provide: Cat21AcceptOfferOrchestrator, useValue: orchestrator },
         { provide: WalletService, useValue: wallets },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
-        { provide: cat21Config, useValue: { ordApiUrl: 'http://test-ord/', cat21OrdApiUrl: 'http://test-cat21-ord/', slipstreamApiUrl: 'http://test-slipstream/', mempoolApiUrl: 'http://test-mempool' } },
+        { provide: cat21Config, useValue: { ordApiUrl: 'http://test-ord/', cat21OrdApiUrl: 'http://test-cat21-ord/', mempoolApiUrl: 'http://test-mempool' } },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(AcceptOffer);

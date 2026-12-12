@@ -134,7 +134,6 @@ async function setup(queryParams: Record<string, string> = {}, catUtxo?: (outpoi
         useValue: {
           ordApiUrl: 'http://test-ord/',
           cat21OrdApiUrl: 'http://test-cat21-ord/',
-          slipstreamApiUrl: 'http://test-slipstream/',
         },
       },
     ],

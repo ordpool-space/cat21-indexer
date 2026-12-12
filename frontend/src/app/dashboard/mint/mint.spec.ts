@@ -304,7 +304,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
 
       expect(component.state()).toBe('error');
       // The page shows the SDK's sentence; the raw text stays in errorMessage.
-      expect(component.mintError()).toBe('Something went wrong and the transaction was not sent. Try again, and report it if it keeps happening.');
+      expect(component.mintError()).toBe('Something went wrong. Check your wallet activity before you try again.');
       expect(component.errorMessage()).toBe('sign refused');
       expect(component.utxoError()).toBeNull();
     });
@@ -707,7 +707,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       provider!.rejectWith(new Error('boom'));
       await component.mint();
       await settle();
-      expect(component.mintError()).toBe('Something went wrong and the transaction was not sent. Try again, and report it if it keeps happening.');
+      expect(component.mintError()).toBe('Something went wrong. Check your wallet activity before you try again.');
 
       component.mintAnother();
       await settle();
