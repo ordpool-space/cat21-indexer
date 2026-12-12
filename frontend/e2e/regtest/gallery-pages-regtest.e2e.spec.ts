@@ -9,7 +9,8 @@
  *         are none, and link to each other and to the cat detail page; headings and control labels are
  *         white on the Bitcoin orange ground while running text and exact values stay dark ink (HQ
  *         FAMILY_UX "White on Bitcoin orange is the brand"), a selected control (current nav item, selected trait) is
- *         filled white with orange text and the burger is white; browser errors on our pages fail each test
+ *         filled white with orange text and the burger is white; without a wallet the cat page offers the Connect
+ *         button instead of disabled actions, and a disabled control shows the one disabled look; browser errors on our pages fail each test
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
@@ -316,6 +317,34 @@ test.describe('White on Bitcoin orange (HQ FAMILY_UX)', () => {
     await toggle.click();
     await expect(toggle).toHaveClass(/is-open/);
     expect((await textOnGround(page, '[data-testid="nav-toggle"]')).text, 'burger, open').toBe(WHITE);
+    await page.close();
+  });
+});
+
+test.describe('Disabled controls (one look, never for a missing wallet)', () => {
+  test('without a wallet the cat page offers Connect, not dead Sell, Buy and Send', async () => {
+    const page = await context.newPage();
+    await page.goto(`${FRONTEND_URL}/cat/${galleryCat.cat.catNumber}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('cat-actions-connect')).toHaveText('Connect a wallet to buy, sell or send this cat.');
+    await expect(page.getByTestId('wallet-connect-form-btn')).toBeEnabled();
+    for (const id of ['cat-action-sell', 'cat-action-buy', 'cat-action-send', 'cat-active-listing-buy']) {
+      await expect(page.getByTestId(id), id).toHaveCount(0);
+    }
+    await page.close();
+  });
+
+  test('a disabled control is a dashed frame with the label at reduced strength', async () => {
+    const page = await context.newPage();
+    // The dashboard link shows only with a wallet; the trade page is the entry.
+    await page.goto(`${FRONTEND_URL}/dashboard/trade`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('trade-make-link').click();
+    const lookup = page.getByTestId('make-offer-lookup-cta');
+    await expect(lookup, 'Look up with an empty cat number').toBeDisabled();
+    const look = await lookup.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { text: cs.color, border: `${cs.borderTopStyle} ${cs.borderTopColor}`, cursor: cs.cursor };
+    });
+    expect(look).toEqual({ text: 'rgba(255, 255, 255, 0.6)', border: 'dashed rgba(255, 255, 255, 0.6)', cursor: 'not-allowed' });
     await page.close();
   });
 });

@@ -31,6 +31,7 @@ import { OrdApiService } from '../shared/ord-api.service';
 import { PriceService } from '../shared/price.service';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
 import { ShortenString } from '../shared/shorten-string';
+import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
 
 /**
  * Per-cat action button state.
@@ -89,7 +90,7 @@ async function checkCatCoin(target: { txid: string; vout: number }, scanner: Utx
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString],
+  imports: [DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString, WalletConnect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',

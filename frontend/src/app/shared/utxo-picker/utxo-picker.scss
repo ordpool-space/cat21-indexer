@@ -26,8 +26,11 @@
 
   // A coin that cannot pay at this rate stays in the list, dimmed and not
   // selectable, with its reason on the card.
+  // The shared DISABLED look on a white card: dashed ink frame, reduced
+  // strength (tokens in styles.scss :root).
   &.utxo-row-unavailable {
-    opacity: 0.55;
+    opacity: var(--c21-disabled-opacity);
+    border: 2px dashed var(--c21-ink);
   }
 }
 

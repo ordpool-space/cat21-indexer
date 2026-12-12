@@ -42,6 +42,18 @@
   --c21-attention-ink: #8a4b00; // assets named on a coin card
   --c21-fee-segment: #ffb547;   // an unpicked recommended-rate segment
   --c21-danger: #8a1c1c;        // a failed or blocked action, never decoration
+
+  // DISABLED: one look for every control that cannot be used right now, on
+  // every screen. A dashed frame, the label at reduced strength and a
+  // not-allowed cursor; the reason stands in a line next to it (.c21-reason).
+  // On the orange ground the label and frame are white, on a white card ink.
+  // A label that names an amount (the primary .c21-btn) keeps full-strength
+  // ink, because an exact value stays readable at 4.5:1.
+  // A missing wallet is never a reason: its place takes the Connect button.
+  // Work in progress ("Minting…") is not disabled-looking either: the label
+  // says what is happening.
+  --c21-disabled-on-orange: rgba(255, 255, 255, 0.6);
+  --c21-disabled-opacity: 0.55;
 }
 
 // Phones + small tablets: step the two largest sizes down so page titles and
@@ -127,6 +139,17 @@ a.btn {
   text-decoration: none;
 }
 
+// A Bootstrap button on the orange ground ("Lucky cat") takes the shared
+// DISABLED look too (tokens in :root), not Bootstrap's faded fill.
+.btn.btn-primary:disabled {
+  background: transparent;
+  color: var(--c21-disabled-on-orange);
+  border: 2px dashed var(--c21-disabled-on-orange);
+  opacity: 1;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
 // ngb-pagination, pixel-style buttons matching .category-tab. Tight
 // padding + small font-size so the bar fits on narrow phones (320px+)
 // even with « < > » + ellipses + a few page numbers.
@@ -158,10 +181,18 @@ a.btn {
   border-color: white;
   font-weight: bold;
 }
+// The shared DISABLED look on orange (tokens in :root) for the arrows
+// (« < > », the ones with an aria-label). The "…" gap is also a disabled
+// page-item but no control: no frame, the reduced label only.
 .page-item.disabled .page-link {
-  opacity: 0.4;
   background: transparent;
-  color: white;
+  border-color: transparent;
+  color: var(--c21-disabled-on-orange);
+  cursor: default;
+}
+.page-item.disabled .page-link[aria-label] {
+  border: 2px dashed var(--c21-disabled-on-orange);
+  cursor: not-allowed;
 }
 
 // ngbTooltip body content. Bootstrap's default centers it, which
@@ -445,9 +476,9 @@ a.btn {
   // control label, white with a white dashed frame (HQ FAMILY_UX).
   select:disabled {
     background: transparent;
-    color: #fff;
-    border-color: #fff;
-    border-style: dashed;
+    color: var(--c21-disabled-on-orange);
+    border: 2px dashed var(--c21-disabled-on-orange);
+    cursor: not-allowed;
     opacity: 1;
   }
 }
@@ -492,9 +523,15 @@ a.btn {
     padding: 0.75rem 0.5rem;
   }
 
+  // Disabled: the shared DISABLED shape (dashed frame, not-allowed cursor),
+  // but the label stays ink at full strength: this button names an amount
+  // ("Mint for 943 sat"), and an exact value stays readable at 4.5:1 or more
+  // on any ground (HQ FAMILY_UX); faded white on orange is 2.14:1. The UX
+  // capture lane measures it.
   &:disabled {
     background: transparent;
-    border-style: dashed;
+    color: var(--c21-ink);
+    border: 2px dashed var(--c21-ink);
     cursor: not-allowed;
   }
 }
@@ -516,8 +553,9 @@ a.btn {
   &:focus-visible { outline-color: #fff; }
 
   &:disabled {
-    border-style: solid;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--c21-disabled-on-orange);
+    border: 2px dashed var(--c21-disabled-on-orange);
+    cursor: not-allowed;
   }
 }
 
@@ -538,6 +576,14 @@ a.btn {
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
+
+  // A text action has no frame; disabled it keeps the dashed underline and
+  // drops to the disabled strength.
+  &:disabled {
+    opacity: var(--c21-disabled-opacity);
+    text-decoration-style: dashed;
+    cursor: not-allowed;
+  }
 }
 
 // One line: the reason a button is disabled, or what to do next.

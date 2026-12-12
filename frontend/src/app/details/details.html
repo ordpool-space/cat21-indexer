@@ -67,12 +67,11 @@
            re-checks and drops any listing whose cat has moved. If a
            listing is present here, it's currently valid.
 
-           The Buy button downgrades to disabled when the underlying
-           `buyButtonState()` says the click would misfire, owner
-           can't buy their own cat, no wallet connected, stale intent
-           lock, or an unspendable output. Reasons match the action-
-           row buttons below so the two Buy affordances never
-           disagree. -->
+           The Buy button follows `buyButtonState()` like the action
+           row below, so the two Buy affordances never disagree: shown
+           for a buyer, absent without a wallet (the Connect button
+           below takes its place) and for the owner, disabled only for
+           a real block (owner lookup down, stale link). -->
       <div class="cat-listing" role="status" data-testid="cat-active-listing-badge">
         <strong data-testid="cat-active-listing-price">Listed for {{ listedPrice() }}</strong>
         on the CAT-21 orderbook.
@@ -90,26 +89,6 @@
               data-testid="cat-active-listing-buy">
               Buy
             </a>
-          }
-          @case ('connect') {
-            <button
-              type="button"
-              class="c21-btn cat-listing-buy"
-              data-testid="cat-active-listing-buy"
-              disabled
-              title="Connect a wallet to buy this cat.">
-              Buy
-            </button>
-          }
-          @case ('owns-it') {
-            <button
-              type="button"
-              class="c21-btn cat-listing-buy"
-              data-testid="cat-active-listing-buy"
-              disabled
-              title="You already own this cat.">
-              Buy
-            </button>
           }
           @case ('unknown') {
             <button
@@ -207,150 +186,53 @@
         This link is out of date: the cat has moved since the seller made it. Ask them for a new one.
       </p>
     }
-    <!-- Action row: Sell / Buy / Send. Buttons always visible so users
-         discover the features exist; disabled state carries the reason. -->
-    @if (buyButtonState() === 'connect') {
-      <!-- A disabled button has its reason in the line above it. -->
+    <!-- Action row. Without a wallet nothing here is disabled: the Connect
+         button takes the row's place, as on every form, and the line above it
+         names what a wallet unlocks. With a wallet only the actions that apply
+         show: Sell and Send for the owner, Buy for anyone else. A real block
+         (owner lookup down, a stale link) keeps the button, disabled, with its
+         reason in a line above it (this lookup line, or the stale banner). -->
+    @if (!connectedWallet()) {
       <p class="c21-reason cat-detail-line" data-testid="cat-actions-connect">Connect a wallet to buy, sell or send this cat.</p>
+      <div class="cat-actions">
+        <app-wallet-connect variant="form" data-testid="cat-actions-connect-cta" />
+      </div>
+    } @else {
+      @if (sellButtonState() === 'unknown') {
+        <p class="c21-reason cat-detail-line" data-testid="cat-actions-unknown">Owner lookup unavailable. Refresh in a moment.</p>
+      }
+      <div class="cat-actions" role="group" aria-label="Cat actions">
+        @switch (sellButtonState()) {
+          @case ('enabled') {
+            <button type="button" class="c21-btn" data-testid="cat-action-sell" (click)="openSellModal()">Sell</button>
+          }
+          @case ('unknown') {
+            <button type="button" class="c21-btn" data-testid="cat-action-sell" disabled>Sell</button>
+          }
+        }
+
+        @switch (buyButtonState()) {
+          @case ('enabled') {
+            <a class="c21-btn" data-testid="cat-action-buy" [routerLink]="['/dashboard/trade/make']" [queryParams]="buyQueryParams()">Buy</a>
+          }
+          @case ('unknown') {
+            <button type="button" class="c21-btn" data-testid="cat-action-buy" disabled>Buy</button>
+          }
+          @case ('stale') {
+            <button type="button" class="c21-btn" data-testid="cat-action-buy" disabled>Buy</button>
+          }
+        }
+
+        @switch (sendButtonState()) {
+          @case ('enabled') {
+            <a class="c21-btn" data-testid="cat-action-send" [routerLink]="['/dashboard/transfer']" [queryParams]="sendQueryParams()">Send</a>
+          }
+          @case ('unknown') {
+            <button type="button" class="c21-btn" data-testid="cat-action-send" disabled>Send</button>
+          }
+        }
+      </div>
     }
-    <div class="cat-actions" role="group" aria-label="Cat actions">
-
-      @switch (sellButtonState()) {
-        @case ('enabled') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-sell"
-            (click)="openSellModal()">
-            Sell
-          </button>
-        }
-        @case ('connect') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-sell"
-            disabled
-            title="Connect a wallet to sell your cats.">
-            Sell
-          </button>
-        }
-        @case ('not-owner') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-sell"
-            disabled
-            title="You don't own this cat.">
-            Sell
-          </button>
-        }
-        @case ('unknown') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-sell"
-            disabled
-            title="Owner lookup unavailable. Refresh in a moment.">
-            Sell
-          </button>
-        }
-      }
-
-      @switch (buyButtonState()) {
-        @case ('enabled') {
-          <a
-            class="c21-btn"
-            data-testid="cat-action-buy"
-            [routerLink]="['/dashboard/trade/make']"
-            [queryParams]="buyQueryParams()">
-            Buy
-          </a>
-        }
-        @case ('connect') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-buy"
-            disabled
-            title="Connect a wallet to buy this cat.">
-            Buy
-          </button>
-        }
-        @case ('owns-it') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-buy"
-            disabled
-            title="You already own this cat.">
-            Buy
-          </button>
-        }
-        @case ('unknown') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-buy"
-            disabled
-            title="Owner lookup unavailable. Refresh in a moment.">
-            Buy
-          </button>
-        }
-        @case ('stale') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-buy"
-            disabled
-            title="This offer link is stale: the cat has moved since the seller created it. Ask the seller for a fresh link.">
-            Buy
-          </button>
-        }
-      }
-
-      @switch (sendButtonState()) {
-        @case ('enabled') {
-          <a
-            class="c21-btn"
-            data-testid="cat-action-send"
-            [routerLink]="['/dashboard/transfer']"
-            [queryParams]="sendQueryParams()">
-            Send
-          </a>
-        }
-        @case ('connect') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-send"
-            disabled
-            title="Connect a wallet to send your cats.">
-            Send
-          </button>
-        }
-        @case ('not-owner') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-send"
-            disabled
-            title="You don't own this cat.">
-            Send
-          </button>
-        }
-        @case ('unknown') {
-          <button
-            type="button"
-            class="c21-btn"
-            data-testid="cat-action-send"
-            disabled
-            title="Owner lookup unavailable. Refresh in a moment.">
-            Send
-          </button>
-        }
-      }
-    </div>
   }
 
   <a routerLink="/" class="fw-bold d-inline-block mt-4 mb-4">« Back</a>

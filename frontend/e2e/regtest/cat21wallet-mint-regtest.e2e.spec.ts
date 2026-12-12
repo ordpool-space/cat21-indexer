@@ -727,19 +727,15 @@ test('/cat/N: three action buttons + Sell modal generates the shareable permalin
   await page.goto(`${FRONTEND_URL}/cat/${N}`, { waitUntil: 'domcontentloaded' });
   await shot(page, 'detail-01-loaded');
 
-  // The three buttons are always rendered; owner-side states are
-  // Sell:enabled, Buy:disabled ('owns-it'), Send:enabled.
-  const sellBtn = page.getByTestId('cat-action-sell');
-  const buyBtn = page.getByTestId('cat-action-buy');
-  const sendBtn = page.getByTestId('cat-action-send');
-  await expect(sellBtn).toBeVisible();
-  await expect(buyBtn).toBeVisible();
-  await expect(sendBtn).toBeVisible();
-
+  // With a wallet only the actions that apply show: the owner gets Sell and
+  // Send, both enabled, and no Buy (a cat cannot be bought from oneself).
+  const actions = page.getByRole('group', { name: 'Cat actions' });
+  const sellBtn = actions.getByTestId('cat-action-sell');
+  const sendBtn = actions.getByTestId('cat-action-send');
   await expect(sellBtn).toBeEnabled();
-  await expect(buyBtn).toBeDisabled();
   await expect(sendBtn).toBeEnabled();
-  await expect(buyBtn).toHaveAttribute('title', /already own this cat/i);
+  await expect(actions.getByRole('button')).toHaveText(['Sell']);
+  await expect(actions.getByRole('link')).toHaveText(['Send']);
 
   // Sell modal round-trip.
   await sellBtn.click();

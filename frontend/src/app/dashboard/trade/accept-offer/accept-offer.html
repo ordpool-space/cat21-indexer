@@ -28,15 +28,14 @@
       <label for="accept-offer-cat">Your cat</label>
       @if (!connectedWallet()) {
         <!-- The cats come from the wallet: until one is connected the field
-             shows the cat the buyer's link names, or an empty pick. -->
+             shows the cat the buyer's link names, or says where the cats come from. A
+             missing wallet never shows as a disabled control. -->
         @if (urlCatOutpoint(); as fromUrl) {
           <p class="c21-reason" data-testid="accept-offer-cat-from-url-unchecked">
             The cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>, from the buyer's link.
           </p>
         } @else {
-          <select id="accept-offer-cat" disabled data-testid="accept-offer-cat-picker-empty">
-            <option>Choose a cat</option>
-          </select>
+          <p class="c21-reason" data-testid="accept-offer-cat-picker-empty">Your cats show here once a wallet is connected.</p>
         }
       } @else if (urlCatHolding(); as held) {
         <!-- The buyer's link committed a cat outpoint AND it resolves to a cat

@@ -37,15 +37,14 @@
       <label for="transfer-cat">Cat</label>
       @if (!connectedWallet()) {
         <!-- The cats come from the wallet: until one is connected the field
-             shows the cat the link names, or an empty pick. -->
+             shows the cat the link names, or says where the cats come from. A
+             missing wallet never shows as a disabled control. -->
         @if (urlCatOutpoint(); as fromUrl) {
           <p class="c21-reason" data-testid="transfer-cat-from-url-unchecked">
             The cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
           </p>
         } @else {
-          <select id="transfer-cat" disabled data-testid="transfer-cat-picker-empty">
-            <option>Choose a cat</option>
-          </select>
+          <p class="c21-reason" data-testid="transfer-cat-picker-empty">Your cats show here once a wallet is connected.</p>
         }
       } @else if (holdingsResource.isLoading() || state() === 'loading-utxos') {
         <p class="c21-reason" aria-live="polite" data-testid="transfer-loading">Checking your cats and coins…</p>

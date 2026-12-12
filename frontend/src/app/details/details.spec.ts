@@ -21,6 +21,7 @@ import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.service';
 import { Cat21ListingService } from '../shared/cat21-listing.service';
 import { PriceService } from '../shared/price.service';
+import { cat21Config } from '../shared/sdk-tokens';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
 import { oneCatUtxo } from '../testing/orchestrator-ports.fixtures';
@@ -147,6 +148,9 @@ async function setup(opts: {
       { provide: UtxoContentScanner, useValue: scanner },
       // The BTC/USD rate is IO (GET <mempool>/api/v1/prices); no spec reaches the network.
       { provide: PriceService, useValue: { getBtcUsd: () => of(opts.btcUsd ?? null) } },
+      // The Connect button in the action row (no wallet) injects the SDK config;
+      // nothing here connects, so no URL is ever called.
+      { provide: cat21Config, useValue: { mempoolApiUrl: 'http://test-mempool', ordApiUrl: 't', cat21OrdApiUrl: 't' } },
     ],
   });
   if (!opts.realTemplate) TestBed.overrideComponent(Details, { set: { template: '', imports: [] } });
