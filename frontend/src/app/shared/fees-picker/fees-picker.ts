@@ -7,7 +7,9 @@ import {
   Cat21Service,
   FEE_TIER_LABELS,
   feeRateInputError,
+  feeTierMarkerPosition,
   formatFeeRateInput,
+  matchFeeTiers,
   parseFeeRateInput,
   RecommendedFees,
 } from 'ordpool-sdk';
@@ -91,7 +93,7 @@ export class FeesPicker {
    * `undefined` again if the fee stream errors (a fee-endpoint hiccup, or an
    * environment like regtest with no `/fees/precise`). The `catchError` is
    * load-bearing: a bare `toSignal` RE-THROWS the source error when the signal
-   * is read, and `fees()` is read in the template, in `activeTier`, and in an
+   * is read, and `fees()` is read in the template, in `selectedTiers`, and in an
    * effect, so without it one failed fee lookup throws during change detection
    * and blanks the ENTIRE embedding screen (mint / make-offer / transfer),
    * price and action included, not just the tier buttons. On error the picker
@@ -101,23 +103,28 @@ export class FeesPicker {
 
   readonly tiers = TIERS;
 
-  /** Which tier (if any) is currently picked, i.e. whose payloadKey-fee equals the active feeRate. */
-  readonly activeTier = computed<Tier | null>(() => {
-    const fees = this.fees();
-    const current = this.feeRate();
-    if (!fees || current === null) return null;
-    // Two segments can carry the same rate (an empty mempool gives No priority
-    // and Low the same value); the one the person clicked stays the active one.
-    const clicked = this.clickedTier();
-    if (clicked && fees[clicked.payloadKey] === current) return clicked.key;
-    for (const t of TIERS) {
-      if (fees[t.payloadKey] === current) return t.key;
-    }
-    return null;
-  });
+  /**
+   * The segments the field's text selects (as cubes does, the family's
+   * reference): every tier whose rate, as the segment shows it, equals the
+   * rate typed in the field. Two
+   * tiers with the same rate are selected together; a typed rate that equals
+   * a tier selects it; a rate that equals none selects none. Decided by the
+   * SDK (`matchFeeTiers`, HQ FORM-CONCEPT.md "Fee rate"), never here.
+   */
+  readonly selectedTiers = computed<ReadonlySet<TierOption['payloadKey']>>(
+    () => new Set(matchFeeTiers(parseFeeRateInput(this.manualText()), this.fees())),
+  );
 
-  /** The segment last clicked, so a tie between two equal rates marks that one. */
-  private readonly clickedTier = signal<TierOption | null>(null);
+  /**
+   * Where the marker on the strip under the segments sits for the field's text, 0 (left
+   * edge) to 1 (right edge), between the segments too; null hides it (no
+   * recommendation yet, or a rate the SDK cannot place). `feeTierMarkerPosition`.
+   */
+  readonly markerPosition = computed(() => feeTierMarkerPosition(parseFeeRateInput(this.manualText()), this.fees()));
+
+  isSelected(t: TierOption): boolean {
+    return this.selectedTiers().has(t.payloadKey);
+  }
 
   /**
    * The fee rate field's text. A text field with `inputmode="decimal"`, as on
@@ -184,7 +191,6 @@ export class FeesPicker {
     if (!fees) return;
     const rate = fees[t.payloadKey];
     if (rate > 0) {
-      this.clickedTier.set(t);
       // The field shows the clicked rate even when it is already the active
       // one (feeRate unchanged, so the sync effect does not run).
       this.manualText.set(formatFeeRateInput(rate));

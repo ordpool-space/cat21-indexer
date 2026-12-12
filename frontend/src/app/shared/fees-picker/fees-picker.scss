@@ -38,8 +38,38 @@
   &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: -3px; }
 }
 
+// Selected: white fill with orange text, cat21.space's selected state on
+// every control (HQ FAMILY_UX e81661c; a rate shown as a button is a control
+// label there).
 .fee-segment-active {
   background: var(--c21-surface);
+  color: #FF9900;
+}
+
+// The strip along the foot of the bar, one row across all segments, slow
+// (the segment orange) to fast (ink), as cubes draws it in its own skin. The
+// marker shows the field's rate on it: `--marker-at` is the SDK's position, 0
+// at the left edge to 1 at the right, where the middle of segment i sits at
+// (i + 0.5) / 4. The marker's own width comes off the run, so at 0 and 1 it
+// stays whole inside the bar. On a phone the segments take two rows; the strip
+// still runs No priority to High across the full width.
+.fee-scale {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 0.6rem;
+  border-top: 2px solid var(--c21-ink);
+  background: linear-gradient(to right, var(--c21-fee-segment), var(--c21-ink));
+}
+
+.fee-marker {
+  --marker-width: 0.3rem;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--marker-at) * (100% - var(--marker-width)));
+  width: var(--marker-width);
+  background: var(--c21-surface);
+  box-shadow: 0 0 0 1px var(--c21-ink);
 }
 
 .fee-segment-label {

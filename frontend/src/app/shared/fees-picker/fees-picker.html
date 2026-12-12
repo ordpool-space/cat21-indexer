@@ -4,19 +4,27 @@
       <button
         type="button"
         class="fee-segment"
-        [class.fee-segment-active]="activeTier() === t.key"
+        [class.fee-segment-active]="isSelected(t)"
         [disabled]="!fees()"
         (click)="pickTier(t)"
-        [attr.aria-pressed]="activeTier() === t.key"
+        [attr.aria-pressed]="isSelected(t)"
         [attr.data-testid]="'fees-picker-tier-' + t.key"
-        [attr.data-active]="activeTier() === t.key"
+        [attr.data-active]="isSelected(t)"
       >
         <span class="fee-segment-label">{{ t.label }}</span>
         <span class="fee-segment-rate">{{ fees() ? formatRate(fees()![t.payloadKey]) : '…' }}</span>
       </button>
     }
+    <!-- The strip along the foot of the bar, slow to fast, with a marker where
+         the field's rate lies, between the segments too (SDK
+         feeTierMarkerPosition). Decorative: the field says the number. -->
+    <div class="fee-scale" aria-hidden="true" data-testid="fees-picker-scale">
+      @let pos = markerPosition();
+      @if (pos !== null) {
+        <span class="fee-marker" data-testid="fees-picker-marker" [style.--marker-at]="pos"></span>
+      }
+    </div>
   </div>
-
   <label class="fee-field">
     <span class="fee-field-label">Fee rate</span>
     <input

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Observable, of, Subject, throwError } from 'rxjs';
-import { Cat21Service, FEE_TIER_LABELS, RecommendedFees } from 'ordpool-sdk';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
+import { Cat21Service, FEE_TIER_LABELS, feeTierMarkerPosition, RecommendedFees } from 'ordpool-sdk';
 
 import { FeesPicker } from './fees-picker';
 
@@ -15,6 +15,12 @@ import { FeesPicker } from './fees-picker';
  * (undefined) and keep rendering its manual input.
  */
 const FEES: RecommendedFees = { fastestFee: 8, halfHourFee: 5, hourFee: 3, economyFee: 1, minimumFee: 1 };
+
+/** The keys of the segments shown as selected (aria-pressed), slowest first. */
+function pressed(fixture: ComponentFixture<FeesPicker>): string[] {
+  return [...(fixture.nativeElement as HTMLElement).querySelectorAll('[aria-pressed="true"]')]
+    .map((b) => (b.getAttribute('data-testid') ?? '').replace('fees-picker-tier-', ''));
+}
 
 function create(recommendedFees$: Observable<RecommendedFees>): ComponentFixture<FeesPicker> {
   TestBed.configureTestingModule({
@@ -162,16 +168,59 @@ describe('FeesPicker', () => {
     expect(validity).toEqual([false, true]);
   });
 
-  it('of two segments with the same rate, the clicked one is active', () => {
+  it('of two segments with the same rate, both are selected, whichever was clicked (HQ FORM-CONCEPT "Fee rate")', () => {
     // An empty mempool: No priority (economyFee) and Low (hourFee) both at 1.
     const tied = create(of({ ...FEES, hourFee: 1 }));
     tied.componentInstance.feeRateChange.subscribe((r) => tied.componentRef.setInput('feeRate', r));
     tied.detectChanges();
     tied.componentInstance.pickTier(tied.componentInstance.tiers.find((t) => t.key === 'hour')!); // why: the list is a const of four
     tied.detectChanges();
-    expect(tied.componentInstance.activeTier()).toBe('hour');
-    tied.componentInstance.pickTier(tied.componentInstance.tiers.find((t) => t.key === 'economy')!); // why: the list is a const of four
-    tied.detectChanges();
-    expect(tied.componentInstance.activeTier()).toBe('economy');
+    expect(pressed(tied)).toEqual(['economy', 'hour']);
   });
+
+  it('the selection and the marker follow the field text as the person types it (parseFeeRateInput, as cubes)', () => {
+    const fixture = create(of(FEES));
+    fixture.componentRef.setInput('feeRate', FEES.fastestFee);
+    fixture.detectChanges();
+    fixture.componentInstance.onManualInputChange(String(FEES.hourFee));
+    fixture.detectChanges();
+    expect(pressed(fixture)).toEqual(['hour']);
+    fixture.componentInstance.onManualInputChange('4');
+    fixture.detectChanges();
+    expect(pressed(fixture)).toEqual([]);
+    const marker = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-testid="fees-picker-marker"]');
+    expect(Number(marker?.style.getPropertyValue('--marker-at'))).toBe(0.5);
+  });
+
+  it('a typed rate equal to a tier selects it; one equal to none selects none', () => {
+    const fixture = create(of(FEES));
+    fixture.componentRef.setInput('feeRate', FEES.halfHourFee);
+    fixture.detectChanges();
+    expect(pressed(fixture)).toEqual(['halfHour']);
+    fixture.componentRef.setInput('feeRate', 4);
+    fixture.detectChanges();
+    expect(pressed(fixture)).toEqual([]);
+  });
+
+  it('the marker sits where the SDK places the field rate, between the segments too', () => {
+    const fixture = create(of(FEES));
+    const marker = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-testid="fees-picker-marker"]');
+    const at = () => Number(marker()?.style.getPropertyValue('--marker-at'));
+    fixture.componentRef.setInput('feeRate', FEES.fastestFee);
+    fixture.detectChanges();
+    // High is the fourth of four equal segments: its middle is at 0.875.
+    expect(at()).toBe(0.875);
+    fixture.componentRef.setInput('feeRate', 4);
+    fixture.detectChanges();
+    expect(at()).toBe(feeTierMarkerPosition(4, FEES)); // 4 lies between Low and Medium, where the SDK places it
+    expect(at()).toBe(0.5);
+  });
+
+  it('without a recommendation there is no marker', () => {
+    const empty = create(NEVER);
+    empty.componentRef.setInput('feeRate', 4);
+    empty.detectChanges();
+    expect((empty.nativeElement as HTMLElement).querySelector('[data-testid="fees-picker-marker"]')).toBeNull();
+  });
+});
 });
