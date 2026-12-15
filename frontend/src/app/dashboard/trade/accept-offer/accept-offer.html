@@ -18,8 +18,8 @@
     </div>
   } @else if (state() === 'success' && successTxId(); as txid) {
     <div class="c21-success" data-testid="accept-offer-success">
-      <h2>✓ Sold</h2>
-      <p>The cat goes to the buyer and the payment to you once a block confirms the transaction.</p>
+      <h2 data-testid="accept-offer-success-heading">✓ Your cat has a new owner</h2>
+      <p data-testid="accept-offer-success-text">It moves in with the buyer, purring, and the payment comes to you once a block confirms the transaction.</p>
       <p><a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid" class="short-id">↗ {{ txid | shortenString }}</a></p>
       <p><button type="button" class="c21-link" (click)="onResetClick()" data-testid="accept-offer-another-cta">Accept another offer</button></p>
     </div>

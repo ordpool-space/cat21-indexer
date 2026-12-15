@@ -917,6 +917,7 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   await expect(cta).toBeEnabled();
   await signWithCat21Wallet(accept, cta, 'accept-sign-popup');
   await expect(accept.getByTestId('accept-offer-success')).toBeVisible();
+  await expect(accept.getByTestId('accept-offer-success-heading')).toHaveText('✓ Your cat has a new owner');
   await capture(accept, 'accept-success');
   await accept.close();
 });
