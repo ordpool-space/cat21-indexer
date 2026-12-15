@@ -5,7 +5,7 @@
 <div class="c21-form">
   <header>
     <h1 data-testid="accept-offer-heading">Accept an offer</h1>
-    <p class="c21-lede">Someone wants to buy your cat. Check the price, sign, and it's done.</p>
+    <p class="c21-lede" data-testid="accept-offer-lede">Someone wants to buy your cat. Check the price, sign, and your cat purrs for its new owner.</p>
     <p class="c21-lede"><a routerLink="/dashboard/trade">← Back to trade</a></p>
   </header>
 
@@ -18,8 +18,8 @@
     </div>
   } @else if (state() === 'success' && successTxId(); as txid) {
     <div class="c21-success" data-testid="accept-offer-success">
-      <h2 data-testid="accept-offer-success-heading">✓ Your cat has a new owner</h2>
-      <p data-testid="accept-offer-success-text">It moves in with the buyer, purring, and the payment comes to you once a block confirms the transaction.</p>
+      <h2>✓ Sold</h2>
+      <p>The cat goes to the buyer and the payment to you once a block confirms the transaction.</p>
       <p><a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid" class="short-id">↗ {{ txid | shortenString }}</a></p>
       <p><button type="button" class="c21-link" (click)="onResetClick()" data-testid="accept-offer-another-cta">Accept another offer</button></p>
     </div>

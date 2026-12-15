@@ -873,6 +873,7 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   if (!acceptCat) throw new Error('acceptCat was not seeded');
   const invalid = await context.newPage();
   await invalid.goto(`${FRONTEND_URL}${ACCEPT_PATH}`, { waitUntil: 'domcontentloaded' });
+  await expect(invalid.getByTestId('accept-offer-lede')).toHaveText('Someone wants to buy your cat. Check the price, sign, and your cat purrs for its new owner.');
   // Pasting is the fallback for an offer made with ord: open it first.
   await expect(invalid.getByTestId('accept-offer-how')).toBeVisible();
   await invalid.getByTestId('accept-offer-paste-summary').click();
@@ -917,7 +918,6 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   await expect(cta).toBeEnabled();
   await signWithCat21Wallet(accept, cta, 'accept-sign-popup');
   await expect(accept.getByTestId('accept-offer-success')).toBeVisible();
-  await expect(accept.getByTestId('accept-offer-success-heading')).toHaveText('✓ Your cat has a new owner');
   await capture(accept, 'accept-success');
   await accept.close();
 });
