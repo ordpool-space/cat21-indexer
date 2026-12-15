@@ -877,9 +877,10 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   // Pasting is the fallback for an offer made with ord: open it first.
   await expect(invalid.getByTestId('accept-offer-how')).toBeVisible();
   await invalid.getByTestId('accept-offer-paste-summary').click();
-  // ord's own flags (cat21-ord src/subcommand/wallet/offer/create.rs), one per line.
+  // ord's own flags (cat21-ord src/subcommand/wallet/offer/create.rs), in
+  // lines short enough for the 320 px column.
   expect(await invalid.getByTestId('accept-offer-paste-command').textContent()).toBe(
-    'ord wallet offer create \\\n  --inscription <INSCRIPTION> \\\n  --amount <PRICE>sat \\\n  --fee-rate <FEE_RATE>',
+    'ord wallet offer create \\\n  --inscription \\\n    <INSCRIPTION> \\\n  --amount <PRICE>sat \\\n  --fee-rate <FEE_RATE>',
   );
   await capture(invalid, 'accept-paste-fallback-open', { focus: invalid.getByTestId('accept-offer-paste-section') });
   const paste = invalid.getByTestId('accept-offer-paste-textarea');

@@ -456,9 +456,9 @@ a.btn {
   // widening the page, in the ink, so it reads as exact text.
   pre {
     margin: var(--c21-gap-sm) 0;
-    // One flag per line in the markup, never broken inside a line (a broken
-    // flag reads as two); a line wider than the column scrolls in its box
-    // instead of widening the page.
+    // Short lines in the markup (the longest fits the 320 px column), never
+    // broken inside a line (a broken flag reads as two); a line wider than
+    // the column scrolls in its box instead of widening the page.
     white-space: pre;
     overflow-x: auto;
     color: #282828;
