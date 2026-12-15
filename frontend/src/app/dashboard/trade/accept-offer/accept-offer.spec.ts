@@ -347,6 +347,7 @@ describe('AcceptOffer: everything on the cat\'s sat is sold together', () => {
 
     expect(component.canAccept()).toBe(true);
     expect(component.catUtxoContent()?.assets.map((a) => a.number)).toEqual([42, 4242, 7]);
+    expect(component.satAssetsLead()).toBe('You sell everything on this sat:');
   });
 
   it('an inscription on another sat of the cat UTXO: the accept is refused and the refusal names it', async () => {
@@ -365,6 +366,8 @@ describe('AcceptOffer: everything on the cat\'s sat is sold together', () => {
 
     expect(orchestrator.getSnapshot().acceptRefusal?.reason).toBe('offset-not-zero');
     expect(component.state()).toBe('parsed');
+    // The list stays, but not as "this sat": the coin carries something on another one.
+    expect(component.satAssetsLead()).toBe('On this coin:');
     expect(component.errorLine()).toBe(`inscription ${'c'.repeat(64)}i0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
   });
 

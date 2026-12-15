@@ -109,6 +109,15 @@ export class MakeOffer {
   /** Everything on the cat's sat; the SDK lets it move as one (CatSatAssets). */
   readonly catUtxoContent = computed(() => this.snap().catUtxoContent);
 
+  /**
+   * The sentence before the asset list. The SDK keeps the list on a refused
+   * coin (`failureCode: 'cat-utxo-refused'`), which carries something away
+   * from its first sat, so "on this sat" would be wrong there.
+   */
+  readonly satAssetsLead = computed(() =>
+    this.snap().failureCode === 'cat-utxo-refused' ? 'On this coin:' : 'You would receive everything on this sat:',
+  );
+
   // ---------- Deep-link prefill (via router withComponentInputBinding) ----------
   //
   // Query params from a "Buy" click on `/cat/:catNumber`.

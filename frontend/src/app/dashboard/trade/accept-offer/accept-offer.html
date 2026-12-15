@@ -84,7 +84,7 @@
       }
     </section>
 
-    <app-cat-sat-assets [content]="catUtxoContent()" lead="You sell everything on this sat:" testidPrefix="accept-offer" />
+    <app-cat-sat-assets [content]="catUtxoContent()" [lead]="satAssetsLead()" testidPrefix="accept-offer" />
 
     <section class="c21-field" data-testid="accept-offer-paste-section">
       <label for="accept-offer-paste">The offer</label>
@@ -130,7 +130,7 @@
       @if (state() === 'parsed' && acceptProceeds(); as proceeds) {
         <section class="c21-group" data-testid="accept-offer-summary-section" aria-label="What you receive">
           <app-cost-line direction="receive" [totalSats]="proceeds.totalSats" [rows]="proceeds.rows" />
-          <p class="c21-hint">The buyer has already paid the network fee.</p>
+          <p class="c21-hint">The buyer pays the network fee.</p>
         </section>
       } @else if (state() === 'invalid' && humanRejection(); as rej) {
         <p class="c21-error" role="alert" data-testid="accept-offer-invalid">{{ rej }}</p>

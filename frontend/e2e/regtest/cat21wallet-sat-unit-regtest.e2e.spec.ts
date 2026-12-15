@@ -387,7 +387,9 @@ test('accept: a coin with a second cat away from offset 0 is refused before the 
   const sentence = (n: number) => `Cat #${n} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`;
   await expect(error).toHaveText(new RegExp(`^(${unit.catNumbers.map((n) => sentence(n).replace(/[.#]/g, '\\$&')).join('|')})$`));
   await expect(cta).toBeDisabled();
-  // Both cats are still named and linked before the click.
+  // Both cats are still named and linked before the click, led as the coin's
+  // content, not as one sat.
+  await expect(page.getByTestId('accept-offer-sat-assets').locator('p').first()).toHaveText('On this coin:');
   for (const n of unit.catNumbers) {
     await expect(page.getByTestId('accept-offer-sat-assets').getByRole('link', { name: `Cat #${n}`, exact: true })).toHaveAttribute('href', `/cat/${n}`);
   }

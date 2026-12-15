@@ -582,3 +582,41 @@ describe('MakeOffer: the price before a wallet is connected', () => {
     expect(component.preConnectCost()).toBeNull();
   });
 });
+
+describe('MakeOffer: the bid names the seller coin', () => {
+  it('a coin with a second cat away from offset 0 is refused with the SDK sentence; the list stays, led as "this coin"', async () => {
+    const ports = fakePorts([fundingCoin(100_000, 0x61)]);
+    const outpoint = `${CAT_TXID}:0`;
+    ports.setCatUtxo({
+      indexed: true,
+      assets: [
+        { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+        { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
+      ],
+      runeNames: [],
+      runeBalances: null,
+    });
+    const { component, orchestrator, connect, until } = await mount({ ports });
+    await connect();
+    orchestrator.setTargetCat(target());
+    orchestrator.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
+    orchestrator.setPriceSats(PRICE);
+    orchestrator.setFeeRate(FEE_RATE);
+    await until(() => orchestrator.getSnapshot().failureCode === 'cat-utxo-refused', 'refused');
+
+    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([`${'a'.repeat(64)}i0`, `${'b'.repeat(64)}i0`]);
+    expect(component.userMessage()).toBe('Cat #7 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
+    expect(component.catUtxoContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
+    expect(component.satAssetsLead()).toBe('On this coin:');
+    expect(component.canCreateOffer()).toBe(false);
+  });
+
+  it('a coin with only its cat is named and led as "this sat"', async () => {
+    const { component, orchestrator, connect, fillOffer } = await mount();
+    await connect();
+    await fillOffer(target());
+    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([`${'a'.repeat(64)}i0`]);
+    expect(component.satAssetsLead()).toBe('You would receive everything on this sat:');
+    expect(component.canCreateOffer()).toBe(true);
+  });
+});

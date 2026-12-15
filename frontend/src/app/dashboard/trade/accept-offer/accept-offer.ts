@@ -47,7 +47,7 @@ export class AcceptOffer implements OnInit {
 
   /**
    * The framework-agnostic accept-offer orchestrator, CONSTRUCTED. Accept
-   * carries no funding (the buyer already funded the PSBT), so it needs a
+   * carries no funding (the buyer's inputs in the PSBT fund it), so it needs a
    * broadcast port, the network, and the shared scanner's cat UTXO read (the
    * SDK refuses to sell a cat UTXO ord would not move and names what is on
    * it). `postTransaction` resolves to a txid, which we
@@ -116,6 +116,14 @@ export class AcceptOffer implements OnInit {
     return refusal && cat ? new CatUtxoRefusedError(`${cat.txid}:${cat.vout}`, refusal).userMessage : null;
   });
 
+  /**
+   * The sentence before the asset list. A refused coin carries something
+   * away from its first sat, so "on this sat" would be wrong there.
+   */
+  readonly satAssetsLead = computed(() =>
+    this.snap().acceptRefusal ? 'On this coin:' : 'You sell everything on this sat:',
+  );
+
   /** A valid, parsed offer whose coin passes the accept rule, with every item named. */
   readonly canAccept = computed(() =>
     this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null,
@@ -139,7 +147,8 @@ export class AcceptOffer implements OnInit {
    * back to you", the value of the seller's own input (`sellerInputValueSats`),
    * which output 1 pays back with the price. Not output 0 (`postageSats`):
    * that is where the cat lands for the buyer and can hold a different amount.
-   * The buyer already paid the fee.
+   * The fee comes out of the buyer's inputs in the offer; it is paid when the
+   * accepted transaction confirms.
    */
   readonly acceptProceeds = computed<{ totalSats: number; rows: readonly CostRow[] } | null>(() => {
     const offer = this.parsedOffer();
