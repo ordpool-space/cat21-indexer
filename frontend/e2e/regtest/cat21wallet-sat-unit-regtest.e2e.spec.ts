@@ -43,6 +43,7 @@ import {
   mineBlocks,
   onboardCat21Wallet,
   regtestServiceUrls,
+  seedListedCat,
   regtestWallet,
   rpc,
   waitForElectrsSync,
@@ -167,6 +168,59 @@ async function expectUnitAt(txid: string, unit: SatUnit, address: string): Promi
   return after;
 }
 
+/**
+ * A buy-offer for `unit` that bitcoind's wallet funds and signs on the buyer
+ * side, the way a third party hands the seller an offer: the seller's input
+ * stays unsigned, the seller is paid at the wallet's payment address.
+ */
+async function bitcoindBuyOffer(unit: { txid: string; vout: number; value: number }): Promise<{ offer: string; buyerReceive: string }> {
+  const buyerPayment = bitcoindAddress('bech32');
+  const buyerReceive = bitcoindAddress('bech32m');
+  const buyerChange = bitcoindAddress('bech32');
+  const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', buyerPayment, '0.001').trim();
+  await confirmed(fundTxid);
+  const fundTx = await getTx(fundTxid);
+  const fundVout = fundTx.vout.findIndex((o) => o.scriptpubkey_address === buyerPayment);
+  const unitTx = await getTx(unit.txid);
+  const built = buildCat21BuyOfferPsbt({
+    network: Network.Regtest,
+    // bitcoind's wallet signs the buyer side; the offer's input sequence is the
+    // same for every wallet type, so the type names no particular wallet here.
+    walletType: KnownOrdinalWalletType.cat21wallet,
+    sellerInput: { txid: unit.txid, vout: unit.vout, value: unit.value, scriptPubKey: hex.decode(unitTx.vout[unit.vout].scriptpubkey) },
+    buyerInputs: [{ txid: fundTxid, vout: fundVout, value: fundTx.vout[fundVout].value, scriptPubKey: hex.decode(fundTx.vout[fundVout].scriptpubkey) }],
+    destinations: { buyerReceiveAddress: buyerReceive, sellerPaymentAddress: wallet.paymentAddress, buyerChangeAddress: buyerChange },
+    priceSats: 21_000,
+    feeSats: 2_000,
+  });
+  const offer = (JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false')) as { psbt: string }).psbt;
+  return { offer, buyerReceive };
+}
+
+/** The accept page for `offer` on the wallet's coin, from the buyer's one-click link. */
+async function openAccept(offer: string, coin: { txid: string; vout: number }): Promise<Page> {
+  const page = await context.newPage();
+  await page.setViewportSize(DESKTOP);
+  const url = new URL(`${FRONTEND_URL}/dashboard/trade/accept`);
+  url.searchParams.set('offer', offer);
+  url.searchParams.set('catTxid', coin.txid);
+  url.searchParams.set('catVout', String(coin.vout));
+  await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+  return page;
+}
+
+/** Viewport screenshots (what a person sees without scrolling) at 1280 and 390, the CTA scrolled into view. */
+async function shotAroundCta(page: Page, cta: ReturnType<Page['getByTestId']>, name: string, alsoInView?: ReturnType<Page['getByTestId']>): Promise<void> {
+  for (const [label, size] of [['1280', DESKTOP], ['390', PHONE]] as const) {
+    await page.setViewportSize(size);
+    await cta.scrollIntoViewIfNeeded();
+    await expect(cta).toBeInViewport();
+    if (alsoInView) await expect(alsoInView).toBeInViewport();
+    await page.screenshot({ path: path.resolve(RESULTS_DIR, `sat-unit-${name}-${label}.png`) });
+  }
+  await page.setViewportSize(DESKTOP);
+}
+
 async function waitForBackendCat(catNumber: number): Promise<void> {
   await expect.poll(
     async () => (await fetch(`${BACKEND_URL}/api/cat/${catNumber}`)).status,
@@ -284,34 +338,8 @@ for (const [kind, what] of KINDS) {
     console.log(`[accept:${kind}] unit ${JSON.stringify(unit)}`);
 
     // The buyer (bitcoind) funds and signs an offer for the wallet's sat.
-    const buyerPayment = bitcoindAddress('bech32');
-    const buyerReceive = bitcoindAddress('bech32m');
-    const buyerChange = bitcoindAddress('bech32');
-    const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', buyerPayment, '0.001').trim();
-    await confirmed(fundTxid);
-    const fundTx = await getTx(fundTxid);
-    const fundVout = fundTx.vout.findIndex((o) => o.scriptpubkey_address === buyerPayment);
-    const unitTx = await getTx(unit.txid);
-    const built = buildCat21BuyOfferPsbt({
-      network: Network.Regtest,
-      // bitcoind's wallet signs the buyer side; the offer's input sequence is the
-      // same for every wallet type, so the type names no particular wallet here.
-      walletType: KnownOrdinalWalletType.cat21wallet,
-      sellerInput: { txid: unit.txid, vout: unit.vout, value: unit.value, scriptPubKey: hex.decode(unitTx.vout[unit.vout].scriptpubkey) },
-      buyerInputs: [{ txid: fundTxid, vout: fundVout, value: fundTx.vout[fundVout].value, scriptPubKey: hex.decode(fundTx.vout[fundVout].scriptpubkey) }],
-      destinations: { buyerReceiveAddress: buyerReceive, sellerPaymentAddress: wallet.paymentAddress, buyerChangeAddress: buyerChange },
-      priceSats: 21_000,
-      feeSats: 2_000,
-    });
-    const signedOffer = (JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false')) as { psbt: string }).psbt;
-
-    const page = await context.newPage();
-    await page.setViewportSize(DESKTOP);
-    const url = new URL(`${FRONTEND_URL}/dashboard/trade/accept`);
-    url.searchParams.set('offer', signedOffer);
-    url.searchParams.set('catTxid', unit.txid);
-    url.searchParams.set('catVout', String(unit.vout));
-    await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+    const { offer, buyerReceive } = await bitcoindBuyOffer(unit);
+    const page = await openAccept(offer, unit);
 
     await expectSatAssetsBeforeClick(page, 'accept-offer', unit, `accept-${kind}`);
 
@@ -327,6 +355,45 @@ for (const [kind, what] of KINDS) {
     await page.close();
   });
 }
+
+test('accept: a coin with only its cat keeps Accept enabled and shows no refusal', async () => {
+  const cat = await seedListedCat({ ordinalsAddress: wallet.ordinalsAddress, valueSats: 546 });
+  await confirmed(cat.txid);
+  const unit = await readSatUnit(cat.txid, cat.vout, cat.value);
+  expect(unit.catNumbers).toHaveLength(1);
+  expect(unit.inscriptionIds).toHaveLength(0);
+  expect(unit.satpoints).toEqual([`${cat.txid}:${cat.vout}:0`]);
+  const { offer } = await bitcoindBuyOffer(cat);
+
+  const page = await openAccept(offer, cat);
+  const cta = page.getByTestId('accept-offer-sign-cta');
+  await expect(cta).toBeEnabled();
+  await expect(cta).toHaveText('Accept for 21 000 sat');
+  await expect(page.getByTestId('accept-offer-error')).toHaveCount(0);
+  await shotAroundCta(page, cta, 'accept-lone-cat');
+  await page.close();
+});
+
+test('accept: a coin with a second cat away from offset 0 is refused before the click, the sentence beside the disabled button', async () => {
+  const unit = await seedSatUnit('second-cat', wallet.ordinalsAddress);
+  console.log(`[accept:second-cat] unit ${JSON.stringify(unit)}`);
+  const { offer } = await bitcoindBuyOffer(unit);
+
+  const page = await openAccept(offer, unit);
+  const cta = page.getByTestId('accept-offer-sign-cta');
+  const error = page.getByTestId('accept-offer-error');
+  // The SDK's sentence (offerAcceptRefusal 'offset-not-zero') names the cat
+  // that does not sit at offset 0; which one that is, is the merge's layout.
+  const sentence = (n: number) => `Cat #${n} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`;
+  await expect(error).toHaveText(new RegExp(`^(${unit.catNumbers.map((n) => sentence(n).replace(/[.#]/g, '\\$&')).join('|')})$`));
+  await expect(cta).toBeDisabled();
+  // Both cats are still named and linked before the click.
+  for (const n of unit.catNumbers) {
+    await expect(page.getByTestId('accept-offer-sat-assets').getByRole('link', { name: `Cat #${n}`, exact: true })).toHaveAttribute('href', `/cat/${n}`);
+  }
+  await shotAroundCta(page, cta, 'accept-offset-refused', error);
+  await page.close();
+});
 
 test('a cat UTXO with an inscription on another sat is refused, and the refusal names the cat and the inscription', async () => {
   const unit = await seedSatUnit('other-sat', wallet.ordinalsAddress);
