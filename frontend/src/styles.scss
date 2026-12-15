@@ -451,6 +451,21 @@ a.btn {
   font-size: var(--c21-fs-small);
   color: var(--c21-muted);
   overflow-wrap: anywhere;
+
+  // A command to copy (the ord offer command): wraps on a phone instead of
+  // widening the page, in the ink, so it reads as exact text.
+  pre {
+    margin: var(--c21-gap-sm) 0;
+    // One flag per line in the markup, never broken inside a line (a broken
+    // flag reads as two); a line wider than the column scrolls in its box
+    // instead of widening the page.
+    white-space: pre;
+    overflow-x: auto;
+    color: #282828;
+    font-size: inherit;
+  }
+
+  p { margin: 0 0 var(--c21-gap-sm); }
 }
 
 .c21-field {

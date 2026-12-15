@@ -86,19 +86,48 @@
 
     <app-cat-sat-assets [content]="catUtxoContent()" [lead]="satAssetsLead()" testidPrefix="accept-offer" />
 
-    <section class="c21-field" data-testid="accept-offer-paste-section">
-      <label for="accept-offer-paste">The offer</label>
-      <textarea
-        id="accept-offer-paste"
-        rows="3"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Paste the offer (cHNidP8…), or open the buyer's link"
-        maxlength="262144"
-        [value]="pastedOffer() ?? ''"
-        (input)="onPasteChange($any($event.target).value)"
-        data-testid="accept-offer-paste-textarea"></textarea>
-    </section>
+    <!-- An offer normally arrives by link: the Accept button on a Bazaar bid
+         or the link the buyer sends. Pasting the PSBT is the fallback for an
+         offer made elsewhere (ord's `wallet offer create` prints one), so the
+         field sits folded away, and a linked offer's raw text with it. -->
+    @if (!pastedOffer()) {
+      <p class="c21-reason" data-testid="accept-offer-how">
+        Bids on your cats show on each cat's page, with an Accept button. A buyer can also send you a link that opens this page with the offer filled in.
+      </p>
+    }
+    <details class="coin-list-panel" data-testid="accept-offer-paste-section" [open]="pasteOpen()">
+      <summary data-testid="accept-offer-paste-summary">
+        @if (offerFromLink()) {
+          Show the offer as PSBT
+        } @else {
+          Fallback: paste an offer (PSBT), for example from ord
+        }
+      </summary>
+      @if (!offerFromLink()) {
+        <div class="c21-hint" data-testid="accept-offer-paste-howto">
+          <p>For an offer a buyer made with ord. The buyer runs:</p>
+          <pre data-testid="accept-offer-paste-command"><code>ord wallet offer create \
+  --inscription &lt;INSCRIPTION&gt; \
+  --amount &lt;PRICE&gt;sat \
+  --fee-rate &lt;FEE_RATE&gt;</code></pre>
+          <p>ord prints JSON; the buyer sends you the value of <code>"psbt"</code>, and you paste it here.</p>
+          <p data-testid="accept-offer-paste-same-sat">This only works when your cat sits on the same sat as an inscription: ord names the inscription, and the cat on its sat goes with it.</p>
+        </div>
+      }
+      <div class="c21-field">
+        <label for="accept-offer-paste">The offer as PSBT (cHNidP8…)</label>
+        <textarea
+          id="accept-offer-paste"
+          rows="3"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Paste the offer (cHNidP8…)"
+          maxlength="262144"
+          [value]="pastedOffer() ?? ''"
+          (input)="onPasteChange($any($event.target).value)"
+          data-testid="accept-offer-paste-textarea"></textarea>
+      </div>
+    </details>
 
     <details class="coin-list-panel" data-testid="accept-offer-floor-section">
       <summary>Advanced: a lowest price</summary>

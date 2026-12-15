@@ -464,6 +464,28 @@ describe('AcceptOffer: URL prefill via ?offer=&catTxid=&catVout=', () => {
     expect(component.state()).toBe('idle');
   });
 
+  it('an offer from the link: its PSBT text is folded away as "show", not offered as the paste fallback', async () => {
+    const { component } = await setup({ offer: '  cHNidP8BAA==  ' });
+    expect(component.offerFromLink()).toBe(true);
+    expect(component.pasteOpen()).toBe(false);
+  });
+
+  it('no offer: the paste field is the folded fallback; it opens once something is pasted, and is no link offer', async () => {
+    const { component } = await setup();
+    expect(component.offerFromLink()).toBe(false);
+    expect(component.pasteOpen()).toBe(false);
+    component.onPasteChange('cHNidP8BAA==');
+    expect(component.offerFromLink()).toBe(false);
+    expect(component.pasteOpen()).toBe(true);
+  });
+
+  it('a link offer replaced by a pasted one counts as pasted', async () => {
+    const { component } = await setup({ offer: 'cHNidP8BAA==' });
+    component.onPasteChange('cHNidP8BAQ==');
+    expect(component.offerFromLink()).toBe(false);
+    expect(component.pasteOpen()).toBe(true);
+  });
+
   it('disableFloorGate is called on init (opts out of the SDK safety-net): the floor is 0', async () => {
     const { spies, component } = await setup();
     expect(spies.disableFloorGate).toHaveBeenCalled();

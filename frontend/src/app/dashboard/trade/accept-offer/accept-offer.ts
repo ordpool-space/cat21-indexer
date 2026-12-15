@@ -234,6 +234,22 @@ export class AcceptOffer implements OnInit {
 
   readonly floorPriceInput = signal<string>('');
 
+  /** The offer the page was opened with (`?offer=`: a Bazaar bid's Accept or the buyer's link), else null. */
+  private readonly linkOffer = signal<string | null>(null);
+
+  /** The offer on the page is the one the link brought, so its PSBT text is only there to look at. */
+  readonly offerFromLink = computed(() => {
+    const fromLink = this.linkOffer();
+    return fromLink !== null && this.pastedOffer() === fromLink;
+  });
+
+  /**
+   * The paste field is a fallback for an offer made elsewhere (ord), so it
+   * stays folded; it opens once someone has pasted something, so the text
+   * and the verdict on it stay in view.
+   */
+  readonly pasteOpen = computed(() => !!this.pastedOffer() && !this.offerFromLink());
+
   readonly humanRejection = computed<string | null>(() => {
     const v = this.validationResult();
     if (!v || v.ok) return null;
@@ -351,6 +367,8 @@ export class AcceptOffer implements OnInit {
       this.urlCatOutpoint.set(parsed.catOutpoint);
     }
     if (parsed.offerBase64) {
+      // Trimmed as the orchestrator stores it, so `offerFromLink` compares like with like.
+      this.linkOffer.set(parsed.offerBase64.trim());
       this.orch.setPastedOffer(parsed.offerBase64);
     }
   }

@@ -873,6 +873,14 @@ test('accept: invalid offer, loaded, summary, broadcast refused, success', async
   if (!acceptCat) throw new Error('acceptCat was not seeded');
   const invalid = await context.newPage();
   await invalid.goto(`${FRONTEND_URL}${ACCEPT_PATH}`, { waitUntil: 'domcontentloaded' });
+  // Pasting is the fallback for an offer made with ord: open it first.
+  await expect(invalid.getByTestId('accept-offer-how')).toBeVisible();
+  await invalid.getByTestId('accept-offer-paste-summary').click();
+  // ord's own flags (cat21-ord src/subcommand/wallet/offer/create.rs), one per line.
+  expect(await invalid.getByTestId('accept-offer-paste-command').textContent()).toBe(
+    'ord wallet offer create \\\n  --inscription <INSCRIPTION> \\\n  --amount <PRICE>sat \\\n  --fee-rate <FEE_RATE>',
+  );
+  await capture(invalid, 'accept-paste-fallback-open', { focus: invalid.getByTestId('accept-offer-paste-section') });
   const paste = invalid.getByTestId('accept-offer-paste-textarea');
   await expect(paste).toBeVisible();
   await paste.fill('this is not an offer');
