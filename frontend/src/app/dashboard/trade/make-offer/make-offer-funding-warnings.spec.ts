@@ -320,7 +320,8 @@ describe('MakeOffer: a blocked offer renders the facts the FundingBlockedError c
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     provider = installFakeCat21Provider();
     await t.connect(oneAddressTestWallet(), 'expert-required');
-    const createSpy = jest.spyOn(t.orch, 'createOffer');
+    // The bid names the seller's coin first; the funding gate is what then refuses.
+    await t.until(() => t.orch.getSnapshot().expectedInscriptionIds !== null && t.orch.getSnapshot().previewUpToDate, 'coin named');    const createSpy = jest.spyOn(t.orch, 'createOffer');
 
     // The disabled CTA keeps a person out; a stale click reaches the handler directly.
     await expect(t.component.onCreateOfferClick()).resolves.toBeUndefined();

@@ -6,6 +6,7 @@ import {
   buildProceedsLedger,
   AcceptOfferSnapshot,
   CapabilitySupport,
+  CatUtxoRefusedError,
   Cat21AcceptOfferOrchestrator,
   Cat21OfferRejectionReason,
   Cat21Service,
@@ -19,6 +20,7 @@ import {
 } from 'ordpool-sdk';
 
 import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
+import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork } from '../../../shared/sdk-tokens';
 
 import { CatUtxoLookupService, MyCatHolding, findHoldingAtOutpoint } from '../../../shared/cat-utxo-lookup.service';
@@ -102,8 +104,22 @@ export class AcceptOffer implements OnInit {
   readonly pastedOffer = computed(() => this.snap().pastedOffer);
   readonly expectedCatUtxo = computed(() => this.snap().expectedCatUtxo);
   readonly floorPriceSats = computed(() => this.snap().floorPriceSats);
-  /** A valid, parsed offer is ready to accept. */
-  readonly canAccept = computed(() => this.snap().state === 'parsed');
+  /**
+   * ord's accept rule on the seller's coin with the names the page passes
+   * (`acceptRefusal`), in the SDK's sentence, before the click. The page
+   * names everything the read lists, so what it can report is a coin ord
+   * would accept but we do not trade: an item away from offset 0.
+   */
+  readonly acceptRefusalMessage = computed<string | null>(() => {
+    const refusal = this.snap().acceptRefusal;
+    const cat = this.snap().expectedCatUtxo;
+    return refusal && cat ? new CatUtxoRefusedError(`${cat.txid}:${cat.vout}`, refusal).userMessage : null;
+  });
+
+  /** A valid, parsed offer whose coin passes the accept rule, with every item named. */
+  readonly canAccept = computed(() =>
+    this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null,
+  );
 
   /**
    * Net sats the seller earns by accepting: the offer's price. NOT
@@ -221,7 +237,7 @@ export class AcceptOffer implements OnInit {
    * the line stays empty then and the person reads the reason once.
    */
   readonly errorLine = computed<string | null>(() =>
-    this.state() === 'invalid' && this.humanRejection() !== null ? null : this.snap().userMessage,
+    this.state() === 'invalid' && this.humanRejection() !== null ? null : this.snap().userMessage ?? this.acceptRefusalMessage(),
   );
 
   // ---------- Lifecycle ----------
@@ -277,6 +293,14 @@ export class AcceptOffer implements OnInit {
         // "this is the wallet's payment address, not its ordinals one".
         this.orch.setExpectedSellerPaymentAddress(toPaymentAddress(wallet.paymentAddress));
       }
+    });
+
+    // The seller sells the whole coin and the page lists everything on it
+    // before the click (CatSatAssets), so the names are the ids the read
+    // lists (`namesForWholeCoin`). No read yet, no names: `acceptOffer()`
+    // refuses to start without them.
+    effect(() => {
+      this.orch.setExpectedInscriptionIds(namesForWholeCoin(this.catUtxoContent(), this.expectedCatUtxo()));
     });
 
     // Wallet-swap form reset (audit M5).

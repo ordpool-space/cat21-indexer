@@ -357,6 +357,37 @@ describe('AcceptOffer: everything on the cat\'s sat is sold together', () => {
     expect(component.canAccept()).toBe(false);
     expect(component.errorLine()).toContain(`inscription ${'c'.repeat(64)}i0`);
   });
+
+  it('an item away from offset 0 is refused before the click as offset-not-zero, with the sentence that names it', async () => {
+    const { component, orchestrator, settle } = await sellerReady([CAT_HOLDING], otherSat);
+    component.onPasteChange(buildOfferPsbt());
+    await settle();
+
+    expect(orchestrator.getSnapshot().acceptRefusal?.reason).toBe('offset-not-zero');
+    expect(component.state()).toBe('parsed');
+    expect(component.errorLine()).toBe(`inscription ${'c'.repeat(64)}i0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
+  });
+
+  it('names every item on the coin once: a lockTime-21 reveal that is a cat and an inscription under one id is one name', async () => {
+    const reveal = `${'a'.repeat(64)}i0`;
+    const revealTwice = (outpoint: string): CatUtxoContent => ({
+      indexed: true,
+      assets: [
+        { kind: 'cat', id: reveal, number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+        { kind: 'inscription', id: reveal, number: 9, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+        { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 4242, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+      ],
+      runeNames: [],
+      runeBalances: null,
+    });
+    const { component, orchestrator, settle } = await sellerReady([CAT_HOLDING], revealTwice);
+    component.onPasteChange(buildOfferPsbt());
+    await settle();
+
+    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([reveal, `${'b'.repeat(64)}i0`]);
+    expect(orchestrator.getSnapshot().acceptRefusal).toBeNull();
+    expect(component.canAccept()).toBe(true);
+  });
 });
 
 describe('rejectionToHuman: one sentence per SDK rejection reason', () => {

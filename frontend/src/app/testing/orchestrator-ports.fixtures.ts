@@ -46,6 +46,7 @@ export function oneCatUtxo(outpoint: string, catNumber = 1): CatUtxoContent {
     indexed: true,
     assets: [{ kind: 'cat', id: `${'a'.repeat(64)}i0`, number: catNumber, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
     runeNames: [],
+    runeBalances: null,
   };
 }
 

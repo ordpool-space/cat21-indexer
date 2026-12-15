@@ -11,11 +11,12 @@
  *         names every asset on the sat, each linked, at 1280 and 390 px; after it, the receiver holds all
  *         of them, read from cat21-ord and stock ord. A cat UTXO with an inscription on ANOTHER sat is
  *         refused, and the refusal names the cat and the inscription before anything is signed. A cat coin
- *         with a second cat on another sat cannot be listed: the Sell modal names both cats before the
- *         click, the orderbook opt-in is off, and the backend holds no listing.
+ *         with a second cat on another sat cannot be listed (that cat is away from offset 0): the Sell
+ *         modal names both cats before the click, the orderbook opt-in is off, and the backend holds no
+ *         listing.
  *
- * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-04 and SEND-02, ord's `offer
- * accept` as changed by hans-crypto/ord#5): the only spec that drives this shape through our own
+ * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-14 and SEND-02; offer and accept
+ * name every item on the coin as ord #4590 does): the only spec that drives this shape through our own
  * pages and a real wallet. The unit specs fake the cat UTXO read and cannot see a page that hides the
  * list or a port wired to the wrong index. Do not delete it as redundant with cat-sat-assets.spec.
  *
@@ -370,15 +371,16 @@ test('a cat coin with a second cat on another sat cannot be listed: the Sell mod
   await expect(sell).toBeEnabled();
   await sell.click();
 
-  // The SDK's sentence (catUtxoRefusal 'multiple-cats') names the cat on the
-  // cat's sat first and the other one second; which of the two the indexes
-  // list first is theirs to decide, so both orders are the right answer.
+  // The listing names both cats, so ord's accept rule takes the coin; the
+  // SDK's sentence (offerAcceptRefusal 'offset-not-zero') names the cat that
+  // does not sit at offset 0. Which of the two that is, is the fixture's
+  // chain layout, so either is the right answer.
   const refused = page.getByTestId('sell-modal-coin-refused');
   await expect(refused).toBeVisible();
-  const sentence = (first: number, second: number) =>
-    `This coin carries Cat #${first} and, on another sat, Cat #${second}. Moving it would move all of them.`;
+  const sentence = (offStart: number) =>
+    `Cat #${offStart} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`;
   const text = (await refused.textContent())?.replace(/\s+/g, ' ').trim();
-  expect([`This cat can't be listed. ${sentence(catA, catB)}`, `This cat can't be listed. ${sentence(catB, catA)}`]).toContain(text);
+  expect([`This cat can't be listed. ${sentence(catA)}`, `This cat can't be listed. ${sentence(catB)}`]).toContain(text);
 
   // Both cats are named and linked (money-path rule), and the opt-in is off.
   const assets = page.getByTestId('sell-modal-sat-asset-cat');

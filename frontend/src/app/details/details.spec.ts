@@ -634,7 +634,7 @@ describe('Details: the cat coin is read with the accept rule before a listing', 
   /**
    * Cat #42 at offset 0 and cat #7 at offset 546 of one output: two sats, the
    * shape `inspectCatUtxoViaOrd` returns for a coin an accept refuses
-   * ('multiple-cats').
+   * ('offset-not-zero').
    */
   const twoCatsOnTwoSats = (outpoint: string): CatUtxoContent => ({
     indexed: true,
@@ -643,8 +643,11 @@ describe('Details: the cat coin is read with the accept rule before a listing', 
       { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
     ],
     runeNames: [],
+    runeBalances: null,
   });
-  const REFUSAL = 'This coin carries Cat #42 and, on another sat, Cat #7. Moving it would move all of them.';
+  // ord's accept takes the coin once both cats are named; the item away from
+  // offset 0 is what we refuse (SDK `offset-not-zero`).
+  const REFUSAL = 'Cat #7 does not sit on the first sat of this coin. A coin like this cannot be traded for now.';
 
   async function owner(catCoin?: (outpoint: string) => Promise<CatUtxoContent>, realTemplate = false) {
     const ctx = await setup({
@@ -667,6 +670,35 @@ describe('Details: the cat coin is read with the accept rule before a listing', 
     expect(scanner.inspectCatUtxo).toHaveBeenCalledWith(OUTPOINT);
     expect(component.catCoinState()).toBe('ok');
     expect(component.catCoinRefusal()).toBeNull();
+  });
+
+  it('a coin with a bonus cat and an inscription on the first sat reads as ok: the listing names all of them', async () => {
+    const firstSat = (outpoint: string): CatUtxoContent => ({
+      indexed: true,
+      assets: [
+        { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+        { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 7, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+        { kind: 'inscription', id: `${'b'.repeat(64)}i0`, number: 9, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+      ],
+      runeNames: [],
+      runeBalances: null,
+    });
+    const { component } = await owner(async (o) => firstSat(o));
+    expect(component.catCoinState()).toBe('ok');
+    expect(component.catCoinRefusal()).toBeNull();
+    expect(component.catCoinContent()?.assets.map((a) => a.number)).toEqual([42, 7, 9]);
+  });
+
+  it('a lone cat away from offset 0 is refused with the SDK sentence', async () => {
+    const offCoinStart = (outpoint: string): CatUtxoContent => ({
+      indexed: true,
+      assets: [{ kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: `${outpoint}:1`, sat: 1_000_001 }],
+      runeNames: [],
+      runeBalances: null,
+    });
+    const { component } = await owner(async (o) => offCoinStart(o));
+    expect(component.catCoinState()).toBe('refused');
+    expect(component.catCoinRefusal()).toBe('Cat #42 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
   });
 
   it('a coin with a second cat on another sat is refused with the SDK sentence, before any click', async () => {

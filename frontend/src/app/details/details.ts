@@ -13,6 +13,7 @@ import {
   CatUtxoContent,
   CatUtxoRefusedError,
   formatSatsWithUsd,
+  offerAcceptRefusal,
   readOfferCatUtxo,
   UtxoContentScanner,
   WalletCapability,
@@ -22,6 +23,7 @@ import {
 
 import { Cat21Viewer } from '../cat21-viewer/cat21-viewer';
 import { CatSatAssets } from '../shared/cat-sat-assets/cat-sat-assets';
+import { namesForWholeCoin } from '../shared/coin-names';
 import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.service';
 import { Cat21ListingService, CreateListingError, PersistedCat21Listing } from '../shared/cat21-listing.service';
@@ -72,16 +74,22 @@ type CatCoinCheck =
   | { state: 'refused'; message: string; content: CatUtxoContent | null };
 
 /**
- * Reads the cat coin through the same SDK rule an accept applies
- * (`readOfferCatUtxo`): a coin with another cat or an inscription on another
- * sat, runes, or unknown content is refused. The refusal is a result here,
- * not an error, because the page shows it.
+ * Reads the cat coin through the SDK rule an accept applies
+ * (`readOfferCatUtxo`, ord's `wallet offer accept`). The listing sells the
+ * whole coin, so the seller names everything the read lists
+ * (`namesForWholeCoin`) and the whole rule runs on those names: unknown
+ * content, runes, an empty coin, or anything that does not sit at offset 0
+ * is refused. The refusal is a result here, not an error, because the page
+ * shows it, in the SDK's sentence.
  */
 async function checkCatCoin(target: { txid: string; vout: number }, scanner: UtxoContentScanner): Promise<CatCoinCheck> {
   try {
-    return { state: 'ok', content: await readOfferCatUtxo({ expectedSellerUtxo: target }, scanner) };
+    const content = await readOfferCatUtxo({ expectedSellerUtxo: target, expectedInscriptionIds: null }, scanner);
+    const refusal = offerAcceptRefusal(content, namesForWholeCoin(content, target) ?? []);
+    if (refusal) throw new CatUtxoRefusedError(`${target.txid}:${target.vout}`, refusal);
+    return { state: 'ok', content };
   } catch (err) {
-    if (err instanceof CatUtxoRefusedError) return { state: 'refused', message: err.message, content: err.content };
+    if (err instanceof CatUtxoRefusedError) return { state: 'refused', message: err.userMessage, content: err.content };
     throw err;
   }
 }

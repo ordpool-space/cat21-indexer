@@ -29,6 +29,7 @@ import {
 } from 'ordpool-sdk';
 
 import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
+import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
@@ -397,6 +398,8 @@ export class MakeOffer {
     // consent.
     if (this.staleOffer()) return false;
     if (!this.targetCat()) return false;
+    // The bid names everything on the seller's coin; the SDK refuses an offer without the names.
+    if (!this.snap().expectedInscriptionIds) return false;
     if (!this.sellerPaymentAddress()) return false;
     if (!this.priceSats()) return false;
     if (!this.feeRate()) return false;
@@ -454,6 +457,15 @@ export class MakeOffer {
             }
           : null,
       );
+    });
+
+    // The bid buys the whole coin and the page lists everything on it before
+    // the click (CatSatAssets), so the bid names the ids the preview lists
+    // (`namesForWholeCoin`, only while that read is of the current target).
+    // The first preview runs without names and only lists the coin; with the
+    // names the SDK applies the accept rule the seller will apply.
+    effect(() => {
+      this.orch.setExpectedInscriptionIds(namesForWholeCoin(this.catUtxoContent(), this.snap().targetCat));
     });
 
     // Wallet-swap form reset (audit M5).

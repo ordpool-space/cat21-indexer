@@ -178,6 +178,8 @@ async function mount(opts: { ports?: FakePorts; ordApi?: OrdApiServiceStub; bids
     orchestrator.setPriceSats(PRICE);
     orchestrator.setFeeRate(FEE_RATE);
     await until(() => component.buyerFundingRecommendation().status !== 'scanning', 'funding verdict');
+    // The page names everything the preview listed; the preview with those names is the one an offer uses.
+    await until(() => orchestrator.getSnapshot().expectedInscriptionIds !== null && orchestrator.getSnapshot().previewUpToDate, 'coin named');
   }
 
   return { fixture, component, orchestrator, spies, ports, walletService, lookup, ordApi, bidsService, until, connect, fillOffer };
