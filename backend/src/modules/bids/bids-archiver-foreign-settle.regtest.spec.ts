@@ -37,7 +37,7 @@ import { BidsService } from './bids.service';
  *
  * The foreign settle is a plain bitcoind raw transfer with `locktime=0`
  * (`createrawtransaction` writes the locktime verbatim). For the archiver's
- * seller-side check that is equivalent to a marketplace accept: it reads only
+ * seller-side check that is equivalent to a orderbook accept: it reads only
  * whether the cat still sits on the signed outpoint. This lane runs no
  * ord-stock, so the raw transfer stands in and asserts nothing about locktime.
  *

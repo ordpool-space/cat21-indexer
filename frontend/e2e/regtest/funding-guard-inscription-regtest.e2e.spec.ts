@@ -188,7 +188,7 @@ test('funding-safety guard refuses an inscribed coin as a mint fee (real ord, no
   await expect(seededRow).toHaveAttribute('data-bucket', 'assets');
 
   // ─── 6. Supporting checks (fire on the rare sat too — NOT the proof) ─
-  // The row offers "Use anyway", not auto-selected.
+  // The row bids "Use anyway", not auto-selected.
   const overrideBtn = seededRow.locator('.utxo-pick-override');
   await expect(overrideBtn).toBeVisible();
 

@@ -30,10 +30,10 @@ export class PsbtExportBridgeService {
 
   /**
    * A prompt callback with operation-specific primary-button copy. The
-   * create-offer flow uses "Build the offer" because it produces a
+   * create-bid flow uses "Build the bid" because it produces a
    * partial-signed artifact and does NOT broadcast, a "Broadcast" label
    * there would be a lie. Call per-invocation:
-   * `orchestrator.createOffer(bridge.promptForSignedPsbtWithLabel('Build the offer'))`.
+   * `orchestrator.createBid(bridge.promptForSignedPsbtWithLabel('Build the bid'))`.
    */
   promptForSignedPsbtWithLabel(actionLabel: string): (unsigned: { base64: string; hex: string }) => Observable<string> {
     return (unsigned) => this.openBridge(unsigned, actionLabel);

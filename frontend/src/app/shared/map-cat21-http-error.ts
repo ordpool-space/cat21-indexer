@@ -1,13 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
-/** The `{ code, detail }` error shape the marketplace services expose. */
+/** The `{ code, detail }` error shape the orderbook services expose. */
 export interface Cat21HttpError<C extends string = string> {
   code: C;
   detail: string;
 }
 
 /**
- * Map an HTTP failure into the `{ code, detail }` shape both marketplace
+ * Map an HTTP failure into the `{ code, detail }` shape both orderbook
  * services return. The backend sends `{ code, detail }` in the body for
  * BadRequests, so those pass through verbatim. On a 401 (session token
  * rejected by the backend guard) with an address in hand, `clearSession`

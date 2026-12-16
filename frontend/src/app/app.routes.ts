@@ -8,8 +8,8 @@ import { ComingSoon } from './dashboard/coming-soon/coming-soon';
 import { Mint } from './dashboard/mint/mint';
 import { Transfer } from './dashboard/transfer/transfer';
 import { TradeLanding } from './dashboard/trade/trade-landing/trade-landing';
-import { MakeOffer } from './dashboard/trade/make-offer/make-offer';
-import { AcceptOffer } from './dashboard/trade/accept-offer/accept-offer';
+import { PlaceBid } from './dashboard/trade/place-bid/place-bid';
+import { AcceptBid } from './dashboard/trade/accept-bid/accept-bid';
 import { DebugColors } from './debug-colors/debug-colors';
 import { Details } from './details/details';
 import { MyCats } from './my-cats/my-cats';
@@ -31,7 +31,7 @@ export const routes: Routes = [
   { path: 'debug/colors', component: DebugColors, title: 'CAT-21 - Debug colors' },
   { path: 'about', component: About, title: 'CAT-21 - About' },
 
-  // CAT-21 orderbook, public feed of seller-signed listings. No
+  // CAT-21 orderbook, public feed of seller-signed asks. No
   // wallet required for read; sellers publish from the sell modal
   // on their cat's details page.
   { path: 'orderbook', component: Orderbook, title: 'CAT-21 - Orderbook' },
@@ -55,13 +55,13 @@ export const routes: Routes = [
   },
   {
     path: 'dashboard/trade/make',
-    component: MakeOffer,
-    title: 'CAT-21 - Make a buy-offer',
+    component: PlaceBid,
+    title: 'CAT-21 - Make a bid',
   },
   {
     path: 'dashboard/trade/accept',
-    component: AcceptOffer,
-    title: 'CAT-21 - Accept a buy-offer',
+    component: AcceptBid,
+    title: 'CAT-21 - Accept a bid',
   },
 
   { path: '**', component: Start, title: 'CAT-21 - Rescue the cats!' },

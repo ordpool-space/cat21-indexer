@@ -21,7 +21,7 @@ import {
  * recommendation is not `asset-notice`, so this returns null and the page falls
  * through to the warning branch).
  *
- * Shared by mint, transfer and make-offer so "name the coin the action spends"
+ * Shared by mint, transfer and place-bid so "name the coin the action spends"
  * lives in one place instead of three.
  */
 export function resolvedNoticeAssets(

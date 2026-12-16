@@ -27,7 +27,7 @@ export interface CreateBidDto {
      */
     cats: Array<number>;
     /**
-     * Headline cat number for display (member of `cats`). Same presentational choice as listings: usually min(cats) but bid UIs may choose any bundle member.
+     * Headline cat number for display (member of `cats`). Same presentational choice as asks: usually min(cats) but bid UIs may choose any bundle member.
      */
     headlineCatNumber: number;
     /**
@@ -47,7 +47,7 @@ export interface CreateBidDto {
      */
     sellerPaymentAddress: string;
     /**
-     * Buyer\'s half-signed PSBT, base64-encoded. Input 0 is the seller\'s cat UTXO (unsigned; the seller signs it at accept time). Inputs 1..N are buyer-owned, SIGHASH_ALL-signed. Outputs are (0) cat → buyer ordinals, (1) sats → seller payment, (2) change → buyer payment. This is the artifact the seller broadcasts; the buyer\'s Bitcoin signatures on inputs 1..N are the marketplace auth.
+     * Buyer\'s half-signed PSBT, base64-encoded. Input 0 is the seller\'s cat UTXO (unsigned; the seller signs it at accept time). Inputs 1..N are buyer-owned, SIGHASH_ALL-signed. Outputs are (0) cat → buyer ordinals, (1) sats → seller payment, (2) change → buyer payment. This is the artifact the seller broadcasts; the buyer\'s Bitcoin signatures on inputs 1..N are the orderbook auth.
      */
     psbtBase64: string;
 }

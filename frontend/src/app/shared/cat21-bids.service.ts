@@ -37,7 +37,7 @@ export interface PersistedCat21Bid {
 export type BidErrorCode =
   | 'network-mismatch'
   | 'headline-not-in-bundle'
-  | 'bid-below-marketplace-floor'
+  | 'bid-below-orderbook-floor'
   | 'psbt-malformed'
   | 'psbt-shape-invalid'
   | 'psbt-input0-mismatch'
@@ -45,7 +45,7 @@ export type BidErrorCode =
   | 'psbt-output1-mismatch'
   | 'psbt-output2-mismatch'
   | 'psbt-price-mismatch'
-  // Additional psbt-* codes propagated from the SDK offer validator
+  // Additional psbt-* codes propagated from the SDK bid validator
   // (`psbt-sighash-not-all`, `psbt-sighash-flag-byte-not-all`,
   // `psbt-buyer-input-unsigned`, etc.). Kept as a wildcard tail so
   // the UI has a category to map to.
@@ -63,7 +63,7 @@ export interface BidError {
 }
 
 /**
- * Client for the bids marketplace. Read-only in this slice (X.4);
+ * Client for the bids orderbook. Read-only in this slice (X.4);
  * bid submission (X.5) and seller accept (X.6) land in follow-ups.
  *
  * Uniqueness at the API level is (network, cat_txid, cat_vout,
@@ -99,7 +99,7 @@ export class Cat21BidsService {
   private readonly baseUrl = `${environment.api}/api/v1/bids`;
 
   /**
-   * Post a buyer's half-signed PSBT to the marketplace. Auth is twofold: the
+   * Post a buyer's half-signed PSBT to the orderbook. Auth is twofold: the
    * PSBT's SIGHASH_ALL sigs on inputs 1..N commit the funds (the backend now
    * verifies them cryptographically against the chain), AND a session token
    * proving control of `buyerOrdinalsAddress` so a bid can only be filed under
@@ -110,7 +110,7 @@ export class Cat21BidsService {
    *
    * Errors bubble up as `BidError` with the backend's specific failure code
    * (`network-mismatch`, `psbt-price-mismatch`, `cats-bundle-drift`,
-   * `bid-below-marketplace-floor`, `session-address-mismatch`, …). The UI
+   * `bid-below-orderbook-floor`, `session-address-mismatch`, …). The UI
    * maps the code to a human message.
    */
   postBid(args: PostBidArgs): Observable<PersistedCat21Bid> {

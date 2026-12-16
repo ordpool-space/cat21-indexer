@@ -273,7 +273,7 @@ describe('Cat21BidsService.postBid', () => {
     expect(caught?.code).toBe('cats-bundle-drift');
   });
 
-  it('maps a `bid-below-marketplace-floor` correctly', async () => {
+  it('maps a `bid-below-orderbook-floor` correctly', async () => {
     const { service, httpMock, walletService } = await setup();
     walletService.connectedWallet$.next(wallet);
 
@@ -284,11 +284,11 @@ describe('Cat21BidsService.postBid', () => {
     });
     const req = httpMock.expectOne((r) => r.method === 'POST');
     req.flush(
-      { code: 'bid-below-marketplace-floor', detail: 'floor is 1000 sats' },
+      { code: 'bid-below-orderbook-floor', detail: 'floor is 1000 sats' },
       { status: 400, statusText: 'Bad Request' },
     );
     httpMock.verify();
-    expect(caught?.code).toBe('bid-below-marketplace-floor');
+    expect(caught?.code).toBe('bid-below-orderbook-floor');
   });
 
   it('surfaces network-error on a raw HTTP error (no body)', async () => {

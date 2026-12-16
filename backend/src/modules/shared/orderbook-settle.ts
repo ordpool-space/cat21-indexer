@@ -47,26 +47,26 @@ export function spendSettlesBid(psbtBase64: string, spend: TxIo): boolean {
 }
 
 /**
- * What the seller of a listing was paid by `spend`, or null when `spend` does
- * not have the shape of a sale of this listing.
+ * What the seller of an ask was paid by `spend`, or null when `spend` does
+ * not have the shape of a sale of this ask.
  *
- * The shape is ord's `wallet offer create` layout, which our offer builder
+ * The shape is ord's `wallet offer create` layout, which our bid builder
  * matches (`offer/create.rs`): input 0 is the cat UTXO, output 0 carries the
  * cat at the cat UTXO's own value, output 1 pays the seller the price plus
- * that value. A listing is sold when that output 1 goes to the listing's
+ * that value. An ask is sold when that output 1 goes to the ask's
  * `payTo`; the price is output 1 minus the cat value. Any other spend is not
  * read as a sale, because nothing on-chain then says what was paid.
  */
-export function listingSaleSats(
-  listing: { catTxid: string; catVout: number; payTo: string },
+export function askSaleSats(
+  ask: { catTxid: string; catVout: number; payTo: string },
   spend: TxIo,
 ): number | null {
   const catInput = spend.vin[0];
-  if (!catInput || catInput.txid !== listing.catTxid || catInput.vout !== listing.catVout) return null;
+  if (!catInput || catInput.txid !== ask.catTxid || catInput.vout !== ask.catVout) return null;
   const [catOut, sellerOut] = spend.vout;
   if (!catOut || !sellerOut) return null;
   if (catOut.value !== catInput.prevoutValue) return null;
-  if (sellerOut.address !== listing.payTo) return null;
+  if (sellerOut.address !== ask.payTo) return null;
   const price = sellerOut.value - catInput.prevoutValue;
   return price > 0 ? price : null;
 }
@@ -74,7 +74,7 @@ export function listingSaleSats(
 /**
  * Confirmations a spend needs before the orderbook closes a row on it: the
  * block that confirms it plus one more, so a one-block reorg cannot close an
- * order that is still live. Bids and listings go in as soon as they are
+ * order that is still live. Bids and asks go in as soon as they are
  * posted, unconfirmed inputs included; they come out only on a spend that
  * deep.
  *

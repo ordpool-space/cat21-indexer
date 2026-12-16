@@ -322,12 +322,12 @@ test.describe('White on Bitcoin orange (HQ FAMILY_UX)', () => {
 });
 
 test.describe('Disabled controls (one look, never for a missing wallet)', () => {
-  test('without a wallet the cat page offers Connect, not dead Sell, Buy and Send', async () => {
+  test('without a wallet the cat page bids Connect, not dead Sell, Buy and Send', async () => {
     const page = await context.newPage();
     await page.goto(`${FRONTEND_URL}/cat/${galleryCat.cat.catNumber}`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('cat-actions-connect')).toHaveText('Connect a wallet to buy, sell or send this cat.');
     await expect(page.getByTestId('wallet-connect-form-btn')).toBeEnabled();
-    for (const id of ['cat-action-sell', 'cat-action-buy', 'cat-action-send', 'cat-active-listing-buy']) {
+    for (const id of ['cat-action-sell', 'cat-action-buy', 'cat-action-send', 'cat-active-ask-buy']) {
       await expect(page.getByTestId(id), id).toHaveCount(0);
     }
     await page.close();
@@ -338,7 +338,7 @@ test.describe('Disabled controls (one look, never for a missing wallet)', () => 
     // The dashboard link shows only with a wallet; the trade page is the entry.
     await page.goto(`${FRONTEND_URL}/dashboard/trade`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('trade-make-link').click();
-    const lookup = page.getByTestId('make-offer-lookup-cta');
+    const lookup = page.getByTestId('place-bid-lookup-cta');
     await expect(lookup, 'Look up with an empty cat number').toBeDisabled();
     const look = await lookup.evaluate((el) => {
       const cs = getComputedStyle(el);

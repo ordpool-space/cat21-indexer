@@ -1,9 +1,9 @@
 /**
  * @test-kind unit
- * Real:   spendSettlesBid, listingSaleSats, readCatUtxoSpend, @scure/btc-signer PSBTs
+ * Real:   spendSettlesBid, askSaleSats, readCatUtxoSpend, @scure/btc-signer PSBTs
  * Faked:  ElectrsClientService -> jest.fn() returning TxIo values; their scripts and addresses come from
  *         the captured mainnet tx in test/fixtures/esplora (our electrs, 2026-11-28)
- * Proves: a bid is `sold` only by a spend with exactly its PSBT's inputs and outputs; a listing is `sold`
+ * Proves: a bid is `sold` only by a spend with exactly its PSBT's inputs and outputs; an ask is `sold`
  *         only by an ord-offer-shaped spend paying its payTo, priced as output 1 minus the cat value;
  *         an electrs blip defers instead of producing a reason; a settle's block comes from its
  *         confirmation and stays null until there is one
@@ -16,7 +16,7 @@ import {
   closesOrder,
   confirmArchivedSettles,
   confirmationsAt,
-  listingSaleSats,
+  askSaleSats,
   ORDERBOOK_CLOSE_CONFIRMATIONS,
   readCatUtxoSpend,
   settleClosure,
@@ -36,8 +36,8 @@ const SETTLE_TXID = '2b2a24a9cd1892c9a0ae3dbfa8b01017c3ff6a9cb9083e34ff7061777d8
 const CAT_VALUE = 2_500; // non-546, so the price derivation is not anchored on dust
 const PRICE = 30_000;
 
-/** A buy-offer PSBT in ord's layout: in0 = cat, in1 = buyer funding; out0 = cat, out1 = seller, out2 = change. */
-function offerPsbt(): string {
+/** A bid PSBT in ord's layout: in0 = cat, in1 = buyer funding; out0 = cat, out1 = seller, out2 = change. */
+function bidPsbt(): string {
   const tx = new btc.Transaction({ allowUnknownOutputs: true, allowUnknownInputs: true });
   tx.addInput({ txid: CAT_TXID, index: 0, witnessUtxo: { script: hex.decode(P2TR_SCRIPT), amount: BigInt(CAT_VALUE) } });
   tx.addInput({ txid: FUND_TXID, index: 1, witnessUtxo: { script: hex.decode(P2SH_SCRIPT), amount: 57_522n } });
@@ -47,7 +47,7 @@ function offerPsbt(): string {
   return base64.encode(tx.toPSBT());
 }
 
-/** The broadcast of `offerPsbt()`, as `getTxIo` reports it. */
+/** The broadcast of `bidPsbt()`, as `getTxIo` reports it. */
 function settleIo(): TxIo {
   return {
     txid: SETTLE_TXID,
@@ -66,31 +66,31 @@ function settleIo(): TxIo {
 
 describe('spendSettlesBid', () => {
   it('is true for the broadcast of exactly this PSBT', () => {
-    expect(spendSettlesBid(offerPsbt(), settleIo())).toBe(true);
+    expect(spendSettlesBid(bidPsbt(), settleIo())).toBe(true);
   });
 
   it('is false when one output amount differs', () => {
     const io = settleIo();
     io.vout[1].value -= 1;
-    expect(spendSettlesBid(offerPsbt(), io)).toBe(false);
+    expect(spendSettlesBid(bidPsbt(), io)).toBe(false);
   });
 
   it('is false when one output script differs', () => {
     const io = settleIo();
     io.vout[1].scriptpubkey = P2TR_SCRIPT;
-    expect(spendSettlesBid(offerPsbt(), io)).toBe(false);
+    expect(spendSettlesBid(bidPsbt(), io)).toBe(false);
   });
 
   it('is false when the inputs are in another order', () => {
     const io = settleIo();
     io.vin.reverse();
-    expect(spendSettlesBid(offerPsbt(), io)).toBe(false);
+    expect(spendSettlesBid(bidPsbt(), io)).toBe(false);
   });
 
   it('is false for an extra output', () => {
     const io = settleIo();
     io.vout.push({ scriptpubkey: P2TR_SCRIPT, address: P2TR_ADDR, value: 1_000 });
-    expect(spendSettlesBid(offerPsbt(), io)).toBe(false);
+    expect(spendSettlesBid(bidPsbt(), io)).toBe(false);
   });
 
   it('is false for a PSBT that does not parse', () => {
@@ -98,31 +98,31 @@ describe('spendSettlesBid', () => {
   });
 });
 
-describe('listingSaleSats', () => {
-  const listing = { catTxid: CAT_TXID, catVout: 0, payTo: P2SH_ADDR };
+describe('askSaleSats', () => {
+  const ask = { catTxid: CAT_TXID, catVout: 0, payTo: P2SH_ADDR };
 
   it('is output 1 minus the cat value for an ord-offer spend paying payTo', () => {
-    expect(listingSaleSats(listing, settleIo())).toBe(PRICE);
+    expect(askSaleSats(ask, settleIo())).toBe(PRICE);
   });
 
   it('is null when output 1 pays another address', () => {
-    expect(listingSaleSats({ ...listing, payTo: P2TR_ADDR }, settleIo())).toBeNull();
+    expect(askSaleSats({ ...ask, payTo: P2TR_ADDR }, settleIo())).toBeNull();
   });
 
   it('is null when output 0 does not keep the cat value', () => {
     const io = settleIo();
     io.vout[0].value = 546;
-    expect(listingSaleSats(listing, io)).toBeNull();
+    expect(askSaleSats(ask, io)).toBeNull();
   });
 
   it('is null when input 0 is not the listed outpoint', () => {
-    expect(listingSaleSats({ ...listing, catVout: 1 }, settleIo())).toBeNull();
+    expect(askSaleSats({ ...ask, catVout: 1 }, settleIo())).toBeNull();
   });
 
   it('is null for a plain transfer with a single output', () => {
     const io = settleIo();
     io.vout = [io.vout[0]];
-    expect(listingSaleSats(listing, io)).toBeNull();
+    expect(askSaleSats(ask, io)).toBeNull();
   });
 });
 

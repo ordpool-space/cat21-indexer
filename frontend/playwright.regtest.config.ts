@@ -14,7 +14,7 @@ process.env[E2E_TIMEOUT_ENV] = String(WAIT_TIMEOUT_MS);
 
 /**
  * The per-test bound. A test is a sequence of waits, not one wait.
- * Twice the longest green test: 181.1 s, "make-offer dirty-coin guard: a RUNE
+ * Twice the longest green test: 181.1 s, "place-bid dirty-coin guard: a RUNE
  * funding coin is not spent" in cat21-indexer run 38055629649 (180.5 s in run
  * 38043788789).
  */

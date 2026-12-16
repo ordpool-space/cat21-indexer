@@ -176,7 +176,7 @@ describe('CostLine: an estimate says it is one, in the SDK\'s words', () => {
     expect(note(el)).toBe(COST_LINE_LABELS.estimateNote);
   });
 
-  it('an offer\'s unchecked claim leads with "The offer pays" and carries the claimed note', () => {
+  it('a bid\'s unchecked claim leads with "The bid pays" and carries the claimed note', () => {
     const el = render(true, 'receive');
     expect(lead(el)).toBe(COST_LINE_LABELS.receiveClaimed);
     expect(note(el)).toBe(COST_LINE_LABELS.claimedNote);

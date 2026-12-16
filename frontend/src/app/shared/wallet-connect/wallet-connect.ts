@@ -48,7 +48,7 @@ export class WalletConnect {
 
   /**
    * The action this picker connects a wallet FOR, when embedded in an
-   * action card (make-offer, accept-offer). It action-scopes the rows:
+   * action card (place-bid, accept-bid). It action-scopes the rows:
    * wallets the matrix marks `Unsupported` for this capability are dropped
    * from the picker, so an incapable wallet is never offered in an action
    * connect dialog (round-2 §7.3) and there is nothing to warn about.

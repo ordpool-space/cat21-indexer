@@ -1,0 +1,190 @@
+<!-- One column in the order of HQ FORM-CONCEPT.md "Anatomy": title and one
+     sentence, the cat and the bid, what you receive, the button. Accept
+     spends no coin of the seller's (the buyer's bid carries the funding),
+     so there is no fee rate and no coin list. -->
+<div class="c21-form">
+  <header>
+    <h1 data-testid="accept-bid-heading">Accept a bid</h1>
+    <p class="c21-lede" data-testid="accept-bid-lede">Someone wants to buy your cat. Check the price, sign, and your cat purrs for its new owner.</p>
+    <p class="c21-lede"><a routerLink="/dashboard/trade">← Back to trade</a></p>
+  </header>
+
+  @if (connectedWallet() && walletBlocksAccept()) {
+    <div class="c21-group" data-testid="accept-bid-blocked">
+      <p class="c21-error">This wallet can't accept bids.</p>
+      @if (connectedWallet(); as wallet) {
+        <app-wallet-capability-notice [wallet]="wallet.type" [capability]="bidAcceptCapability" />
+      }
+    </div>
+  } @else if (state() === 'success' && successTxId(); as txid) {
+    <div class="c21-success" data-testid="accept-bid-success">
+      <h2>✓ Sold</h2>
+      <p>The cat goes to the buyer and the payment to you once a block confirms the transaction.</p>
+      <p><a [href]="txLinkBase + txid" target="_blank" rel="noopener noreferrer" [title]="txid" class="short-id">↗ {{ txid | shortenString }}</a></p>
+      <p><button type="button" class="c21-link" (click)="onResetClick()" data-testid="accept-bid-another-cta">Accept another bid</button></p>
+    </div>
+  } @else {
+    <section class="c21-field" data-testid="accept-bid-cat-section">
+      <label for="accept-bid-cat">Your cat</label>
+      @if (!connectedWallet()) {
+        <!-- The cats come from the wallet: until one is connected the field
+             shows the cat the buyer's link names, or says where the cats come from. A
+             missing wallet never shows as a disabled control. -->
+        @if (urlCatOutpoint(); as fromUrl) {
+          <p class="c21-reason" data-testid="accept-bid-cat-from-url-unchecked">
+            The cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>, from the buyer's link.
+          </p>
+        } @else {
+          <p class="c21-reason" data-testid="accept-bid-cat-picker-empty">Your cats show here once a wallet is connected.</p>
+        }
+      } @else if (urlCatHolding(); as held) {
+        <!-- The buyer's link committed a cat outpoint AND it resolves to a cat
+             this wallet holds, so no pick is needed; the list below still
+             overrides it. -->
+        <p class="c21-reason" data-testid="accept-bid-cat-from-url">
+          Cat&nbsp;#{{ held.catNumber }}, at <code [title]="held.txid + ':' + held.vout" class="short-id">{{ held.txid | shortenString }}:{{ held.vout }}</code>, from the buyer's link.
+        </p>
+      } @else if (urlCatOutpoint(); as fromUrl) {
+        <!-- The link named an outpoint this wallet does not hold. A buyer
+             controls the link, so it is never shown as a confirmed selection
+             (audit A14); the seller picks a real holding below. -->
+        @if (!holdingsResource.isLoading()) {
+          <p class="c21-reason" role="alert" data-testid="accept-bid-cat-url-not-held">
+            The buyer's link points at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>, which is not a cat in this wallet. Pick one of yours below.
+          </p>
+        }
+      }
+      @if (!connectedWallet()) {
+        <!-- Nothing more until the wallet's cats are known. -->
+      } @else if (holdingsResource.error(); as err) {
+        <!-- A failed lookup is not an empty wallet: say why, never "no cats". -->
+        <app-ord-address-notice [error]="err" testidPrefix="accept-bid-holdings-error" (retry)="holdingsResource.reload()" />
+      } @else if (myHoldings().length === 0 && !holdingsResource.isLoading()) {
+        <p class="c21-reason" data-testid="accept-bid-no-cats">
+          No cats at this wallet's ordinals address. You can only accept a bid for a cat you hold.
+        </p>
+      } @else if (holdingsResource.isLoading()) {
+        <p class="c21-reason">Checking your cats…</p>
+      } @else {
+        <select
+          id="accept-bid-cat"
+          [value]="catPickValue()"
+          (change)="onCatPick($any($event.target).value)"
+          data-testid="accept-bid-cat-picker">
+          <option value="">Choose a cat</option>
+          @for (h of myHoldings(); track h.inscriptionId) {
+            <option [value]="h.inscriptionId" [selected]="h.inscriptionId === catPickValue()">Cat&nbsp;#{{ h.catNumber }}</option>
+          }
+        </select>
+        @if (selectedHolding(); as h) {
+          <p class="c21-hint" data-testid="accept-bid-cat-detail">
+            Cat&nbsp;#{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
+          </p>
+        }
+      }
+    </section>
+
+    <app-cat-sat-assets [content]="catUtxoContent()" [lead]="satAssetsLead()" testidPrefix="accept-bid" />
+
+    <!-- A bid normally arrives by link: the Accept button on an orderbook bid
+         or the link the buyer sends. Pasting the PSBT is the fallback for an
+         bid made elsewhere (ord's `wallet offer create` prints one), so the
+         field sits folded away, and a linked bid's raw text with it. -->
+    @if (!pastedBid()) {
+      <p class="c21-reason" data-testid="accept-bid-how">
+        Bids on your cats show on each cat's page, with an Accept button. A buyer can also send you a link that opens this page with the bid filled in.
+      </p>
+    }
+    <details class="coin-list-panel" data-testid="accept-bid-paste-section" [open]="pasteOpen()">
+      <summary data-testid="accept-bid-paste-summary">
+        @if (bidFromLink()) {
+          Show the bid as PSBT
+        } @else {
+          Fallback: paste a bid (PSBT), for example from ord
+        }
+      </summary>
+      @if (!bidFromLink()) {
+        <div class="c21-hint" data-testid="accept-bid-paste-howto">
+          <p>For a bid a buyer made with ord (known as an offer in ord). The buyer runs:</p>
+          <pre data-testid="accept-bid-paste-command"><code>ord wallet offer create \
+  --inscription \
+    &lt;INSCRIPTION&gt; \
+  --amount &lt;PRICE&gt;sat \
+  --fee-rate &lt;FEE_RATE&gt;</code></pre>
+          <p>ord prints JSON; the buyer sends you the value of <code>"psbt"</code>, and you paste it here.</p>
+          <p data-testid="accept-bid-paste-same-sat">This only works when your cat sits on the same sat as an inscription: ord names the inscription, and the cat on its sat goes with it.</p>
+        </div>
+      }
+      <div class="c21-field">
+        <label for="accept-bid-paste">The bid as PSBT (cHNidP8…)</label>
+        <textarea
+          id="accept-bid-paste"
+          rows="3"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Paste the bid (cHNidP8…)"
+          maxlength="262144"
+          [value]="pastedBid() ?? ''"
+          (input)="onPasteChange($any($event.target).value)"
+          data-testid="accept-bid-paste-textarea"></textarea>
+      </div>
+    </details>
+
+    <details class="coin-list-panel" data-testid="accept-bid-floor-section">
+      <summary>Advanced: a lowest price</summary>
+      <div class="c21-field">
+        <label for="accept-bid-floor">Refuse bids below (sat)</label>
+        <input
+          id="accept-bid-floor"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="Empty accepts any price"
+          [value]="floorPriceInput()"
+          (input)="onFloorPriceChange($any($event.target).value)"
+          data-testid="accept-bid-floor-input" />
+      </div>
+    </details>
+
+    @if (!connectedWallet()) {
+      <!-- Before a wallet is connected the line shows what the pasted bid
+           claims, marked as unchecked, and the button slot holds "Connect a
+           wallet". -->
+      @if (claimedProceeds(); as claimed) {
+        <section class="c21-group" data-testid="accept-bid-claimed-section" aria-label="What the bid pays">
+          <app-cost-line direction="receive" [estimate]="true" [totalSats]="claimed.totalSats" [rows]="claimed.rows" />
+        </section>
+      }
+      <app-wallet-connect variant="form" [capability]="bidAcceptCapability" data-testid="accept-bid-cta" />
+    } @else {
+      @if (state() === 'parsed' && acceptProceeds(); as proceeds) {
+        <section class="c21-group" data-testid="accept-bid-summary-section" aria-label="What you receive">
+          <app-cost-line direction="receive" [totalSats]="proceeds.totalSats" [rows]="proceeds.rows" />
+          <p class="c21-hint">The buyer pays the network fee.</p>
+        </section>
+      } @else if (state() === 'invalid' && humanRejection(); as rej) {
+        <p class="c21-error" role="alert" data-testid="accept-bid-invalid">{{ rej }}</p>
+      }
+
+      @if (errorLine(); as err) {
+        <p class="c21-error" role="alert" data-testid="accept-bid-error">{{ err }}</p>
+      }
+
+      <button
+        type="button"
+        class="c21-btn"
+        data-testid="accept-bid-sign-cta"
+        [disabled]="!canAccept() || state() === 'accepting'"
+        [attr.aria-busy]="state() === 'accepting'"
+        (click)="onAcceptClick()">
+        @if (state() === 'accepting') {
+          Confirm in your wallet…
+        } @else if (acceptProceeds(); as proceeds) {
+          Accept for {{ formatSatAmount(proceeds.totalSats) }}
+        } @else {
+          Accept bid
+        }
+      </button>
+    }
+  }
+</div>

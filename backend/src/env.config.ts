@@ -86,7 +86,7 @@ export class EnvironmentVariables {
   CORS_EXTRA_ORIGINS: string = '';
 
   /**
-   * Esplora base URL over HTTP: `/tx/<txid>` (mint value, listings, bid
+   * Esplora base URL over HTTP: `/tx/<txid>` (mint value, asks, bid
    * prevouts) and `/tx/<txid>/outspend/<vout>` (bid and order liveness).
    * Required unless `ELECTRS_SOCKET_PATH` is set, and then ignored. There
    * is no default: a public URL would route every lookup through our own
@@ -111,10 +111,10 @@ export class EnvironmentVariables {
   /**
    * Bitcoin network this deployment targets. Prod defaults to
    * mainnet. Regtest CI overrides via `BACKEND_NETWORK=regtest` so
-   * signed listings + posted bids with `network: 'regtest'` pass the
+   * signed asks + posted bids with `network: 'regtest'` pass the
    * DTO's `network-mismatch` gate.
    *
-   * The listings + bids services read this to decide which DTO
+   * The asks + bids services read this to decide which DTO
    * `network` value to accept. Any other network value is rejected
    * up-front with code `network-mismatch`.
    */

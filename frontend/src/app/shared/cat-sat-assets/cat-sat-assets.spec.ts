@@ -23,7 +23,7 @@ function render(value: CatUtxoContent | null): HTMLElement {
   const fixture = TestBed.createComponent(CatSatAssets);
   fixture.componentRef.setInput('content', value);
   fixture.componentRef.setInput('lead', 'You sell everything on this sat:');
-  fixture.componentRef.setInput('testidPrefix', 'accept-offer');
+  fixture.componentRef.setInput('testidPrefix', 'accept-bid');
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
@@ -36,7 +36,7 @@ describe('CatSatAssets', () => {
       { kind: 'inscription', id: INSCRIPTION_ID, number: 7, satpoint: `${OUTPOINT}:0`, sat: 1_000_000 },
     ]));
 
-    const block = el.querySelector('[data-testid="accept-offer-sat-assets"]');
+    const block = el.querySelector('[data-testid="accept-bid-sat-assets"]');
     expect(block?.textContent).toContain('You sell everything on this sat:');
     const links = [...el.querySelectorAll('li a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
     expect(links).toEqual([
@@ -44,8 +44,8 @@ describe('CatSatAssets', () => {
       ['Cat #4242', '/cat/4242'],
       [`inscription ${INSCRIPTION_ID}`, `https://ordpool.space/tx/${'c'.repeat(64)}?artifact=${INSCRIPTION_ID}`],
     ]);
-    expect(el.querySelectorAll('[data-testid="accept-offer-sat-asset-cat"]')).toHaveLength(2);
-    expect(el.querySelectorAll('[data-testid="accept-offer-sat-asset-inscription"]')).toHaveLength(1);
+    expect(el.querySelectorAll('[data-testid="accept-bid-sat-asset-cat"]')).toHaveLength(2);
+    expect(el.querySelectorAll('[data-testid="accept-bid-sat-asset-inscription"]')).toHaveLength(1);
   });
 
   it('never builds a sat link, not even when the index gave no sat number', () => {
@@ -71,11 +71,11 @@ describe('CatSatAssets', () => {
 
   it('a cat alone on its sat renders nothing', () => {
     const el = render(content([{ kind: 'cat', id: CAT_ID, number: 42, satpoint: `${OUTPOINT}:0`, sat: 1_000_000 }]));
-    expect(el.querySelector('[data-testid="accept-offer-sat-assets"]')).toBeNull();
+    expect(el.querySelector('[data-testid="accept-bid-sat-assets"]')).toBeNull();
   });
 
   it('no content read yet renders nothing', () => {
     const el = render(null);
-    expect(el.querySelector('[data-testid="accept-offer-sat-assets"]')).toBeNull();
+    expect(el.querySelector('[data-testid="accept-bid-sat-assets"]')).toBeNull();
   });
 });

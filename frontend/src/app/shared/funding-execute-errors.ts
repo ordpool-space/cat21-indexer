@@ -3,7 +3,7 @@ import { TxnOutput, isFundingPreviewStaleError, isFundingSelectionChangedError }
 
 /**
  * The two execute-path funding errors the SDK's orchestrator guard raises, each
- * with its own recovery, shared by mint / transfer / create-offer so the money
+ * with its own recovery, shared by mint / transfer / create-bid so the money
  * path reads the same on every surface:
  *
  *  - `FundingSelectionChangedError`: the pinned coin is gone, stopped
@@ -46,7 +46,7 @@ export function handleFundingExecuteError(
 }
 
 /**
- * The transfer and create-offer wiring of `handleFundingExecuteError`: both pin
+ * The transfer and create-bid wiring of `handleFundingExecuteError`: both pin
  * via `setSelectedFundingUtxo` and expose the same two sticky signals, so the
  * 20-line catch body is identical on both pages and lives here once. Mint wires
  * `handleFundingExecuteError` directly (it pins via `setSelectedUtxo`; its

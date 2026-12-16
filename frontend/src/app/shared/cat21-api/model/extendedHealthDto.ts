@@ -14,7 +14,7 @@ import { SyncHealthDto } from './syncHealthDto';
 
 export interface ExtendedHealthDto { 
     /**
-     * Rollup status: \"ok\" when DB is reachable and sync is fresh; \"degraded\" when DB is reachable but sync is stalled; \"down\" when the DB ping failed.
+     * Rollup status: \"ok\" when DB is reachable, sync is fresh and cat images render their text; \"degraded\" when DB is reachable but sync is stalled or imageText is \"boxes\"; \"down\" when the DB ping failed.
      */
     status: ExtendedHealthDto.StatusEnum;
     /**
@@ -38,6 +38,10 @@ export interface ExtendedHealthDto {
      */
     database: DatabaseHealthDto;
     /**
+     * Whether text in cat images renders as glyphs, checked once at boot by rendering a word in the two font families the cat SVGs use. \"ok\": the bundled fonts work. \"boxes\": no usable font, letters would render as boxes, so image.webp and social.png answer 503 until fixed.
+     */
+    imageText: ExtendedHealthDto.ImageTextEnum;
+    /**
      * Last sync cycle outcome and freshness signal
      */
     sync: SyncHealthDto;
@@ -53,6 +57,11 @@ export namespace ExtendedHealthDto {
         Down: 'down'
     } as const;
     export type StatusEnum = typeof StatusEnum[keyof typeof StatusEnum];
+    export const ImageTextEnum = {
+        Ok: 'ok',
+        Boxes: 'boxes'
+    } as const;
+    export type ImageTextEnum = typeof ImageTextEnum[keyof typeof ImageTextEnum];
 }
 
 

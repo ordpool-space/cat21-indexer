@@ -65,7 +65,7 @@ export class Transfer {
   /**
    * Constructed transfer orchestrator (shared ports; signing internal). The
    * `inject(..., { optional: true }) ??` prefix is the unit-test seam, as on
-   * mint and make-offer: in production nothing provides the SDK class, so the
+   * mint and place-bid: in production nothing provides the SDK class, so the
    * real orchestrator is `new`-constructed here; a spec provides one built on
    * faked ports.
    */
@@ -96,7 +96,7 @@ export class Transfer {
   /**
    * Action-scopes the connect picker to wallets that can transfer, so an
    * incapable wallet (Alby) is never offered here, same treatment the
-   * make-offer / accept-offer pickers already use for their capabilities.
+   * place-bid / accept-bid pickers already use for their capabilities.
    */
   readonly transferCapability = WalletCapability.Cat21Transfer;
 
@@ -290,7 +290,7 @@ export class Transfer {
 
   /* jscpd:ignore-start -- the holdings-resource plus selectedInscriptionId/selectedHolding
      picker glue is deliberately mirrored on the money-path pages that let a wallet choose
-     one of its own cats (transfer, make-offer, accept-offer). Each reads its own wallet
+     one of its own cats (transfer, place-bid, accept-bid). Each reads its own wallet
      signal and lives in its own zoneless component, so it stays per-page, not a base. */
   /**
    * Resource that fetches the user's current cat holdings (cat number +

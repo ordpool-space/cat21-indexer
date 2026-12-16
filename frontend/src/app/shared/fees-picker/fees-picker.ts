@@ -69,8 +69,8 @@ export class FeesPicker {
    * highlights the matching tier + shows this in the manual input
    * field. Parent forwards `(feeRateChange)` back into its own
    * orchestrator's `setFeeRate`, that keeps the picker
-   * orchestrator-agnostic (it's used from mint, transfer, make-offer,
-   * accept-offer, all with different orchestrators).
+   * orchestrator-agnostic (it's used from mint, transfer, place-bid,
+   * accept-bid, all with different orchestrators).
    *
    * `recommendedFees$` (the polled tier values) is sourced from
    * `Cat21Service` because those values are network-global, not
@@ -95,7 +95,7 @@ export class FeesPicker {
    * load-bearing: a bare `toSignal` RE-THROWS the source error when the signal
    * is read, and `fees()` is read in the template, in `selectedTiers`, and in an
    * effect, so without it one failed fee lookup throws during change detection
-   * and blanks the ENTIRE embedding screen (mint / make-offer / transfer),
+   * and blanks the ENTIRE embedding screen (mint / place-bid / transfer),
    * price and action included, not just the tier buttons. On error the picker
    * degrades to its manual input; the surrounding screen keeps rendering.
    */

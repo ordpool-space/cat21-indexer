@@ -9,7 +9,7 @@
 #   # local: takes a slot (waiting in line), runs, tears the stack down, releases
 #   node frontend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs run --kind consumer -- \
 #     scripts/e2e-lane.sh --wallet cat21wallet --with-cat21-ord --with-ord-stock --scan real -- \
-#     e2e/regtest/cat21wallet-make-offer-regtest.e2e.spec.ts
+#     e2e/regtest/cat21wallet-place-bid-regtest.e2e.spec.ts
 #
 #   # CI: the workflow acquires the slot into GITHUB_ENV, runs this, then `down`s the slot
 #

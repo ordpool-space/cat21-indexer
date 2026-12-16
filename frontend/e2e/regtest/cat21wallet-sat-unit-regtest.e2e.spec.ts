@@ -7,15 +7,15 @@
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real
  *         electrs. No /output mock: the cat UTXO read hits both real ords.
  * Proves: a sat that carries more than one asset (a cat and its bonus cat; a cat and an ord inscription)
- *         moves as one through transfer, make-offer and accept on cat21.space. Before the click, the page
+ *         moves as one through transfer, place-bid and accept on cat21.space. Before the click, the page
  *         names every asset on the sat, each linked, at 1280 and 390 px; after it, the receiver holds all
  *         of them, read from cat21-ord and stock ord. A cat UTXO with an inscription on ANOTHER sat is
  *         refused, and the refusal names the cat and the inscription before anything is signed. A cat coin
  *         with a second cat on another sat cannot be listed (that cat is away from offset 0): the Sell
  *         modal names both cats before the click, the orderbook opt-in is off, and the backend holds no
- *         listing.
+ *         ask.
  *
- * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-14 and SEND-02; offer and accept
+ * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-14 and SEND-02; bid and accept
  * name every item on the coin as ord #4590 does): the only spec that drives this shape through our own
  * pages and a real wallet. The unit specs fake the cat UTXO read and cannot see a page that hides the
  * list or a port wired to the wrong index. Do not delete it as redundant with cat-sat-assets.spec.
@@ -51,7 +51,7 @@ import {
   waitForOrdSync,
   waitForTxConfirmed,
 } from 'ordpool-sdk/e2e';
-import { buildCat21BuyOfferPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
+import { buildCat21BidPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
 
 import { readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-fixtures';
 
@@ -169,11 +169,11 @@ async function expectUnitAt(txid: string, unit: SatUnit, address: string): Promi
 }
 
 /**
- * A buy-offer for `unit` that bitcoind's wallet funds and signs on the buyer
- * side, the way a third party hands the seller an offer: the seller's input
+ * A bid for `unit` that bitcoind's wallet funds and signs on the buyer
+ * side, the way a third party hands the seller a bid: the seller's input
  * stays unsigned, the seller is paid at the wallet's payment address.
  */
-async function bitcoindBuyOffer(unit: { txid: string; vout: number; value: number }): Promise<{ offer: string; buyerReceive: string }> {
+async function bitcoindBid(unit: { txid: string; vout: number; value: number }): Promise<{ bid: string; buyerReceive: string }> {
   const buyerPayment = bitcoindAddress('bech32');
   const buyerReceive = bitcoindAddress('bech32m');
   const buyerChange = bitcoindAddress('bech32');
@@ -182,9 +182,9 @@ async function bitcoindBuyOffer(unit: { txid: string; vout: number; value: numbe
   const fundTx = await getTx(fundTxid);
   const fundVout = fundTx.vout.findIndex((o) => o.scriptpubkey_address === buyerPayment);
   const unitTx = await getTx(unit.txid);
-  const built = buildCat21BuyOfferPsbt({
+  const built = buildCat21BidPsbt({
     network: Network.Regtest,
-    // bitcoind's wallet signs the buyer side; the offer's input sequence is the
+    // bitcoind's wallet signs the buyer side; the bid's input sequence is the
     // same for every wallet type, so the type names no particular wallet here.
     walletType: KnownOrdinalWalletType.cat21wallet,
     sellerInput: { txid: unit.txid, vout: unit.vout, value: unit.value, scriptPubKey: hex.decode(unitTx.vout[unit.vout].scriptpubkey) },
@@ -193,16 +193,16 @@ async function bitcoindBuyOffer(unit: { txid: string; vout: number; value: numbe
     priceSats: 21_000,
     feeSats: 2_000,
   });
-  const offer = (JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false')) as { psbt: string }).psbt;
-  return { offer, buyerReceive };
+  const bid = (JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false')) as { psbt: string }).psbt;
+  return { bid, buyerReceive };
 }
 
-/** The accept page for `offer` on the wallet's coin, from the buyer's one-click link. */
-async function openAccept(offer: string, coin: { txid: string; vout: number }): Promise<Page> {
+/** The accept page for `bid` on the wallet's coin, from the buyer's one-click link. */
+async function openAccept(bid: string, coin: { txid: string; vout: number }): Promise<Page> {
   const page = await context.newPage();
   await page.setViewportSize(DESKTOP);
   const url = new URL(`${FRONTEND_URL}/dashboard/trade/accept`);
-  url.searchParams.set('offer', offer);
+  url.searchParams.set('bid', bid);
   url.searchParams.set('catTxid', coin.txid);
   url.searchParams.set('catVout', String(coin.vout));
   await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
@@ -247,7 +247,7 @@ test.beforeAll(async () => {
   const page = await context.newPage();
   wallet = await connectAndReadAddresses(page);
   await page.close();
-  // Clean funding for the transfers' fees and the offers' price.
+  // Clean funding for the transfers' fees and the bids' price.
   await fundCommonSats(wallet.paymentAddress, 0.02);
   browserErrorGuard.assertClean();
 });
@@ -293,43 +293,43 @@ for (const [kind, what] of KINDS) {
     await page.close();
   });
 
-  test(`make-offer buys a sat with ${what} as one`, async () => {
+  test(`place-bid buys a sat with ${what} as one`, async () => {
     const seller = bitcoindAddress('bech32m');
     const sellerPayment = bitcoindAddress('bech32');
     const unit = await seedSatUnit(kind, seller);
-    console.log(`[make-offer:${kind}] unit ${JSON.stringify(unit)}`);
+    console.log(`[place-bid:${kind}] unit ${JSON.stringify(unit)}`);
     await waitForBackendCat(unit.catNumbers[0]);
 
     const page = await context.newPage();
     await page.setViewportSize(DESKTOP);
     await page.goto(`${FRONTEND_URL}/dashboard/trade/make`, { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('make-offer-cat-number-input').fill(String(unit.catNumbers[0]));
-    await page.getByTestId('make-offer-lookup-cta').click();
-    await expect(page.getByTestId('make-offer-resolved')).toBeVisible();
-    await page.getByTestId('make-offer-seller-payment-input').fill(sellerPayment);
-    await page.getByTestId('make-offer-price-input').fill('1000');
+    await page.getByTestId('place-bid-cat-number-input').fill(String(unit.catNumbers[0]));
+    await page.getByTestId('place-bid-lookup-cta').click();
+    await expect(page.getByTestId('place-bid-resolved')).toBeVisible();
+    await page.getByTestId('place-bid-seller-payment-input').fill(sellerPayment);
+    await page.getByTestId('place-bid-price-input').fill('1000');
 
-    await expectSatAssetsBeforeClick(page, 'make-offer', unit, `make-offer-${kind}`);
+    await expectSatAssetsBeforeClick(page, 'place-bid', unit, `place-bid-${kind}`);
 
-    const cta = page.getByTestId('make-offer-cta');
+    const cta = page.getByTestId('place-bid-cta');
     await expect(cta).toBeEnabled();
     const knownBefore = new Set(context.pages());
     await cta.click();
     await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
-    const made = page.getByTestId('make-offer-success');
-    const madeError = page.getByTestId('make-offer-error');
+    const made = page.getByTestId('place-bid-success');
+    const madeError = page.getByTestId('place-bid-error');
     await expect(made.or(madeError)).toBeVisible();
-    if (await madeError.isVisible()) throw new Error(`make-offer: the click was refused: ${await madeError.innerText()}`);
-    await page.getByTestId('make-offer-raw-offer-summary').click();
-    const offer = (await page.getByTestId('make-offer-artifact-textarea').inputValue()).trim();
+    if (await madeError.isVisible()) throw new Error(`place-bid: the click was refused: ${await madeError.innerText()}`);
+    await page.getByTestId('place-bid-raw-bid-summary').click();
+    const bid = (await page.getByTestId('place-bid-artifact-textarea').inputValue()).trim();
 
     // The seller (bitcoind) signs its cat input and broadcasts.
-    const processed = JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${offer}`, 'sign=true', 'finalize=true')) as { psbt: string; hex?: string };
+    const processed = JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${bid}`, 'sign=true', 'finalize=true')) as { psbt: string; hex?: string };
     const settleHex = processed.hex ?? (JSON.parse(rpc('finalizepsbt', processed.psbt)) as { hex: string }).hex;
     const settleTxid = rpc('sendrawtransaction', settleHex).trim();
 
     const after = await expectUnitAt(settleTxid, unit, wallet.ordinalsAddress);
-    console.log(`[make-offer:${kind}] at the buyer: ${JSON.stringify(after)}`);
+    console.log(`[place-bid:${kind}] at the buyer: ${JSON.stringify(after)}`);
     await page.close();
   });
 
@@ -337,18 +337,18 @@ for (const [kind, what] of KINDS) {
     const unit = await seedSatUnit(kind, wallet.ordinalsAddress);
     console.log(`[accept:${kind}] unit ${JSON.stringify(unit)}`);
 
-    // The buyer (bitcoind) funds and signs an offer for the wallet's sat.
-    const { offer, buyerReceive } = await bitcoindBuyOffer(unit);
-    const page = await openAccept(offer, unit);
+    // The buyer (bitcoind) funds and signs a bid for the wallet's sat.
+    const { bid, buyerReceive } = await bitcoindBid(unit);
+    const page = await openAccept(bid, unit);
 
-    await expectSatAssetsBeforeClick(page, 'accept-offer', unit, `accept-${kind}`);
+    await expectSatAssetsBeforeClick(page, 'accept-bid', unit, `accept-${kind}`);
 
-    const cta = page.getByTestId('accept-offer-sign-cta');
+    const cta = page.getByTestId('accept-bid-sign-cta');
     await expect(cta).toBeEnabled();
     const knownBefore = new Set(context.pages());
     await cta.click();
     await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
-    const txid = await successTxid(page, 'accept-offer');
+    const txid = await successTxid(page, 'accept-bid');
 
     const after = await expectUnitAt(txid, unit, buyerReceive);
     console.log(`[accept:${kind}] at the buyer: ${JSON.stringify(after)}`);
@@ -363,13 +363,13 @@ test('accept: a coin with only its cat keeps Accept enabled and shows no refusal
   expect(unit.catNumbers).toHaveLength(1);
   expect(unit.inscriptionIds).toHaveLength(0);
   expect(unit.satpoints).toEqual([`${cat.txid}:${cat.vout}:0`]);
-  const { offer } = await bitcoindBuyOffer(cat);
+  const { bid } = await bitcoindBid(cat);
 
-  const page = await openAccept(offer, cat);
-  const cta = page.getByTestId('accept-offer-sign-cta');
+  const page = await openAccept(bid, cat);
+  const cta = page.getByTestId('accept-bid-sign-cta');
   await expect(cta).toBeEnabled();
   await expect(cta).toHaveText('Accept for 21 000 sat');
-  await expect(page.getByTestId('accept-offer-error')).toHaveCount(0);
+  await expect(page.getByTestId('accept-bid-error')).toHaveCount(0);
   await shotAroundCta(page, cta, 'accept-lone-cat');
   await page.close();
 });
@@ -377,21 +377,21 @@ test('accept: a coin with only its cat keeps Accept enabled and shows no refusal
 test('accept: a coin with a second cat away from offset 0 is refused before the click, the sentence beside the disabled button', async () => {
   const unit = await seedSatUnit('second-cat', wallet.ordinalsAddress);
   console.log(`[accept:second-cat] unit ${JSON.stringify(unit)}`);
-  const { offer } = await bitcoindBuyOffer(unit);
+  const { bid } = await bitcoindBid(unit);
 
-  const page = await openAccept(offer, unit);
-  const cta = page.getByTestId('accept-offer-sign-cta');
-  const error = page.getByTestId('accept-offer-error');
-  // The SDK's sentence (offerAcceptRefusal 'offset-not-zero') names the cat
+  const page = await openAccept(bid, unit);
+  const cta = page.getByTestId('accept-bid-sign-cta');
+  const error = page.getByTestId('accept-bid-error');
+  // The SDK's sentence (bidAcceptRefusal 'offset-not-zero') names the cat
   // that does not sit at offset 0; which one that is, is the merge's layout.
   const sentence = (n: number) => `Cat #${n} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`;
   await expect(error).toHaveText(new RegExp(`^(${unit.catNumbers.map((n) => sentence(n).replace(/[.#]/g, '\\$&')).join('|')})$`));
   await expect(cta).toBeDisabled();
   // Both cats are still named and linked before the click, led as the coin's
   // content, not as one sat.
-  await expect(page.getByTestId('accept-offer-sat-assets').locator('p').first()).toHaveText('On this coin:');
+  await expect(page.getByTestId('accept-bid-sat-assets').locator('p').first()).toHaveText('On this coin:');
   for (const n of unit.catNumbers) {
-    await expect(page.getByTestId('accept-offer-sat-assets').getByRole('link', { name: `Cat #${n}`, exact: true })).toHaveAttribute('href', `/cat/${n}`);
+    await expect(page.getByTestId('accept-bid-sat-assets').getByRole('link', { name: `Cat #${n}`, exact: true })).toHaveAttribute('href', `/cat/${n}`);
   }
   await shotAroundCta(page, cta, 'accept-offset-refused', error);
   await page.close();
@@ -440,8 +440,8 @@ test('a cat coin with a second cat on another sat cannot be listed: the Sell mod
   await expect(sell).toBeEnabled();
   await sell.click();
 
-  // The listing names both cats, so ord's accept rule takes the coin; the
-  // SDK's sentence (offerAcceptRefusal 'offset-not-zero') names the cat that
+  // The ask names both cats, so ord's accept rule takes the coin; the
+  // SDK's sentence (bidAcceptRefusal 'offset-not-zero') names the cat that
   // does not sit at offset 0. Which of the two that is, is the fixture's
   // chain layout, so either is the right answer.
   const refused = page.getByTestId('sell-modal-coin-refused');
@@ -465,13 +465,13 @@ test('a cat coin with a second cat on another sat cannot be listed: the Sell mod
     await page.setViewportSize(size);
     await refused.scrollIntoViewIfNeeded();
     await expect(refused).toBeInViewport();
-    await shot(page, `second-cat-listing-refused-${label}`);
+    await shot(page, `second-cat-ask-refused-${label}`);
   }
 
-  // Copy still offers the link, but no listing reaches the backend.
+  // Copy still offers the link, but no ask reaches the backend.
   await page.getByTestId('sell-modal-copy-permalink').click();
-  const listing = await fetch(`${BACKEND_URL}/api/v1/listings/cat/${catA}`);
-  expect(listing.status).toBe(200);
-  expect(await listing.json()).toBeNull();
+  const ask = await fetch(`${BACKEND_URL}/api/v1/asks/cat/${catA}`);
+  expect(ask.status).toBe(200);
+  expect(await ask.json()).toBeNull();
   await page.close();
 });

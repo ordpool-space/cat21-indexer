@@ -13,7 +13,7 @@ import {
 /**
  * The framework-agnostic orchestrators (Cat21MintOrchestrator etc.) are plain
  * classes constructed with injected ports. cat21.space wires the SAME ports for
- * mint / transfer / offer, so they live here once:
+ * mint / transfer / bid, so they live here once:
  *
  *  - `getUtxos`   -> `Cat21Service.getUtxos` (spendable coins at the payment address, electrs)
  *  - `scan`       -> the SDK's `UtxoContentScanner`, the single-source content
@@ -25,7 +25,7 @@ import {
  *                    coin `classify` rejects, so the coin is bucketed `failed`
  *                    and never read as "nothing on the coin".
  *  - `catUtxoContent` -> the same scanner's `inspectCatUtxo`: what sits on the
- *                    cat UTXO a transfer or an offer moves. The SDK decides
+ *                    cat UTXO a transfer or a bid moves. The SDK decides
  *                    from it whether the UTXO may move (everything on the
  *                    cat's sat moves as one; another sat, runes or unknown
  *                    content is refused) and names every asset either way.
@@ -42,9 +42,9 @@ import {
  *                    default, correct for a flow whose template does not yet
  *                    render the notice.
  *
- * The offer-create orchestrator needs only `{ getUtxos, scan, network }` (it
+ * The bid-create orchestrator needs only `{ getUtxos, scan, network }` (it
  * builds a partial PSBT, never broadcasts); passing the full object is fine.
- * The accept-offer orchestrator needs a `broadcast` returning a full
+ * The accept-bid orchestrator needs a `broadcast` returning a full
  * `BroadcastOutcome`, so it assembles its own port from `postTransaction`.
  */
 export interface Cat21OrchestratorPorts {

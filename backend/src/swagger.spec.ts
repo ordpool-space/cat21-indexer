@@ -63,7 +63,7 @@ describe('OpenAPI document', () => {
     expect(paths).toEqual(expect.arrayContaining([
       '/api/health',
       '/api/cat/{catNumber}',
-      '/api/v1/listings',
+      '/api/v1/asks',
       '/api/v1/bids',
     ]));
   });

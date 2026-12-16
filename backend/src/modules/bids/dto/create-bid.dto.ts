@@ -28,7 +28,7 @@ import { MAX_ASK_SATS } from 'ordpool-sdk/cat21-validation';
  */
 export class CreateBidDto {
   /* jscpd:ignore-start -- the network and cats fields validate the same shapes as
-     CreateListingDto on purpose: both are independent public POST contracts. A shared
+     CreateAskDto on purpose: both are independent public POST contracts. A shared
      base DTO would merge them into one OpenAPI schema and change the generated client,
      so the field-level duplication is the contract, not drift. */
   @ApiProperty({
@@ -58,7 +58,7 @@ export class CreateBidDto {
   catVout!: number;
 
   /* jscpd:ignore-start -- see the network-field note above: the cats array validation
-     matches CreateListingDto by contract, not by accident. */
+     matches CreateAskDto by contract, not by accident. */
   @ApiProperty({
     description:
       'Cats on the UTXO at bid time (buyer-observed snapshot). Sorted ascending, deduped. ' +
@@ -80,7 +80,7 @@ export class CreateBidDto {
   @ApiProperty({
     description:
       'Headline cat number for display (member of `cats`). Same presentational choice as ' +
-      'listings: usually min(cats) but bid UIs may choose any bundle member.',
+      'asks: usually min(cats) but bid UIs may choose any bundle member.',
     example: 42,
     minimum: 0,
   })
@@ -143,7 +143,7 @@ export class CreateBidDto {
       'the seller signs it at accept time). Inputs 1..N are buyer-owned, SIGHASH_ALL-signed. ' +
       "Outputs are (0) cat → buyer ordinals, (1) sats → seller payment, (2) change → buyer " +
       "payment. This is the artifact the seller broadcasts; the buyer's Bitcoin signatures on " +
-      'inputs 1..N are the marketplace auth.',
+      'inputs 1..N are the orderbook auth.',
     example: 'cHNidP8BAP0Y...',
     maxLength: 32_768,
   })

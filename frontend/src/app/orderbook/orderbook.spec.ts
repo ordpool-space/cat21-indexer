@@ -1,7 +1,7 @@
 /**
  * @test-kind unit
  * Real:   Orderbook component, its template and the router
- * Faked:  the backend's GET /api/v1/listings/:ipp/:page -> HttpTestingController (body shape: the backend's PaginatedListingsDto)
+ * Faked:  the backend's GET /api/v1/asks/:ipp/:page -> HttpTestingController (body shape: the backend's PaginatedAsksDto)
  * Faked:  PriceService.getBtcUsd -> of(rate) (the BTC/USD rate is IO)
  * Proves: the feed asks for the right page (defaults on missing or malformed params), computes the page count, builds the Buy query, renders the error alert with a working Retry, and pages forward;
  *         each row shows thumbnail, cat link, price in sat with its USD value (left out without a rate), date, bundle size and a labelled Buy
@@ -15,14 +15,14 @@ import { of } from 'rxjs';
 
 import { Network } from 'ordpool-sdk';
 
-import { PersistedCat21Listing } from '../shared/cat21-listing.service';
+import { PersistedCat21Ask } from '../shared/cat21-ask.service';
 import { PriceService } from '../shared/price.service';
 import { Orderbook } from './orderbook';
 
 const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 const PAY_ADDR = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx';
 
-const listing = (over: Partial<PersistedCat21Listing> = {}): PersistedCat21Listing => ({
+const ask = (over: Partial<PersistedCat21Ask> = {}): PersistedCat21Ask => ({
   id: 'uuid-1',
   catNumber: 42,
   cats: [42],
@@ -66,16 +66,16 @@ async function setup(opts: { ipp?: number; page?: number } = {}) {
 
 describe('Orderbook: paginated feed loader', () => {
 
-  it('fetches the default page (ipp=25, page=1) from /api/v1/listings/:ipp/:page', async () => {
+  it('fetches the default page (ipp=25, page=1) from /api/v1/asks/:ipp/:page', async () => {
     const { httpMock } = await setup();
-    const req = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/listings/25/1'));
+    const req = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/asks/25/1'));
     req.flush({ total: 0, currentPage: 1, itemsPerPage: 25, items: [] });
     httpMock.verify();
   });
 
   it('honors URL-supplied itemsPerPage + currentPage', async () => {
     const { httpMock } = await setup({ ipp: 10, page: 3 });
-    const req = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/listings/10/3'));
+    const req = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/asks/10/3'));
     req.flush({ total: 42, currentPage: 3, itemsPerPage: 10, items: [] });
     httpMock.verify();
   });
@@ -83,11 +83,11 @@ describe('Orderbook: paginated feed loader', () => {
   // Regression: previously, on bare `/orderbook` (no route params),
   // Angular's withComponentInputBinding calls the transform with
   // `undefined`, `numberAttribute(undefined)` returns `NaN`, and the
-  // resource GETs `/api/v1/listings/NaN/NaN` → backend 400 → alert.
+  // resource GETs `/api/v1/asks/NaN/NaN` → backend 400 → alert.
   // The positiveIntAttr transform now falls back to the input's default.
   it('falls back to defaults (25 / 1) when route params are undefined (bare /orderbook)', async () => {
     const { httpMock } = await setup({ ipp: undefined as never, page: undefined as never });
-    const req = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/listings/25/1'));
+    const req = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/asks/25/1'));
     req.flush({ total: 0, currentPage: 1, itemsPerPage: 25, items: [] });
     httpMock.verify();
   });
@@ -103,14 +103,14 @@ describe('Orderbook: paginated feed loader', () => {
     { bad: '-3', label: 'negative' },
   ])('falls back to defaults when route params are malformed ($label)', async ({ bad }) => {
     const { httpMock } = await setup({ ipp: bad as never, page: bad as never });
-    const req = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/listings/25/1'));
+    const req = httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/asks/25/1'));
     req.flush({ total: 0, currentPage: 1, itemsPerPage: 25, items: [] });
     httpMock.verify();
   });
 
   it('exposes the feed via feedResource.value() once loaded', async () => {
     const { component, httpMock } = await setup();
-    const feed = { total: 1, currentPage: 1, itemsPerPage: 25, items: [listing()] };
+    const feed = { total: 1, currentPage: 1, itemsPerPage: 25, items: [ask()] };
     httpMock.expectOne(() => true).flush(feed);
     // rxResourceFixed updates its value signal asynchronously, one microtask cycle.
     for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -150,16 +150,16 @@ describe('Orderbook: paginated feed loader', () => {
 
 describe('Orderbook: buyQueryParams per row', () => {
 
-  it('threads catNumber + askSats + sellerPaymentAddress + catOutpoint through to make-offer', async () => {
+  it('threads catNumber + askSats + sellerPaymentAddress + catOutpoint through to place-bid', async () => {
     const { component } = await setup();
-    const row = listing({ catNumber: 7, askSats: 42_000, catTxid: 'bb'.repeat(32), catVout: 3 });
+    const row = ask({ catNumber: 7, askSats: 42_000, catTxid: 'bb'.repeat(32), catVout: 3 });
     const params = component.buyQueryParams(row);
     expect(params['catNumber']).toBe('7');
     expect(params['askPrice']).toBe('42000');
     expect(params['payTo']).toBe(PAY_ADDR);
     expect(params['catTxid']).toBe('bb'.repeat(32));
     expect(params['catVout']).toBe('3');
-    // Intent-lock: make-offer's stale check compares this against the
+    // Intent-lock: place-bid's stale check compares this against the
     // cat's current outpoint. If the row survived the archiver's cycle
     // but got sold in between, the buyer sees "stale" instead of
     // building a doomed PSBT.
@@ -199,7 +199,7 @@ describe('Orderbook: rendered states', () => {
   it('a failed feed load renders the error alert, and Retry asks for the same page again', async () => {
     const { render, byTestId, httpMock } = await setupRendered();
     httpMock
-      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/listings/25/1'))
+      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/asks/25/1'))
       .flush({ statusCode: 500, message: 'boom' }, { status: 500, statusText: 'Internal Server Error' });
     await render();
 
@@ -209,18 +209,18 @@ describe('Orderbook: rendered states', () => {
     (alert!.querySelector('a[role="button"]') as HTMLAnchorElement).click();
     await render();
     httpMock
-      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/listings/25/1'))
+      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/asks/25/1'))
       .flush({ total: 0, currentPage: 1, itemsPerPage: 25, items: [] });
     await render();
-    expect(byTestId('orderbook-empty')?.textContent).toContain('No active listings right now.');
+    expect(byTestId('orderbook-empty')?.textContent).toContain('No active asks right now.');
     httpMock.verify();
   });
 
   it('a multi-page feed renders Prev disabled and Next enabled, and Next opens page 2', async () => {
     const { fixture, render, byTestId, httpMock, router } = await setupRendered();
     httpMock
-      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/listings/25/1'))
-      .flush({ total: 60, currentPage: 1, itemsPerPage: 25, items: [listing()] });
+      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/asks/25/1'))
+      .flush({ total: 60, currentPage: 1, itemsPerPage: 25, items: [ask()] });
     await render();
 
     const prev = byTestId('orderbook-pagination-prev') as HTMLButtonElement;
@@ -236,22 +236,22 @@ describe('Orderbook: rendered states', () => {
     fixture.componentRef.setInput('currentPage', 2);
     await render();
     httpMock
-      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/listings/25/2'))
-      .flush({ total: 60, currentPage: 2, itemsPerPage: 25, items: [listing({ id: 'uuid-2', catNumber: 7 })] });
+      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/v1/asks/25/2'))
+      .flush({ total: 60, currentPage: 2, itemsPerPage: 25, items: [ask({ id: 'uuid-2', catNumber: 7 })] });
     await render();
     expect(byTestId('orderbook-row-cat')?.textContent?.trim()).toBe('Cat #7');
     httpMock.verify();
   });
 });
 
-describe('Orderbook: the listing table', () => {
+describe('Orderbook: the ask table', () => {
   const NBSP = '\u00a0';
 
   it('a row shows the cat (thumbnail, number, link), the price in sat with USD below, the date and Buy', async () => {
     const { render, byTestId, httpMock } = await setupRendered(100_000);
     httpMock
-      .expectOne((r) => r.url.endsWith('/api/v1/listings/25/1'))
-      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [listing({ catNumber: 1385, askSats: 12_582 })] });
+      .expectOne((r) => r.url.endsWith('/api/v1/asks/25/1'))
+      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [ask({ catNumber: 1385, askSats: 12_582 })] });
     await render();
 
     expect(byTestId('orderbook-row-cat')?.textContent?.trim()).toBe('Cat #1385');
@@ -267,18 +267,18 @@ describe('Orderbook: the listing table', () => {
   it('without a BTC/USD rate the USD line is left out, never shown as 0', async () => {
     const { render, byTestId, httpMock } = await setupRendered(null);
     httpMock
-      .expectOne((r) => r.url.endsWith('/api/v1/listings/25/1'))
-      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [listing({ askSats: 12_582 })] });
+      .expectOne((r) => r.url.endsWith('/api/v1/asks/25/1'))
+      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [ask({ askSats: 12_582 })] });
     await render();
     expect(byTestId('orderbook-row-price')?.textContent?.trim()).toBe(`12${NBSP}582${NBSP}sat`);
     expect(byTestId('orderbook-row-usd')).toBeNull();
   });
 
-  it('a bundle listing says how many cats it carries', async () => {
+  it('a bundle ask says how many cats it carries', async () => {
     const { render, byTestId, httpMock } = await setupRendered(null);
     httpMock
-      .expectOne((r) => r.url.endsWith('/api/v1/listings/25/1'))
-      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [listing({ cats: [42, 43, 44] })] });
+      .expectOne((r) => r.url.endsWith('/api/v1/asks/25/1'))
+      .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [ask({ cats: [42, 43, 44] })] });
     await render();
     expect(byTestId('orderbook-row-bundle')?.textContent?.trim()).toBe('bundle of 3 cats');
   });

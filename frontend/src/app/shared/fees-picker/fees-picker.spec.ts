@@ -10,7 +10,7 @@ import { FeesPicker } from './fees-picker';
  * RE-THROWS the source error when the signal is read, and this component reads
  * `fees()` in its template, in `activeTier`, and in an effect. Without a catch,
  * that throw lands in change detection and blanks the ENTIRE embedding money
- * screen (mint / make-offer / transfer), price and action included, not just
+ * screen (mint / place-bid / transfer), price and action included, not just
  * the fee buttons. The component must treat an errored stream as "no fees"
  * (undefined) and keep rendering its manual input.
  */

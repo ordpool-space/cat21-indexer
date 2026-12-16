@@ -37,9 +37,9 @@ npm run drizzle:gen  # generate a migration from the schema diff
 npm run test         # Jest
 ```
 
-Modules: `modules/shared/drizzle/` (connection + schema: cats, bids, listings, bids_archive, listings_archive), `modules/sync/` (polls ord, computes traits, inserts), `modules/cats/` (REST), `modules/bids/` + `modules/listings/` (marketplace).
+Modules: `modules/shared/drizzle/` (connection + schema: cats, bids, asks, bids_archive, asks_archive), `modules/sync/` (polls ord, computes traits, inserts), `modules/cats/` (REST), `modules/bids/` + `modules/asks/` (orderbook).
 
-Endpoints: `GET /api/status`, `/api/cat/:catNumber`, `/api/tx/:txHash`, `/api/cats/:itemsPerPage/:currentPage`, `/api/cat/:catNumber/image.svg`, `/api/cat/:catNumber/image.webp`, `/api/health`. Bids/listings under `/api/v1/`.
+Endpoints: `GET /api/status`, `/api/cat/:catNumber`, `/api/tx/:txHash`, `/api/cats/:itemsPerPage/:currentPage`, `/api/cat/:catNumber/image.svg`, `/api/cat/:catNumber/image.webp`, `/api/health`. Bids/asks under `/api/v1/`.
 
 ## RULE: Schema changes go through generated migrations, applied on boot
 
@@ -67,7 +67,7 @@ Why: a missing header on a 404 is a cache-poisoning hole (a not-yet-synced cat's
 
 ## RULE: The backend imports the SDK's lean server-facing subpaths, never `/core`
 
-- `validateCat21BuyOfferPsbt`, `verifyBip322Signature`, `MAX_ASK_SATS` from `ordpool-sdk/cat21-validation`; `buildCat21SessionMessage`, `checkSessionValidity` from `ordpool-sdk/cat21-session`; `Network` from `ordpool-sdk/network`.
+- `validateCat21BidPsbt`, `verifyBip322Signature`, `MAX_ASK_SATS` from `ordpool-sdk/cat21-validation`; `buildCat21SessionMessage`, `checkSessionValidity` from `ordpool-sdk/cat21-session`; `Network` from `ordpool-sdk/network`.
 - tsconfig `paths` aliases point at the subpath `dist/*.d.ts` (compile-time types); Node and jest resolve the runtime `require` condition to `dist-cjs`.
 - Do NOT import `ordpool-sdk/core`: its graph reaches the wallet signers and pulls `sats-connect`, which the backend does not install, and it is ESM (`nest build` TS2307, `require` ERR_MODULE_NOT_FOUND).
 Why: the SDK ships a CJS emit only behind its `require`-conditioned subpaths (`cat21-validation`, `cat21-session`, `network`, `funding-view`, `testing`); the backend uses the first three at runtime and `testing` in specs. Ref: pins `77a7633`+ (SDK), `51f3c8a` (backend).
@@ -119,7 +119,7 @@ Why: a "cleanup" swapping panels for `var(--bs-tertiary-bg)` reintroduces the ne
 
 ## RULE: SingleAddressNote goes on screens where the connected wallet RECEIVES a cat
 
-- `usesSingleAddress()` (gate) + `singleAddressCaveat()` (sentence) via `SingleAddressNote`. Shown on mint (cat arrives) and make-offer (buyer, lands on accept). Not shown on accept-offer (seller, cat leaves) or transfer (sending).
+- `usesSingleAddress()` (gate) + `singleAddressCaveat()` (sentence) via `SingleAddressNote`. Shown on mint (cat arrives) and place-bid (buyer, lands on accept). Not shown on accept-bid (seller, cat leaves) or transfer (sending).
 - Read the direction, not the verb. `walletCustodyCaveat()` is `@deprecated` in the SDK; do not use it.
 
 ## RULE: Never spend an asset to the miners by accident (funding safety)
@@ -128,11 +128,11 @@ Why: a "cleanup" swapping panels for `var(--bs-tertiary-bg)` reintroduces the ne
 - The page spends and shows the snapshot's `resolvedFundingUtxo` (the recommendation on BOTH `auto` and `asset-notice`, a person's pick while it covers) and gates the CTA on `resolvedFundingStatus` (`ready` or `asset-notice`); it never matches outpoints itself. A pick the SDK replaced is named from `droppedSelection` (`DroppedSelectionNotice`). Topology is `'derive'`d from the wallet, never a hardcoded wallet list.
 - The picker's ★ recommended marks the SDK's coin only on `auto` and `asset-notice`; on `expert-required` `recommendedOutpoint` is null, because that coin is the one the SDK refuses to spend.
 - What cat21.space's own picker must offer (a DELIBERATE duplicate of HQ's clause, not a copy to dedupe: HQ answers "what every surface must do", this answers "what cat21.space must do", so a future divergence is a decision, not drift): the coin picker stays REACHABLE at all times, including the clean-covers happy path where the user is just not pushed through it. It NAMES the assets exactly (inscription, rune, cat number, rare sat, each linked), marks the RECOMMENDED coin, and lets the user override.
-Ref: workspace HQ HARD RULE "Never let a user spend an asset to the miners by accident"; SDK `funding-safety.ts`. Unit: `mint-funding-warnings.spec.ts`, `transfer-funding-warnings.spec.ts`, `make-offer-funding-warnings.spec.ts` (one cause per case, text and CTA asserted separately), and the three `*-dropped-selection.spec.ts`. Lanes: `cat21wallet-mint-assetnotice-regtest.e2e.spec.ts`, `cat21wallet-transfer-offer-assetnotice-regtest.e2e.spec.ts`, `funding-guard-inscription-regtest.e2e.spec.ts`, `funding-guard-one-address-unisat-regtest.e2e.spec.ts` (one-address wallet: mint, transfer and make-offer blocked, the notice names the asset, the picker offers the deliberate pick).
+Ref: workspace HQ HARD RULE "Never let a user spend an asset to the miners by accident"; SDK `funding-safety.ts`. Unit: `mint-funding-warnings.spec.ts`, `transfer-funding-warnings.spec.ts`, `place-bid-funding-warnings.spec.ts` (one cause per case, text and CTA asserted separately), and the three `*-dropped-selection.spec.ts`. Lanes: `cat21wallet-mint-assetnotice-regtest.e2e.spec.ts`, `cat21wallet-transfer-bid-assetnotice-regtest.e2e.spec.ts`, `funding-guard-inscription-regtest.e2e.spec.ts`, `funding-guard-one-address-unisat-regtest.e2e.spec.ts` (one-address wallet: mint, transfer and place-bid blocked, the notice names the asset, the picker offers the deliberate pick).
 
 ## RULE: The funding-coin fee column is mandatory on every picker surface
 
-- The shared `<app-utxo-picker>` (mint, transfer, make-offer) renders a per-coin fee column, keyed by `outpointKey`, from the snapshot's `candidateFees: CandidateFeeRow[]` (SDK `207338a`+): `feeByOutpoint = new Map(candidateFees.map(f => [outpointKey(f), f]))`.
+- The shared `<app-utxo-picker>` (mint, transfer, place-bid) renders a per-coin fee column, keyed by `outpointKey`, from the snapshot's `candidateFees: CandidateFeeRow[]` (SDK `207338a`+): `feeByOutpoint = new Map(candidateFees.map(f => [outpointKey(f), f]))`.
 - Three states from the SDK's `absorbedSubDustSats`, NEVER re-derived: `0` = normal (emits change); `> 0` = dust-fold over-pay (pickable, FLAG it, 7-13% band); `null` (finalFeeSats also null) = unavailable, greyed, reason names the rate ("can't fund at this rate"). Read via `classifyCandidateFee`. Never render null as 0/free/dash.
 - Snapshots also carry `fundingRequirementSats` (feasibility floor) + `fundingPreferredSats` (change-headroom target); you need both. Wire `fundingRequirementSats` as `autoScan`'s `minValueSat` so the scanner skips un-fundable dust.
 - cat21 has no inscribe surface. If one is added, bind its fee to the orchestrator's `simulations[].preview` (commit/reveal split), NOT a `CandidateFeeRow`; inscribe reports `absorbedSubDustSats: null` even when it CAN fund, so ask the SDK to surface the fold rather than deriving it.
@@ -156,7 +156,7 @@ Ref: FAMILY_UX `127a8d6`. "One shape" is a spec, not one component (ordpool hand
 
 ## RULE: setWallet re-emission must not re-fetch on an unchanged wallet
 
-- `WalletService.connectedWallet$` is a bare `BehaviorSubject`; `onAccountChange` (Xverse + cat21-wallet fire it repeatedly) re-emits the same wallet as a new object. The four wallet-driven pages (mint, transfer, make-offer, accept-offer) bind it via `toSignal` + an `effect` calling `orch.setWallet`.
+- `WalletService.connectedWallet$` is a bare `BehaviorSubject`; `onAccountChange` (Xverse + cat21-wallet fire it repeatedly) re-emits the same wallet as a new object. The four wallet-driven pages (mint, transfer, place-bid, accept-bid) bind it via `toSignal` + an `effect` calling `orch.setWallet`.
 - The SDK guards this (`setWallet` is a no-op when `sameWallet` matches, full-tuple identity), so keep the pin at `d42f028`+. Do not add a page-side `distinctUntilChanged`; redundant with the central guard.
 - Guarded by `mint-wallet-reemit.spec.ts` (real orchestrator): asserts `setWalletSpy` called 2x AND `getUtxos` 1x on a re-emission. Do NOT delete it: ours is the only repo whose lanes exercise the guard (ordpool keeps its own page dedupe).
 Why: unguarded, a re-emission flips `state:'loading-utxos'` and tears the picker/CTA/summary out of the DOM for a frame, losing a click. Intermittent, money-path.

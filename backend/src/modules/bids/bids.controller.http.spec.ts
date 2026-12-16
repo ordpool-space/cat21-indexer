@@ -33,7 +33,7 @@ const stubSessionGuard = {
 };
 
 /**
- * Mirror of `listings.controller.http.spec.ts` — proves the
+ * Mirror of `asks.controller.http.spec.ts` — proves the
  * NoStoreOnErrorFilter fires on every error path the bids controller
  * exposes (validation, service throw, throttler, 500). Uses a fresh
  * app per test because ThrottlerModule holds per-IP counters in

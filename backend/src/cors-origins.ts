@@ -3,8 +3,8 @@
  * sites and the two local dev servers. Exact strings; an origin must match one
  * byte for byte.
  *
- * Wildcard CORS combined with the capability-mutating routes (POST /listings,
- * DELETE /listings, DELETE /bids) would let a hostile page drive any visitor's
+ * Wildcard CORS combined with the capability-mutating routes (POST /asks,
+ * DELETE /asks, DELETE /bids) would let a hostile page drive any visitor's
  * browser to make cross-origin requests to this backend as that visitor.
  * Session tokens (X-Cat21-Session-*) authenticate the action, so the practical
  * damage window is narrow, but there is no reason to allow drive-by

@@ -32,10 +32,10 @@
     <div class="ask-banner" role="status" data-testid="ask-banner">
       @if (isOwner()) {
         <strong data-testid="ask-banner-price">Your ask for this cat is {{ askPrice() }}.</strong>
-        <span> Anyone with this link can respond with a buy-offer.</span>
+        <span> Anyone with this link can respond with a bid.</span>
       } @else {
         <strong data-testid="ask-banner-price">This cat is listed for {{ askPrice() }}.</strong>
-        <span> Click <em>Buy this cat</em> below to respond with a signed offer.</span>
+        <span> Click <em>Buy</em> below to place a bid at this price.</span>
       }
     </div>
   }
@@ -60,41 +60,41 @@
       on-chain forever, but no one owns it and no one ever will.
     </p>
   } @else {
-    @if (activeListing(); as listing) {
-      <!-- Active orderbook listing for this cat. Signed by the current
+    @if (activeAsk(); as ask) {
+      <!-- Active orderbook ask for this cat. Signed by the current
            owner via BIP-322 and cross-checked by the backend against
            the on-chain outpoint before insert; the archiver hourly
-           re-checks and drops any listing whose cat has moved. If a
-           listing is present here, it's currently valid.
+           re-checks and drops any ask whose cat has moved. If a
+           ask is present here, it's currently valid.
 
            The Buy button follows `buyButtonState()` like the action
            row below, so the two Buy affordances never disagree: shown
            for a buyer, absent without a wallet (the Connect button
            below takes its place) and for the owner, disabled only for
            a real block (owner lookup down, stale link). -->
-      <div class="cat-listing" role="status" data-testid="cat-active-listing-badge">
-        <strong data-testid="cat-active-listing-price">Listed for {{ listedPrice() }}</strong>
+      <div class="cat-ask" role="status" data-testid="cat-active-ask-badge">
+        <strong data-testid="cat-active-ask-price">Listed for {{ listedPrice() }}</strong>
         on the CAT-21 orderbook.
-        @if (listing.cats && listing.cats.length > 1) {
-          <span class="cat-bundle-note" data-testid="cat-active-listing-bundle">
-            (bundle of {{ listing.cats.length }} cats: #{{ listing.cats.join(', #') }})
+        @if (ask.cats && ask.cats.length > 1) {
+          <span class="cat-bundle-note" data-testid="cat-active-ask-bundle">
+            (bundle of {{ ask.cats.length }} cats: #{{ ask.cats.join(', #') }})
           </span>
         }
         @switch (buyButtonState()) {
           @case ('enabled') {
             <a
-              class="c21-btn cat-listing-buy"
+              class="c21-btn cat-ask-buy"
               [routerLink]="['/dashboard/trade/make']"
-              [queryParams]="listingBuyQueryParams()"
-              data-testid="cat-active-listing-buy">
+              [queryParams]="askBuyQueryParams()"
+              data-testid="cat-active-ask-buy">
               Buy
             </a>
           }
           @case ('unknown') {
             <button
               type="button"
-              class="c21-btn cat-listing-buy"
-              data-testid="cat-active-listing-buy"
+              class="c21-btn cat-ask-buy"
+              data-testid="cat-active-ask-buy"
               disabled
               title="Owner lookup unavailable. Refresh in a moment.">
               Buy
@@ -103,10 +103,10 @@
           @case ('stale') {
             <button
               type="button"
-              class="c21-btn cat-listing-buy"
-              data-testid="cat-active-listing-buy"
+              class="c21-btn cat-ask-buy"
+              data-testid="cat-active-ask-buy"
               disabled
-              title="This offer link is stale: the cat has moved since the listing was signed.">
+              title="This ask is out of date: the cat has moved since the seller signed it.">
               Buy
             </button>
           }
@@ -114,7 +114,7 @@
       </div>
     }
     @if (hasBids()) {
-      <!-- Active bids panel, every open buyer offer on this cat's
+      <!-- Active bids panel, every open buyer bid on this cat's
            current UTXO, sorted by price DESC. Each row's PSBT is
            broadcastable as-is once the current owner signs input 0.
            The archiver moves an entry to the archive once its cat UTXO
@@ -174,7 +174,7 @@
         </table>
       </div>
     }
-    @if (isStaleOffer()) {
+    @if (isStaleBid()) {
       <!-- The URL brought a `catTxid`/`catVout` intent-lock from an ask
            link, but the cat's current on-chain outpoint has changed
            since the link was minted. The seller may have already sold
@@ -182,7 +182,7 @@
            button is disabled below with the same reason as a tooltip;
            this banner is the surfaced version for screen readers and
            users who don't hover-inspect. -->
-      <p class="c21-error cat-detail-line" role="alert" data-testid="cat-stale-offer-banner">
+      <p class="c21-error cat-detail-line" role="alert" data-testid="cat-stale-bid-banner">
         This link is out of date: the cat has moved since the seller made it. Ask them for a new one.
       </p>
     }
@@ -238,8 +238,8 @@
   <a routerLink="/" class="fw-bold d-inline-block mt-4 mb-4">« Back</a>
 }
 
-<!-- Sell-listing modal. Not a PSBT builder, a seller cannot construct
-     a buy-offer PSBT (needs the buyer's inputs). This modal just turns
+<!-- Sell-ask modal. Not a PSBT builder, a seller cannot construct
+     a bid PSBT (needs the buyer's inputs). This modal just turns
      an ask price into a shareable permalink; the buyer's wallet builds
      and signs the PSBT when they click through. -->
 <ng-template #sellModal let-modal>
@@ -247,14 +247,14 @@
     <!-- Initial focus on the title, not the close X. An NgbModal with a
          .btn-close and no ngbAutofocus target focuses that button (it is the
          first focusable element), whose focus ring renders as a stray box. -->
-    <h2 class="modal-title sell-listing-title" id="sell-listing-title" ngbAutofocus tabindex="-1">Advertise cat #{{ catNumber() }} for sale</h2>
+    <h2 class="modal-title sell-ask-title" id="sell-ask-title" ngbAutofocus tabindex="-1">List Cat&nbsp;#{{ catNumber() }} for sale</h2>
     <button type="button" class="btn-close" aria-label="Close" (click)="modal.dismiss()"></button>
   </div>
   <div class="modal-body">
     <p>
-      You're not building an offer here. You're advertising a price. When
+      You're not building a bid here. You're advertising a price. When
       you share the link below, an interested buyer clicks it and their
-      wallet builds and signs a buy-offer PSBT for the price you're asking.
+      wallet builds and signs a bid PSBT for the price you're asking.
       They send the signed PSBT back to you, and you countersign to seal
       the deal.
     </p>
@@ -306,7 +306,7 @@
         [value]="url" />
 
       <!-- Orderbook opt-in, pre-checked because the whole point of
-           listing is to be discoverable. Unchecking degrades to the
+           ask is to be discoverable. Unchecking degrades to the
            original "just give me a link" behaviour. Hidden for watch-only
            (xpub) wallets: publishing signs a BIP-322 ownership message,
            which a watch-only wallet can't produce. -->
@@ -330,19 +330,19 @@
 
       @if (orderbookState() === 'signing') {
         <div class="alert alert-info mt-3" role="status" data-testid="sell-modal-orderbook-signing">
-          Waiting for your wallet to sign the listing message…
+          Waiting for your wallet to sign the ask message…
         </div>
       }
       @if (orderbookState() === 'success') {
         <div class="alert alert-success mt-3" role="status" data-testid="sell-modal-orderbook-success">
           <strong>Listed on the orderbook.</strong>
-          Buyers browsing cat21.space now see cat #{{ catNumber() }} at your price.
-          If the cat moves before someone buys it, the listing self-invalidates.
+          Buyers browsing cat21.space now see Cat&nbsp;#{{ catNumber() }} at your price.
+          If the cat moves before someone buys it, the ask self-invalidates.
         </div>
       }
       @if (orderbookState() === 'error') {
         <div class="alert alert-danger mt-3" role="alert" data-testid="sell-modal-orderbook-error">
-          <strong>Couldn't publish listing.</strong>
+          <strong>Couldn't publish the ask.</strong>
           {{ orderbookError()?.detail || 'Unknown error. Please retry.' }}
         </div>
       }
@@ -368,7 +368,7 @@
     <p class="mt-4 small">
       This link doesn't lock anything on-chain. Update the price by
       generating a new link. You're only committed when you countersign
-      a specific buyer's PSBT on the accept-offer page.
+      a specific buyer's PSBT on the accept-bid page.
     </p>
   </div>
 </ng-template>

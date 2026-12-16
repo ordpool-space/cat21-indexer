@@ -7,7 +7,7 @@ import { expect, Locator, Page } from '@playwright/test';
  * its "Change" opens the list, under its small heading.
  *
  * `scope` is the page or the part of it holding one form; `list` is the
- * list's test-id (`mint-expert`, `transfer-coin-list`, `make-offer-coin-list`).
+ * list's test-id (`mint-expert`, `transfer-coin-list`, `place-bid-coin-list`).
  * Returns the list, visible.
  */
 export async function openCoinList(scope: Page | Locator, list: string): Promise<Locator> {

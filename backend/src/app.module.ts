@@ -7,7 +7,7 @@ import { validate } from './env.config';
 import { DrizzleModule } from './modules/shared/drizzle/drizzle.module';
 import { BidsModule } from './modules/bids/bids.module';
 import { CatsModule } from './modules/cats/cats.module';
-import { ListingsModule } from './modules/listings/listings.module';
+import { AsksModule } from './modules/asks/asks.module';
 import { SyncModule } from './modules/sync/sync.module';
 import { THROTTLER_OPTIONS } from './modules/shared/throttle-tracker';
 
@@ -26,7 +26,7 @@ import { THROTTLER_OPTIONS } from './modules/shared/throttle-tracker';
     DrizzleModule,
     CatsModule,
     SyncModule,
-    ListingsModule,
+    AsksModule,
     BidsModule,
   ],
   controllers: [AppController],

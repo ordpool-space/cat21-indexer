@@ -298,7 +298,7 @@ describe('CatUtxoLookupService', () => {
       return { mintTxHash, currentTxid, inscriptionId, scriptHex };
     }
 
-    it('resolves all four sources into a BuyOfferTargetCat when ord + esplora agree', async () => {
+    it('resolves all four sources into a BidTargetCat when ord + esplora agree', async () => {
       const { currentTxid, scriptHex } = setupHappyPath(42);
       const result = await firstValueFrom(service.getTargetByNumber(42));
       expect(result).not.toBeNull();

@@ -5,7 +5,7 @@ name: E2E (regtest mint dirty-coin — cat21-wallet)
 # coin that carries a real inscription / cat / rune / rare sat; the SDK's
 # class-agnostic recommendFunding guard must fund the mint from the clean coin
 # and leave the dirty coin unspent (asserted on-chain). Same locked shape as the
-# make-offer dirty-coin lane; the recommendFunding mutation (throwaway branch)
+# place-bid dirty-coin lane; the recommendFunding mutation (throwaway branch)
 # turns all four cells red.
 #
 # The funding scan hits the real ords the lane's build wires in: stock ord

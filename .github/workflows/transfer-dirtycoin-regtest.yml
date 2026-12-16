@@ -6,7 +6,7 @@ name: E2E (regtest transfer dirty-coin — cat21-wallet)
 # coin that carries a real inscription / cat / rune / rare sat; the SDK's
 # class-agnostic recommendFunding guard must fund the transfer fee from the clean
 # coin and leave the dirty coin unspent (asserted on-chain). Same locked shape as
-# the make-offer dirty-coin lane (survival-shape: the CTA gates on the
+# the place-bid dirty-coin lane (survival-shape: the CTA gates on the
 # simulation, so under the mutation the transfer proceeds and SPENDS the dirty
 # coin, turning all four cells red).
 #

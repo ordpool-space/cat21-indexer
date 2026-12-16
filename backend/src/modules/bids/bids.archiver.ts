@@ -60,7 +60,7 @@ import { BidsService } from './bids.service';
  * the id but replaces the PSBT via `onDuplicateKeyUpdate`, so the
  * WHERE no longer matches and the fresh bid stays open.
  *
- * Re-entrancy guard + boot-timer teardown mirror the listings
+ * Re-entrancy guard + boot-timer teardown mirror the asks
  * archiver pattern.
  */
 @Injectable()
@@ -77,7 +77,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   /* jscpd:ignore-start -- the boot-timer / teardown / re-entrancy-guard / @Cron
-     scaffolding mirrors the listings archiver on purpose. It stays on each concrete
+     scaffolding mirrors the asks archiver on purpose. It stays on each concrete
      archiver rather than a shared base class because @nestjs/schedule discovers
      @Cron via metadata on the instance's own prototype; an inherited decorated
      method can silently fail to register, which would stop archiving unnoticed.

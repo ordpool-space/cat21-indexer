@@ -28,7 +28,7 @@ describe('detectWalletPlatform (the SDK device detection cat21.space depends on)
     expect(detectWalletPlatform(win('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)', 0))).toBe(WalletPlatform.Desktop);
   });
 
-  it('answers Desktop for an unknown / SSR environment (offers more wallets, not fewer)', () => {
+  it('answers Desktop for an unknown / SSR environment (bids more wallets, not fewer)', () => {
     expect(detectWalletPlatform(undefined)).toBe(WalletPlatform.Desktop);
     expect(detectWalletPlatform(win(''))).toBe(WalletPlatform.Desktop);
   });

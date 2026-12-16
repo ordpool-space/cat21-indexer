@@ -44,7 +44,7 @@ interface EsploraResponse {
 /**
  * Thin electrs (Esplora API) client. Consumers:
  *
- *   - `BidsArchiver` / `ListingsArchiver` — read how an order's
+ *   - `BidsArchiver` / `AsksArchiver` — read how an order's
  *     outpoints were spent (`getSpendingTx`, `getTxIo`) and the tip
  *     (`getTipHeight`), and move an order to the archive only on a
  *     spend with `ORDERBOOK_CLOSE_CONFIRMATIONS` confirmations.
@@ -313,7 +313,7 @@ export class ElectrsClientService {
   /**
    * Read a prevout's scriptPubKey and value from `/tx/<txid>`.
    *
-   * The buy-offer signature verification needs the TRUE prevout of every
+   * The bid signature verification needs the TRUE prevout of every
    * input (script + amount) to recompute the sighash and check the buyer's
    * signatures cryptographically — the PSBT's own `witnessUtxo` is
    * attacker-controlled and must never be trusted for that. Returns:

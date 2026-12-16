@@ -170,7 +170,7 @@ export class OrdApiService {
    * Look up a CAT-21 inscription by its inscription ID
    * (format: `<mintTxid>i0`). Returns the cat's CURRENT location via
    * `satpoint = txid:vout:offset`, which is what the transfer +
-   * accept-offer flows need (NOT the mint outpoint).
+   * accept-bid flows need (NOT the mint outpoint).
    */
   getInscription(inscriptionId: string): Observable<OrdInscriptionResponse> {
     return this.http.get<OrdInscriptionResponse>(
@@ -181,7 +181,7 @@ export class OrdApiService {
 
   /**
    * Look up an output by `txid:vout`. Returns scriptPubKey hex + the
-   * inscriptions currently held at that output. The make-offer flow
+   * inscriptions currently held at that output. The place-bid flow
    * uses this to auto-derive the seller's scriptPubKey without making
    * the user paste hex bytes by hand.
    */
@@ -195,10 +195,10 @@ export class OrdApiService {
   /**
    * The cat numbers riding on a UTXO, ascending and deduped, read from
    * cat21-ord by the SDK's `getCatsAtOutput` (the same reader the backend's
-   * `OrdClientService` uses, so both sides of the listing and bid drift check
+   * `OrdClientService` uses, so both sides of the ask and bid drift check
    * see one answer).
    *
-   * Load-bearing for the v3 listings + bids flow: the seller signs against
+   * Load-bearing for the v3 asks + bids flow: the seller signs against
    * this exact array, and the backend re-verifies against its own live
    * cat21-ord read. If the two drift, the backend rejects with
    * `cats-bundle-drift`.

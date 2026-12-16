@@ -72,9 +72,9 @@ export class OrdClientService {
    * satpoint has an unspendable-shape (address=null; the cat's
    * "free" state — sat has been sent to OP_RETURN or fee).
    *
-   * Used by the listings module to (a) verify that a would-be seller
+   * Used by the asks module to (a) verify that a would-be seller
    * actually controls the cat at insert time and (b) periodically
-   * archive listings whose cats have moved since being listed.
+   * archive asks whose cats have moved since being listed.
    */
   async getCatCurrentLocation(catNumber: number): Promise<CatCurrentLocation | null> {
     const cat = await this.getCat(catNumber);
@@ -95,7 +95,7 @@ export class OrdClientService {
 
   /**
    * The cats riding on a UTXO, ascending and deduped, as the SDK's
-   * `getCatsAtOutput` reads them from cat21-ord. The listings module compares
+   * `getCatsAtOutput` reads them from cat21-ord. The asks module compares
    * them against the seller-signed bundle at insert time, the bids module
    * against the buyer-signed one, and the bids archiver re-checks both for
    * bundle drift.
@@ -134,7 +134,7 @@ export class OrdClientService {
  * Parse ord's `"TXID:VOUT:OFFSET"` satpoint string. Only txid + vout
  * are load-bearing here (the offset within the UTXO isn't needed for
  * outpoint identity). Returns null on malformed input so a corrupt
- * ord response doesn't crash the whole listings verification.
+ * ord response doesn't crash the whole asks verification.
  */
 export function parseSatpoint(satpoint: string): { txid: string; vout: number } | null {
   const parts = satpoint.split(':');

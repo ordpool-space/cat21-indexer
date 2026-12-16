@@ -1,13 +1,13 @@
 name: E2E (regtest sat unit, cat21-wallet)
 
 # Drives a sat that carries more than one asset (a cat and its bonus cat; a cat
-# and an ord inscription) through cat21.space's transfer, make-offer and accept
+# and an ord inscription) through cat21.space's transfer, place-bid and accept
 # on a real regtest stack with cat21-wallet, ZERO mock. Before each click the
 # page names everything on the sat; after it the receiver holds all of it, read
 # from cat21-ord and stock ord. A cat UTXO with an inscription on another sat is
 # refused, naming the cat and the inscription. Both ords run (--with-cat21-ord --with-ord-stock): the
 # SDK reads the cat UTXO from both, and the fixtures inscribe on the stock one.
-# make-offer also needs the NestJS backend for its cat lookup, which the shared
+# place-bid also needs the NestJS backend for its cat lookup, which the shared
 # stack runs.
 
 on:
@@ -57,7 +57,7 @@ env:
 
 jobs:
   sat-unit-regtest:
-    name: Regtest sat unit through transfer, make-offer and accept (real ords, no mock)
+    name: Regtest sat unit through transfer, place-bid and accept (real ords, no mock)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

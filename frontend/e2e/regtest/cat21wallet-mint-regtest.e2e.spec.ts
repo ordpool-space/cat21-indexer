@@ -13,7 +13,7 @@
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
  * Proves: mint round-trip with nLockTime=21 and sequence 0xfffffffd; "Use anyway" spends a cat-flagged
  *         coin; manual fee overrides land on-chain; sign cancel and broadcast failure surface as errors;
- *         /cat/N, trade and transfer deep links; offer, transfer, picker-transfer and bid-marketplace
+ *         /cat/N, trade and transfer deep links; bid, transfer, picker-transfer and bid-orderbook
  *         round-trips move the cat on-chain
  */
 /* eslint-disable no-console */
@@ -105,7 +105,7 @@ const CAT_OUTPUT_BODY = { ...MOCKED_CAT.ord, ...MOCKED_CAT.cat21Ord };
  *     beforeAll's primer.
  *
  *   - CAT-21 wallet's connector honours `Network.Regtest` but the
- *     end-to-end pattern EVERY spec uses (mint, transfer, offer, and
+ *     end-to-end pattern EVERY spec uses (mint, transfer, bid, and
  *     this consumer-UI spec) is: connect the wallet as mainnet,
  *     then derive the bcrt1q / bcrt1p addresses locally from the
  *     same pubkeys via @scure/btc-signer. This spec drives the
@@ -115,12 +115,12 @@ const CAT_OUTPUT_BODY = { ...MOCKED_CAT.ord, ...MOCKED_CAT.cat21Ord };
  *
  * Test scope: mint round-trip, warned-cat "Use anyway" flow,
  * manual overrides, sign-popup cancel, broadcast-failure surfacing,
- * /cat/N + /dashboard/{trade,transfer} navigation, full offer /
- * transfer / bid-marketplace round-trips.
+ * /cat/N + /dashboard/{trade,transfer} navigation, full bid /
+ * transfer / bid-orderbook round-trips.
  */
 
 const FRONTEND_URL = regtestServiceUrls().app;
-/** The cat21-indexer backend: cats, listings, bids. */
+/** The cat21-indexer backend: cats, asks, bids. */
 const INDEXER_URL = regtestServiceUrls().appBackend;
 const MINT_PATH = '/dashboard/mint';
 /** The SDK's fees-electrs-stub, whose fee presets (/admin/fees) the manual-override tests set. */
@@ -165,7 +165,7 @@ function saveShared(patch: SharedState): void {
 
 let sharedPaymentAddress: string | undefined = loadShared().paymentAddress;
 // Set at the end of the first (mint) test — the confirmed on-chain
-// txid whose vout[0] carries the fresh cat. The full-offer-round-trip
+// txid whose vout[0] carries the fresh cat. The full-bid-round-trip
 // test picks this up as its sellerInput.
 let sharedMintTxid: string | undefined = loadShared().mintTxid;
 
@@ -180,7 +180,7 @@ let sharedMintTxid: string | undefined = loadShared().mintTxid;
 const SHARED_ADDR_UNSET = 'sharedPaymentAddress not initialized (beforeAll should have set it)';
 
 // File-scope serial mode: tests in this spec chain on shared on-chain
-// state (mint tx → transfer / offer / bid settle). Serial mode makes
+// state (mint tx → transfer / bid / bid settle). Serial mode makes
 // Playwright run tests in file order AND skip subsequent tests when
 // one earlier in the file fails, so a broken mint doesn't cascade
 // into misleading "sharedMintTxid was not set" errors from every
@@ -390,7 +390,7 @@ test('cat21-wallet mint round-trip end-to-end (RBF-signaling sequence pinned)', 
   expect(txidMatch).not.toBeNull();
   const broadcastTxid = txidMatch![1];
   console.log(`[cat21wallet] mint txid = ${broadcastTxid}`);
-  // Hoist for the later full-offer-round-trip test.
+  // Hoist for the later full-bid-round-trip test.
   sharedMintTxid = broadcastTxid;
   saveShared({ mintTxid: broadcastTxid });
 
@@ -660,7 +660,7 @@ test('broadcast failure surfaces as an error on CAT-21 wallet (not a fake succes
 
 // ============================================================
 // Cat-detail flow: Sell / Buy / Send buttons + Sell modal +
-// ask banner + make-offer / transfer deep-link prefills.
+// ask banner + place-bid / transfer deep-link prefills.
 //
 // The tests below reuse the wallet connected in the first test
 // above (`context` persists across tests; the SDK's WalletService
@@ -789,7 +789,7 @@ test('/dashboard/trade/make?catNumber=X&askPrice=Y&fromAsk=1: "responding to ask
   const banner = page.getByTestId('responding-to-ask-banner');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText(/responding to a seller's ask/i);
-  await shot(page, 'detail-04-make-offer-prefill-banner');
+  await shot(page, 'detail-04-place-bid-prefill-banner');
   await page.close();
 });
 
@@ -812,7 +812,7 @@ test('/dashboard/transfer?catNumber=X: page loads and the connected-wallet headi
 
 
 // ============================================================
-// Full CAT-21 offer round-trip: mint → sell → buyer builds+signs
+// Full CAT-21 bid round-trip: mint → sell → buyer builds+signs
 // → seller countersigns → on-chain settlement.
 //
 // The seller side is the connected cat21-wallet already onboarded
@@ -823,8 +823,8 @@ test('/dashboard/transfer?catNumber=X: page loads and the connected-wallet headi
 // BIP-174 signer works because SIGHASH_ALL commits the whole tx
 // regardless of who's signing.
 //
-// The test uses Node-side SDK helpers to build the buy-offer PSBT
-// (`buildCat21BuyOfferPsbt` from ordpool-sdk/core), signs the
+// The test uses Node-side SDK helpers to build the bid PSBT
+// (`buildCat21BidPsbt` from ordpool-sdk/core), signs the
 // buyer inputs via `walletprocesspsbt`, then hands the seller the
 // finished shareable link. The cat21-wallet approves and signs
 // input 0 (the cat's UTXO) at its ordinals address; the SDK's
@@ -837,7 +837,7 @@ test('/dashboard/transfer?catNumber=X: page loads and the connected-wallet headi
 // SDK ships pre-built dist-core/ so this resolves without a build.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const sdkCore: {
-  buildCat21BuyOfferPsbt: (args: unknown) => { psbt: Uint8Array; hex: string; buyerInputTotalSats: number; changeSats: number };
+  buildCat21BidPsbt: (args: unknown) => { psbt: Uint8Array; hex: string; buyerInputTotalSats: number; changeSats: number };
   Network: { Regtest: 'regtest'; Testnet: 'testnet'; Mainnet: 'mainnet' };
 } = require('ordpool-sdk/core');
 
@@ -856,7 +856,7 @@ function hexDecode(hexStr: string): Uint8Array {
   return out;
 }
 
-test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves on-chain', async () => {
+test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on-chain', async () => {
   // Real dependency: this test consumes the cat produced by the mint
   // test as its seller input. Under serial mode (see file-scope
   // `test.describe.configure({ mode: 'serial' })` above), Playwright
@@ -875,7 +875,7 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   const sellerCatScriptHex = catOut.scriptPubKey.hex;
   const sellerCatAddress = catOut.scriptPubKey.address!;
   const sellerCatValue = Math.round(catOut.value * 1e8); // BTC → sats
-  console.log(`[offer-flow] seller cat UTXO ${sharedMintTxid}:0 → ${sellerCatValue} sats at ${sellerCatAddress}`);
+  console.log(`[bid-flow] seller cat UTXO ${sharedMintTxid}:0 → ${sellerCatValue} sats at ${sellerCatAddress}`);
   expect(sellerCatValue).toBe(546);
 
   // ─── Fund the "buyer" (bitcoin-cli's ordpool-e2e wallet) ───
@@ -885,12 +885,12 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   // generous UTXO to a fresh P2WPKH so we don't accidentally
   // spend a coinbase.
   const BUY_PRICE_SATS = 21000;
-  const OFFER_FEE_SATS = 2000;
+  const BID_FEE_SATS = 2000;
   const buyerPaymentAddress = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32').trim();
   const buyerReceiveAddress = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
   const buyerChangeAddress = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32').trim();
   expect(buyerReceiveAddress).toMatch(/^bcrt1p/);
-  console.log(`[offer-flow] buyer receive (taproot) = ${buyerReceiveAddress}`);
+  console.log(`[bid-flow] buyer receive (taproot) = ${buyerReceiveAddress}`);
 
   // Fund the buyer's payment address with 0.001 BTC (100 000 sats)
   // — plenty for the price + fee + change dust.
@@ -898,7 +898,7 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   await waitForElectrsSync(mineBlocks(1));
 
   // Look up the buyer's UTXO via bitcoin-cli (raw JSON to get the
-  // scriptPubKey hex, which we need for the offer PSBT builder).
+  // scriptPubKey hex, which we need for the bid PSBT builder).
   const buyerFundRaw = JSON.parse(
     rpc(`-rpcwallet=${regtestWallet()}`, 'getrawtransaction', buyerFundTxid, '2')
   ) as {
@@ -908,10 +908,10 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   expect(buyerVoutIdx).toBeGreaterThanOrEqual(0);
   const buyerVout = buyerFundRaw.vout[buyerVoutIdx];
   const buyerInputValueSats = Math.round(buyerVout.value * 1e8);
-  console.log(`[offer-flow] buyer funding UTXO ${buyerFundTxid}:${buyerVoutIdx} → ${buyerInputValueSats} sats`);
+  console.log(`[bid-flow] buyer funding UTXO ${buyerFundTxid}:${buyerVoutIdx} → ${buyerInputValueSats} sats`);
 
-  // ─── Build the buy-offer PSBT via the SDK ───
-  const built = sdkCore.buildCat21BuyOfferPsbt({
+  // ─── Build the bid PSBT via the SDK ───
+  const built = sdkCore.buildCat21BidPsbt({
     network: sdkCore.Network.Regtest,
     sellerInput: {
       txid: sharedMintTxid,
@@ -933,11 +933,11 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
       buyerChangeAddress,
     },
     priceSats: BUY_PRICE_SATS,
-    feeSats: OFFER_FEE_SATS,
+    feeSats: BID_FEE_SATS,
   });
-  console.log(`[offer-flow] built offer PSBT: ${built.psbt.length} bytes, change=${built.changeSats}`);
+  console.log(`[bid-flow] built bid PSBT: ${built.psbt.length} bytes, change=${built.changeSats}`);
 
-  const unsignedOfferBase64 = b64(built.psbt);
+  const unsignedBidBase64 = b64(built.psbt);
 
   // ─── Buyer signs their inputs via bitcoin-cli ───
   //
@@ -950,17 +950,17 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
       `-rpcwallet=${regtestWallet()}`,
       '-named',
       'walletprocesspsbt',
-      `psbt=${unsignedOfferBase64}`,
+      `psbt=${unsignedBidBase64}`,
       'sign=true',
       'finalize=false',
     )
   ) as { psbt: string; complete: boolean };
   const buyerSignedBase64 = walletprocessed.psbt;
-  console.log(`[offer-flow] buyer-signed PSBT length = ${buyerSignedBase64.length}, complete=${walletprocessed.complete}`);
+  console.log(`[bid-flow] buyer-signed PSBT length = ${buyerSignedBase64.length}, complete=${walletprocessed.complete}`);
 
   // ─── Seller opens the shareable-accept URL ───
   const acceptUrl = new URL(`${FRONTEND_URL}/dashboard/trade/accept`);
-  acceptUrl.searchParams.set('offer', buyerSignedBase64);
+  acceptUrl.searchParams.set('bid', buyerSignedBase64);
   acceptUrl.searchParams.set('catTxid', sharedMintTxid);
   acceptUrl.searchParams.set('catVout', '0');
 
@@ -968,27 +968,27 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
   await routeRealCatUtxo(page, `${sharedMintTxid}:0`);
   await page.goto(acceptUrl.toString(), { waitUntil: 'domcontentloaded' });
-  await shot(page, 'offer-01-accept-loaded');
+  await shot(page, 'bid-01-accept-loaded');
 
-  // The URL committed the cat outpoint; the accept-offer page shows
+  // The URL committed the cat outpoint; the accept-bid page shows
   // the "pre-selected from the buyer's link" hint.
-  const catFromUrlHint = page.getByTestId('accept-offer-cat-from-url');
+  const catFromUrlHint = page.getByTestId('accept-bid-cat-from-url');
   await expect(catFromUrlHint).toBeVisible();
   await expect(catFromUrlHint).toContainText(shortId(sharedMintTxid));
   await expect(catFromUrlHint.locator('code')).toHaveAttribute('title', new RegExp(`^${sharedMintTxid}:\\d+$`));
 
   // Accept button becomes enabled once the orchestrator's validator
-  // resolves against the parsed offer + wallet.paymentAddress +
+  // resolves against the parsed bid + wallet.paymentAddress +
   // urlCatOutpoint. Wait for that ready state.
-  const acceptBtn = page.getByTestId('accept-offer-sign-cta');
+  const acceptBtn = page.getByTestId('accept-bid-sign-cta');
   await expect(acceptBtn).toBeVisible();
   await expect(acceptBtn).toBeEnabled();
   // The seller is paid: the cost line leads "You receive" and its toggle is
   // named "Proceeds details" (COST_LINE_LABELS), the words the wallet uses.
-  const proceeds = page.getByTestId('accept-offer-summary-section');
+  const proceeds = page.getByTestId('accept-bid-summary-section');
   await expect(proceeds.locator('.cost-summary .cost-keep').first()).toHaveText('You receive');
   await expect(proceeds.getByTestId('cost-details-toggle').locator('.visually-hidden')).toHaveText('Proceeds details');
-  await shot(page, 'offer-02-accept-ready');
+  await shot(page, 'bid-02-accept-ready');
 
   // ─── Click Accept → cat21-wallet approval popup → sign ───
   const knownBeforeSign = new Set(context.pages());
@@ -996,25 +996,25 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   await approveCat21WalletSignPopup({
     context,
     knownPages: knownBeforeSign,
-    screenshot: async (p) => { await shot(p, 'offer-03-sign-approval'); },
+    screenshot: async (p) => { await shot(p, 'bid-03-sign-approval'); },
   });
 
   // ─── Success surfaces + broadcast txid available ───
-  const successCard = page.getByTestId('accept-offer-success');
+  const successCard = page.getByTestId('accept-bid-success');
   await expect(successCard).toBeVisible();
-  await shot(page, 'offer-04-success');
+  await shot(page, 'bid-04-success');
   const successLink = successCard.locator('a').first();
   const successHref = await successLink.getAttribute('href');
   const successTxidMatch = successHref!.match(/\/tx\/([0-9a-f]{64})/);
   expect(successTxidMatch).not.toBeNull();
   const settleTxid = successTxidMatch![1];
-  console.log(`[offer-flow] settlement txid = ${settleTxid}`);
+  console.log(`[bid-flow] settlement txid = ${settleTxid}`);
 
   // ─── On-chain verification ───
   mineBlocks(1);
   const settleTx = await waitForTxConfirmed(settleTxid);
   // Regression guard for the SDK's builder invariant, NOT a protocol
-  // requirement. `cat21-offer.helper.ts` throws if `lockTime !== 21`
+  // requirement. `cat21-bid.helper.ts` throws if `lockTime !== 21`
   // at build time — this asserts the same holds after broadcast so
   // a change to the helper that dropped the invariant is caught here
   // and not silently. A third-party-wallet settle with `locktime=0`
@@ -1039,7 +1039,7 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
   expect(settleRaw.vout[0].scriptPubKey.address).toBe(buyerReceiveAddress);
   expect(Math.round(settleRaw.vout[1].value * 1e8)).toBe(BUY_PRICE_SATS + 546);
   expect(settleRaw.vout[1].scriptPubKey.address).toBe(sharedPaymentAddress);
-  console.log(`[offer-flow] cat moved to buyer @ ${buyerReceiveAddress}, seller paid ${BUY_PRICE_SATS + 546} sats @ ${sharedPaymentAddress}`);
+  console.log(`[bid-flow] cat moved to buyer @ ${buyerReceiveAddress}, seller paid ${BUY_PRICE_SATS + 546} sats @ ${sharedPaymentAddress}`);
 
   await page.close();
 });
@@ -1051,7 +1051,7 @@ test('full offer round-trip: buyer builds+signs, seller countersigns, cat moves 
 //
 // The transfer test mints its OWN cat (via the existing
 // cat21walletMintAtRate helper) so it doesn't depend on
-// sharedMintTxid — which the offer round-trip already spent.
+// sharedMintTxid — which the bid round-trip already spent.
 //
 // Uses the ?catTxid + catVout URL override on the transfer page
 // to bypass the ord-driven holdings picker (ord isn't reachable
@@ -1325,10 +1325,10 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
 
 
 // ============================================================
-// Full BID MARKETPLACE round-trip (X.7):
+// Full BID ORDERBOOK round-trip (X.7):
 //
 //   mint fresh cat →
-//   buyer synthesizes keys, funds, builds+signs offer PSBT →
+//   buyer synthesizes keys, funds, builds+signs bid PSBT →
 //   POST /api/v1/bids → backend validates real bytes against real ord →
 //   GET /api/v1/bids/outpoint/:txid/:vout → retrieved bytes byte-equal what
 //     the buyer posted →
@@ -1338,22 +1338,22 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
 //   on-chain assertions: cat moved to buyer's ordinals address, seller
 //     paid the exact bid amount.
 //
-// This proves the marketplace ISN'T a mock — the backend accepts a real
+// This proves the orderbook ISN'T a mock — the backend accepts a real
 // buyer-signed PSBT, indexes it against real ord + electrs, hands it back
 // bytewise, and the seller-side signing+broadcast path settles on-chain.
 // If any component (validator, PSBT round-trip, ord check, accept-page
 // pre-fill) drops or mutates a byte, the seller's signed tx would be
 // malformed and the broadcast would reject.
 // ============================================================
-test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT → seller accepts via UI → cat moves on-chain', async () => {
+test('bid orderbook round-trip: buyer POSTs → GET returns byte-equal PSBT → seller accepts via UI → cat moves on-chain', async () => {
   if (!sharedPaymentAddress) throw new Error(SHARED_ADDR_UNSET);
 
-  // ─── Step 1: Fresh mint so we don't fight the earlier offer test
+  // ─── Step 1: Fresh mint so we don't fight the earlier bid test
   //             for the shared cat UTXO. cat21walletMintAtRate drives
   //             the mint UI end-to-end and returns the broadcast txid. ───
   const { broadcastTxid: freshMintTxid } = await cat21walletMintAtRate({
     rate: 20,
-    scenarioLabel: 'bid-marketplace',
+    scenarioLabel: 'bid-orderbook',
   });
   console.log(`[bid-mkt] fresh mint txid = ${freshMintTxid}`);
 
@@ -1386,7 +1386,7 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
   // Change re-uses the payment address so the DTO's `buyerPaymentAddress`
   // matches PSBT output 2. A real wallet would use a fresh internal
   // address and add a separate DTO field; for this round-trip the shape
-  // the marketplace ships today is one buyer address for both funding
+  // the orderbook ships today is one buyer address for both funding
   // and change.
   const buyerChangeAddress = buyerPaymentAddress;
   expect(buyerReceiveAddress).toMatch(/^bcrt1p/);
@@ -1406,8 +1406,8 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
   const buyerInputValueSats = Math.round(buyerVout.value * 1e8);
   console.log(`[bid-mkt] buyer funded UTXO ${buyerFundTxid}:${buyerVoutIdx} → ${buyerInputValueSats} sats`);
 
-  // ─── Step 4: Buyer builds the offer PSBT via SDK. ───
-  const built = sdkCore.buildCat21BuyOfferPsbt({
+  // ─── Step 4: Buyer builds the bid PSBT via SDK. ───
+  const built = sdkCore.buildCat21BidPsbt({
     network: sdkCore.Network.Regtest,
     sellerInput: {
       txid: freshMintTxid,
@@ -1432,7 +1432,7 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
     feeSats: BID_FEE_SATS,
   });
 
-  const unsignedOfferBase64 = b64(built.psbt);
+  const unsignedBidBase64 = b64(built.psbt);
 
   // ─── Step 5: Buyer signs their inputs via bitcoin-cli
   //             (finalize=false → input 0 stays unsigned for seller). ───
@@ -1441,7 +1441,7 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
       `-rpcwallet=${regtestWallet()}`,
       '-named',
       'walletprocesspsbt',
-      `psbt=${unsignedOfferBase64}`,
+      `psbt=${unsignedBidBase64}`,
       'sign=true',
       'finalize=false',
     )
@@ -1505,11 +1505,11 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
   expect(ourBid!.bidSats).toBe(BID_PRICE_SATS);
   console.log('[bid-mkt] GET returned byte-identical PSBT');
 
-  // ─── Step 9: Seller opens the accept-offer page with the retrieved
+  // ─── Step 9: Seller opens the accept-bid page with the retrieved
   //             PSBT + cat outpoint pre-filled — SAME shape the Details
-  //             page's "Accept" button uses via buildAcceptOfferQueryParams. ───
+  //             page's "Accept" button uses via buildAcceptBidQueryParams. ───
   const acceptUrl = new URL(`${FRONTEND_URL}/dashboard/trade/accept`);
-  acceptUrl.searchParams.set('offer', ourBid!.psbtBase64);
+  acceptUrl.searchParams.set('bid', ourBid!.psbtBase64);
   acceptUrl.searchParams.set('catTxid', freshMintTxid);
   acceptUrl.searchParams.set('catVout', '0');
 
@@ -1519,14 +1519,14 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
   await page.goto(acceptUrl.toString(), { waitUntil: 'domcontentloaded' });
   await shot(page, 'bid-mkt-01-accept-loaded');
 
-  // The URL committed the cat outpoint; accept-offer page shows the
+  // The URL committed the cat outpoint; accept-bid page shows the
   // "pre-selected from the buyer's link" hint.
-  const catFromUrlHint = page.getByTestId('accept-offer-cat-from-url');
+  const catFromUrlHint = page.getByTestId('accept-bid-cat-from-url');
   await expect(catFromUrlHint).toBeVisible();
   await expect(catFromUrlHint).toContainText(shortId(freshMintTxid));
   await expect(catFromUrlHint.locator('code')).toHaveAttribute('title', new RegExp(`^${freshMintTxid}:\\d+$`));
 
-  const acceptBtn = page.getByTestId('accept-offer-sign-cta');
+  const acceptBtn = page.getByTestId('accept-bid-sign-cta');
   await expect(acceptBtn).toBeVisible();
   await expect(acceptBtn).toBeEnabled();
   await shot(page, 'bid-mkt-02-accept-ready');
@@ -1541,7 +1541,7 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
   });
 
   // ─── Step 11: Success surfaces. Extract the broadcast txid. ───
-  const successCard = page.getByTestId('accept-offer-success');
+  const successCard = page.getByTestId('accept-bid-success');
   await expect(successCard).toBeVisible();
   await shot(page, 'bid-mkt-04-success');
   const successLink = successCard.locator('a').first();
@@ -1555,7 +1555,7 @@ test('bid marketplace round-trip: buyer POSTs → GET returns byte-equal PSBT �
   mineBlocks(1);
   const settleTx = await waitForTxConfirmed(settleTxid);
   // Regression guard for the SDK's builder invariant (same as the
-  // offer round-trip above): `cat21-offer.helper.ts` throws if
+  // bid round-trip above): `cat21-bid.helper.ts` throws if
   // `lockTime !== 21` at build time. Not a protocol requirement — a
   // regression that produced `locktime=0` still delivers the cat via
   // sat-tracking; only the SDK's bonus mint is lost. See workspace HQ

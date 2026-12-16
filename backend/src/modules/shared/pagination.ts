@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 /**
  * Validate 1-based pagination inputs and return the row offset. The
- * orderbook list endpoints (bids, listings) share the same bounds:
+ * orderbook list endpoints (bids, asks) share the same bounds:
  * `itemsPerPage` in [1, 100], `currentPage` a positive integer. A
  * single source keeps the limit and the two error messages in step
  * across every paginated endpoint.

@@ -52,7 +52,7 @@ import {
  *     best-fit would pick first (dirty < clean, both cover the small transfer
  *     fee, both under the 50k auto-scan floor).
  *
- * TRANSFER is survival-shape like make-offer, NOT selection-shape like mint:
+ * TRANSFER is survival-shape like place-bid, NOT selection-shape like mint:
  * transfer.ts canTransfer = simulation() && !insufficient() gates on the
  * simulation, not the selected coin's bucket, so under the mutation the transfer
  * proceeds from the dirty coin and SPENDS it. (mint's mint-found-funds gates on

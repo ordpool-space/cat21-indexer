@@ -2,8 +2,8 @@ name: E2E (regtest gallery, orderbook and bids — cat21-wallet)
 
 # The public read surfaces of cat21.space on a real regtest stack: the
 # address, block and sat pages over a cat cat21-ord indexed, the orderbook
-# with a listing the seller publishes from the Sell modal (signed by
-# cat21-wallet), and a cat's bids panel over offers buyers posted to the
+# with an ask the seller publishes from the Sell modal (signed by
+# cat21-wallet), and a cat's bids panel over bids buyers posted to the
 # backend. The backend syncs from the real cat21-ord, so every cat the
 # pages show is one the chain holds.
 

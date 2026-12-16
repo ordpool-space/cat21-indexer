@@ -127,6 +127,13 @@
       "when": 1796985926408,
       "tag": "0017_rarity_order_index",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1797458726212,
+      "tag": "0018_rename_listings_to_asks",
+      "breakpoints": true
     }
   ]
 }

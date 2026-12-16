@@ -1,7 +1,7 @@
 /**
  * @test-kind unit
- * Real:   BidsService, the SDK's validateCat21BuyOfferPsbt (ordpool-sdk/cat21-validation), @scure/btc-signer, @scure/base;
- *         buy-offer PSBTs built and buyer-signed by the SDK's buildSignedTestBuyOffer (ordpool-sdk/testing, fixed test keys)
+ * Real:   BidsService, the SDK's validateCat21BidPsbt (ordpool-sdk/cat21-validation), @scure/btc-signer, @scure/base;
+ *         bid PSBTs built and buyer-signed by the SDK's buildSignedTestBid (ordpool-sdk/testing, fixed test keys)
  * Faked:  Drizzle db -> chainable jest.fn() query builder (hand-written)
  *         OrdClientService.getCatsAtOutput, ElectrsClientService -> jest.fn() (hand-written)
  * Proves: create runs the cheap pre-checks before parsing, gates the PSBT shape, hands every DTO field to the SDK
@@ -10,13 +10,13 @@
  */
 import { BadRequestException } from '@nestjs/common';
 import * as btc from '@scure/btc-signer';
-import type { OfferPrevouts } from 'ordpool-sdk/cat21-validation';
+import type { BidPrevouts } from 'ordpool-sdk/cat21-validation';
 import {
-  TEST_OFFER_BUYER_ORDINALS_ADDRESS,
-  TEST_OFFER_BUYER_PAYMENT_ADDRESS,
-  TEST_OFFER_SELLER_PAYMENT_ADDRESS,
-  TEST_OFFER_STRANGER_ADDRESS,
-  buildSignedTestBuyOffer,
+  TEST_BID_BUYER_ORDINALS_ADDRESS,
+  TEST_BID_BUYER_PAYMENT_ADDRESS,
+  TEST_BID_SELLER_PAYMENT_ADDRESS,
+  TEST_BID_STRANGER_ADDRESS,
+  buildSignedTestBid,
   testFundingTxid,
 } from 'ordpool-sdk/testing';
 
@@ -43,9 +43,9 @@ import { BidsService } from './bids.service';
 
 const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 const OTHER_TXID = 'ff'.repeat(32);
-const BUYER_ORD_ADDR = TEST_OFFER_BUYER_ORDINALS_ADDRESS;
-const BUYER_PAY_ADDR = TEST_OFFER_BUYER_PAYMENT_ADDRESS;
-const SELLER_PAY_ADDR = TEST_OFFER_SELLER_PAYMENT_ADDRESS;
+const BUYER_ORD_ADDR = TEST_BID_BUYER_ORDINALS_ADDRESS;
+const BUYER_PAY_ADDR = TEST_BID_BUYER_PAYMENT_ADDRESS;
+const SELLER_PAY_ADDR = TEST_BID_SELLER_PAYMENT_ADDRESS;
 const CAT_VALUE_SATS = 546;
 const BID_SATS = 21_000;
 
@@ -53,11 +53,11 @@ const BID_SATS = 21_000;
 const NOT_A_PSBT = 'AAECAw==';
 
 /** The bid the default DTO describes, signed for real, with its prevouts. */
-const DEFAULT_OFFER = buildSignedTestBuyOffer({
+const DEFAULT_BID = buildSignedTestBid({
   sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
   priceSats: BID_SATS,
 });
-const VALID_PSBT = DEFAULT_OFFER.base64;
+const VALID_PSBT = DEFAULT_BID.base64;
 
 const validDto = (over: Partial<Parameters<BidsService['create']>[0]> = {}): Parameters<BidsService['create']>[0] => ({
   network: 'mainnet',
@@ -90,8 +90,8 @@ const persistedRow = (over: Record<string, unknown> = {}) => ({
 });
 
 /** The default bid's PSBT with some of its parts replaced. */
-function psbtWith(opts: Partial<Parameters<typeof buildSignedTestBuyOffer>[0]>): string {
-  return buildSignedTestBuyOffer({
+function psbtWith(opts: Partial<Parameters<typeof buildSignedTestBid>[0]>): string {
+  return buildSignedTestBid({
     sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
     priceSats: BID_SATS,
     ...opts,
@@ -145,16 +145,16 @@ function unconfirmedTx(txid: string, parents: { txid: string; vout: number }[]):
 
 /**
  * Electrs mock. `getPrevout` serves the TRUE prevouts the SDK's crypto gate
- * pins and verifies against — defaulting to the default offer's, so a genuine
+ * pins and verifies against — defaulting to the default bid's, so a genuine
  * bid passes; a spec exercising the fetch-failure paths overrides `getPrevout`
  * directly. `getOutpointStatus` still backs the spent-vout spend probe and
  * defaults to `'unspent'`.
  */
 function createElectrsMock(
-  opts: { status?: 'spent' | 'unspent' | 'unknown'; prevouts?: OfferPrevouts; txIo?: Record<string, TxIo | 'unknown' | 'not-found'> } = {},
+  opts: { status?: 'spent' | 'unspent' | 'unknown'; prevouts?: BidPrevouts; txIo?: Record<string, TxIo | 'unknown' | 'not-found'> } = {},
 ) {
   const status = opts.status ?? 'unspent';
-  const prevouts = opts.prevouts ?? DEFAULT_OFFER.prevouts;
+  const prevouts = opts.prevouts ?? DEFAULT_BID.prevouts;
   const txIo = opts.txIo ?? {};
   return {
     // A funding tx not named in `txIo` reads as confirmed.
@@ -210,10 +210,10 @@ describe('BidsService.create — pre-checks (cheap fails first)', () => {
     });
   });
 
-  it('rejects bid-below-marketplace-floor for bidSats below the spam gate', async () => {
+  it('rejects bid-below-orderbook-floor for bidSats below the spam gate', async () => {
     const service = new BidsService(createDrizzleMock() as never, createOrdMock() as never, createElectrsMock() as never);
     await expect(service.create(validDto({ bidSats: 500, psbtBase64: NOT_A_PSBT }))).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'bid-below-marketplace-floor' }),
+      response: expect.objectContaining({ code: 'bid-below-orderbook-floor' }),
     });
   });
 });
@@ -264,9 +264,9 @@ describe('BidsService.create: SDK validator wiring (every DTO field reaches it)'
   // reason.
   it.each([
     ['expectedSellerUtxo', 'missing-seller-input', () => validDto({ psbtBase64: psbtWith({ sellerUtxo: { txid: OTHER_TXID, vout: 0, value: CAT_VALUE_SATS } }) })],
-    ['expectedSellerPaymentAddress', 'payment-output-wrong-address', () => validDto({ sellerPaymentAddress: TEST_OFFER_STRANGER_ADDRESS })],
-    ['expectedBuyerReceiveAddress', 'cat-output-wrong-address', () => validDto({ buyerOrdinalsAddress: TEST_OFFER_STRANGER_ADDRESS })],
-    ['expectedBuyerChangeAddress', 'change-output-wrong-address', () => validDto({ buyerPaymentAddress: TEST_OFFER_STRANGER_ADDRESS })],
+    ['expectedSellerPaymentAddress', 'payment-output-wrong-address', () => validDto({ sellerPaymentAddress: TEST_BID_STRANGER_ADDRESS })],
+    ['expectedBuyerReceiveAddress', 'cat-output-wrong-address', () => validDto({ buyerOrdinalsAddress: TEST_BID_STRANGER_ADDRESS })],
+    ['expectedBuyerChangeAddress', 'change-output-wrong-address', () => validDto({ buyerPaymentAddress: TEST_BID_STRANGER_ADDRESS })],
     ['expectedExactPrice', 'wrong-price-exact', () => validDto({ bidSats: BID_SATS + 1 })],
   ])('%s: a mismatch surfaces as psbt-%s', async (_field, reason, dto) => {
     const service = new BidsService(createDrizzleMock() as never, createOrdMock() as never, createElectrsMock() as never);
@@ -307,7 +307,7 @@ describe('BidsService.create: SDK validator wiring (every DTO field reaches it)'
 describe('BidsService.create: electrs + ord', () => {
 
   it('checks every buyer funding input against electrs, by its real outpoint', async () => {
-    const offer = buildSignedTestBuyOffer({
+    const bid = buildSignedTestBid({
       sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
       priceSats: BID_SATS,
       buyerFunding: [
@@ -315,10 +315,10 @@ describe('BidsService.create: electrs + ord', () => {
         { txid: testFundingTxid(0xbb), vout: 3, value: 40_000 },
       ],
     });
-    const electrs = createElectrsMock({ prevouts: offer.prevouts });
+    const electrs = createElectrsMock({ prevouts: bid.prevouts });
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow()]) });
     const service = new BidsService(drizzle as never, createOrdMock() as never, electrs as never);
-    await service.create(validDto({ psbtBase64: offer.base64 }));
+    await service.create(validDto({ psbtBase64: bid.base64 }));
     expect(electrs.getOutpointStatus.mock.calls).toEqual([
       [testFundingTxid(0xaa), 1],
       [testFundingTxid(0xbb), 3],
@@ -327,13 +327,13 @@ describe('BidsService.create: electrs + ord', () => {
 
   // A5 seam: the chain prevouts the service fetches must actually reach the
   // SDK's crypto gate. These three prove the wiring; the signature math itself
-  // is proven in the SDK's verify-offer-input-signatures spec.
+  // is proven in the SDK's verify-bid-input-signatures spec.
   it('rejects psbt-prevout-amount-mismatch when electrs reports a different input value than the PSBT claims', async () => {
     // Serve the funding input with a value that disagrees with the signed
     // witnessUtxo: the crypto gate pins witnessUtxo to the chain and rejects.
-    const tampered: OfferPrevouts = new Map(DEFAULT_OFFER.prevouts);
+    const tampered: BidPrevouts = new Map(DEFAULT_BID.prevouts);
     const fundingKey = `${testFundingTxid(0xaa)}:1`;
-    const real = DEFAULT_OFFER.prevouts.get(fundingKey)!;
+    const real = DEFAULT_BID.prevouts.get(fundingKey)!;
     tampered.set(fundingKey, { script: real.script, amountSats: real.amountSats + 1 });
     const service = new BidsService(
       createDrizzleMock() as never,
@@ -449,7 +449,7 @@ describe('BidsService.create — happy path + upsert', () => {
     // Three buyer inputs: two from one unconfirmed tx, one from a confirmed tx.
     const UNCONF = testFundingTxid(0xaa);
     const CONF = testFundingTxid(0xbb);
-    const offer = buildSignedTestBuyOffer({
+    const bid = buildSignedTestBid({
       sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
       priceSats: BID_SATS,
       buyerFunding: [
@@ -459,11 +459,11 @@ describe('BidsService.create — happy path + upsert', () => {
       ],
     });
     const parents = [{ txid: 'e5'.repeat(32), vout: 4 }, { txid: 'e6'.repeat(32), vout: 0 }];
-    const electrs = createElectrsMock({ prevouts: offer.prevouts, txIo: { [UNCONF]: unconfirmedTx(UNCONF, parents) } });
+    const electrs = createElectrsMock({ prevouts: bid.prevouts, txIo: { [UNCONF]: unconfirmedTx(UNCONF, parents) } });
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow()]) });
     const service = new BidsService(drizzle as never, createOrdMock() as never, electrs as never);
 
-    await service.create(validDto({ psbtBase64: offer.base64 }));
+    await service.create(validDto({ psbtBase64: bid.base64 }));
 
     const expected = [{ txid: UNCONF, parents }];
     expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ unconfirmedFunding: expected }));
@@ -474,16 +474,16 @@ describe('BidsService.create — happy path + upsert', () => {
   });
 
   it('accepts the bid and records nothing for a funding tx electrs cannot read at that moment', async () => {
-    const offer = buildSignedTestBuyOffer({
+    const bid = buildSignedTestBid({
       sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
       priceSats: BID_SATS,
       buyerFunding: [{ txid: testFundingTxid(0xaa), vout: 1, value: 60_000 }],
     });
-    const electrs = createElectrsMock({ prevouts: offer.prevouts, txIo: { [testFundingTxid(0xaa)]: 'unknown' } });
+    const electrs = createElectrsMock({ prevouts: bid.prevouts, txIo: { [testFundingTxid(0xaa)]: 'unknown' } });
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow()]) });
     const service = new BidsService(drizzle as never, createOrdMock() as never, electrs as never);
 
-    await expect(service.create(validDto({ psbtBase64: offer.base64 }))).resolves.toMatchObject({ bidSats: BID_SATS });
+    await expect(service.create(validDto({ psbtBase64: bid.base64 }))).resolves.toMatchObject({ bidSats: BID_SATS });
     expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ unconfirmedFunding: null }));
   });
 
@@ -519,12 +519,12 @@ describe('BidsService.create — happy path + upsert', () => {
   it('accepts a cat that sits on a non-zero output, validating against that outpoint', async () => {
     const ord = createOrdMock();
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow({ catVout: 1 })]) });
-    const offer = buildSignedTestBuyOffer({
+    const bid = buildSignedTestBid({
       sellerUtxo: { txid: REAL_TXID, vout: 1, value: CAT_VALUE_SATS },
       priceSats: BID_SATS,
     });
-    const service = new BidsService(drizzle as never, ord as never, createElectrsMock({ prevouts: offer.prevouts }) as never);
-    await expect(service.create(validDto({ catVout: 1, psbtBase64: offer.base64 }))).resolves.toMatchObject({ catVout: 1 });
+    const service = new BidsService(drizzle as never, ord as never, createElectrsMock({ prevouts: bid.prevouts }) as never);
+    await expect(service.create(validDto({ catVout: 1, psbtBase64: bid.base64 }))).resolves.toMatchObject({ catVout: 1 });
     expect(ord.getCatsAtOutput).toHaveBeenCalledWith(REAL_TXID, 1);
   });
 

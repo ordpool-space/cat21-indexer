@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AnyMySqlColumn, datetime, index, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 
 import { bidColumns } from './bids';
-import { listingColumns } from './listings';
+import { askColumns } from './asks';
 import { closureColumns } from './orderbook-closure';
 
 /**
@@ -35,24 +35,24 @@ function archiveIndexes(
 }
 
 /**
- * Every listing that left the open book, with how it ended. A row is a copy of
- * the `listings` row at the moment it closed plus the closure columns.
+ * Every ask that left the open book, with how it ended. A row is a copy of
+ * the `asks` row at the moment it closed plus the closure columns.
  *
- * `listing_id` is the open row's id. It is not unique here: a re-listing on
+ * `ask_id` is the open row's id. It is not unique here: a asking again on
  * the same UTXO keeps the open row's id, so each superseded price becomes its
- * own archive row under the same `listing_id`. The side of the market is the
- * table itself: `listings_archive` holds asks, `bids_archive` holds bids.
+ * own archive row under the same `ask_id`. The side of the market is the
+ * table itself: `asks_archive` holds asks, `bids_archive` holds bids.
  */
-export const listingsArchive = mysqlTable(
-  'listings_archive',
+export const asksArchive = mysqlTable(
+  'asks_archive',
   {
     id: varchar('id', { length: 36 }).primaryKey().$defaultFn(() => randomUUID()),
-    listingId: varchar('listing_id', { length: 36 }).notNull(),
-    ...listingColumns(),
+    askId: varchar('ask_id', { length: 36 }).notNull(),
+    ...askColumns(),
     createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull(),
     ...closureColumns(),
   },
-  (table) => archiveIndexes('listings_archive', table),
+  (table) => archiveIndexes('asks_archive', table),
 );
 
 /**

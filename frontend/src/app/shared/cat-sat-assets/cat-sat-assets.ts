@@ -20,7 +20,7 @@ interface SatAssetLink {
  * shown before the person signs. The SDK reads the cat UTXO
  * (`catUtxoContent`) and lets a transfer through only when every cat and
  * inscription on it shares one sat, as ord's `wallet send` decides it. An
- * offer and an accept name every item on the coin, as ord's `offer accept`
+ * bid and an accept name every item on the coin, as ord's `offer accept`
  * requires, and take a coin only when every item sits at offset 0 (SDK
  * `offset-not-zero`), so there too everything shares the first sat. Those
  * assets cannot be separated, so the page says which ones go. A sat with

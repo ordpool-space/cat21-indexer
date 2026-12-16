@@ -4,7 +4,7 @@
   display: block;
 }
 
-// The listings as a pixel table on the orange ground: a white 2px frame and
+// The asks as a pixel table on the orange ground: a white 2px frame and
 // white row rules (the in-page panel pattern), dark ink text, numbers right-
 // aligned so prices line up digit for digit. Bootstrap's table styles are not
 // part of the build, so every rule a readable table needs is here.
@@ -103,7 +103,7 @@
   display: none;
 }
 
-// Phones: each listing becomes a two-row block, so nothing scrolls sideways:
+// Phones: each ask becomes a two-row block, so nothing scrolls sideways:
 // the cat (thumbnail, number, date, bundle) across the top, the price and Buy
 // side by side below it. The column heads go; the cells say what they are.
 @media (max-width: 575.98px) {

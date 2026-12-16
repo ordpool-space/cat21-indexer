@@ -3,7 +3,7 @@
  * Real:   mapCat21HttpError and Angular's HttpErrorResponse
  * Faked:  nothing; the error bodies are the backend's 400 shape `{ code, detail }`
  * Proves: a backend rejection reaches the page as its code plus the backend's own sentence (the sell modal shows
- *         `detail` after "Couldn't publish listing."), never as the bare code
+ *         `detail` after "Couldn't publish ask."), never as the bare code
  */
 import { HttpErrorResponse } from '@angular/common/http';
 

@@ -241,7 +241,7 @@ export class ApiService extends BaseService {
 
     /**
      * Get cat social-share card
-     * Returns a 1200x630 PNG card sized for Open Graph / Twitter previews. The cat art is composited onto a full-bleed field of its own background colour, so a shared /cat/:catNumber link shows the specific cat instead of the generic site preview.
+     * Returns a 1200x630 PNG card sized for Open Graph / Twitter previews. The cat art is composited onto a full-bleed field of its own background colour, so a shared /cat/:catNumber link shows the specific cat instead of the generic site preview. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.
      * @endpoint get /api/cat/{catNumber}/social.png
      * @param catNumber Cat number (0-based)
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -297,7 +297,7 @@ export class ApiService extends BaseService {
 
     /**
      * Get cat SVG image
-     * Returns the cat as an SVG image. The image is deterministically generated from the transaction and block hash.
+     * Returns the cat as an SVG image. The image is deterministically generated from the transaction and block hash. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.
      * @endpoint get /api/cat/{catNumber}/image.svg
      * @param catNumber Cat number (0-based)
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -353,7 +353,7 @@ export class ApiService extends BaseService {
 
     /**
      * Get cat WebP image
-     * Returns the cat as a lossless WebP image (440x440). Optimized for gallery thumbnails.
+     * Returns the cat as a lossless WebP image (440x440). Optimized for gallery thumbnails. A non-canonical number (leading zeros, a sign) or a query string answers 308 to the canonical URL.
      * @endpoint get /api/cat/{catNumber}/image.webp
      * @param catNumber Cat number (0-based)
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -884,7 +884,7 @@ export class ApiService extends BaseService {
 
     /**
      * Search cats by traits
-     * Returns paginated cat numbers matching the supplied trait filters. Each filter accepts a comma-separated list of values (OR within a filter). Multiple filters are AND-combined. An empty filter (no query params) returns the full result set, equivalent to /cats/numbers/.
+     * Returns paginated cat numbers matching the supplied trait filters. Each filter accepts a comma-separated list of values (OR within a filter). Multiple filters are AND-combined. An empty filter (no query params) returns the full result set, equivalent to /cats/numbers/. Answers are cached for 60 seconds, so a cat minted in that window can be missing. Rate-limited to 120 requests per minute per IP.
      * @endpoint get /api/cats/search/{itemsPerPage}/{currentPage}
      * @param itemsPerPage Number of cats per page (max 100)
      * @param currentPage Page number (1-based)

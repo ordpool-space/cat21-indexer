@@ -14,7 +14,7 @@ async function cat21Ord<T>(path: string): Promise<T> {
 /**
  * Let the page read ONE cat UTXO from the real regtest cat21-ord.
  *
- * Before a transfer, an offer or an accept, the SDK reads the cat UTXO
+ * Before a transfer, a bid or an accept, the SDK reads the cat UTXO
  * (`catUtxoContent` -> `inspectCatUtxoViaOrd`): `/output/<outpoint>` on both
  * ords, then `/inscription/<id>` for each cat's satpoint. On a `--scan stub`
  * lane both ord URLs are the fees stub, and the mint specs answer every

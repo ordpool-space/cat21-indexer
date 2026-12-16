@@ -5,10 +5,10 @@
  * Faked:
  *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
- * Proves: the orderbook, reached by its nav link, shows the empty book and then the listing a seller
- *         published from the Sell modal, and its Buy button opens make-offer with the listing's
+ * Proves: the orderbook, reached by its nav link, shows the empty book and then the ask a seller
+ *         published from the Sell modal, and its Buy button opens place-bid with the ask's
  *         outpoint and payment address; a cat's detail page shows no bids panel without bids and one
- *         row per real bid, highest first, once buyers posted signed offers; browser errors on our
+ *         row per real bid, highest first, once buyers posted signed bids; browser errors on our
  *         pages fail each test
  */
 /* eslint-disable no-console */
@@ -34,7 +34,7 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 
-import { buildCat21BuyOfferPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
+import { buildCat21BidPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
@@ -67,16 +67,16 @@ function sessionHeadersFor(address: string, key: Uint8Array): Record<string, str
 }
 
 /**
- * Everything on these pages is real: the seller's listing is signed by the
- * cat21-wallet extension and posted by the page; the bids are offer PSBTs the
+ * Everything on these pages is real: the seller's ask is signed by the
+ * cat21-wallet extension and posted by the page; the bids are bid PSBTs the
  * SDK builds and bitcoind's wallet signs, posted to the backend, which checks
  * them against cat21-ord and electrs before it stores them.
  *
- * A request the frontend builds wrong (`/api/v1/listings/NaN/NaN`) answers 4xx
+ * A request the frontend builds wrong (`/api/v1/asks/NaN/NaN`) answers 4xx
  * from the real backend, which the browser error guard turns into a failure.
  *
  * The tests run in order on one context: the empty book is read before the
- * listing is published, and the bids panel is read without bids before the
+ * ask is published, and the bids panel is read without bids before the
  * bids are posted.
  */
 
@@ -144,7 +144,7 @@ async function openOrderbookViaNav(page: Page): Promise<void> {
 }
 
 /**
- * A buyer's offer on `cat`, built by the SDK and signed by bitcoind's wallet
+ * A buyer's bid on `cat`, built by the SDK and signed by bitcoind's wallet
  * (`finalize=false`: input 0, the seller's cat, stays unsigned), posted to the
  * backend. Returns the bid the backend stored.
  */
@@ -167,9 +167,9 @@ async function postRealBid(
   const catTx = JSON.parse(rpc('getrawtransaction', cat.txid, '1')) as RawTx;
   const catOut = catTx.vout[cat.vout];
 
-  const built = buildCat21BuyOfferPsbt({
+  const built = buildCat21BidPsbt({
     network: Network.Regtest,
-    // bitcoind's wallet signs the buyer side; the offer's input sequence is the
+    // bitcoind's wallet signs the buyer side; the bid's input sequence is the
     // same for every wallet type, so the type names no particular wallet here.
     walletType: KnownOrdinalWalletType.cat21wallet,
     sellerInput: {
@@ -274,7 +274,7 @@ test('orderbook: the nav link opens the empty book', async () => {
   await page.close();
 });
 
-test('orderbook: a listing published from the Sell modal is a row, and Buy opens make-offer with its params', async () => {
+test('orderbook: an ask published from the Sell modal is a row, and Buy opens place-bid with its params', async () => {
   const N = listedCat.catNumber;
   const page = await context.newPage();
   await page.goto(`${FRONTEND_URL}/cat/${N}`, { waitUntil: 'domcontentloaded' });
@@ -290,7 +290,7 @@ test('orderbook: a listing published from the Sell modal is a row, and Buy opens
   await expect(page.getByTestId('sell-modal-publish-to-orderbook')).toBeChecked();
 
   // Copy also publishes: the page asks the wallet to sign the session message,
-  // then posts the listing.
+  // then posts the ask.
   const knownBeforeSign = new Set(context.pages());
   await page.getByTestId('sell-modal-copy-permalink').click();
   await approveCat21WalletSignPopup({ context, knownPages: knownBeforeSign });
@@ -305,7 +305,7 @@ test('orderbook: a listing published from the Sell modal is a row, and Buy opens
   await expect(row.getByTestId('orderbook-row-cat')).toHaveText(new RegExp(`Cat #${N}\\b`));
   // The SDK money shape: sats grouped with no-break spaces (\s matches them), the USD value of the lane's rate below.
   await expect(row.getByTestId('orderbook-row-price')).toHaveText(/^21\s000\ssat\s*\$\d+\.\d{2}$/);
-  await shot(book, '03-book-with-listing');
+  await shot(book, '03-book-with-ask');
 
   await row.getByTestId('orderbook-row-buy').click();
   await expect(book).toHaveURL(/\/dashboard\/trade\/make\?/);
@@ -357,7 +357,7 @@ test('bids: real bids render one row each, highest first, with the highest in th
   await page.close();
 });
 
-test("bids: the owner's Accept on a bid opens the accept page with that offer", async () => {
+test("bids: the owner's Accept on a bid opens the accept page with that bid", async () => {
   // Runs after the test above: the cat carries its two real bids and the
   // connected wallet is the seller's, so each row has an Accept button.
   const page = await context.newPage();
@@ -369,12 +369,12 @@ test("bids: the owner's Accept on a bid opens the accept page with that offer", 
 
   // The accept route, not the catch-all start page.
   await expect(page).toHaveURL((url) => url.pathname === '/dashboard/trade/accept');
-  await expect(page.getByTestId('accept-offer-heading')).toBeVisible();
+  await expect(page.getByTestId('accept-bid-heading')).toBeVisible();
   // The link carried the cat's outpoint, and it is the seller's cat.
-  const fromUrl = page.getByTestId('accept-offer-cat-from-url');
+  const fromUrl = page.getByTestId('accept-bid-cat-from-url');
   await expect(fromUrl).toContainText(`Cat #${listedCat.catNumber}`);
   await expect(fromUrl.locator('code')).toHaveAttribute('title', `${listedCat.txid}:${listedCat.vout}`);
-  // And the offer it carried is the highest bid, read as the seller receives it.
+  // And the bid it carried is the highest bid, read as the seller receives it.
   await expect(page.getByTestId('cost-total')).toHaveText(/^30\s000\ssat/);
   await shot(page, '05-bid-accept-opened');
   await page.close();

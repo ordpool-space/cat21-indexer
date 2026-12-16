@@ -68,7 +68,7 @@ export class Dashboard {
     },
     {
       title: 'Trade a cat',
-      description: 'Sniping-proof PSBT offers, ord-style. Buyer builds + signs, seller countersigns input 0, tx broadcasts, cat + payment settle in one block.',
+      description: 'Sniping-proof PSBT bids, ord-style. Buyer builds + signs, seller countersigns input 0, tx broadcasts, cat + payment settle in one block.',
       link: '/dashboard/trade',
       status: 'active',
       testId: 'trade',

@@ -4,12 +4,12 @@ import type { ConfigService } from '@nestjs/config';
 import { and, eq } from 'drizzle-orm';
 import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
-import { ListingsArchiver } from '../listings/listings.archiver';
-import { ListingsService } from '../listings/listings.service';
+import { AsksArchiver } from '../asks/asks.archiver';
+import { AsksService } from '../asks/asks.service';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
-import { listings } from '../shared/drizzle/schema/listings';
-import { bidsArchive, listingsArchive } from '../shared/drizzle/schema/orderbook-archive';
+import { asks } from '../shared/drizzle/schema/asks';
+import { bidsArchive, asksArchive } from '../shared/drizzle/schema/orderbook-archive';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidsArchiver } from './bids.archiver';
@@ -24,7 +24,7 @@ import { BidsService } from './bids.service';
  * ## LOAD-BEARING: the orderbook archive's only proof of a sale. Do not delete it.
  *
  * The unit specs feed the settlement matchers (`spendSettlesBid`,
- * `listingSaleSats`) hand-built `TxIo` values. Only here does a real broadcast,
+ * `askSaleSats`) hand-built `TxIo` values. Only here does a real broadcast,
  * read back through electrs, meet them: bitcoind's PSBT serialisation, the
  * seller's finalisation and electrs' `/tx` answer all have to agree with what
  * the matchers compare, or a real sale archives as `spent` without a price.
@@ -35,18 +35,18 @@ import { BidsService } from './bids.service';
  *    input 1 the buyer's funding; output 0 the cat to the buyer at its own
  *    value, output 1 the price plus that value to the seller, output 2 the
  *    buyer's change), signed by the buyer's wallet on input 1 with
- *    SIGHASH_ALL. The seller also has a listing on the same cat.
+ *    SIGHASH_ALL. The seller also has an ask on the same cat.
  * 2. The seller signs input 0 and broadcasts; the block confirms it.
  * 3. After both archivers run, the open book no longer holds either row, and
  *    the read endpoints' service methods return nothing for the cat.
  * 4. `bids_archive` holds the bid as `sold` with the settle txid, the bid as
  *    price, and the block height and block time bitcoind reports;
- *    `listings_archive` holds the listing as `sold` with the price read off
+ *    `asks_archive` holds the ask as `sold` with the price read off
  *    the settle tx (output 1 minus the cat value).
  *
  * Mutation check: make `spendSettlesBid` return false, and the bid archives as
- * `spent` with no price (red); make `listingSaleSats` return null, and the
- * listing does (red).
+ * `spent` with no price (red); make `askSaleSats` return null, and the
+ * ask does (red).
  */
 
 const CAT_SATS = 2_500; // a non-546 size, so the price derivation is not anchored on dust
@@ -117,9 +117,9 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
   let drizzle: DrizzleService;
   let ordClient: OrdClientService;
   let electrsClient: ElectrsClientService;
-  let listingsService: ListingsService;
+  let asksService: AsksService;
   let bidsService: BidsService;
-  let listingsArchiver: ListingsArchiver;
+  let asksArchiver: AsksArchiver;
   let bidsArchiver: BidsArchiver;
 
   // A wallet of its own per run, so the buyer's coins never mix with the seller's
@@ -140,9 +140,9 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
     await drizzle.onModuleInit(); // applies migrations, incl. the archive tables
     ordClient = new OrdClientService(configStub(ORD_API_URL));
     electrsClient = new ElectrsClientService(configStub(ELECTRS_API_URL));
-    listingsService = new ListingsService(drizzle, ordClient, electrsClient);
+    asksService = new AsksService(drizzle, ordClient, electrsClient);
     bidsService = new BidsService(drizzle, ordClient, electrsClient);
-    listingsArchiver = new ListingsArchiver(drizzle, ordClient, listingsService, electrsClient);
+    asksArchiver = new AsksArchiver(drizzle, ordClient, asksService, electrsClient);
     bidsArchiver = new BidsArchiver(drizzle, ordClient, electrsClient, bidsService);
 
     // --- The seller's cat: a locktime=21 mint to a seller-wallet address ---
@@ -171,7 +171,7 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
 
     // --- The seller lists the cat; payTo is the seller's payment address ---
     sellerPayAddr = seller('getnewaddress', '', 'bech32');
-    await drizzle.db.insert(listings).values({
+    await drizzle.db.insert(asks).values({
       network: NETWORK,
       catNumber,
       catsOnUtxo: [catNumber],
@@ -224,17 +224,17 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
 
   afterAll(async () => {
     if (drizzle?.db && mintTxid) {
-      const at = (t: typeof listings | typeof bids | typeof listingsArchive | typeof bidsArchive) =>
+      const at = (t: typeof asks | typeof bids | typeof asksArchive | typeof bidsArchive) =>
         and(eq(t.catTxid, mintTxid), eq(t.catVout, 0));
-      await drizzle.db.delete(listings).where(at(listings));
+      await drizzle.db.delete(asks).where(at(asks));
       await drizzle.db.delete(bids).where(at(bids));
-      await drizzle.db.delete(listingsArchive).where(at(listingsArchive));
+      await drizzle.db.delete(asksArchive).where(at(asksArchive));
       await drizzle.db.delete(bidsArchive).where(at(bidsArchive));
     }
     await drizzle?.onModuleDestroy();
   });
 
-  it('archives the accepted bid and the listing as `sold` with settle txid, price and the confirming block', async () => {
+  it('archives the accepted bid and the ask as `sold` with settle txid, price and the confirming block', async () => {
     // --- The seller accepts: signs input 0 and broadcasts ---
     const sellerSigned = bcliJson<{ psbt: string; complete: boolean }>(
       `-rpcwallet=${WALLET}`, 'walletprocesspsbt', buyerSignedPsbt, 'true', 'ALL',
@@ -258,17 +258,17 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
     }, `electrs to report ${settleTxid} confirmed`);
 
     // One confirmation is not enough to close: a one-block reorg could undo it.
-    await listingsArchiver.runArchive();
+    await asksArchiver.runArchive();
     await bidsArchiver.runArchive();
-    expect(await listingsService.findByCatNumber(catNumber)).not.toBeNull();
+    expect(await asksService.findByCatNumber(catNumber)).not.toBeNull();
     expect(await bidsService.findByOutpoint(NETWORK, mintTxid, 0)).toHaveLength(1);
 
     await mineSecondConfirmation(electrsClient);
-    await listingsArchiver.runArchive();
+    await asksArchiver.runArchive();
     await bidsArchiver.runArchive();
 
     // --- The open book no longer offers the cat ---
-    expect(await listingsService.findByCatNumber(catNumber)).toBeNull();
+    expect(await asksService.findByCatNumber(catNumber)).toBeNull();
     expect(await bidsService.findByOutpoint(NETWORK, mintTxid, 0)).toEqual([]);
 
     // --- The archive holds the sale ---
@@ -287,12 +287,12 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
       psbtBase64: buyerSignedPsbt,
     });
 
-    const [listingRow, ...moreListings] = await drizzle.db
+    const [askRow, ...moreAsks] = await drizzle.db
       .select()
-      .from(listingsArchive)
-      .where(and(eq(listingsArchive.catTxid, mintTxid), eq(listingsArchive.catVout, 0)));
-    expect(moreListings).toHaveLength(0);
-    expect(listingRow).toMatchObject({
+      .from(asksArchive)
+      .where(and(eq(asksArchive.catTxid, mintTxid), eq(asksArchive.catVout, 0)));
+    expect(moreAsks).toHaveLength(0);
+    expect(askRow).toMatchObject({
       catNumber,
       askSats: PRICE_SATS,
       payTo: sellerPayAddr,
@@ -302,6 +302,6 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
       settleBlockHeight: block.height,
       settleBlockTime: block.time,
     });
-    expect(listingRow.openedAt.getTime()).toBeLessThanOrEqual(listingRow.closedAt.getTime());
+    expect(askRow.openedAt.getTime()).toBeLessThanOrEqual(askRow.closedAt.getTime());
   }, 300_000);
 });

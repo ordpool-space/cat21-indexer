@@ -274,7 +274,7 @@ describe('Transfer: the asset notice (separate-address wallet, named assets) sta
     expect(t.q('transfer-funding-expert-required')).toBeNull();
   });
 
-  /* jscpd:ignore-start -- per-consumer B1 seam test, same shape as mint/make-offer
+  /* jscpd:ignore-start -- per-consumer B1 seam test, same shape as mint/place-bid
      on purpose; each proves its own page names the picked coin. */
   // B1: after an explicit pick, the notice names the coin the transfer WILL spend.
   it('after picking a different asset coin, the notice names the PICKED coin', async () => {

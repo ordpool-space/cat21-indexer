@@ -242,7 +242,7 @@ export class Search {
             return threshold === undefined || threshold < total;
           });
         }
-        // Always offer "all" as a clear-rarity chip, appended at the
+        // Always bid "all" as a clear-rarity chip, appended at the
         // end of the row, highlighted when no specific rarity ceiling
         // is selected.
         options = [

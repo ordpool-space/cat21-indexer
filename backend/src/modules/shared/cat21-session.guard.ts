@@ -5,7 +5,7 @@ import { buildCat21SessionMessage, checkSessionValidity } from 'ordpool-sdk/cat2
 import { verifyBip322Signature } from 'ordpool-sdk/cat21-validation';
 
 /**
- * Session-token capability guard for marketplace mutations.
+ * Session-token capability guard for orderbook mutations.
  *
  * Attach via `@UseGuards(Cat21SessionGuard)` on any controller
  * method that must be authenticated by "the address that will perform

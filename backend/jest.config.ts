@@ -18,7 +18,7 @@ const config: Config = {
   // it. ordpool-sdk's core bundle transitively pulls it in via the
   // signer graph (wallet.service.helper). For backend specs — none of
   // which exercise a real wallet — swap it for an empty CJS module.
-  // The listing verify path (`verifyListingSignature`) doesn't touch
+  // The ask verify path (`verifyAskSignature`) doesn't touch
   // sats-connect functionality at all; this mock keeps the transitive
   // chain from tripping.
   moduleNameMapper: {

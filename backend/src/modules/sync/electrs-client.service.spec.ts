@@ -187,7 +187,7 @@ describe('ElectrsClientService', () => {
     );
   });
 
-  // getPrevout feeds the buy-offer crypto gate: it reads a prevout's
+  // getPrevout feeds the bid crypto gate: it reads a prevout's
   // scriptPubKey + value from /tx so the sighash can be recomputed against the
   // chain, never the PSBT's own (attacker-controlled) witnessUtxo.
   describe('getPrevout', () => {

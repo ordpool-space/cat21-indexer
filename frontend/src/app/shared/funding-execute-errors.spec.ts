@@ -4,7 +4,7 @@ import { handleFundingExecuteError } from './funding-execute-errors';
 
 /**
  * The shared execute-path funding-error router. Proves each error routes to its
- * OWN recovery, so the money path reads the same on mint / transfer / offer:
+ * OWN recovery, so the money path reads the same on mint / transfer / bid:
  *  - FundingSelectionChangedError -> reconfirm + RELEASE the pin + refresh.
  *  - FundingPreviewStaleError -> retry hint, pin KEPT (never released).
  *  - a preview error on a surface with no retry handler (mint) -> not handled.

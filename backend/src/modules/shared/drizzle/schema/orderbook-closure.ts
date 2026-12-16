@@ -2,7 +2,7 @@ import { bigint, datetime, int, varchar } from 'drizzle-orm/mysql-core';
 
 /**
  * Why an orderbook row left the open book. Every path that removes a row from
- * `listings` or `bids` writes one of these into the matching archive table, so
+ * `asks` or `bids` writes one of these into the matching archive table, so
  * the archive is the complete history of the orderbook.
  *
  * - `sold`: the cat UTXO was spent by a transaction that settles THIS row
@@ -56,10 +56,10 @@ export interface OrderbookClosure {
 }
 
 /**
- * Closure columns shared by `listings_archive` and `bids_archive`.
+ * Closure columns shared by `asks_archive` and `bids_archive`.
  *
  * `opened_at` is when this version of the row entered the open book (a
- * listing's `signed_at`, a bid's `created_at`, both reset by a re-post), and
+ * ask's `signed_at`, a bid's `created_at`, both reset by a re-post), and
  * `closed_at` when it left. Together they give the orderbook's depth and
  * spread at any past moment. `settle_block_height` / `settle_block_time`
  * (unix seconds, the block's own timestamp) place a sale on a price chart.

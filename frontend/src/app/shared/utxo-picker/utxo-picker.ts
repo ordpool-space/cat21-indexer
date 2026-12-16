@@ -33,7 +33,7 @@ export interface UtxoPickerCard {
 }
 
 /**
- * The funding coin list of mint, transfer and make-offer (HQ FORM-CONCEPT.md
+ * The funding coin list of mint, transfer and place-bid (HQ FORM-CONCEPT.md
  * "The coin list"). Every string a card shows comes from the SDK's
  * `coinCardView`, so the sites and the wallet render one card; this component
  * owns only the layout, the radio and the re-scan action.

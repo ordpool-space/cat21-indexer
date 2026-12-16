@@ -5,10 +5,10 @@ import { Router, RouterLink } from '@angular/router';
 import { of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
-import { buildBuyOfferQueryParams, formatSatsWithUsd } from 'ordpool-sdk';
+import { buildBidQueryParams, formatSatsWithUsd } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
-import { PersistedCat21Listing } from '../shared/cat21-listing.service';
+import { PersistedCat21Ask } from '../shared/cat21-ask.service';
 import { catImageLoader } from '../shared/cat-image-loader';
 import { PriceService } from '../shared/price.service';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
@@ -18,7 +18,7 @@ import { rxResourceFixed } from '../shared/rx-resource-fixed';
  * missing / malformed case. `numberAttribute(undefined)` returns
  * `NaN`, and Angular's route-binding fires `undefined` on
  * `/orderbook` (the paramless companion of `/orderbook/:ipp/:page`).
- * Without a guard the resource then GETs `/api/v1/listings/NaN/NaN`
+ * Without a guard the resource then GETs `/api/v1/asks/NaN/NaN`
  * and the API's ParseIntPipe 400s.
  */
 const positiveIntAttr =
@@ -31,26 +31,26 @@ const positiveIntAttr =
 
 /**
  * Server-side paginated feed shape returned by
- * GET /api/v1/listings/:itemsPerPage/:currentPage. Mirrors the
- * PaginatedListingsDto in cat21-indexer/backend.
+ * GET /api/v1/asks/:itemsPerPage/:currentPage. Mirrors the
+ * PaginatedAsksDto in cat21-indexer/backend.
  */
-interface PaginatedListings {
+interface PaginatedAsks {
   total: number;
   currentPage: number;
   itemsPerPage: number;
-  items: PersistedCat21Listing[];
+  items: PersistedCat21Ask[];
 }
 
 const DEFAULT_ITEMS_PER_PAGE = 25;
 
 /**
  * The CAT-21 orderbook, a paginated feed of active seller-signed
- * listings. Every row is publicly re-verifiable (the BIP-322
+ * asks. Every row is publicly re-verifiable (the BIP-322
  * signature travels with the row, and any consumer can rebuild the
- * canonical message via `buildListingMessage` and validate it via
- * `verifyListingSignature`).
+ * canonical message via `buildAskMessage` and validate it via
+ * `verifyAskSignature`).
  *
- * "Active" here means "still present in the backend's `listings`
+ * "Active" here means "still present in the backend's `asks`
  * table". The backend archives hourly against on-chain state, rows
  * for cats that have moved to a new UTXO disappear automatically.
  */
@@ -67,7 +67,7 @@ export class Orderbook {
   private router = inject(Router);
   private priceService = inject(PriceService);
 
-  private readonly baseUrl = `${environment.api}/api/v1/listings`;
+  private readonly baseUrl = `${environment.api}/api/v1/asks`;
 
   readonly itemsPerPage = input(DEFAULT_ITEMS_PER_PAGE, { transform: positiveIntAttr(DEFAULT_ITEMS_PER_PAGE) });
   readonly currentPage = input(1, { transform: positiveIntAttr(1) });
@@ -79,7 +79,7 @@ export class Orderbook {
     }),
     stream: ({ params }) =>
       this.http
-        .get<PaginatedListings>(`${this.baseUrl}/${params.ipp}/${params.page}`)
+        .get<PaginatedAsks>(`${this.baseUrl}/${params.ipp}/${params.page}`)
         .pipe(catchError(() => of(null))),
   });
 
@@ -94,7 +94,7 @@ export class Orderbook {
    * SDK formats them, and the USD value alone (empty without a rate). The pair
    * reads exactly as `formatSatsWithUsd`, the family's money shape.
    */
-  price(row: PersistedCat21Listing): { sats: string; usd: string } {
+  price(row: PersistedCat21Ask): { sats: string; usd: string } {
     const sats = formatSatsWithUsd(row.askSats, null);
     const full = formatSatsWithUsd(row.askSats, this.btcUsd());
     const usd = full.length > sats.length ? full.slice(sats.length).trim().replace(/^\((.*)\)$/, '$1') : '';
@@ -102,7 +102,7 @@ export class Orderbook {
   }
 
   /** The signing time as ISO 8601, for `<time datetime>`. */
-  signedIso(row: PersistedCat21Listing): string {
+  signedIso(row: PersistedCat21Ask): string {
     return new Date(row.signedAt * 1000).toISOString();
   }
 
@@ -115,13 +115,13 @@ export class Orderbook {
   /**
    * Build the deep-link query the "Buy" button on each row hands to
    * `/dashboard/trade/make`. Threads through everything the seller
-   * signed so make-offer's stale-detection can compare against the
-   * cat's current outpoint, a listing that's been sitting between
+   * signed so place-bid's stale-detection can compare against the
+   * cat's current outpoint, an ask that's been sitting between
    * the backend's hourly archives and now might already be void even
    * though the row is present.
    */
-  buyQueryParams(row: PersistedCat21Listing): Record<string, string> {
-    return buildBuyOfferQueryParams({
+  buyQueryParams(row: PersistedCat21Ask): Record<string, string> {
+    return buildBidQueryParams({
       catNumber: row.catNumber,
       askSats: row.askSats,
       sellerPaymentAddress: row.payTo,

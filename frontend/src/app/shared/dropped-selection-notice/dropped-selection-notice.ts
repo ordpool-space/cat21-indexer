@@ -15,7 +15,7 @@ import { ShortenString } from '../shorten-string';
  * The SDK decides the drop (`describeFundingPick`); this only words it. Without
  * the sentence the page shows the coin it will spend, which is correct about
  * the spend and silent about the swap. Rendered inline, inside the page's own
- * warning container, on mint, transfer and make-offer.
+ * warning container, on mint, transfer and place-bid.
  */
 @Component({
   selector: 'app-dropped-selection-notice',

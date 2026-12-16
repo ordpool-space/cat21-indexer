@@ -36,7 +36,7 @@ import {
 /**
  * E2E (regtest) — cat21.space MINT funding guard, dirty-coin protection, END TO
  * END in cat21.space's own wiring, for all four asset classes. Sibling of the
- * make-offer dirty-coin spec; same locked shape, mint flow instead of offer.
+ * place-bid dirty-coin spec; same locked shape, mint flow instead of bid.
  *
  * The dirty-coin guard is COIN SELECTION, which is wallet-agnostic, so this is
  * once per flow with one representative wallet (cat21-wallet), not per-wallet —
@@ -45,13 +45,13 @@ import {
  * Each cell seeds a coin carrying a real <asset> at the minter's payment
  * address, sized so an UNGUARDED best-fit would pick it: dirty < clean, both
  * cover the mint requirement (postage + fee, small — recomputed for THIS flow,
- * not carried from the offer flow), both under the 50k auto-scan floor so both
+ * not carried from the bid flow), both under the 50k auto-scan floor so both
  * get scanned. The guard (the SDK's class-agnostic recommendFunding) must
  * auto-select the CLEAN coin.
  *
  * THE LOAD-BEARING assertion is that the mint page auto-selects a clean coin —
  * `mint-found-funds` is visible and `mint-btn` is mintable. This is where the
- * mint flow DIFFERS from make-offer: the mint UI gates the safe-mint path on the
+ * mint flow DIFFERS from place-bid: the mint UI gates the safe-mint path on the
  * selected coin's bucket (mint-found-funds shows only for a clean/unscanned
  * coin; an `assets` coin shows the asset-warning and offers only "use anyway").
  * So the guard's protection for the mint flow manifests at SELECTION.

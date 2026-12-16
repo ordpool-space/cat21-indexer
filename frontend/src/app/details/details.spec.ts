@@ -2,7 +2,7 @@
  * @test-kind unit
  * Real:   Details component
  * Faked:  WalletService -> WalletServiceStub (testing/wallet.fixtures)
- *         ApiService, OrdApiService, CatUtxoLookupService, Cat21ListingService, Cat21BidsService -> jest.fn() stubs (hand-written; sibling modules)
+ *         ApiService, OrdApiService, CatUtxoLookupService, Cat21AskService, Cat21BidsService -> jest.fn() stubs (hand-written; sibling modules)
  *         UtxoContentScanner -> `inspectCatUtxo` stub answering CatUtxoContent in the shape `inspectCatUtxoViaOrd` returns (oneCatUtxo)
  * Proves: the sell permalink, buy query params, button states, ask parsing, outpoint intent-lock and the orderbook publish flow,
  *         which reads the cat coin with the SDK's accept rule and never publishes a refused coin
@@ -14,12 +14,12 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 
-import { BuyOfferTargetCat, CatUtxoContent, KnownOrdinalWalletType, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BidTargetCat, CatUtxoContent, KnownOrdinalWalletType, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.service';
-import { Cat21ListingService } from '../shared/cat21-listing.service';
+import { Cat21AskService } from '../shared/cat21-ask.service';
 import { PriceService } from '../shared/price.service';
 import { cat21Config } from '../shared/sdk-tokens';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
@@ -32,7 +32,7 @@ import { makeWallet, WalletServiceStub } from '../testing/wallet.fixtures';
 // pinning the sell modal's ORIGIN of the payTo permalink parameter,
 // wallet.paymentAddress, never wallet.ordinalsAddress and never the ord
 // owner lookup. This is the source-side guarantee to the
-// make-offer/accept-offer fixes.
+// place-bid/accept-bid fixes.
 // ---------------------------------------------------------------------------
 const WALLET_PAYMENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx';
 const WALLET_ORDINALS = 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9';
@@ -70,14 +70,14 @@ class BidsServiceStub {
 }
 
 // Minimal target shape, details.ts only reads txid + vout off `.target`.
-const targetAt = (txid: string, vout: number): { target: BuyOfferTargetCat; sellerAddress: string } => ({
+const targetAt = (txid: string, vout: number): { target: BidTargetCat; sellerAddress: string } => ({
   target: { catNumber: 42, txid, vout, value: 546, scriptPubKey: new Uint8Array([0x51, 0x20]) },
   sellerAddress: 'bc1p-someone',
 });
 
 class LookupStub {
-  private targetImpl: (n: number) => Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null> = () => EMPTY;
-  setTarget(fn: (n: number) => Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>) {
+  private targetImpl: (n: number) => Observable<{ target: BidTargetCat; sellerAddress: string } | null> = () => EMPTY;
+  setTarget(fn: (n: number) => Observable<{ target: BidTargetCat; sellerAddress: string } | null>) {
     this.targetImpl = fn;
   }
   getTargetByNumber = (n: number) => this.targetImpl(n);
@@ -93,9 +93,9 @@ class ScannerStub {
   readonly inspectCatUtxo = jest.fn(async (outpoint: string): Promise<CatUtxoContent> => oneCatUtxo(outpoint, 42));
 }
 
-class ListingServiceStub {
-  publishListing = jest.fn();
-  getListingForCat = jest.fn((_: number) => of(null as unknown));
+class AskServiceStub {
+  publishAsk = jest.fn();
+  getAskForCat = jest.fn((_: number) => of(null as unknown));
 }
 
 async function setup(opts: {
@@ -105,7 +105,7 @@ async function setup(opts: {
   catTxid?: string;
   catVout?: string;
   owner?: (n: number) => Observable<string | null>;
-  currentTarget?: (n: number) => Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>;
+  currentTarget?: (n: number) => Observable<{ target: BidTargetCat; sellerAddress: string } | null>;
   bids?: (txid: string, vout: number) => Observable<PersistedCat21Bid[]>;
   catsAtOutput?: (txid: string, vout: number) => Observable<number[] | null>;
   /** Render the real template (the page's heading outline) instead of none. */
@@ -116,14 +116,14 @@ async function setup(opts: {
   catCoin?: (outpoint: string) => Promise<CatUtxoContent>;
   /** The BTC/USD rate PriceService answers; null (no rate) unless a test sets one. */
   btcUsd?: number | null;
-  /** What `getListingForCat` answers (the active orderbook listing). */
-  listing?: unknown;
+  /** What `getAskForCat` answers (the active orderbook ask). */
+  activeAsk?: unknown;
 } = {}) {
   const walletService = new WalletServiceStub();
   const api = new ApiServiceStub();
   const ordApi = new OrdApiServiceStub();
   const lookup = new LookupStub();
-  const listingService = new ListingServiceStub();
+  const askService = new AskServiceStub();
   const bidsService = new BidsServiceStub();
   const scanner = new ScannerStub();
   if (opts.catCoin) scanner.inspectCatUtxo.mockImplementation(opts.catCoin);
@@ -132,7 +132,7 @@ async function setup(opts: {
   if (opts.bids) bidsService.setBids(opts.bids);
   if (opts.catsAtOutput) ordApi.setCatsAtOutput(opts.catsAtOutput);
   if (opts.cat !== undefined) api.catsControllerGetCatByNumber.mockReturnValue(of(opts.cat));
-  if (opts.listing !== undefined) listingService.getListingForCat.mockReturnValue(of(opts.listing));
+  if (opts.activeAsk !== undefined) askService.getAskForCat.mockReturnValue(of(opts.activeAsk));
 
   TestBed.configureTestingModule({
     imports: [Details],
@@ -143,7 +143,7 @@ async function setup(opts: {
       { provide: ApiService, useValue: api },
       { provide: OrdApiService, useValue: ordApi },
       { provide: CatUtxoLookupService, useValue: lookup },
-      { provide: Cat21ListingService, useValue: listingService },
+      { provide: Cat21AskService, useValue: askService },
       { provide: Cat21BidsService, useValue: bidsService },
       { provide: UtxoContentScanner, useValue: scanner },
       // The BTC/USD rate is IO (GET <mempool>/api/v1/prices); no spec reaches the network.
@@ -168,7 +168,7 @@ async function setup(opts: {
   await fixture.whenStable();
   fixture.detectChanges();
 
-  return { fixture, component: fixture.componentInstance, walletService, ordApi, api, lookup, listingService, bidsService, scanner };
+  return { fixture, component: fixture.componentInstance, walletService, ordApi, api, lookup, askService, bidsService, scanner };
 }
 
 describe('Details: sell permalink (`generatedPermalink`)', () => {
@@ -226,7 +226,7 @@ describe('Details: sell permalink (`generatedPermalink`)', () => {
   });
 });
 
-describe('Details: buyQueryParams (forward payTo from URL to make-offer)', () => {
+describe('Details: buyQueryParams (forward payTo from URL to place-bid)', () => {
 
   it('URL carries payTo → buyQueryParams forwards sellerPaymentAddress', async () => {
     const { component } = await setup({ catNumber: 7, ask: '21000', payTo: WALLET_PAYMENT });
@@ -393,44 +393,44 @@ describe('Details: catOutpoint intent-lock (stale detection)', () => {
     expect(component.linkedOutpoint()).toBeNull();
   });
 
-  it('isStaleOffer is TRUE when URL outpoint ≠ current outpoint (cat moved)', async () => {
+  it('isStaleBid is TRUE when URL outpoint ≠ current outpoint (cat moved)', async () => {
     const { component } = await setup({
       catTxid: CURRENT_TXID,
       catVout: '0',
       currentTarget: () => of(targetAt(OTHER_TXID, 0)),
     });
     for (let i = 0; i < 5; i++) await Promise.resolve();
-    expect(component.isStaleOffer()).toBe(true);
+    expect(component.isStaleBid()).toBe(true);
   });
 
-  it('isStaleOffer is FALSE when URL outpoint == current outpoint (fresh link)', async () => {
+  it('isStaleBid is FALSE when URL outpoint == current outpoint (fresh link)', async () => {
     const { component } = await setup({
       catTxid: CURRENT_TXID,
       catVout: '0',
       currentTarget: () => of(targetAt(CURRENT_TXID, 0)),
     });
     for (let i = 0; i < 5; i++) await Promise.resolve();
-    expect(component.isStaleOffer()).toBe(false);
+    expect(component.isStaleBid()).toBe(false);
   });
 
-  it('isStaleOffer is FALSE when URL has no intent-lock (legacy link, no stale check)', async () => {
+  it('isStaleBid is FALSE when URL has no intent-lock (legacy link, no stale check)', async () => {
     const { component } = await setup({
       currentTarget: () => of(targetAt(CURRENT_TXID, 0)),
     });
     for (let i = 0; i < 5; i++) await Promise.resolve();
-    expect(component.isStaleOffer()).toBe(false);
+    expect(component.isStaleBid()).toBe(false);
   });
 
-  it('isStaleOffer stays FALSE while the current-target lookup is loading (do NOT misfire before truth is known)', async () => {
+  it('isStaleBid stays FALSE while the current-target lookup is loading (do NOT misfire before truth is known)', async () => {
     const { component } = await setup({
       catTxid: CURRENT_TXID,
       catVout: '0',
       currentTarget: () => EMPTY, // never emits
     });
-    expect(component.isStaleOffer()).toBe(false);
+    expect(component.isStaleBid()).toBe(false);
   });
 
-  it('Buy button downgrades to "stale" when the offer is stale', async () => {
+  it('Buy button downgrades to "stale" when the bid is stale', async () => {
     const { component, walletService } = await setup({
       catTxid: CURRENT_TXID,
       catVout: '0',
@@ -486,7 +486,7 @@ describe('Details: catOutpoint intent-lock (stale detection)', () => {
     expect(component.sendButtonState()).toBe('enabled');
   });
 
-  it('buyQueryParams forwards the URL catOutpoint to make-offer (intent-lock survives the hop)', async () => {
+  it('buyQueryParams forwards the URL catOutpoint to place-bid (intent-lock survives the hop)', async () => {
     const { component } = await setup({
       catTxid: CURRENT_TXID,
       catVout: '0',
@@ -518,8 +518,8 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     expect(component.publishToOrderbook()).toBe(true);
   });
 
-  it('Copy click with checkbox ON invokes listingService.publishListing with the ask + current outpoint + cats bundle', async () => {
-    const { component, walletService, listingService } = await setup({
+  it('Copy click with checkbox ON invokes askService.publishAsk with the ask + current outpoint + cats bundle', async () => {
+    const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
       catsAtOutput: () => of([42]),
     });
@@ -527,12 +527,12 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     for (let i = 0; i < 5; i++) await Promise.resolve();
 
     component.onAskInputChange('21000');
-    listingService.publishListing.mockReturnValue(of({ id: 'x' } as never));
+    askService.publishAsk.mockReturnValue(of({ id: 'x' } as never));
 
     component.onCopyPermalinkClick();
     await settle();
-    expect(listingService.publishListing).toHaveBeenCalledTimes(1);
-    expect(listingService.publishListing.mock.calls[0]?.[0]).toEqual({
+    expect(askService.publishAsk).toHaveBeenCalledTimes(1);
+    expect(askService.publishAsk.mock.calls[0]?.[0]).toEqual({
       catNumber: 42,
       cats: [42],
       askSats: 21_000,
@@ -541,8 +541,8 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     });
   });
 
-  it('Copy click with checkbox OFF does NOT invoke publishListing', async () => {
-    const { component, walletService, listingService } = await setup({
+  it('Copy click with checkbox OFF does NOT invoke publishAsk', async () => {
+    const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
     });
     walletService.connectedWalletSubject.next(wallet());
@@ -552,18 +552,18 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     component.onPublishToOrderbookToggle(false);
     component.onCopyPermalinkClick();
 
-    expect(listingService.publishListing).not.toHaveBeenCalled();
+    expect(askService.publishAsk).not.toHaveBeenCalled();
   });
 
-  it('publishListing success → orderbookState becomes "success", no error', async () => {
-    const { component, walletService, listingService } = await setup({
+  it('publishAsk success → orderbookState becomes "success", no error', async () => {
+    const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
       catsAtOutput: () => of([42]),
     });
     walletService.connectedWalletSubject.next(wallet());
     for (let i = 0; i < 5; i++) await Promise.resolve();
     component.onAskInputChange('21000');
-    listingService.publishListing.mockReturnValue(of({ id: 'x' } as never));
+    askService.publishAsk.mockReturnValue(of({ id: 'x' } as never));
 
     component.onCopyPermalinkClick();
     // The coin read is async; the ord + service chain after it is synchronous (of()).
@@ -572,15 +572,15 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     expect(component.orderbookError()).toBeNull();
   });
 
-  it('publishListing error → orderbookState becomes "error", orderbookError carries {code, detail}', async () => {
-    const { component, walletService, listingService } = await setup({
+  it('publishAsk error → orderbookState becomes "error", orderbookError carries {code, detail}', async () => {
+    const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
       catsAtOutput: () => of([42]),
     });
     walletService.connectedWalletSubject.next(wallet());
     for (let i = 0; i < 5; i++) await Promise.resolve();
     component.onAskInputChange('21000');
-    listingService.publishListing.mockReturnValue(
+    askService.publishAsk.mockReturnValue(
       throwError(() => ({ code: 'not-current-owner', detail: 'not owner' })),
     );
 
@@ -590,8 +590,8 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     expect(component.orderbookError()).toEqual({ code: 'not-current-owner', detail: 'not owner' });
   });
 
-  it('publishListing bails when current outpoint has not resolved yet: state=error with a helpful message', async () => {
-    const { component, walletService, listingService } = await setup({
+  it('publishAsk bails when current outpoint has not resolved yet: state=error with a helpful message', async () => {
+    const { component, walletService, askService } = await setup({
       currentTarget: () => EMPTY, // never emits
     });
     walletService.connectedWalletSubject.next(wallet());
@@ -599,20 +599,20 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     component.onAskInputChange('21000');
 
     component.onCopyPermalinkClick();
-    // listingService NEVER called, we short-circuit before signing.
-    expect(listingService.publishListing).not.toHaveBeenCalled();
+    // askService NEVER called, we short-circuit before signing.
+    expect(askService.publishAsk).not.toHaveBeenCalled();
     expect(component.orderbookState()).toBe('error');
     expect(component.orderbookError()?.detail).toContain('outpoint not yet resolved');
   });
 
   it('unchecking the checkbox clears prior error state', async () => {
-    const { component, walletService, listingService } = await setup({
+    const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
     });
     walletService.connectedWalletSubject.next(wallet());
     for (let i = 0; i < 5; i++) await Promise.resolve();
     component.onAskInputChange('21000');
-    listingService.publishListing.mockReturnValue(
+    askService.publishAsk.mockReturnValue(
       throwError(() => ({ code: 'wallet-signature-failed', detail: 'rejected' })),
     );
     component.onCopyPermalinkClick();
@@ -626,7 +626,7 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
 });
 
 
-describe('Details: the cat coin is read with the accept rule before a listing', () => {
+describe('Details: the cat coin is read with the accept rule before an ask', () => {
 
   const TXID = 'aa'.repeat(32);
   const OUTPOINT = `${TXID}:0`;
@@ -672,7 +672,7 @@ describe('Details: the cat coin is read with the accept rule before a listing', 
     expect(component.catCoinRefusal()).toBeNull();
   });
 
-  it('a coin with a bonus cat and an inscription on the first sat reads as ok: the listing names all of them', async () => {
+  it('a coin with a bonus cat and an inscription on the first sat reads as ok: the ask names all of them', async () => {
     const firstSat = (outpoint: string): CatUtxoContent => ({
       indexed: true,
       assets: [
@@ -708,12 +708,12 @@ describe('Details: the cat coin is read with the accept rule before a listing', 
     expect(component.catCoinContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
   });
 
-  it('Copy on a refused coin copies the link but neither signs nor posts a listing', async () => {
-    const { component, listingService } = await owner(async (o) => twoCatsOnTwoSats(o));
+  it('Copy on a refused coin copies the link but neither signs nor posts an ask', async () => {
+    const { component, askService } = await owner(async (o) => twoCatsOnTwoSats(o));
     component.onAskInputChange('21000');
     component.onCopyPermalinkClick();
     await settle();
-    expect(listingService.publishListing).not.toHaveBeenCalled();
+    expect(askService.publishAsk).not.toHaveBeenCalled();
     // The click starts no publish at all: the refusal is already on screen.
     expect(component.orderbookState()).toBe('idle');
   });
@@ -738,57 +738,57 @@ describe('Details: the cat coin is read with the accept rule before a listing', 
     await settle();
   });
 
-  it('publishListing reads the coin again: a coin refused at click time is not posted, and the error carries the sentence', async () => {
+  it('publishAsk reads the coin again: a coin refused at click time is not posted, and the error carries the sentence', async () => {
     // The first read (modal open) says one cat; by the click the coin reads refused.
     let reads = 0;
-    const { component, listingService, scanner } = await owner(async (o) => (reads++ === 0 ? oneCatUtxo(o, 42) : twoCatsOnTwoSats(o)));
+    const { component, askService, scanner } = await owner(async (o) => (reads++ === 0 ? oneCatUtxo(o, 42) : twoCatsOnTwoSats(o)));
     expect(component.catCoinState()).toBe('ok');
     component.onAskInputChange('21000');
     component.onCopyPermalinkClick();
     await settle();
     expect(scanner.inspectCatUtxo).toHaveBeenCalledTimes(2);
-    expect(listingService.publishListing).not.toHaveBeenCalled();
+    expect(askService.publishAsk).not.toHaveBeenCalled();
     expect(component.orderbookState()).toBe('error');
     expect(component.orderbookError()).toEqual({ code: 'cat-coin-refused', detail: REFUSAL });
   });
 });
 
 
-describe('Details: active orderbook listing badge', () => {
+describe('Details: active orderbook ask badge', () => {
 
-  it('activeListing() is null when getListingForCat returns null', async () => {
-    const { component, listingService } = await setup();
-    listingService.getListingForCat.mockReturnValue(of(null));
+  it('activeAsk() is null when getAskForCat returns null', async () => {
+    const { component, askService } = await setup();
+    askService.getAskForCat.mockReturnValue(of(null));
     for (let i = 0; i < 5; i++) await Promise.resolve();
-    expect(component.activeListing()).toBeNull();
+    expect(component.activeAsk()).toBeNull();
   });
 
-  // Install the listing BEFORE fixture creation so the resource fires
+  // Install the ask BEFORE fixture creation so the resource fires
   // once, with the real DTO, instead of null-then-reload dance.
-  const setupWithListing = async (catNumber: number) => {
-    const listing = {
+  const setupWithAsk = async (catNumber: number) => {
+    const ask = {
       id: 'x', catNumber, askSats: 21_000, payTo: WALLET_PAYMENT,
       catTxid: 'aa'.repeat(32), catVout: 0, ordinalsAddress: WALLET_ORDINALS,
       signedAt: 1_700_000_000, signature: 'sig', createdAt: '2026-07-19T10:00:00Z',
     };
     const s = await setup({ catNumber });
-    s.listingService.getListingForCat.mockReturnValue(of(listing));
-    s.component.listingResource.reload();
+    s.askService.getAskForCat.mockReturnValue(of(ask));
+    s.component.askResource.reload();
     for (let i = 0; i < 10; i++) await Promise.resolve();
     s.fixture.detectChanges();
     for (let i = 0; i < 10; i++) await Promise.resolve();
     return s;
   };
 
-  it('activeListing() carries the DTO when the backend has a listing for this cat', async () => {
-    const { component } = await setupWithListing(42);
-    expect(component.activeListing()?.catNumber).toBe(42);
-    expect(component.activeListing()?.askSats).toBe(21_000);
+  it('activeAsk() carries the DTO when the backend has an ask for this cat', async () => {
+    const { component } = await setupWithAsk(42);
+    expect(component.activeAsk()?.catNumber).toBe(42);
+    expect(component.activeAsk()?.askSats).toBe(21_000);
   });
 
-  it('listingBuyQueryParams forwards catNumber + askSats + payTo + outpoint (intent-lock survives to make-offer)', async () => {
-    const { component } = await setupWithListing(42);
-    const params = component.listingBuyQueryParams();
+  it('askBuyQueryParams forwards catNumber + askSats + payTo + outpoint (intent-lock survives to place-bid)', async () => {
+    const { component } = await setupWithAsk(42);
+    const params = component.askBuyQueryParams();
     expect(params['catNumber']).toBe('42');
     expect(params['askPrice']).toBe('21000');
     expect(params['payTo']).toBe(WALLET_PAYMENT);
@@ -796,9 +796,9 @@ describe('Details: active orderbook listing badge', () => {
     expect(params['catVout']).toBe('0');
   });
 
-  it('listingBuyQueryParams returns empty object when no active listing', async () => {
+  it('askBuyQueryParams returns empty object when no active ask', async () => {
     const { component } = await setup();
-    expect(component.listingBuyQueryParams()).toEqual({});
+    expect(component.askBuyQueryParams()).toEqual({});
   });
 });
 
@@ -870,7 +870,7 @@ describe('Details: active bids panel (X.4)', () => {
     expect(component.highestBidSats()).toBeNull();
   });
 
-  it('acceptBidQueryParams threads the PSBT + outpoint into the accept-offer link (X.6)', async () => {
+  it('acceptBidQueryParams threads the PSBT + outpoint into the accept-bid link (X.6)', async () => {
     const bid: PersistedCat21Bid = {
       id: 'uuid-x',
       network: 'mainnet',
@@ -887,7 +887,7 @@ describe('Details: active bids panel (X.4)', () => {
     };
     const { component } = await setupWithBids([bid]);
     const params = component.acceptBidQueryParams(bid);
-    // buildAcceptOfferQueryParams should emit the base64 PSBT + catTxid + catVout
+    // buildAcceptBidQueryParams should emit the base64 PSBT + catTxid + catVout
     // as separate string params, the exact key names live in the SDK but the
     // values must survive.
     const values = Object.values(params);
@@ -899,12 +899,12 @@ describe('Details: active bids panel (X.4)', () => {
 
 // ---------------------------------------------------------------------------
 
-describe('Details: publishListing threads the cats bundle from ord (v3 flow)', () => {
+describe('Details: publishAsk threads the cats bundle from ord (v3 flow)', () => {
 
   const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 
-  it('fetches getCatsAtOutput + calls publishListing with the cats array', async () => {
-    const { component, listingService, ordApi, walletService } = await setup({
+  it('fetches getCatsAtOutput + calls publishAsk with the cats array', async () => {
+    const { component, askService, ordApi, walletService } = await setup({
       catNumber: 42,
       currentTarget: () => of(targetAt(REAL_TXID, 0)),
       catsAtOutput: () => of([0, 42, 100]),
@@ -915,7 +915,7 @@ describe('Details: publishListing threads the cats bundle from ord (v3 flow)', (
     // Wait for currentTargetResource to resolve.
     for (let i = 0; i < 10; i++) await Promise.resolve();
 
-    const spy = jest.spyOn(listingService, 'publishListing').mockReturnValue(of({} as never));
+    const spy = jest.spyOn(askService, 'publishAsk').mockReturnValue(of({} as never));
     const catsSpy = jest.spyOn(ordApi, 'getCatsAtOutput');
 
     component.onAskInputChange('21000');
@@ -938,15 +938,15 @@ describe('Details: publishListing threads the cats bundle from ord (v3 flow)', (
   it('surfaces cats-bundle-drift when the current cat isn\'t in the fetched bundle', async () => {
     // ord reports cats [7, 100], cat #42 (the headline) is no longer
     // on this UTXO. Surface as `cats-bundle-drift` (same code the
-    // backend uses) and DO NOT call publishListing.
-    const { component, listingService, walletService } = await setup({
+    // backend uses) and DO NOT call publishAsk.
+    const { component, askService, walletService } = await setup({
       catNumber: 42,
       currentTarget: () => of(targetAt(REAL_TXID, 0)),
       catsAtOutput: () => of([7, 100]),
     });
     walletService.connectedWalletSubject.next(wallet());
     for (let i = 0; i < 10; i++) await Promise.resolve();
-    const spy = jest.spyOn(listingService, 'publishListing');
+    const spy = jest.spyOn(askService, 'publishAsk');
 
     component.onAskInputChange('21000');
     component.publishToOrderbook.set(true);
@@ -961,14 +961,14 @@ describe('Details: publishListing threads the cats bundle from ord (v3 flow)', (
   it('surfaces cat-not-found when cat21-ord does not know the outpoint (null)', async () => {
     // getCatsAtOutput emits null for a 404: the UTXO is spent or not indexed.
     // Same code the backend answers for it, and nothing is signed or posted.
-    const { component, listingService, walletService } = await setup({
+    const { component, askService, walletService } = await setup({
       catNumber: 42,
       currentTarget: () => of(targetAt(REAL_TXID, 0)),
       catsAtOutput: () => of(null),
     });
     walletService.connectedWalletSubject.next(wallet());
     for (let i = 0; i < 10; i++) await Promise.resolve();
-    const spy = jest.spyOn(listingService, 'publishListing');
+    const spy = jest.spyOn(askService, 'publishAsk');
 
     component.onAskInputChange('21000');
     component.publishToOrderbook.set(true);
@@ -989,14 +989,14 @@ describe('Details: orderbook publish is gated by the SDK SignMessage capability'
   const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 
   async function publishAttempt(walletType: KnownOrdinalWalletType) {
-    const { component, listingService, walletService } = await setup({
+    const { component, askService, walletService } = await setup({
       catNumber: 42,
       currentTarget: () => of(targetAt(REAL_TXID, 0)),
       catsAtOutput: () => of([0, 42, 100]),
     });
     walletService.connectedWalletSubject.next(wallet({ type: walletType }));
     for (let i = 0; i < 10; i++) await Promise.resolve();
-    const spy = jest.spyOn(listingService, 'publishListing').mockReturnValue(of({} as never));
+    const spy = jest.spyOn(askService, 'publishAsk').mockReturnValue(of({} as never));
     component.onAskInputChange('21000');
     component.publishToOrderbook.set(true);
     component.onCopyPermalinkClick();
@@ -1087,19 +1087,19 @@ describe('Details: the page outline', () => {
 });
 
 describe('Details: prices show sats and their USD value', () => {
-  const LISTING = { id: 'l1', catNumber: 42, cats: [42], askSats: 12_582, catTxid: 'a'.repeat(64), catVout: 0 };
+  const ASK = { id: 'l1', catNumber: 42, cats: [42], askSats: 12_582, catTxid: 'a'.repeat(64), catVout: 0 };
   // The SDK formatter groups sats and joins the unit with no-break spaces (U+00A0), so a price never wraps.
   const text = (fixture: { nativeElement: HTMLElement }, testid: string) =>
     fixture.nativeElement.querySelector(`[data-testid="${testid}"]`)?.textContent?.trim();
 
-  it('the orderbook listing reads "Listed for 12 582 sat ($12.58)" at 100 000 USD per BTC', async () => {
-    const { fixture } = await setup({ realTemplate: true, listing: LISTING, btcUsd: 100_000 });
-    expect(text(fixture, 'cat-active-listing-price')).toBe('Listed for 12\u00a0582\u00a0sat ($12.58)');
+  it('the orderbook ask reads "Listed for 12 582 sat ($12.58)" at 100 000 USD per BTC', async () => {
+    const { fixture } = await setup({ realTemplate: true, activeAsk: ASK, btcUsd: 100_000 });
+    expect(text(fixture, 'cat-active-ask-price')).toBe('Listed for 12\u00a0582\u00a0sat ($12.58)');
   });
 
   it('without a rate the USD half is left out, never shown as 0', async () => {
-    const { fixture } = await setup({ realTemplate: true, listing: LISTING, btcUsd: null });
-    expect(text(fixture, 'cat-active-listing-price')).toBe('Listed for 12\u00a0582\u00a0sat');
+    const { fixture } = await setup({ realTemplate: true, activeAsk: ASK, btcUsd: null });
+    expect(text(fixture, 'cat-active-ask-price')).toBe('Listed for 12\u00a0582\u00a0sat');
   });
 
   it('the ?ask= banner shows the same shape', async () => {

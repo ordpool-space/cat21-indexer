@@ -6,7 +6,7 @@
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
  *         Unisat's wallet API -> installUnisatOfflineRoutes (ordpool-sdk/e2e, captured)
  * Proves: on a one-address wallet whose only covering coins carry inscriptions, the mint, transfer and
- *         make-offer CTAs are disabled, each warning names the inscription id before any click, and each
+ *         place-bid CTAs are disabled, each warning names the inscription id before any click, and each
  *         open picker lists that coin flagged as assets
  */
 /* eslint-disable no-console */
@@ -32,7 +32,7 @@ import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 
 /**
  * E2E (regtest): the one-address BLOCK on cat21.space's three funding pages
- * (mint, transfer, make-offer).
+ * (mint, transfer, place-bid).
  *
  * Unisat keeps one address for payments and ordinals
  * (`walletInfo.paymentAddress === walletInfo.ordinalsAddress`). When the only
@@ -64,8 +64,8 @@ import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
  *
  * MUTATION CHECKS (throwaway branch, not CI), both run against this spec:
  *   1. Delete the `named-assets` warning block in mint.html, transfer.html and
- *      make-offer.html, gates unchanged: each warning assertion goes RED.
- *   2. Open the gates (`canMint`, `canTransfer`, `canCreateOffer` also true on
+ *      place-bid.html, gates unchanged: each warning assertion goes RED.
+ *   2. Open the gates (`canMint`, `canTransfer`, `canCreateBid` also true on
  *      `expert-required`): each disabled-CTA assertion goes RED.
  *
  * Needs: the unpacked Unisat .crx + the regtest stack with both ords.
@@ -75,7 +75,7 @@ const FRONTEND_URL = regtestServiceUrls().app;
 const BACKEND_URL = regtestServiceUrls().appBackend;
 const MINT_PATH = '/dashboard/mint';
 const TRANSFER_PATH = '/dashboard/transfer';
-const MAKE_OFFER_PATH = '/dashboard/trade/make';
+const PLACE_BID_PATH = '/dashboard/trade/make';
 
 /** sat/vB, typed into the fee picker so the requirement is concrete. */
 const FEE_RATE = 5;
@@ -91,11 +91,11 @@ const INSCRIBED_COIN_SATS = 20_000;
 const TRANSFER_INSCRIBED_SATS = 12_000;
 
 /**
- * Make-offer's inscribed coin: covers OFFER_PRICE_SATS + the cat's value + the
+ * Place-bid's inscribed coin: covers BID_PRICE_SATS + the cat's value + the
  * fee, smaller than transfer's.
  */
-const OFFER_INSCRIBED_SATS = 6_000;
-const OFFER_PRICE_SATS = 1_000;
+const BID_INSCRIBED_SATS = 6_000;
+const BID_PRICE_SATS = 1_000;
 const CAT_VALUE_SATS = 546;
 
 const SDK_E2E_DIR = path.resolve(__dirname, '../../node_modules/ordpool-sdk/e2e');
@@ -130,7 +130,7 @@ async function setFeeRate(page: Page): Promise<void> {
  */
 async function assertOneAddressBlock(
   page: Page,
-  opts: { prefix: 'mint' | 'transfer' | 'make-offer'; cta: string; picker: string; coin: { txid: string; vout: number }; inscriptionId: string },
+  opts: { prefix: 'mint' | 'transfer' | 'place-bid'; cta: string; picker: string; coin: { txid: string; vout: number }; inscriptionId: string },
 ): Promise<void> {
   // The gate.
   const cta = page.getByTestId(opts.cta);
@@ -291,35 +291,35 @@ test('one-address wallet: an inscription-only pool disables the transfer and nam
   await page.close();
 });
 
-test('one-address wallet: an inscription-only pool disables the buy offer and names the inscription (unisat, real ord)', async () => {
+test('one-address wallet: an inscription-only pool disables the bid and names the inscription (unisat, real ord)', async () => {
   expect(walletAddress, 'the mint test reads the wallet address first').toMatch(/^bcrt1/);
 
-  const inscribed = await seedDirtyCoin({ asset: 'inscription', address: walletAddress, valueSats: OFFER_INSCRIBED_SATS });
-  // The cat on offer belongs to someone else.
+  const inscribed = await seedDirtyCoin({ asset: 'inscription', address: walletAddress, valueSats: BID_INSCRIBED_SATS });
+  // The cat on bid belongs to someone else.
   const sellerOrdinals = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32').trim();
   const sellerPayment = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32').trim();
   const cat = await seedListedCat({ ordinalsAddress: sellerOrdinals, valueSats: CAT_VALUE_SATS });
-  console.log(`[one-address:make-offer] cat #${cat.catNumber}, inscribed coin ${inscribed.outpoint} id=${inscribed.assetId}`);
+  console.log(`[one-address:place-bid] cat #${cat.catNumber}, inscribed coin ${inscribed.outpoint} id=${inscribed.assetId}`);
   await expect.poll(
     async () => (await fetch(`${BACKEND_URL}/api/cat/${cat.catNumber}`)).status,
     { message: `backend never served /api/cat/${cat.catNumber}` },
   ).toBe(200);
 
   const page = await context.newPage();
-  await openWithUnisat(context, page, `${FRONTEND_URL}${MAKE_OFFER_PATH}`);
-  const catInput = page.getByTestId('make-offer-cat-number-input');
+  await openWithUnisat(context, page, `${FRONTEND_URL}${PLACE_BID_PATH}`);
+  const catInput = page.getByTestId('place-bid-cat-number-input');
   await expect(catInput).toBeVisible();
   await catInput.fill(String(cat.catNumber));
-  await page.getByTestId('make-offer-lookup-cta').click();
-  await expect(page.getByTestId('make-offer-resolved')).toBeVisible();
-  await page.getByTestId('make-offer-seller-payment-input').fill(sellerPayment);
-  await page.getByTestId('make-offer-price-input').fill(String(OFFER_PRICE_SATS));
+  await page.getByTestId('place-bid-lookup-cta').click();
+  await expect(page.getByTestId('place-bid-resolved')).toBeVisible();
+  await page.getByTestId('place-bid-seller-payment-input').fill(sellerPayment);
+  await page.getByTestId('place-bid-price-input').fill(String(BID_PRICE_SATS));
   await setFeeRate(page);
 
   await assertOneAddressBlock(page, {
-    prefix: 'make-offer',
-    cta: 'make-offer-cta',
-    picker: '[data-testid="make-offer-coin-list"]',
+    prefix: 'place-bid',
+    cta: 'place-bid-cta',
+    picker: '[data-testid="place-bid-coin-list"]',
     coin: inscribed,
     inscriptionId: inscribed.assetId,
   });

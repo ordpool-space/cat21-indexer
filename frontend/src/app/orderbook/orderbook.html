@@ -10,7 +10,7 @@
 
   @if (feed.items.length === 0) {
     <div class="alert alert-info" data-testid="orderbook-empty">
-      No active listings right now. Sellers who publish will show up here.
+      No active asks right now. Sellers who publish will show up here.
     </div>
   } @else {
 
@@ -98,7 +98,7 @@
   }
 
 } @else if (feedResource.isLoading()) {
-  <p role="status" data-testid="orderbook-loading">Loading listings…</p>
+  <p role="status" data-testid="orderbook-loading">Loading asks…</p>
 } @else {
   <div class="alert alert-danger" role="alert" data-testid="orderbook-error">
     Couldn't load the orderbook.

@@ -11,13 +11,13 @@ on:
   push:
     paths:
       - 'backend/src/modules/sync/**'
-      - 'backend/src/modules/listings/**'
+      - 'backend/src/modules/asks/**'
       - 'backend/src/modules/bids/**'
       - 'backend/src/modules/shared/drizzle/**'
       # Every other shared file the regtest specs reach through their imports.
       - 'backend/src/modules/shared/array-utils.ts'
       - 'backend/src/modules/shared/backend-network.ts'
-      - 'backend/src/modules/shared/marketplace-errors.ts'
+      - 'backend/src/modules/shared/orderbook-errors.ts'
       - 'backend/src/modules/shared/orderbook-settle.ts'
       - 'backend/src/modules/shared/pagination.ts'
       - 'backend/src/modules/shared/archive-failures.ts'

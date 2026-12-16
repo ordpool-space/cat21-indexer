@@ -142,7 +142,7 @@ export class Mint {
    * wallet; we push it in via `setWallet` (see the constructor effect).
    */
   /* jscpd:ignore-start -- deliberate parallel signal glue across the four money-path
-     pages (mint, transfer, make-offer, accept-offer): each binds the connected wallet
+     pages (mint, transfer, place-bid, accept-bid): each binds the connected wallet
      via toSignal and mirrors the orchestrator snapshot into per-page computeds. The
      "setWallet re-emission" rule keeps this per-page and guarded (no shared base), so
      it is marked here, not extracted. */
@@ -273,7 +273,7 @@ export class Mint {
 
   /**
    * The candidate coins the shared `UtxoPicker` enumerates: the SDK's full
-   * annotated candidate list (same source transfer + make-offer feed it), so
+   * annotated candidate list (same source transfer + place-bid feed it), so
    * unfundable coins show in place marked "can't fund" rather than vanishing.
    */
   readonly pickerUtxos = computed<readonly TxnOutput[]>(

@@ -35,7 +35,7 @@ const jsonUnconfirmedFunding = jsonColumn<UnconfirmedFunding[]>();
 export function bidColumns() {
   return {
     // Bitcoin network the bid targets. Load-bearing for the same
-    // anti-replay reason listings carry it.
+    // anti-replay reason asks carry it.
     network: varchar('network', { length: 16 }).notNull(),
 
     // Anchor to the seller's cat UTXO (input 0 of the PSBT).
@@ -108,7 +108,7 @@ export function bidColumns() {
  * have been spent elsewhere (PSBT inputs 1..N stale), or an
  * unconfirmed funding tx was replaced, each once the deciding spend
  * has two confirmations. The move is guarded by id and the PSBT
- * it read, the same pattern as the listings archiver (a freshly
+ * it read, the same pattern as the asks archiver (a freshly
  * upserted row stays open).
  */
 export const bids = mysqlTable(

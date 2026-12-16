@@ -87,8 +87,8 @@ export class PsbtExportBridge {
   /**
    * Primary-button copy, set by the service per operation. Mint /
    * transfer / accept finalize + broadcast, so the default reads
-   * "Broadcast"; create-offer produces a partial-signed artifact and does
-   * NOT broadcast, so it passes "Build the offer".
+   * "Broadcast"; create-bid produces a partial-signed artifact and does
+   * NOT broadcast, so it passes "Build the bid".
    */
   actionLabel = 'Broadcast signed transaction';
 

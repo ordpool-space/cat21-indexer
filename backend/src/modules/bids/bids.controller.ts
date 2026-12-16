@@ -46,7 +46,7 @@ export class BidsController {
 
   @Post()
   @HttpCode(201)
-  // Rate limit: 5 bid posts / minute / IP. Same posture as listings —
+  // Rate limit: 5 bid posts / minute / IP. Same posture as asks —
   // legitimate bidders won't submit more than a handful per minute;
   // spammers get bounded fast.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
@@ -55,7 +55,7 @@ export class BidsController {
   @ApiOperation({
     summary: 'Post (or overwrite) a bid on a cat UTXO',
     description:
-      "Publishes a buyer's half-signed PSBT to the marketplace. Auth is twofold: a session " +
+      "Publishes a buyer's half-signed PSBT to the orderbook. Auth is twofold: a session " +
       'token (X-Cat21-Session-* headers) proving control of `buyerOrdinalsAddress`, and the ' +
       "buyer's SIGHASH_ALL signatures on inputs 1..N, verified cryptographically against the " +
       'chain prevouts. ' +
@@ -71,7 +71,7 @@ export class BidsController {
       'Rejection with a code:\n' +
       '- `network-mismatch`: DTO network doesn\'t match this deployment\n' +
       '- `headline-not-in-bundle`: headlineCatNumber isn\'t a member of cats\n' +
-      '- `bid-below-marketplace-floor`: bidSats below the spam floor\n' +
+      '- `bid-below-orderbook-floor`: bidSats below the spam floor\n' +
       '- `psbt-malformed`: base64 decode or PSBT parse failed\n' +
       '- `psbt-shape-invalid`: wrong input/output count, missing scripts, wrong postage\n' +
       '- `psbt-input0-mismatch`: PSBT input 0 outpoint doesn\'t match DTO cat_txid/cat_vout\n' +
@@ -79,7 +79,7 @@ export class BidsController {
       '- `psbt-output1-mismatch`: PSBT output 1 address doesn\'t match sellerPaymentAddress\n' +
       '- `psbt-output2-mismatch`: PSBT change output address doesn\'t match buyerPaymentAddress\n' +
       '- `psbt-wrong-price-exact`: PSBT output 1 amount not equal to bidSats + the cat\'s own UTXO value (ord preserves the cat\'s value on output 0; output 1 carries that value back to the seller alongside the price)\n' +
-      '- `psbt-*`: other SDK-layer offer-validator rejections\n' +
+      '- `psbt-*`: other SDK-layer bid validator rejections\n' +
       '- `ord-lookup-failed`: upstream ord unreachable\n' +
       '- `cat-not-found`: UTXO empty of cats on ord (spent, unknown)\n' +
       '- `cats-bundle-drift`: UTXO carries a different cats set than signed for',
@@ -134,7 +134,7 @@ export class BidsController {
   @ApiOperation({
     summary: 'Browse the bid orderbook',
     description:
-      'Paginated feed of all active bids across the whole marketplace, most-recent first. ' +
+      'Paginated feed of all active bids across the whole orderbook, most-recent first. ' +
       'Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (bid feed ' +
       'changes per bid/archive).',
   })

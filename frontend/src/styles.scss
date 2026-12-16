@@ -365,7 +365,7 @@ a.btn {
 }
 
 // ---------------------------------------------------------------------------
-// FORM PIECES shared by mint, transfer, make-offer and accept (HQ
+// FORM PIECES shared by mint, transfer, place-bid and accept (HQ
 // FORM-CONCEPT.md "One family, one kit"): the field, the button, the reason
 // line, the notice, the success panel, the connect dialog's rows. Pages
 // compose these classes and add no spacing or size of their own.
@@ -452,7 +452,7 @@ a.btn {
   color: var(--c21-muted);
   overflow-wrap: anywhere;
 
-  // A command to copy (the ord offer command): wraps on a phone instead of
+  // A command to copy (the ord bid command): wraps on a phone instead of
   // widening the page, in the ink, so it reads as exact text.
   pre {
     margin: var(--c21-gap-sm) 0;
@@ -531,7 +531,7 @@ a.btn {
   &:hover:not(:disabled) { background: #f5f5f5; }
   &:focus-visible { outline: 3px solid var(--c21-ink); outline-offset: 2px; }
 
-  // Narrow screens: less side padding keeps "Sign offer for N sat" on one
+  // Narrow screens: less side padding keeps "Sign bid for N sat" on one
   // line for everyday amounts; a very long amount still wraps rather than
   // overflow the button.
   @media (max-width: 575.98px) {

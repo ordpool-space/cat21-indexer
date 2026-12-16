@@ -47,7 +47,7 @@ export function ledgerRemainder(
  * size, the leftover under it, then the change (ledgerRemainder), read from
  * the page's per-coin fee rows (the SDK's candidateFees) for the funding coin.
  * Shared by every form whose SDK simulation reports fee, size and change as
- * numbers (transfer, make-offer).
+ * numbers (transfer, place-bid).
  */
 export function transactionRows(
   sim: { feeSats: number; vsize: number; changeSats: number },
@@ -89,7 +89,7 @@ export class CostLine {
 
   /**
    * Which way the money goes: `pay` on a spending form, `receive` when
-   * accepting an offer. It picks the lead ("You pay" / "You receive") and the
+   * accepting a bid. It picks the lead ("You pay" / "You receive") and the
    * toggle's accessible name ("Cost details" / "Proceeds details") together
    * from the SDK's COST_LINE_LABELS, so the two never disagree.
    */
@@ -98,7 +98,7 @@ export class CostLine {
   /**
    * True while the amounts are not yet the person's own: before a wallet is
    * connected the spending forms quote the SDK's pre-connect estimate and
-   * accept-offer the offer's unchecked claim. The lead and the note under the
+   * accept-bid the bid's unchecked claim. The lead and the note under the
    * line say so, in the SDK's words (`payEstimate` / `estimateNote`,
    * `receiveClaimed` / `claimedNote`), so every family site reads the same.
    */

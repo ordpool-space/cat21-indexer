@@ -4,7 +4,7 @@ import { KnownOrdinalWallets, singleAddressCaveat, usesSingleAddress, WalletServ
 
 /**
  * A calm, info-register note about single-address custody, shown beside a
- * cat-acquiring action (mint, make-offer) when the CONNECTED wallet hands out
+ * cat-acquiring action (mint, place-bid) when the CONNECTED wallet hands out
  * ONE address for both the ordinals and the payment role.
  *
  * It is information, not a warning: no icon, no amber, no `role="alert"`, no
@@ -13,8 +13,8 @@ import { KnownOrdinalWallets, singleAddressCaveat, usesSingleAddress, WalletServ
  * and cubes can't drift.
  *
  * Placement is by cat direction (round-3): shown where the connected wallet
- * ENDS UP HOLDING a cat, mint, and the buyer side of an offer, never where
- * the cat leaves (transfer, accept-offer-as-seller). Driven by the SDK's
+ * ENDS UP HOLDING a cat, mint, and the buyer side of a bid, never where
+ * the cat leaves (transfer, accept-bid-as-seller). Driven by the SDK's
  * `usesSingleAddress`, which compares the two addresses the wallet actually
  * returned (ground truth), so it stays right whatever a wallet's model.
  */

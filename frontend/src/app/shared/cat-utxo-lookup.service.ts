@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { catchError, forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { hex } from '@scure/base';
-import { BuyOfferTargetCat, Cat21Holding } from 'ordpool-sdk';
+import { BidTargetCat, Cat21Holding } from 'ordpool-sdk';
 
 import { cat21Config } from './sdk-tokens';
 
@@ -27,7 +27,7 @@ interface EsploraTxResponse {
 /**
  * A cat the connected wallet currently owns, ready to feed into
  * `Cat21TransferOrchestrator.setCatUtxo` or
- * `Cat21AcceptOfferOrchestrator.setExpectedCatUtxo`. Adds the
+ * `Cat21AcceptBidOrchestrator.setExpectedCatUtxo`. Adds the
  * inscription ID for UI labels ("Cat #42") on top of the orchestrator's
  * raw shape.
  */
@@ -37,7 +37,7 @@ export interface MyCatHolding extends Cat21Holding {
 
 /**
  * The holding at a given outpoint, or null. Shared by the transfer and
- * accept-offer deep-link gates: a `?catTxid/catVout` link is untrusted input,
+ * accept-bid deep-link gates: a `?catTxid/catVout` link is untrusted input,
  * so each surface only acts on a cat the wallet demonstrably holds (fail closed
  * while holdings load), never the outpoint the link merely asserted.
  */
@@ -51,19 +51,19 @@ export function findHoldingAtOutpoint(
 
 /**
  * Translates from "user-visible cat identity" (a cat number) to the
- * orchestrator-required `Cat21Holding` / `BuyOfferTargetCat` shape that
+ * orchestrator-required `Cat21Holding` / `BidTargetCat` shape that
  * carries the cat's CURRENT on-chain location. Backed by cat21-ord's
  * `/inscription/<id>` and `/output/<outpoint>` endpoints.
  *
  * Two flows:
  *
  * 1. **`getMyHoldings(ordinalsAddress)`**, for the connected user's
- *    own cats (transfer + seller-side accept-offer pages). Pulls the
+ *    own cats (transfer + seller-side accept-bid pages). Pulls the
  *    cat numbers + inscription IDs from the existing `OrdAddressResponse`,
  *    then expands each into a holding by querying the inscription's
  *    current satpoint.
  *
- * 2. **`getTargetByNumber(catNumber)`**, for the make-offer page,
+ * 2. **`getTargetByNumber(catNumber)`**, for the place-bid page,
  *    where the buyer types a number and we look up the seller's
  *    on-chain state. Returns the cat's current outpoint + scriptPubKey
  *    + owning address.
@@ -75,8 +75,8 @@ export function findHoldingAtOutpoint(
  * theory, so its UTXO can be ANY size a minter chose. 546 sats is only
  * the OUTPUT size the SDK/wallet creates when it moves a cat (a handy
  * cross-address dust floor), never a constraint on the cat INPUT. The
- * SDK transfer/offer builder uses whatever real value we pass, so a cat
- * on any UTXO size transfers/offers correctly; a wrong (assumed) value
+ * SDK transfer/bid builder uses whatever real value we pass, so a cat
+ * on any UTXO size transfers/bids correctly; a wrong (assumed) value
  * would sign over the wrong amount and fail at broadcast (script-verify).
  */
 @Injectable({ providedIn: 'root' })
@@ -94,9 +94,9 @@ export class CatUtxoLookupService {
   /**
    * For each cat at the supplied ordinals address (typically the
    * connected wallet's), returns the cat's current UTXO outpoint
-   * ready to drive the transfer or accept-offer orchestrators.
+   * ready to drive the transfer or accept-bid orchestrators.
    *
-   * One ord round-trip for the address listing + one per cat for the
+   * One ord round-trip for the address ask + one per cat for the
    * inscription's satpoint. For typical wallets holding < 50 cats the
    * fan-out is fine; for whale wallets the consumer should paginate
    * (out of scope here).
@@ -154,10 +154,10 @@ export class CatUtxoLookupService {
   }
 
   /**
-   * Look up a cat by its number for the buyer-side make-offer flow.
-   * Returns the orchestrator-ready `BuyOfferTargetCat` (txid, vout,
+   * Look up a cat by its number for the buyer-side place-bid flow.
+   * Returns the orchestrator-ready `BidTargetCat` (txid, vout,
    * value, scriptPubKey) plus the seller's current owning address so
-   * the make-offer page can pre-fill the seller-payment-address input.
+   * the place-bid page can pre-fill the seller-payment-address input.
    *
    * **Trust model (audit C1):** the cat's current location and
    * scriptPubKey are sourced from `ord.cat21.space` AND verified
@@ -171,7 +171,7 @@ export class CatUtxoLookupService {
    * `null` here means "resolved but rejected" (cat not found, at
    * OP_RETURN, or an oracle mismatch). A transport/network error on any
    * of the round-trips PROPAGATES instead (the observable errors), so
-   * the make-offer page can distinguish "no such offerable cat" from
+   * the place-bid page can distinguish "no such offerable cat" from
    * "couldn't reach the indexers, retry" rather than mislabelling an
    * outage as a missing cat.
    *
@@ -181,11 +181,11 @@ export class CatUtxoLookupService {
    * scriptpubkey + address.
    */
   getTargetByNumber(catNumber: number): Observable<{
-    target: BuyOfferTargetCat;
+    target: BidTargetCat;
     sellerAddress: string;
   } | null> {
     return this.cat21Api.catsControllerGetCatByNumber(catNumber).pipe(
-      switchMap<{ txHash: string }, Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>>(
+      switchMap<{ txHash: string }, Observable<{ target: BidTargetCat; sellerAddress: string } | null>>(
         (catDto) => this.getTargetByMintTx(catNumber, catDto.txHash),
       ),
     );
@@ -198,12 +198,12 @@ export class CatUtxoLookupService {
    * answer twice). Same trust model and the same `null` / error contract.
    */
   getTargetByMintTx(catNumber: number, txHash: string): Observable<{
-    target: BuyOfferTargetCat;
+    target: BidTargetCat;
     sellerAddress: string;
   } | null> {
     const inscriptionId = `${txHash.toLowerCase()}i0`;
     return this.ordApi.getInscription(inscriptionId).pipe(
-      switchMap<OrdInscriptionResponse, Observable<{ target: BuyOfferTargetCat; sellerAddress: string } | null>>((insc) => {
+      switchMap<OrdInscriptionResponse, Observable<{ target: BidTargetCat; sellerAddress: string } | null>>((insc) => {
         if (!insc.address) return of(null);
         const parsed = parseSatpoint(insc.satpoint);
         if (!parsed) return of(null);
@@ -214,7 +214,7 @@ export class CatUtxoLookupService {
           ord: this.ordApi.getOutput(outpoint),
           esplora: this.fetchEsploraTx(parsed.txid),
         }).pipe(
-          map<{ ord: OrdOutputResponse; esplora: EsploraTxResponse }, { target: BuyOfferTargetCat; sellerAddress: string } | null>((sources) => {
+          map<{ ord: OrdOutputResponse; esplora: EsploraTxResponse }, { target: BidTargetCat; sellerAddress: string } | null>((sources) => {
             const ord = sources.ord;
             if (!ord.script_pubkey) return null;
             const esploraOut = sources.esplora.vout?.[parsed.vout];

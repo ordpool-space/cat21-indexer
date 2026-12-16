@@ -5,16 +5,16 @@ import { Router, RouterLink } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { EMPTY, from } from 'rxjs';
 import {
-  buildAcceptOfferQueryParams,
+  buildAcceptBidQueryParams,
   buildAskQueryParams,
-  buildBuyOfferQueryParams,
+  buildBidQueryParams,
   buildTransferQueryParams,
   CatOutpoint,
   CatUtxoContent,
   CatUtxoRefusedError,
   formatSatsWithUsd,
-  offerAcceptRefusal,
-  readOfferCatUtxo,
+  bidAcceptRefusal,
+  readBidCatUtxo,
   UtxoContentScanner,
   WalletCapability,
   WalletService,
@@ -26,7 +26,7 @@ import { CatSatAssets } from '../shared/cat-sat-assets/cat-sat-assets';
 import { namesForWholeCoin } from '../shared/coin-names';
 import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.service';
-import { Cat21ListingService, CreateListingError, PersistedCat21Listing } from '../shared/cat21-listing.service';
+import { Cat21AskService, CreateAskError, PersistedCat21Ask } from '../shared/cat21-ask.service';
 import { parseCatOutpointFromParams } from '../shared/cat-outpoint-params';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
@@ -65,7 +65,7 @@ import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
 type ActionButtonState = 'enabled' | 'connect' | 'not-owner' | 'owns-it' | 'free' | 'unknown' | 'stale';
 
 /**
- * What reading the cat's coin answered for a listing: the content when the
+ * What reading the cat's coin answered for an ask: the content when the
  * coin may be listed, the SDK's refusal sentence (with what it read) when an
  * accept would refuse it.
  */
@@ -75,7 +75,7 @@ type CatCoinCheck =
 
 /**
  * Reads the cat coin through the SDK rule an accept applies
- * (`readOfferCatUtxo`, ord's `wallet offer accept`). The listing sells the
+ * (`readBidCatUtxo`, ord's `wallet offer accept`). The ask sells the
  * whole coin, so the seller names everything the read lists
  * (`namesForWholeCoin`) and the whole rule runs on those names: unknown
  * content, runes, an empty coin, or anything that does not sit at offset 0
@@ -84,8 +84,8 @@ type CatCoinCheck =
  */
 async function checkCatCoin(target: { txid: string; vout: number }, scanner: UtxoContentScanner): Promise<CatCoinCheck> {
   try {
-    const content = await readOfferCatUtxo({ expectedSellerUtxo: target, expectedInscriptionIds: null }, scanner);
-    const refusal = offerAcceptRefusal(content, namesForWholeCoin(content, target) ?? []);
+    const content = await readBidCatUtxo({ expectedSellerUtxo: target, expectedInscriptionIds: null }, scanner);
+    const refusal = bidAcceptRefusal(content, namesForWholeCoin(content, target) ?? []);
     if (refusal) throw new CatUtxoRefusedError(`${target.txid}:${target.vout}`, refusal);
     return { state: 'ok', content };
   } catch (err) {
@@ -112,7 +112,7 @@ export class Details {
   private walletService = inject(WalletService);
   private modalService = inject(NgbModal);
   private catUtxoLookup = inject(CatUtxoLookupService);
-  private listingService = inject(Cat21ListingService);
+  private askService = inject(Cat21AskService);
   private bidsService = inject(Cat21BidsService);
   private priceService = inject(PriceService);
   private scanner = inject(UtxoContentScanner);
@@ -121,14 +121,14 @@ export class Details {
 
   /**
    * Query param `?ask=<sats>`, a seller's asking-price advertisement.
-   * See workspace HQ "Offers can be shared in the wild".
+   * See workspace HQ "Bids can be shared in the wild".
    */
   readonly ask = input<string | undefined>(undefined);
 
   /**
    * Query param `?payTo=<address>`, the seller's PAYMENT address
    * from the sell modal. Forwarded to /dashboard/trade/make so the
-   * buyer's make-offer form prefills the payment output destination.
+   * buyer's place-bid form prefills the payment output destination.
    * NEVER derive this from the cat's on-chain owner (that's the
    * ordinals address; wrong context). See SDK HARD RULE "Never
    * derive a payment address from an on-chain lookup".
@@ -141,7 +141,7 @@ export class Details {
    * seller's INTENT lock: if the URL brings these AND the cat's
    * current on-chain outpoint doesn't match, the cat has moved
    * since the link was created (someone else already bought/
-   * transferred it) → the offer is void, Buy button downgrades to
+   * transferred it) → the bid is void, Buy button downgrades to
    * `stale`. Legacy links without these params skip the check.
    */
   readonly catTxid = input<string | undefined>(undefined);
@@ -161,23 +161,23 @@ export class Details {
   });
 
   /**
-   * Active orderbook listing for THIS cat, if any. Fetches from the
-   * cat21-indexer backend's GET /api/v1/listings/cat/:catNumber. The
-   * backend answers null when there's no active listing, so the
-   * template just uses `activeListing()` truthy-check to render the
+   * Active orderbook ask for THIS cat, if any. Fetches from the
+   * cat21-indexer backend's GET /api/v1/asks/cat/:catNumber. The
+   * backend answers null when there's no active ask, so the
+   * template just uses `activeAsk()` truthy-check to render the
    * badge.
    *
-   * The stale check is server-side (the archiver moves a listing to
+   * The stale check is server-side (the archiver moves an ask to
    * the archive hourly once its cat moved with two confirmations), so
    * a present row is signed for the cat's outpoint as of the last
    * archiver run that could count that deep.
    */
-  listingResource = rxResourceFixed({
+  askResource = rxResourceFixed({
     params: () => ({ catNumber: this.catNumber() }),
-    stream: ({ params }) => this.listingService.getListingForCat(params.catNumber),
+    stream: ({ params }) => this.askService.getAskForCat(params.catNumber),
   });
 
-  readonly activeListing = computed<PersistedCat21Listing | null>(() => this.listingResource.value() ?? null);
+  readonly activeAsk = computed<PersistedCat21Ask | null>(() => this.askResource.value() ?? null);
 
   /**
    * All active bids on the cat's CURRENT UTXO. Only fetched once the
@@ -212,8 +212,8 @@ export class Details {
 
   /**
    * Query params for the "Accept this bid" link on each bid row.
-   * Pre-fills the accept-offer page with the bid's PSBT + the cat
-   * outpoint so the seller lands on a page with the offer already
+   * Pre-fills the accept-bid page with the bid's PSBT + the cat
+   * outpoint so the seller lands on a page with the bid already
    * parsed and just needs to click Sign.
    *
    * Only meaningful when `isOwner()` is true, the accept flow
@@ -221,27 +221,27 @@ export class Details {
    * button hidden.
    */
   acceptBidQueryParams(bid: PersistedCat21Bid): Record<string, string> {
-    return buildAcceptOfferQueryParams({
-      offerBase64: bid.psbtBase64,
+    return buildAcceptBidQueryParams({
+      bidBase64: bid.psbtBase64,
       catOutpoint: { txid: bid.catTxid, vout: bid.catVout },
     });
   }
 
   /**
-   * Query params for the "Buy" button on the active-listing badge.
-   * Threads through everything the seller signed so make-offer's
+   * Query params for the "Buy" button on the active-ask badge.
+   * Threads through everything the seller signed so place-bid's
    * stale-detection can compare against the cat's current outpoint
-   *, a listing might have been archived in the ~hour window between
+   *, an ask might have been archived in the ~hour window between
    * the seller's sign and the buyer's click.
    */
-  readonly listingBuyQueryParams = computed<Record<string, string>>(() => {
-    const listing = this.activeListing();
-    if (!listing) return {};
-    return buildBuyOfferQueryParams({
-      catNumber: listing.catNumber,
-      askSats: listing.askSats,
-      sellerPaymentAddress: listing.payTo,
-      catOutpoint: { txid: listing.catTxid, vout: listing.catVout },
+  readonly askBuyQueryParams = computed<Record<string, string>>(() => {
+    const ask = this.activeAsk();
+    if (!ask) return {};
+    return buildBidQueryParams({
+      catNumber: ask.catNumber,
+      askSats: ask.askSats,
+      sellerPaymentAddress: ask.payTo,
+      catOutpoint: { txid: ask.catTxid, vout: ask.catVout },
     });
   });
 
@@ -261,7 +261,7 @@ export class Details {
    *      once the cat moves.
    *
    * Uses the same lookup path (ord → esplora cross-check) as
-   * make-offer's target resolution, one source of truth for "where does
+   * place-bid's target resolution, one source of truth for "where does
    * this cat live right now". It starts from the mint `txHash` of the cat
    * `catResource` already loaded, so the page asks the indexer for the cat
    * once; without a loaded cat (still loading, or not found) it does not
@@ -280,10 +280,10 @@ export class Details {
   });
 
   /**
-   * The cat coin read for a listing, for the owner only. It runs as soon as
+   * The cat coin read for an ask, for the owner only. It runs as soon as
    * the owner could open the Sell modal, so the modal shows a refusal before
-   * the seller clicks: a listing on a coin an accept would refuse could never
-   * settle. `publishListing` reads the coin again before it posts.
+   * the seller clicks: an ask on a coin an accept would refuse could never
+   * settle. `publishAsk` reads the coin again before it posts.
    */
   catCoinCheckResource = rxResourceFixed({
     params: () => (this.sellButtonState() === 'enabled' ? this.currentOutpoint() : null) as { txid: string; vout: number },
@@ -350,10 +350,10 @@ export class Details {
     return ask === null ? '' : formatSatsWithUsd(ask, this.btcUsd());
   });
 
-  /** The active orderbook listing's ask as `<n> sat (<usd>)`, same shape as the mint price. */
+  /** The active orderbook ask's ask as `<n> sat (<usd>)`, same shape as the mint price. */
   readonly listedPrice = computed(() => {
-    const listing = this.activeListing();
-    return listing ? formatSatsWithUsd(listing.askSats, this.btcUsd()) : '';
+    const ask = this.activeAsk();
+    return ask ? formatSatsWithUsd(ask.askSats, this.btcUsd()) : '';
   });
 
   // ---------- Wallet + ownership ----------
@@ -367,7 +367,7 @@ export class Details {
    * watch-only (xpub: no key in the browser) AND for injected wallets the
    * matrix marks Unsupported for SignMessage (Wizz, Alby, and mobile
    * Phantom/Binance), offering them the publish would fail at sign time.
-   * The offer permalink itself still works everywhere: that path signs a
+   * The bid permalink itself still works everywhere: that path signs a
    * PSBT via the export bridge, not a message.
    */
   readonly walletCanSignMessage = computed(() => {
@@ -421,7 +421,7 @@ export class Details {
    * Returns false while the current-outpoint lookup is still loading
    * (would misfire as stale before the truth is known).
    */
-  readonly isStaleOffer = computed<boolean>(() => {
+  readonly isStaleBid = computed<boolean>(() => {
     const linked = this.linkedOutpoint();
     if (!linked) return false;
     const target = this.currentTargetResource.value();
@@ -451,7 +451,7 @@ export class Details {
     // owner has been resolved, so `stale` is a distinct terminal
     // state, the button never oscillates back to `enabled` once
     // the URL's intent-lock is confirmed invalid.
-    if (this.isStaleOffer()) return 'stale';
+    if (this.isStaleBid()) return 'stale';
     if (!this.connectedWallet()) return 'connect';
     if (this.isOwner()) return 'owns-it';
     return 'enabled';
@@ -459,7 +459,7 @@ export class Details {
 
   readonly sendButtonState = this.ownerActionButtonState;
 
-  // ---------- Sell-listing modal ----------
+  // ---------- Sell-ask modal ----------
 
   private sellModalTemplate = viewChild.required<TemplateRef<unknown>>('sellModal');
   private modalRef: NgbModalRef | undefined;
@@ -470,7 +470,7 @@ export class Details {
   /**
    * Permalink derived from `askInput`; null until a valid positive
    * integer is entered. Encodes the seller's own PAYMENT address
-   * (from the connected wallet) as `payTo=` so the buyer's make-offer
+   * (from the connected wallet) as `payTo=` so the buyer's place-bid
    * page never has to derive the seller's payment address from an
    * on-chain lookup, which would return the ORDINALS address for a
    * CAT-21 cat and cause `payment-output-wrong-address` validator
@@ -487,7 +487,7 @@ export class Details {
     // Sell button is gated on `enabled` (wallet connected + isOwner),
     // so paymentAddress should be present when the modal opens. If a
     // wallet-swap fires between open and copy, fall back to the ask-
-    // only shape, the buyer's make-offer form then prompts them to
+    // only shape, the buyer's place-bid form then prompts them to
     // ask the seller for the address instead of a silent misroute.
     // Include the cat's current outpoint if we've resolved it, pins
     // the seller's intent to a specific UTXO. If the cat moves after
@@ -518,12 +518,12 @@ export class Details {
    *   - `idle`, checkbox may be on or off; nothing has been posted.
    *   - `signing`, wallet's signature-prompt is open.
    *   - `posting`, signature back, HTTP POST in flight.
-   *   - `success`, listing accepted; row is live.
-   *   - `error`, one of the CreateListingErrorCode reasons; see
+   *   - `success`, ask accepted; row is live.
+   *   - `error`, one of the CreateAskErrorCode reasons; see
    *               `orderbookError()` for the code + human message.
    */
   readonly orderbookState = signal<'idle' | 'signing' | 'posting' | 'success' | 'error'>('idle');
-  readonly orderbookError = signal<CreateListingError | null>(null);
+  readonly orderbookError = signal<CreateAskError | null>(null);
 
   constructor() {
     // Close the sell modal automatically when the wallet disconnects
@@ -547,7 +547,7 @@ export class Details {
     this.askInput.set(cat && cat.value !== null ? String(cat.value + cat.fee) : '');
     this.copyStatus.set('idle');
     this.modalRef = this.modalService.open(this.sellModalTemplate(), {
-      ariaLabelledBy: 'sell-listing-title',
+      ariaLabelledBy: 'sell-ask-title',
       centered: true,
     });
   }
@@ -578,7 +578,7 @@ export class Details {
     // can't produce. Skipped for a refused coin: the modal shows why, and
     // the opt-in is disabled.
     if (this.publishToOrderbook() && this.walletCanSignMessage() && this.catCoinState() !== 'refused') {
-      this.publishListing();
+      this.publishAsk();
     }
   }
 
@@ -603,7 +603,7 @@ export class Details {
    * lookup resource, if either is missing the state stays idle
    * with a descriptive error.
    */
-  private publishListing(): void {
+  private publishAsk(): void {
     const ask = this.askInput().trim();
     const askSats = Number.parseInt(ask, 10);
     if (!Number.isFinite(askSats) || askSats <= 0) return;
@@ -628,7 +628,7 @@ export class Details {
           this.orderbookError.set({ code: 'cat-coin-refused', detail: check.message });
           return;
         }
-        this.postListing(target, askSats);
+        this.postAsk(target, askSats);
       },
       (err: unknown) => {
         this.orderbookState.set('error');
@@ -640,8 +640,8 @@ export class Details {
     );
   }
 
-  /** Signs the session message and posts the listing for a coin that may be listed. */
-  private postListing(target: { txid: string; vout: number }, askSats: number): void {
+  /** Signs the session message and posts the ask for a coin that may be listed. */
+  private postAsk(target: { txid: string; vout: number }, askSats: number): void {
     // Fetch the live cats-on-utxo snapshot before signing so the
     // seller commits to the whole bundle (v3 message shape). If the
     // /output call fails, surface as `ord-lookup-failed`, same code
@@ -668,8 +668,8 @@ export class Details {
           });
           return;
         }
-        this.listingService
-          .publishListing({
+        this.askService
+          .publishAsk({
             catNumber: this.catNumber(),
             cats,
             askSats,
@@ -680,7 +680,7 @@ export class Details {
             next: () => {
               this.orderbookState.set('success');
             },
-            error: (err: CreateListingError) => {
+            error: (err: CreateAskError) => {
               this.orderbookState.set('error');
               this.orderbookError.set(err);
             },
@@ -711,7 +711,7 @@ export class Details {
   }
 
   /** Query params for `/dashboard/trade/make`. Delegated to the SDK's
-   *  `buildBuyOfferQueryParams` and exposed as a computed signal so the
+   *  `buildBidQueryParams` and exposed as a computed signal so the
    *  RouterLink binding memoises across change-detection cycles. */
   readonly buyQueryParams = computed<Record<string, string>>(() => {
     const ask = this.askSats();
@@ -721,15 +721,15 @@ export class Details {
     // `payTo` MUST come from the URL, the SDK HARD RULE forbids
     // deriving it from any on-chain lookup. `catOutpoint` also
     // stays URL-sourced (never derived from current state) so the
-    // make-offer page sees the SAME intent-lock the seller minted
+    // place-bid page sees the SAME intent-lock the seller minted
     //, otherwise a stale link forwarded through this page would
     // silently upgrade to a fresh outpoint and the intent-lock
     // would be defeated.
-    const args: Parameters<typeof buildBuyOfferQueryParams>[0] = { catNumber: this.catNumber() };
+    const args: Parameters<typeof buildBidQueryParams>[0] = { catNumber: this.catNumber() };
     if (ask !== null) args.askSats = ask;
     if (payTo) args.sellerPaymentAddress = payTo;
     if (linked) args.catOutpoint = linked;
-    return buildBuyOfferQueryParams(args);
+    return buildBidQueryParams(args);
   });
 
   /** Query params for `/dashboard/transfer`. */

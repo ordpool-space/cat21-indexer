@@ -36,12 +36,12 @@ describe('WalletCapabilityNotice', () => {
     return node.textContent!.replace(/\s+/g, ' ').trim();
   }
 
-  it('renders the reason + EVERY alternative (never truncated) for Alby creating an offer', () => {
-    const notice = walletActionNotice(KnownOrdinalWalletType.alby, WalletCapability.Cat21OfferCreate, { platform: PLATFORM });
+  it('renders the reason + EVERY alternative (never truncated) for Alby creating a bid', () => {
+    const notice = walletActionNotice(KnownOrdinalWalletType.alby, WalletCapability.Cat21BidCreate, { platform: PLATFORM });
     expect(notice?.kind).toBe('blocked');
     expect(notice!.alternatives.length).toBeGreaterThan(1); // sanity: there IS a list to scan
 
-    const node = el(KnownOrdinalWalletType.alby, WalletCapability.Cat21OfferCreate);
+    const node = el(KnownOrdinalWalletType.alby, WalletCapability.Cat21BidCreate);
     expect(node).not.toBeNull();
     expect(node!.getAttribute('role')).toBe('alert');
 
@@ -53,17 +53,17 @@ describe('WalletCapabilityNotice', () => {
     }
   });
 
-  it('renders the reason + every alternative for Alby accepting an offer', () => {
-    const notice = walletActionNotice(KnownOrdinalWalletType.alby, WalletCapability.Cat21OfferAccept, { platform: PLATFORM });
-    const text = normText(el(KnownOrdinalWalletType.alby, WalletCapability.Cat21OfferAccept)!);
+  it('renders the reason + every alternative for Alby accepting a bid', () => {
+    const notice = walletActionNotice(KnownOrdinalWalletType.alby, WalletCapability.Cat21BidAccept, { platform: PLATFORM });
+    const text = normText(el(KnownOrdinalWalletType.alby, WalletCapability.Cat21BidAccept)!);
     expect(text).toContain(notice!.reason);
     for (const alt of notice!.alternatives) {
       expect(text).toContain(alt);
     }
   });
 
-  it('renders nothing for a capable wallet (Xverse creating an offer)', () => {
-    expect(walletActionNotice(KnownOrdinalWalletType.xverse, WalletCapability.Cat21OfferCreate, { platform: PLATFORM })).toBeNull();
-    expect(el(KnownOrdinalWalletType.xverse, WalletCapability.Cat21OfferCreate)).toBeNull();
+  it('renders nothing for a capable wallet (Xverse creating a bid)', () => {
+    expect(walletActionNotice(KnownOrdinalWalletType.xverse, WalletCapability.Cat21BidCreate, { platform: PLATFORM })).toBeNull();
+    expect(el(KnownOrdinalWalletType.xverse, WalletCapability.Cat21BidCreate)).toBeNull();
   });
 });

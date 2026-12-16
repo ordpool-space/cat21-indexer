@@ -55,7 +55,7 @@ export class BidDto {
 }
 
 /* jscpd:ignore-start -- the total/currentPage/itemsPerPage pagination envelope recurs
-   across every paginated DTO (listings, cats) by API contract. A shared generic base
+   across every paginated DTO (asks, cats) by API contract. A shared generic base
    would change the generated OpenAPI client's schema composition, so each endpoint
    declares its own envelope. */
 export class PaginatedBidsDto {

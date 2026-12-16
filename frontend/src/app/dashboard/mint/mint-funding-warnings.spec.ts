@@ -298,7 +298,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     expect(ledger?.querySelector('.cost-paid-from-label')?.textContent?.trim()).toBe(LEDGER_LABELS.paidFrom);
   });
 
-  /* jscpd:ignore-start -- the per-consumer B1 seam tests (mint/transfer/make-offer)
+  /* jscpd:ignore-start -- the per-consumer B1 seam tests (mint/transfer/place-bid)
      are intentionally the same shape; each proves its OWN page names the picked
      coin, so they are not a DRY violation to factor out. */
   // B1: when no clean coin covers (status asset-notice), picking a DIFFERENT asset

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 import { and, count, desc, eq, inArray, isNotNull, isNull, SQL } from 'drizzle-orm';
-import { validateCat21BuyOfferPsbt, verifyOfferInputSignatures } from 'ordpool-sdk/cat21-validation';
+import { validateCat21BidPsbt, verifyBidInputSignatures } from 'ordpool-sdk/cat21-validation';
 
 import { catsArraysEqual } from '../shared/array-utils';
 import {
@@ -11,7 +11,7 @@ import {
   toSdkNetwork,
 } from '../shared/backend-network';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
-import { throwCatNotFound, throwOrdLookupFailed } from '../shared/marketplace-errors';
+import { throwCatNotFound, throwOrdLookupFailed } from '../shared/orderbook-errors';
 import { paginationOffset } from '../shared/pagination';
 import { bids, UnconfirmedFunding } from '../shared/drizzle/schema/bids';
 import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
@@ -27,13 +27,13 @@ import { BidDto, PaginatedBidsDto } from './dto/bid.dto';
 import { CreateBidDto } from './dto/create-bid.dto';
 
 /**
- * Marketplace spam floor. Bids below this are rejected outright — a
+ * Orderbook spam floor. Bids below this are rejected outright — a
  * useful anti-spam gate before we spend electrs cycles on liveness
  * checks. Tuned to be well below any realistic cat price today
  * (1 000 sats ≈ $0.60) while still filtering "0-sat troll bids" that
  * cost the seller nothing to accept and pollute the display.
  */
-const MARKETPLACE_FLOOR_SATS = 1_000;
+const ORDERBOOK_FLOOR_SATS = 1_000;
 
 @Injectable()
 export class BidsService {
@@ -61,7 +61,7 @@ export class BidsService {
    *   2. Headline membership (headline ∈ cats).
    *   3. Floor price (spam guard).
    *   4. PSBT decode + input/output count shape gates the SDK doesn't cap.
-   *   5. SDK validateCat21BuyOfferPsbt — single source of truth for the
+   *   5. SDK validateCat21BidPsbt — single source of truth for the
    *      full PSBT-vs-DTO consistency chain (seller input, sighash,
    *      buyer signatures, seller payment address + floor, cat output
    *      address, exact bidSats price, buyer change address).
@@ -87,12 +87,12 @@ export class BidsService {
       });
     }
 
-    // (3) Marketplace floor.
-    if (dto.bidSats < MARKETPLACE_FLOOR_SATS) {
+    // (3) Orderbook floor.
+    if (dto.bidSats < ORDERBOOK_FLOOR_SATS) {
       throw new BadRequestException({
-        code: 'bid-below-marketplace-floor',
+        code: 'bid-below-orderbook-floor',
         detail:
-          `bidSats=${dto.bidSats} is below the marketplace floor of ${MARKETPLACE_FLOOR_SATS} sats. ` +
+          `bidSats=${dto.bidSats} is below the orderbook floor of ${ORDERBOOK_FLOOR_SATS} sats. ` +
           'Very-low-price bids are rejected as spam.',
       });
     }
@@ -122,10 +122,10 @@ export class BidsService {
 
     // (5) Shape guards not covered by the SDK validator. The SDK
     //     iterates buyer inputs from index 1..N so a 1-input PSBT
-    //     silently passes its buyer-signature loop; a marketplace
+    //     silently passes its buyer-signature loop; a orderbook
     //     bid MUST have at least one buyer funding input. The SDK
     //     also doesn't cap the upper output count, but a legitimate
-    //     buy-offer has exactly 2 or 3 outputs (cat, seller-payment,
+    //     bid has exactly 2 or 3 outputs (cat, seller-payment,
     //     optional buyer-change); more is either malformed or an
     //     unknown protocol variant we don't index.
     if (tx.inputsLength < 2) {
@@ -152,7 +152,7 @@ export class BidsService {
     //     buyer inputs are finalised and the flag byte rides inside each
     //     signature. No chain yet: a DTO/shape mismatch is cheap to catch and
     //     must surface as its own reason before any electrs round-trip.
-    const sdkResult = validateCat21BuyOfferPsbt({
+    const sdkResult = validateCat21BidPsbt({
       psbt: psbtBytes,
       expectedSellerUtxo: { txid: dto.catTxid, vout: dto.catVout },
       floorPriceSats: 0,
@@ -207,7 +207,7 @@ export class BidsService {
     //      This is what turns "a signature is present" (6) into "the signature
     //      is real and spends the coin it names" — a bid with random bytes as
     //      its signature, or a lied-about input value, is rejected here.
-    const sigResult = verifyOfferInputSignatures(psbtBytes, prevouts);
+    const sigResult = verifyBidInputSignatures(psbtBytes, prevouts);
     if (!sigResult.ok) {
       throw new BadRequestException({
         code: `psbt-${sigResult.reason}`,
@@ -394,8 +394,8 @@ export class BidsService {
   }
 
   /**
-   * Paginated feed of all active bids across the whole marketplace,
-   * most-recently-posted first. Bounded page size same as listings.
+   * Paginated feed of all active bids across the whole orderbook,
+   * most-recently-posted first. Bounded page size same as asks.
    */
   async findPaginated(itemsPerPage: number, currentPage: number): Promise<PaginatedBidsDto> {
     const offset = paginationOffset(itemsPerPage, currentPage);

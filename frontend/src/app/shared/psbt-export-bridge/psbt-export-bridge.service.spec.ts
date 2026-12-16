@@ -51,9 +51,9 @@ describe('PsbtExportBridgeService', () => {
     const { modalService } = makeModal(Promise.resolve('s'), instance);
     const service = setup(modalService);
 
-    await firstValueFrom(service.promptForSignedPsbtWithLabel('Build the offer')({ base64: 'x', hex: 'y' }));
+    await firstValueFrom(service.promptForSignedPsbtWithLabel('Build the bid')({ base64: 'x', hex: 'y' }));
 
-    expect(instance['actionLabel']).toBe('Build the offer');
+    expect(instance['actionLabel']).toBe('Build the bid');
   });
 
   it('dismisses the modal on teardown (pipeline torn down before the user acts)', () => {

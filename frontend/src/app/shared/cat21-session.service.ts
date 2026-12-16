@@ -11,15 +11,15 @@ import {
  * Session-token capability layer for the cat21-indexer frontend.
  *
  * The user signs ONE BIP-322 message per ~24h ("Cat21 session: I
- * control <addr>, valid until <iso>"); every marketplace mutation
- * (CREATE listing, DELETE listing, DELETE bid) attaches three
+ * control <addr>, valid until <iso>"); every orderbook mutation
+ * (CREATE ask, DELETE ask, DELETE bid) attaches three
  * headers derived from the cached session, and the backend
  * Cat21SessionGuard verifies them.
  *
  * Cache key: the ordinals address. A wallet swap ends the effective
  * session; the new address requires a fresh signature. Storage:
  * `localStorage[cat21-session-<address>]`, same origin as the app;
- * a leaked token grants the marketplace-grief capability for the
+ * a leaked token grants the orderbook-grief capability for the
  * remainder of its window, but cannot cost anyone Bitcoin
  * (workspace CLAUDE.md philosophy: PSBT + Bitcoin is the ledger).
  */

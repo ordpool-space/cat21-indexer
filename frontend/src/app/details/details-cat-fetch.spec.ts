@@ -3,7 +3,7 @@
  * Real:   Details component, CatUtxoLookupService (the target lookup the sell flow uses)
  * Faked:  ApiService -> counting stub of GET /api/cat/:n (the CatDto fields the page and the lookup read: catNumber, txHash)
  *         OrdApiService -> stub; getInscription records the inscription id the lookup asks ord for and answers nothing
- *         WalletService, Cat21ListingService, Cat21BidsService -> stubs; HttpClient -> HttpTestingController (electrs)
+ *         WalletService, Cat21AskService, Cat21BidsService -> stubs; HttpClient -> HttpTestingController (electrs)
  * Proves: the cat page asks the indexer for its cat once, and the target lookup starts from that cat's mint txHash;
  *         without a cat (404) the lookup does not start
  *
@@ -22,7 +22,7 @@ import { UtxoContentScanner, WalletService } from 'ordpool-sdk';
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService } from '../shared/cat21-bids.service';
-import { Cat21ListingService } from '../shared/cat21-listing.service';
+import { Cat21AskService } from '../shared/cat21-ask.service';
 import { OrdApiService } from '../shared/ord-api.service';
 import { cat21Config } from '../shared/sdk-tokens';
 import { WalletServiceStub } from '../testing/wallet.fixtures';
@@ -49,9 +49,9 @@ async function mount(answer: (n: number) => Observable<unknown>) {
       { provide: ApiService, useValue: api },
       { provide: OrdApiService, useValue: ordApi },
       { provide: WalletService, useValue: new WalletServiceStub() },
-      { provide: Cat21ListingService, useValue: { getListingForCat: jest.fn(() => of(null)), publishListing: jest.fn() } },
+      { provide: Cat21AskService, useValue: { getAskForCat: jest.fn(() => of(null)), publishAsk: jest.fn() } },
       { provide: Cat21BidsService, useValue: { getBidsForOutpoint: jest.fn(() => of([])), deleteBid: jest.fn() } },
-      // The coin read for a listing runs only for the owner; these pages have none.
+      // The coin read for an ask runs only for the owner; these pages have none.
       { provide: UtxoContentScanner, useValue: { inspectCatUtxo: jest.fn() } },
       { provide: cat21Config, useValue: { mempoolApiUrl: 'http://test-mempool', ordApiUrl: 't', cat21OrdApiUrl: 't' } },
     ],

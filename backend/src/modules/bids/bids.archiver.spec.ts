@@ -1,7 +1,7 @@
 /**
  * @test-kind unit
- * Real:   BidsArchiver, @scure/btc-signer, @scure/base; the stored PSBTs are real buy-offers built and buyer-signed
- *         by the SDK's buildSignedTestBuyOffer (ordpool-sdk/testing, fixed test keys)
+ * Real:   BidsArchiver, @scure/btc-signer, @scure/base; the stored PSBTs are real bids built and buyer-signed
+ *         by the SDK's buildSignedTestBid (ordpool-sdk/testing, fixed test keys)
  * Faked:  Drizzle db -> select().from() returning hand-written rows
  *         OrdClientService.getCatsAtOutput, ElectrsClientService.getTipHeight / getSpendingTx / getTxIo ->
  *         jest.fn() (hand-written; TxIo is the shape getTxIo reduces the captured test/fixtures/esplora answers to)
@@ -15,7 +15,7 @@
  */
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { buildSignedTestBuyOffer } from 'ordpool-sdk/testing';
+import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
 import type { TxIo } from '../sync/electrs-client.service';
 import { BidsArchiver } from './bids.archiver';
@@ -57,13 +57,13 @@ function drizzleWithRows(rows: unknown[]) {
 }
 
 /**
- * A real signed buy-offer whose buyer inputs 1..N spend the given funding
+ * A real signed bid whose buyer inputs 1..N spend the given funding
  * txids (output `i` of each, so a txid may repeat), stored by every `row()`
  * that follows. Input 0 is the seller's cat UTXO, which the archiver never
  * checks directly: its outpoint is on the row.
  */
 function stubPsbt(buyerFundingTxids: string[]): void {
-  rowPsbt = buildSignedTestBuyOffer({
+  rowPsbt = buildSignedTestBid({
     sellerUtxo: { txid: REAL_TXID, vout: 0, value: 546 },
     buyerFunding: buyerFundingTxids.map((txid, i) => ({ txid, vout: i, value: 50_000 })),
   }).base64;

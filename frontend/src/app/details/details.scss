@@ -23,8 +23,8 @@
   text-align: center;
 }
 
-// The cat's orderbook listing: a plain line with its Buy button.
-.cat-listing {
+// The cat's orderbook ask: a plain line with its Buy button.
+.cat-ask {
   max-width: 600px;
   margin: 1rem auto 0;
   display: flex;
@@ -34,7 +34,7 @@
   gap: 0.5rem 1rem;
 }
 
-.cat-listing-buy,
+.cat-ask-buy,
 .cat-bid-accept {
   width: auto;
   padding: 0.35rem 0.9rem;
@@ -102,6 +102,6 @@
 
 // The sell dialog's title: an h2 (the page's h1 is the cat), at the size of
 // the other dialog titles.
-.sell-listing-title {
+.sell-ask-title {
   font-size: var(--fs-lg);
 }
