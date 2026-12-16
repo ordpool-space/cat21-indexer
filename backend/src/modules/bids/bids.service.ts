@@ -11,7 +11,7 @@ import {
   toSdkNetwork,
 } from '../shared/backend-network';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
-import { throwCatNotFound, throwOrdLookupFailed } from '../shared/orderbook-errors';
+import { readLiveCatsOrThrow } from '../shared/orderbook-errors';
 import { paginationOffset } from '../shared/pagination';
 import { bids, UnconfirmedFunding } from '../shared/drizzle/schema/bids';
 import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
@@ -256,19 +256,7 @@ export class BidsService {
     const unconfirmedFunding = await this.readUnconfirmedFunding(tx);
 
     // (7) Ord cats-bundle check.
-    let liveCats: number[] | null;
-    try {
-      liveCats = await this.ordClient.getCatsAtOutput(dto.catTxid, dto.catVout);
-    } catch (err) {
-      this.logger.warn(`ord /output lookup failed for ${dto.catTxid}:${dto.catVout}: ${err instanceof Error ? err.message : err}`);
-      throwOrdLookupFailed();
-    }
-    if (liveCats === null || liveCats.length === 0) {
-      throwCatNotFound(
-        `UTXO ${dto.catTxid}:${dto.catVout} carries no cats on ord (already spent, unknown, ` +
-          'or never held a cat).',
-      );
-    }
+    const liveCats = await readLiveCatsOrThrow(this.ordClient, this.logger, dto.catTxid, dto.catVout, '');
     if (!catsArraysEqual(liveCats, dto.cats)) {
       throw new BadRequestException({
         code: 'cats-bundle-drift',

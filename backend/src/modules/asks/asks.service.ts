@@ -7,7 +7,7 @@ import {
   readBackendNetworkFromEnv,
 } from '../shared/backend-network';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
-import { throwCatNotFound, throwOrdLookupFailed } from '../shared/orderbook-errors';
+import { readLiveCatsOrThrow, throwCatNotFound } from '../shared/orderbook-errors';
 import { paginationOffset } from '../shared/pagination';
 import { asks } from '../shared/drizzle/schema/asks';
 import { asksArchive } from '../shared/drizzle/schema/orderbook-archive';
@@ -117,22 +117,13 @@ export class AsksService {
     }
 
     // (4a) On-chain: fetch the live cats bundle on the UTXO.
-    let liveCats: number[] | null;
-    try {
-      liveCats = await this.ordClient.getCatsAtOutput(dto.catTxid, dto.catVout);
-    } catch (err) {
-      this.logger.warn(
-        `ord /output lookup failed for ${dto.catTxid}:${dto.catVout}: ${err instanceof Error ? err.message : err}`,
-      );
-      throwOrdLookupFailed();
-    }
-    if (liveCats === null || liveCats.length === 0) {
-      throwCatNotFound(
-        `UTXO ${dto.catTxid}:${dto.catVout} carries no cats on ord (already spent, ` +
-          `unknown, or never held a cat). If the cat just moved, re-sign against the ` +
-          `new outpoint.`,
-      );
-    }
+    const liveCats = await readLiveCatsOrThrow(
+      this.ordClient,
+      this.logger,
+      dto.catTxid,
+      dto.catVout,
+      'If the cat just moved, re-sign against the new outpoint.',
+    );
     if (!catsArraysEqual(liveCats, dto.cats)) {
       throw new BadRequestException({
         code: 'cats-bundle-drift',
