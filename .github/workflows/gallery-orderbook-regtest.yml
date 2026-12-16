@@ -61,10 +61,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout cat21-indexer
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node (frontend)
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 26
           cache: 'npm'
@@ -99,7 +99,7 @@ jobs:
       # OUR electrs: the consumer-environment compose builds it from the
       # ordpool-electrs fork; ELECTRS_SRC points its build context here.
       - name: Checkout ordpool-electrs (for the electrs container)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: ordpool-space/ordpool-electrs
           ref: ${{ env.ORDPOOL_ELECTRS_SHA }}
@@ -108,7 +108,7 @@ jobs:
       # cat21-ord and the stock ord both build from this checkout (ORD_SRC
       # falls back to CAT21_ORD_SRC in the compose).
       - name: Checkout cat21-ord (for the ord containers)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: ordpool-space/cat21-ord
           ref: ${{ env.CAT21_ORD_SHA }}
@@ -119,10 +119,10 @@ jobs:
       # the .dockerignore keeps each checkout's volatile .git/ out of the COPY
       # layer so it cache-hits.
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Export GitHub Actions runtime for the gha cache backend
-        uses: crazy-max/ghaction-github-runtime@v3
+        uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
 
       - name: Stabilise the Rust build contexts for layer caching
         run: |
@@ -139,14 +139,14 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Checkout ordpool-sdk (for the wallet extension)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: ordpool-space/ordpool-sdk
           path: sdk
           ref: ${{ steps.sdk-pin.outputs.sha }}
 
       - name: Setup Node (sdk)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '26.12.1'
           cache: 'npm'
@@ -208,7 +208,7 @@ jobs:
 
       - name: Upload Playwright artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gallery-orderbook-regtest-playwright-${{ github.run_id }}
           path: |
