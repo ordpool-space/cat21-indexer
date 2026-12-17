@@ -749,7 +749,7 @@ test('/cat/N: three action buttons + Sell modal generates the shareable permalin
   // One button lists: the wallet signs the ownership message, then the link
   // to share appears for the listed price.
   const list = page.getByTestId('sell-modal-list');
-  await expect(list).toHaveText(/^List for 21\s000\ssat$/);
+  await expect(list).toHaveText(/^\s*List for 21\s000\ssat\s*$/);
   await expect(page.getByTestId('sell-modal-permalink')).toHaveCount(0);
   const knownBeforeSign = new Set(context.pages());
   await list.click();

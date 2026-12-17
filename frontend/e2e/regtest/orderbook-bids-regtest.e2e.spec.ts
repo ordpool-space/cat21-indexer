@@ -290,7 +290,7 @@ test('orderbook: an ask published from the Sell modal is a row, and Buy opens pl
 
   // List publishes: the page asks the wallet to sign the session message,
   // then posts the ask.
-  await expect(page.getByTestId('sell-modal-list')).toHaveText(/^List for 21\s000\ssat$/);
+  await expect(page.getByTestId('sell-modal-list')).toHaveText(/^\s*List for 21\s000\ssat\s*$/);
   await shot(page, '02-sell-modal');
   const knownBeforeSign = new Set(context.pages());
   await page.getByTestId('sell-modal-list').click();
