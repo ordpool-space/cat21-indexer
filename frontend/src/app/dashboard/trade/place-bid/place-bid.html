@@ -137,7 +137,7 @@
     </section>
 
     <section class="c21-field">
-      <label for="place-bid-price">Your price (sat)</label>
+      <label for="place-bid-price">Your bid (sat)</label>
       <input
         id="place-bid-price"
         type="text"
@@ -267,9 +267,9 @@
                longer holds and the button stays disabled until it does. -->
           Checking…
         } @else if (bidCost(); as cost) {
-          Sign bid for {{ formatSatAmount(cost.totalSats) }}
+          Place bid for {{ formatSatAmount(cost.totalSats) }}
         } @else {
-          Sign bid
+          Place bid
         }
       </button>
       @if (bidCost()) {

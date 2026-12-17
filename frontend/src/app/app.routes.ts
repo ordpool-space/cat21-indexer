@@ -46,7 +46,7 @@ export const routes: Routes = [
   {
     path: 'dashboard/transfer',
     component: Transfer,
-    title: 'CAT-21 - Transfer a cat',
+    title: 'CAT-21 - Send a cat',
   },
   {
     path: 'dashboard/trade',

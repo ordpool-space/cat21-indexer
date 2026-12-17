@@ -60,8 +60,8 @@ export class Dashboard {
       testId: 'mint',
     },
     {
-      title: 'Transfer a cat',
-      description: 'Send one of your cats to another address. The transfer also chooses lockTime=21 by convention, so it mints a fresh bonus cat on arrival; your original cat rides its sat either way.',
+      title: 'Send a cat',
+      description: 'Send one of your cats to another address. Sending also chooses lockTime=21 by convention, so it mints a fresh bonus cat on arrival; your original cat rides its sat either way.',
       link: '/dashboard/transfer',
       status: 'active',
       testId: 'transfer',

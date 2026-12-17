@@ -290,7 +290,7 @@ describe('PlaceBid: a replaced pick is named (droppedSelection)', () => {
     expect(m.cta().disabled).toBe(false);
     // The label carries the price at the new rate.
     const total = m.component.bidCost()!.totalSats;
-    expect(m.cta().textContent?.trim()).toBe(`Sign bid for ${formatSatAmount(total)}`);
+    expect(m.cta().textContent?.trim()).toBe(`Place bid for ${formatSatAmount(total)}`);
     // SEAM TEST, load-bearing: the bid's ledger rows carry the SDK's labels
     // (price, the cat's coin the buyer receives with the cat, fee, change).
     expect(m.component.bidCost()?.rows.map((r) => r.label)).toEqual(
