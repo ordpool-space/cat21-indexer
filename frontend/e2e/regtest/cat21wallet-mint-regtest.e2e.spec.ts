@@ -1248,7 +1248,8 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
     scenarioLabel: 'picker-transfer-mint',
   });
   const freshTxid = fresh.broadcastTxid;
-  const freshInscriptionId = `${freshTxid}i0`;
+  // A cat's id is its mint txid; cat21-ord keys it as `<txid>i0` (SDK cat21OrdKeyOfMint).
+  const freshCatKey = cat21OrdKeyOfMint(freshTxid);
   console.log(`[picker-transfer] minted fresh cat, txid = ${freshTxid}`);
   const tip = mineBlocks(1);
   await waitForElectrsSync(tip);
@@ -1273,10 +1274,10 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   // ─── The REAL picker: cat21-ord listed the wallet's cats ───
   const picker = page.getByTestId('transfer-cat-picker');
   await expect(picker).toBeVisible();
-  // The freshly minted cat appears as an option keyed by its
-  // inscription id — value fetched from cat21-ord, not from any URL.
-  await expect(picker.locator(`option[value="${freshInscriptionId}"]`)).toHaveCount(1);
-  await picker.selectOption(freshInscriptionId);
+  // The freshly minted cat appears as an option keyed by its cat id (the
+  // mint txid), read from cat21-ord's address listing, not from any URL.
+  await expect(picker.locator(`option[value="${freshTxid}"]`)).toHaveCount(1);
+  await picker.selectOption(freshTxid);
 
   // Satpoint expansion proof: the detail line shows the cat's CURRENT
   // outpoint as resolved via cat21-ord's /inscription satpoint.
@@ -1329,7 +1330,7 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   // The index agrees: cat21-ord now reports the cat at the recipient.
   const newTip = mineBlocks(1);
   await waitForOrdSync(newTip);
-  const ordView = await fetch(`${CAT21_ORD_URL}/inscription/${freshInscriptionId}`, {
+  const ordView = await fetch(`${CAT21_ORD_URL}/inscription/${freshCatKey}`, {
     headers: { Accept: 'application/json' },
   }).then(r => r.json()) as { address?: string; satpoint?: string };
   expect(ordView.address).toBe(recipientAddress);
