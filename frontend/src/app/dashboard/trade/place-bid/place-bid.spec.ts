@@ -21,16 +21,7 @@ import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 import { Observable, of, throwError } from 'rxjs';
 
-import {
-  BidTargetCat,
-  Cat21CreateBidOrchestrator,
-  LEDGER_LABELS,
-  Network,
-  estimateMakeBidBeforeConnect,
-  UtxoContentScanner,
-  WalletInfo,
-  WalletService,
-} from 'ordpool-sdk';
+import { BidTargetCat, Cat21CreateBidOrchestrator, estimateMakeBidBeforeConnect, LEDGER_LABELS, Network, parseCatId, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { PlaceBid } from './place-bid';
@@ -590,8 +581,8 @@ describe('PlaceBid: the bid names the seller coin', () => {
     ports.setCatUtxo({
       indexed: true,
       assets: [
-        { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
-        { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
+        { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+        { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
       ],
       runeNames: [],
       runeBalances: null,
@@ -604,7 +595,8 @@ describe('PlaceBid: the bid names the seller coin', () => {
     orchestrator.setFeeRate(FEE_RATE);
     await until(() => orchestrator.getSnapshot().failureCode === 'cat-utxo-refused', 'refused');
 
-    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([`${'a'.repeat(64)}i0`, `${'b'.repeat(64)}i0`]);
+    expect(orchestrator.getSnapshot().expectedCatIds).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
+    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([]);
     expect(component.userMessage()).toBe('Cat #7 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
     expect(component.catUtxoContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
     expect(component.satAssetsLead()).toBe('On this coin:');
@@ -615,7 +607,8 @@ describe('PlaceBid: the bid names the seller coin', () => {
     const { component, orchestrator, connect, fillBid } = await mount();
     await connect();
     await fillBid(target());
-    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([`${'a'.repeat(64)}i0`]);
+    expect(orchestrator.getSnapshot().expectedCatIds).toEqual(['a'.repeat(64)]);
+    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([]);
     expect(component.satAssetsLead()).toBe('You would receive everything on this sat:');
     expect(component.canCreateBid()).toBe(true);
   });

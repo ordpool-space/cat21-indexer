@@ -9,6 +9,7 @@ import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { hex } from '@scure/base';
+import { cat21OrdKeyOfCat, type CatId } from 'ordpool-sdk';
 import { cat21Config } from './sdk-tokens';
 
 import { ApiService } from './cat21-api/api/api.service';
@@ -22,14 +23,14 @@ import {
 
 describe('CatUtxoLookupService', () => {
   let service: CatUtxoLookupService;
-  let ordApi: { getAddress: jest.Mock; getInscription: jest.Mock; getOutput: jest.Mock };
+  let ordApi: { getAddress: jest.Mock; getCat: jest.Mock; getOutput: jest.Mock };
   let cat21Api: { catsControllerGetCatByNumber: jest.Mock };
   let http: { get: jest.Mock };
 
   beforeEach(() => {
     ordApi = {
       getAddress: jest.fn(),
-      getInscription: jest.fn(),
+      getCat: jest.fn(),
       getOutput: jest.fn(),
     };
     cat21Api = {
@@ -70,15 +71,15 @@ describe('CatUtxoLookupService', () => {
 
     it('reads the cat UTXO real value from electrs (not a hardcoded 546)', async () => {
       const txid = 'a'.repeat(64);
-      const inscriptionId = `${txid}i0`;
+      const catKey = `${txid}i0`;
       ordApi.getAddress.mockReturnValue(of<OrdAddressResponse>({
         outputs: [`${txid}:0`],
-        cats: [inscriptionId],
+        cats: [catKey],
         cat_numbers: [42],
         sat_balance: 987,
       }));
-      ordApi.getInscription.mockReturnValue(of<OrdInscriptionResponse>({
-        id: inscriptionId,
+      ordApi.getCat.mockReturnValue(of<OrdInscriptionResponse>({
+        id: catKey,
         number: 42,
         address: 'bc1pSeller',
         satpoint: `${txid}:0:0`,
@@ -98,22 +99,22 @@ describe('CatUtxoLookupService', () => {
           txid,
           vout: 0,
           value: 987,
-          inscriptionId,
+          catId: txid,
         },
       ]);
     });
 
     it('parses satpoints correctly when the offset is non-zero (treats outpoint regardless)', async () => {
       const txid = 'b'.repeat(64);
-      const inscriptionId = `${txid}i0`;
+      const catKey = `${txid}i0`;
       ordApi.getAddress.mockReturnValue(of<OrdAddressResponse>({
         outputs: [`${txid}:1`],
-        cats: [inscriptionId],
+        cats: [catKey],
         cat_numbers: [7],
         sat_balance: 546,
       }));
-      ordApi.getInscription.mockReturnValue(of<OrdInscriptionResponse>({
-        id: inscriptionId,
+      ordApi.getCat.mockReturnValue(of<OrdInscriptionResponse>({
+        id: catKey,
         number: 7,
         address: 'bc1pSeller',
         // Non-zero offset; the SDK doesn't carry offset on Cat21Holding
@@ -158,7 +159,7 @@ describe('CatUtxoLookupService', () => {
         cat_numbers: [999, 888],
         sat_balance: 1092,
       }));
-      ordApi.getInscription.mockImplementation((id: unknown) => {
+      ordApi.getCat.mockImplementation((catId: unknown, id = cat21OrdKeyOfCat(catId as CatId)) => {
         if (id === inscA) {
           return of<OrdInscriptionResponse>({
             id: inscA,
@@ -201,7 +202,7 @@ describe('CatUtxoLookupService', () => {
         cat_numbers: [1, 2],
         sat_balance: 1092,
       }));
-      ordApi.getInscription.mockImplementation((id: unknown) => {
+      ordApi.getCat.mockImplementation((catId: unknown, id = cat21OrdKeyOfCat(catId as CatId)) => {
         if (id === cleanInscription) {
           return of<OrdInscriptionResponse>({
             id: cleanInscription,
@@ -244,7 +245,7 @@ describe('CatUtxoLookupService', () => {
         cat_numbers: [1, 2],
         sat_balance: 1092,
       }));
-      ordApi.getInscription.mockImplementation((id: unknown) =>
+      ordApi.getCat.mockImplementation((catId: unknown, id = cat21OrdKeyOfCat(catId as CatId)) =>
         of<OrdInscriptionResponse>({
           id: id === okInsc ? okInsc : failInsc,
           number: id === okInsc ? 1 : 2,
@@ -272,11 +273,11 @@ describe('CatUtxoLookupService', () => {
     function setupHappyPath(catNumber: number) {
       const mintTxHash = 'e'.repeat(64);
       const currentTxid = 'f'.repeat(64);
-      const inscriptionId = `${mintTxHash}i0`;
+      const catKey = `${mintTxHash}i0`;
       const scriptHex = '5120' + 'a'.repeat(64);
       cat21Api.catsControllerGetCatByNumber.mockReturnValue(of({ txHash: mintTxHash }));
-      ordApi.getInscription.mockReturnValue(of<OrdInscriptionResponse>({
-        id: inscriptionId,
+      ordApi.getCat.mockReturnValue(of<OrdInscriptionResponse>({
+        id: catKey,
         number: catNumber,
         address: 'bc1pSellerCurrent',
         satpoint: `${currentTxid}:0:0`,
@@ -286,7 +287,7 @@ describe('CatUtxoLookupService', () => {
         outpoint: `${currentTxid}:0`,
         address: 'bc1pSellerCurrent',
         script_pubkey: scriptHex,
-        cats: [inscriptionId],
+        cats: [catKey],
         sat_ranges: [[100, 646]],
       }));
       http.get.mockReturnValue(of({
@@ -295,7 +296,7 @@ describe('CatUtxoLookupService', () => {
           { scriptpubkey: scriptHex, scriptpubkey_address: 'bc1pSellerCurrent', value: 546 },
         ],
       }));
-      return { mintTxHash, currentTxid, inscriptionId, scriptHex };
+      return { mintTxHash, currentTxid, catKey, scriptHex };
     }
 
     it('resolves all four sources into a BidTargetCat when ord + esplora agree', async () => {
@@ -374,7 +375,7 @@ describe('CatUtxoLookupService', () => {
 
     it('returns null when ord reports no current address (cat is at OP_RETURN / lost)', async () => {
       cat21Api.catsControllerGetCatByNumber.mockReturnValue(of({ txHash: 'a'.repeat(64) }));
-      ordApi.getInscription.mockReturnValue(of<OrdInscriptionResponse>({
+      ordApi.getCat.mockReturnValue(of<OrdInscriptionResponse>({
         id: `${'a'.repeat(64)}i0`,
         number: 5,
         address: null,

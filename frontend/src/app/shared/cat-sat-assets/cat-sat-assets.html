@@ -8,6 +8,8 @@
             <a [routerLink]="route">{{ a.label }}</a>
           } @else if (a.href; as href) {
             <a [href]="href" target="_blank" rel="noopener">{{ a.label }}</a>
+          } @else {
+            {{ a.label }}
           }
         </li>
       }

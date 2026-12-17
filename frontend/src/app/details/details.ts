@@ -85,8 +85,8 @@ type CatCoinCheck =
  */
 async function checkCatCoin(target: { txid: string; vout: number }, scanner: UtxoContentScanner): Promise<CatCoinCheck> {
   try {
-    const content = await readBidCatUtxo({ expectedSellerUtxo: target, expectedInscriptionIds: null }, scanner);
-    const refusal = bidAcceptRefusal(content, namesForWholeCoin(content, target) ?? []);
+    const content = await readBidCatUtxo({ expectedSellerUtxo: target, expectedCatIds: null, expectedInscriptionIds: null }, scanner);
+    const refusal = bidAcceptRefusal(content, namesForWholeCoin(content, target) ?? { catIds: [], inscriptionIds: [] });
     if (refusal) throw new CatUtxoRefusedError(`${target.txid}:${target.vout}`, refusal);
     return { state: 'ok', content };
   } catch (err) {

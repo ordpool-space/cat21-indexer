@@ -37,12 +37,14 @@ import {
   UtxoContentScanner,
   WalletInfo,
   WalletService,
+  cat21OrdKeyOfCat,
   catOutputFixture,
   cleanOutputFixture,
   inscribedOutputFixture,
   isFundingBlockedError,
   notIndexedOutputFixture,
   outpointKey,
+  parseCatId,
   shortenIdentifier,
 } from 'ordpool-sdk';
 
@@ -440,8 +442,8 @@ describe('Mint: the asset notice proceeds to a mint with the noticed coin', () =
  * scan carries `cats`; only this proves the page renders them.
  */
 describe('Mint: cats on a funding coin are named by number', () => {
-  /** A real-shaped cat id; `catOutputFixture(CAT_ID, n)` serves its `/inscription` with number n. */
-  const CAT_ID = `${'1b93'.padEnd(64, 'c')}i0`;
+  /** A cat id (its mint txid); `catOutputFixture(CAT_ID, n)` serves its cat21-ord `/inscription` with number n. */
+  const CAT_ID = parseCatId('1b93'.padEnd(64, 'c'));
 
   /** The `Cat #N` links under `root` with the given testid. */
   const catLinks = (root: Element | null, testid: string) =>
@@ -509,16 +511,20 @@ describe('Mint: cats on a funding coin are named by number', () => {
     const coin = fundingCoin(30_000, 0x84);
     const m = await mount({ coins: [coin] });
     io!.setOutput(outpointKey(coin), catOutputFixture(CAT_ID));
-    io!.setInscription(CAT_ID, 'not-found');
+    io!.setInscription(cat21OrdKeyOfCat(CAT_ID), 'not-found');
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
     const [notice] = catLinks(m.el, 'mint-asset-notice-cat');
-    // Notice and card read the SDK's line: the cat by its shortened id, linked
-    // to its sat page on this site.
-    expect(notice.label).toBe(`Cat ${shortenIdentifier(CAT_ID)}`);
+    // Notice and card read the SDK's line: the count, never the cat's id,
+    // linked to its sat page on this site.
+    expect(notice.label).toBe('A cat, number unknown');
     expect(notice.href).toMatch(/^\/sat\/\d+$/);
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
-    expect(cardCatLinks(row)).toEqual([{ label: `Cat ${shortenIdentifier(CAT_ID)}`, href: notice.href }]);
+    const cardSatLinks = Array.from(row?.querySelectorAll('[data-testid="utxo-content-line"] a') ?? [])
+      .map((a) => ({ label: text(a), href: a.getAttribute('href') }))
+      .filter((l) => l.href?.startsWith('/sat/') ?? false);
+    expect(cardSatLinks).toEqual([{ label: 'A cat, number unknown', href: notice.href }]);
+    expect(row?.textContent ?? '').not.toContain(shortenIdentifier(CAT_ID));
   });
 });
 

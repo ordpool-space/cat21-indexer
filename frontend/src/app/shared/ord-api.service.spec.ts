@@ -13,6 +13,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
+import { parseCatId } from 'ordpool-sdk';
 import {
   cat21OrdCatInscriptionFixture,
   cat21OrdOutputNotFoundBody,
@@ -70,9 +71,10 @@ describe('OrdApiService', () => {
     expect(b).toEqual([]);
   });
 
-  it('getInscription / getOutput / getSat / getAddress hit the ord explorer with the right path', () => {
-    service.getInscription('abci0').subscribe();
-    http.expectOne(`${environment.ordExplorer}/inscription/abci0`).flush({ id: 'abci0', number: 0, address: null, satpoint: 't:0:0', sat: 1 });
+  it('getCat / getOutput / getSat / getAddress hit the ord explorer with the right path', () => {
+    service.getCat(parseCatId('ab'.repeat(32))).subscribe();
+    // cat21-ord keys the cat as `<txid>i0` in its request path (SDK cat21OrdKeyOfCat).
+    http.expectOne(`${environment.ordExplorer}/inscription/${'ab'.repeat(32)}i0`).flush({ id: `${'ab'.repeat(32)}i0`, number: 0, address: null, satpoint: 't:0:0', sat: 1 });
 
     service.getOutput('t:0').subscribe();
     http.expectOne(`${environment.ordExplorer}/output/t:0`).flush({ outpoint: 't:0', address: null, script_pubkey: '', cats: [], sat_ranges: [] });
@@ -161,6 +163,6 @@ describe('OrdApiService.getCatsAtOutput (the SDK getCatsAtOutput over cat21-ord)
       [`${environment.ordExplorer}/output/${catTxid}:${catVout}`]: answer(200, { ...cat21OrdOutputWithCatFixture, cats: [42] }),
     });
 
-    await expect(firstValueFrom(service.getCatsAtOutput(catTxid, catVout))).rejects.toThrow('not an inscription id');
+    await expect(firstValueFrom(service.getCatsAtOutput(catTxid, catVout))).rejects.toThrow(`lists 42, not a cat`);
   });
 });

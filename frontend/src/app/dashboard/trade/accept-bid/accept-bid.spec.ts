@@ -18,15 +18,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 
-import {
-  LEDGER_LABELS,
-  BroadcastOutcome,
-  Cat21AcceptBidOrchestrator,
-  CatOutpoint,
-  Network,
-  WalletService,
-  CatUtxoContent,
-} from 'ordpool-sdk';
+import { BroadcastOutcome, Cat21AcceptBidOrchestrator, CatOutpoint, CatUtxoContent, LEDGER_LABELS, Network, normalizeInscriptionId, parseCatId, WalletService } from 'ordpool-sdk';
 import {
   TEST_BID_BUYER_ORDINALS_ADDRESS,
   TEST_BID_BUYER_PAYMENT_ADDRESS,
@@ -62,7 +54,7 @@ const CAT_HOLDING: MyCatHolding = {
   vout: CAT.vout,
   value: CAT.value,
   catNumber: 42,
-  inscriptionId: 'inscription-cat-i0',
+  catId: parseCatId('c0'.repeat(32)),
 };
 
 /**
@@ -325,17 +317,17 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
   const sameSat = (outpoint: string): CatUtxoContent => ({
     indexed: true,
     assets: [
-      { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
-      { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 4242, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
-      { kind: 'inscription', id: `${'c'.repeat(64)}i0`, number: 7, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+      { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+      { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 4242, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+      { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${'c'.repeat(64)}i0`), number: 7, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
     ],
     runeNames: [],
   });
   const otherSat = (outpoint: string): CatUtxoContent => ({
     indexed: true,
     assets: [
-      { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
-      { kind: 'inscription', id: `${'c'.repeat(64)}i0`, number: 7, satpoint: onSat(outpoint, 1), sat: 1_000_001 },
+      { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+      { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${'c'.repeat(64)}i0`), number: 7, satpoint: onSat(outpoint, 1), sat: 1_000_001 },
     ],
     runeNames: [],
   });
@@ -371,14 +363,16 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
     expect(component.errorLine()).toBe(`inscription ${'c'.repeat(64)}i0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
   });
 
-  it('names every item on the coin once: a lockTime-21 reveal that is a cat and an inscription under one id is one name', async () => {
-    const reveal = `${'a'.repeat(64)}i0`;
+  it('names every item on the coin once: a lockTime-21 reveal is named in both lists, as a cat and as an inscription', async () => {
+    // One transaction mints the cat and reveals the inscription: the cat's id
+    // is the txid, the inscription's id is ord's `<txid>i0`.
+    const revealTxid = 'a'.repeat(64);
     const revealTwice = (outpoint: string): CatUtxoContent => ({
       indexed: true,
       assets: [
-        { kind: 'cat', id: reveal, number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
-        { kind: 'inscription', id: reveal, number: 9, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
-        { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 4242, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+        { kind: 'cat', catId: parseCatId(revealTxid), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+        { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${revealTxid}i0`), number: 9, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
+        { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 4242, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
       ],
       runeNames: [],
       runeBalances: null,
@@ -387,7 +381,8 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
     component.onPasteChange(buildBidPsbt());
     await settle();
 
-    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([reveal, `${'b'.repeat(64)}i0`]);
+    expect(orchestrator.getSnapshot().expectedCatIds).toEqual([revealTxid, 'b'.repeat(64)]);
+    expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([`${revealTxid}i0`]);
     expect(orchestrator.getSnapshot().acceptRefusal).toBeNull();
     expect(component.canAccept()).toBe(true);
   });
@@ -533,7 +528,7 @@ describe('AcceptBid: wallet-driven picker/payment wiring', () => {
     });
     const holding: MyCatHolding = {
       catNumber: 999,
-      inscriptionId: 'inscription-999-i0',
+      catId: parseCatId('99'.repeat(32)),
       txid: 'c'.repeat(64),
       vout: 2,
       value: 546,
@@ -542,7 +537,7 @@ describe('AcceptBid: wallet-driven picker/payment wiring', () => {
     walletService.connectedWalletSubject.next(testWallet());
     await settle(8);
 
-    component.onCatPick('inscription-999-i0');
+    component.onCatPick('99'.repeat(32));
     await settle();
 
     // Picker selection wins over urlCatOutpoint. Look for the picker
@@ -570,13 +565,13 @@ describe('AcceptBid: A14: the URL cat outpoint is trusted only when the seller h
     expect(component.urlCatHolding()).toEqual(CAT_HOLDING);
     expect(orchestrator.getSnapshot().expectedCatUtxo).toEqual({ txid: CAT.txid, vout: CAT.vout });
     // The list shows the cat in use, not "Choose a cat".
-    expect(component.catPickValue()).toBe(CAT_HOLDING.inscriptionId);
+    expect(component.catPickValue()).toBe(CAT_HOLDING.catId);
   });
 
   it('URL outpoint is NOT a holding → urlCatHolding is null, the expected cat is never set from the link', async () => {
     // Wallet holds a DIFFERENT cat than the one the buyer's link names.
     const otherCat: MyCatHolding = {
-      txid: 'd'.repeat(64), vout: 0, value: 546, catNumber: 7, inscriptionId: 'inscription-other-i0',
+      txid: 'd'.repeat(64), vout: 0, value: 546, catNumber: 7, catId: parseCatId('07'.repeat(32)),
     };
     const { component, orchestrator, walletService, lookup, settle } = await setup({
       catTxid: CAT.txid,
@@ -692,13 +687,13 @@ describe('AcceptBid: form actions', () => {
     const { component, spies, settle } = await sellerReady();
     component.onPasteChange(buildBidPsbt());
     component.onFloorPriceChange('50000');
-    component.onCatPick('inscription-x-i0');
+    component.onCatPick('0f'.repeat(32));
     await settle();
 
     component.onResetClick();
     expect(spies.reset).toHaveBeenCalled();
     expect(component.pastedBid()).toBeNull();
-    expect(component.selectedInscriptionId()).toBeNull();
+    expect(component.selectedCatId()).toBeNull();
     expect(component.floorPriceInput()).toBe('');
   });
 });

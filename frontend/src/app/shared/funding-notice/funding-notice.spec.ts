@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { UtxoAssetDetail, fundingNoticeView } from 'ordpool-sdk';
+import { UtxoAssetDetail, fundingNoticeView, parseCatId } from 'ordpool-sdk';
 
 import { cat21CoinLink } from '../coin-links';
 import { FundingNotice } from './funding-notice';
@@ -23,8 +23,8 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
       'UNCOMMON•GOODS': { amount: '1', divisibility: 0, symbol: '⧉' },
       'DIVISIBLE•RUNE': { amount: '12345', divisibility: 2, symbol: null },
     },
-    catIds: ['cd'.repeat(32) + 'i0'],
-    cats: [{ id: 'cd'.repeat(32) + 'i0', number: 2 }],
+    catIds: [parseCatId('cd'.repeat(32))],
+    cats: [{ catId: parseCatId('cd'.repeat(32)), number: 2 }],
     catSat: null,
     rareSat: { sat: '2099999997689999', block: 6929999, rarity: 'mythic' },
   };

@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import * as btc from '@scure/btc-signer';
 import { hex } from '@scure/base';
-import { CatUtxoContent, Network, TxnOutput, UtxoAssetDetail, UtxoClassification } from 'ordpool-sdk';
+import { CatUtxoContent, Network, parseCatId, TxnOutput, UtxoAssetDetail, UtxoClassification } from 'ordpool-sdk';
 
 /**
  * The IO ports the SDK orchestrators are constructed with (`getUtxos`, `scan`,
@@ -44,7 +44,7 @@ export function assetsVerdict(detail: Partial<UtxoAssetDetail> = {}): UtxoClassi
 export function oneCatUtxo(outpoint: string, catNumber = 1): CatUtxoContent {
   return {
     indexed: true,
-    assets: [{ kind: 'cat', id: `${'a'.repeat(64)}i0`, number: catNumber, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
+    assets: [{ kind: 'cat', catId: parseCatId('a'.repeat(64)), number: catNumber, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
     runeNames: [],
     runeBalances: null,
   };

@@ -101,7 +101,7 @@
                 </td>
               </tr>
               <tr>
-                <td><span class="has-tip" tabindex="0" ngbTooltip="The transaction hash where the CAT-21 ordinal was minted">Mint Txn</span></td>
+                <td><span class="has-tip" tabindex="0" ngbTooltip="The transaction hash where the cat was minted">Mint Txn</span></td>
                 <td><a href="{{ env.ordpoolExplorer }}/tx/{{ cat.txHash }}" target="_blank" rel="noopener" [title]="cat.txHash" class="short-id text-white">» {{ cat.txHash | shortenString }}</a></td>
               </tr>
               @if (showMintPrice()) {

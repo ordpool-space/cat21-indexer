@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
-import { catOutputFixture } from 'ordpool-sdk/core';
+import { cat21OrdKeyOfCat, catOutputFixture, parseCatId } from 'ordpool-sdk/core';
 
-/** The cat id the mint specs put on their mocked `/output` answer. */
-export const MOCKED_CAT_ID = `${'b'.repeat(64)}i0`;
+/** The cat id (a mint txid) the mint specs put on their mocked `/output` answer. */
+export const MOCKED_CAT_ID = parseCatId('b'.repeat(64));
 
 /**
  * The mint specs' mocked cat coin, from one SDK fixture: the ord and cat21-ord
@@ -12,7 +12,7 @@ export const MOCKED_CAT_ID = `${'b'.repeat(64)}i0`;
 export const MOCKED_CAT = catOutputFixture(MOCKED_CAT_ID);
 
 /**
- * Answer cat21-ord's `GET /inscription/<MOCKED_CAT_ID>` with `MOCKED_CAT`'s
+ * Answer cat21-ord's `GET /inscription/<key>` for `MOCKED_CAT_ID` with `MOCKED_CAT`'s
  * `catInscription`, beside a spec's mocked `/output` for that cat. The scan
  * reads the cat's number there. On a `--scan stub` lane (`scripts/e2e-lane.sh`)
  * the scanner's cat21-ord URL is the SDK's fees stub, which serves `/output`
@@ -21,7 +21,7 @@ export const MOCKED_CAT = catOutputFixture(MOCKED_CAT_ID);
  * other id is not intercepted.
  */
 export async function routeMockedCatInscription(page: Page): Promise<void> {
-  await page.route(`**/inscription/${MOCKED_CAT_ID}`, async (route) => {
+  await page.route(`**/inscription/${cat21OrdKeyOfCat(MOCKED_CAT_ID)}`, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',

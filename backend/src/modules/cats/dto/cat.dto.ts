@@ -159,13 +159,13 @@ export class CatDto {
   @ApiProperty({ description: 'The incremented number of the cat. Cat #0 is the genesis cat.', example: 0 })
   catNumber!: number;
 
-  @ApiProperty({ description: 'Transaction hash (hex) where the CAT-21 ordinal was minted', example: '98316dcb21daaa221865208fe0323616ee6dd84e6020b78bc6908e914ac03892' })
+  @ApiProperty({ description: 'Transaction hash (hex) where the cat was minted', example: '98316dcb21daaa221865208fe0323616ee6dd84e6020b78bc6908e914ac03892' })
   txHash!: string;
 
   @ApiProperty({ description: 'Block hash (hex) of the block containing the mint transaction', example: '000000000000000000018e3ea447b11385e3330348010e1b2418d0d8ae4e0ac7' })
   blockHash!: string;
 
-  @ApiProperty({ description: 'Block height where the CAT-21 ordinal was minted', example: 824205 })
+  @ApiProperty({ description: 'Block height where the cat was minted', example: 824205 })
   blockHeight!: number;
 
   @ApiProperty({ description: 'Timestamp when the cat was minted (ISO 8601)', example: '2024-01-03T21:04:46.000Z' })

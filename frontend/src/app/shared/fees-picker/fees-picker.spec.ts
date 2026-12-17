@@ -223,4 +223,3 @@ describe('FeesPicker', () => {
     expect((empty.nativeElement as HTMLElement).querySelector('[data-testid="fees-picker-marker"]')).toBeNull();
   });
 });
-});

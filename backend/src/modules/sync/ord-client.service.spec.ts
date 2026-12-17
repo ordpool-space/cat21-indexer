@@ -296,12 +296,12 @@ describe('OrdClientService.getCatsAtOutput (the SDK getCatsAtOutput over cat21-o
     await expect(createService().getCatsAtOutput(CAT_TXID, CAT_VOUT)).rejects.toThrow('answered 500');
   });
 
-  it('throws when an entry is a number instead of an inscription id', async () => {
+  it('throws when an entry is a number instead of a cat key', async () => {
     fakeCat21Ord({
       [`${BASE_URL}/output/${CAT_TXID}:${CAT_VOUT}`]: () => answer(200, { ...cat21OrdOutputWithCatFixture, cats: [42] }),
     });
 
-    await expect(createService().getCatsAtOutput(CAT_TXID, CAT_VOUT)).rejects.toThrow('not an inscription id');
+    await expect(createService().getCatsAtOutput(CAT_TXID, CAT_VOUT)).rejects.toThrow('lists 42, not a cat');
   });
 
   it('throws when the answer has no `cats` list', async () => {

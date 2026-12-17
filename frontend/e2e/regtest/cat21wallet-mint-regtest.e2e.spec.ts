@@ -38,7 +38,7 @@ import {
   clickApprovalAndRequireClose,
   seedListedCat,
   getOrdInscription,
-  catInscriptionId,
+  cat21OrdKeyOfMint,
   launchWalletContext,
   installLeatherOfflineRoutes,
   installCat21WalletOrdRoutes,
@@ -1388,7 +1388,7 @@ test('bid orderbook round-trip: buyer POSTs → GET returns byte-equal PSBT → 
   //             validator reads the same index at POST, so the cat number
   //             here is the one it checks the bid's bundle against. ───
   await waitForOrdSync(Number(rpc('getblockcount').trim()));
-  const freshCatNumber = (await getOrdInscription(catInscriptionId(freshMintTxid))).number;
+  const freshCatNumber = (await getOrdInscription(cat21OrdKeyOfMint(freshMintTxid))).number;
   console.log(`[bid-mkt] cat21-ord indexed cat #${freshCatNumber} at ${freshMintTxid}:0`);
 
   // ─── Step 3: Synthesize buyer via bitcoin-cli's ordpool-e2e wallet
@@ -1476,7 +1476,7 @@ test('bid orderbook round-trip: buyer POSTs → GET returns byte-equal PSBT → 
   });
   expect(ordOutputRes.ok, `cat21-ord /output must respond OK, got ${ordOutputRes.status}`).toBe(true);
   const ordOutput = await ordOutputRes.json() as { cats: string[] };
-  expect(ordOutput.cats).toEqual([catInscriptionId(freshMintTxid)]);
+  expect(ordOutput.cats).toEqual([cat21OrdKeyOfMint(freshMintTxid)]);
   const cats = [freshCatNumber];
   const headlineCatNumber = freshCatNumber;
   console.log(`[bid-mkt] cats on UTXO = [${cats.join(',')}], headline = #${headlineCatNumber}`);

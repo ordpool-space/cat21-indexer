@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { catchError, forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { hex } from '@scure/base';
-import { BidTargetCat, Cat21Holding } from 'ordpool-sdk';
+import { BidTargetCat, Cat21Holding, catIdOfCat21OrdKey, parseCatId, type CatId } from 'ordpool-sdk';
 
 import { cat21Config } from './sdk-tokens';
 
@@ -27,12 +27,12 @@ interface EsploraTxResponse {
 /**
  * A cat the connected wallet currently owns, ready to feed into
  * `Cat21TransferOrchestrator.setCatUtxo` or
- * `Cat21AcceptBidOrchestrator.setExpectedCatUtxo`. Adds the
- * inscription ID for UI labels ("Cat #42") on top of the orchestrator's
- * raw shape.
+ * `Cat21AcceptBidOrchestrator.setExpectedCatUtxo`. Adds the cat id (its
+ * mint txid), which keys the picker's options, on top of the
+ * orchestrator's raw shape.
  */
 export interface MyCatHolding extends Cat21Holding {
-  inscriptionId: string;
+  catId: CatId;
 }
 
 /**
@@ -116,8 +116,12 @@ export class CatUtxoLookupService {
         // array vs the other (e.g. sorts cats by satpoint but keeps
         // cat_numbers numeric); pulling number and satpoint from the
         // same per-inscription round-trip removes that coupling.
-        const lookups = addressInfo.cats.map((inscriptionId) =>
-          this.ordApi.getInscription(inscriptionId).pipe(
+        // cat21-ord lists the address's cats by its key; the cat id is the
+        // mint txid behind it (SDK `catIdOfCat21OrdKey`, which throws on any
+        // other shape, so a malformed answer fails this cat, not the list).
+        const lookups = addressInfo.cats.map((key) => of(key).pipe(
+          map((k) => catIdOfCat21OrdKey(k)),
+          switchMap((catId) => this.ordApi.getCat(catId).pipe(
             switchMap<OrdInscriptionResponse, Observable<MyCatHolding | null>>((insc) => {
               const parsed = parseSatpoint(insc.satpoint);
               if (!parsed) return of(null);
@@ -134,11 +138,12 @@ export class CatUtxoLookupService {
                     txid: parsed.txid,
                     vout: parsed.vout,
                     value: out.value,
-                    inscriptionId,
+                    catId,
                   };
                 }),
               );
             }),
+          )),
             // One cat's lookup failing (an ord or electrs hiccup on a single
             // inscription/tx) drops THAT cat to null, so the picker still shows
             // the cats whose lookups succeeded instead of emptying the whole
@@ -201,8 +206,7 @@ export class CatUtxoLookupService {
     target: BidTargetCat;
     sellerAddress: string;
   } | null> {
-    const inscriptionId = `${txHash.toLowerCase()}i0`;
-    return this.ordApi.getInscription(inscriptionId).pipe(
+    return this.ordApi.getCat(parseCatId(txHash.toLowerCase())).pipe(
       switchMap<OrdInscriptionResponse, Observable<{ target: BidTargetCat; sellerAddress: string } | null>>((insc) => {
         if (!insc.address) return of(null);
         const parsed = parseSatpoint(insc.satpoint);

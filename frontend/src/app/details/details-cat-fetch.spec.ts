@@ -2,7 +2,7 @@
  * @test-kind unit
  * Real:   Details component, CatUtxoLookupService (the target lookup the sell flow uses)
  * Faked:  ApiService -> counting stub of GET /api/cat/:n (the CatDto fields the page and the lookup read: catNumber, txHash)
- *         OrdApiService -> stub; getInscription records the inscription id the lookup asks ord for and answers nothing
+ *         OrdApiService -> stub; getCat records the cat id the lookup asks cat21-ord for and answers nothing
  *         WalletService, Cat21AskService, Cat21BidsService -> stubs; HttpClient -> HttpTestingController (electrs)
  * Proves: the cat page asks the indexer for its cat once, and the target lookup starts from that cat's mint txHash;
  *         without a cat (404) the lookup does not start
@@ -35,7 +35,7 @@ async function mount(answer: (n: number) => Observable<unknown>) {
     catsControllerGetStatus: jest.fn(() => of({ lastSyncedCatNumber: 100_000 } as unknown)),
   };
   const ordApi = {
-    getInscription: jest.fn((_: string) => EMPTY),
+    getCat: jest.fn((_: string) => EMPTY),
     getOutput: jest.fn(() => EMPTY),
     getCurrentOwner: jest.fn(() => EMPTY),
     getCatsAtOutput: jest.fn(() => of([])),
@@ -76,12 +76,12 @@ describe('Details: the cat is fetched once per page', () => {
     const { api, ordApi } = await mount((n) => of({ catNumber: n, txHash: MINT_TXID }));
     expect(api.catsControllerGetCatByNumber.mock.calls).toEqual([[42]]);
     // The lookup's first ord round-trip uses the txHash of the cat the page loaded.
-    expect(ordApi.getInscription.mock.calls).toEqual([[`${MINT_TXID.toLowerCase()}i0`]]);
+    expect(ordApi.getCat.mock.calls).toEqual([[MINT_TXID.toLowerCase()]]);
   });
 
   it('a cat that is not found is asked for once, and the target lookup does not start', async () => {
     const { api, ordApi } = await mount(() => throwError(() => new Error('404')));
     expect(api.catsControllerGetCatByNumber.mock.calls).toEqual([[42]]);
-    expect(ordApi.getInscription).not.toHaveBeenCalled();
+    expect(ordApi.getCat).not.toHaveBeenCalled();
   });
 });

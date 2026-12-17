@@ -63,14 +63,14 @@ export class OrdClientService {
   }
 
   /**
-   * Fetch the cat's CURRENT on-chain location — outpoint (txid +
+   * Fetch the cat's CURRENT on-chain location: outpoint (txid +
    * vout) and owning ordinals address. Two-step lookup:
-   *   1. `/cat/N` → get the cat's inscription id
-   *   2. `/inscription/{id}` → get satpoint + address
+   *   1. `/cat/N` → cat21-ord's key for the cat
+   *   2. `/inscription/{key}` → satpoint + address
    *
    * Returns null when the cat doesn't exist OR when the returned
    * satpoint has an unspendable-shape (address=null; the cat's
-   * "free" state — sat has been sent to OP_RETURN or fee).
+   * "free" state: the sat has been sent to OP_RETURN or fee).
    *
    * Used by the asks module to (a) verify that a would-be seller
    * actually controls the cat at insert time and (b) periodically

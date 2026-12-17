@@ -11,7 +11,7 @@ interface SatAssetLink {
   label: string;
   /** In-site route for a numbered cat, else null. */
   route: string | null;
-  /** External link for everything else. */
+  /** External link for an inscription; null for a cat. */
   href: string | null;
 }
 
@@ -26,8 +26,8 @@ interface SatAssetLink {
  * assets cannot be separated, so the page says which ones go. A sat with
  * the cat alone renders nothing. Labels come
  * from the SDK (`catUtxoAssetLabel`); a numbered cat links to its page here,
- * anything else to the transaction that created it. The sat number is not
- * shown, so a missing one can never become a link.
+ * a cat without a number to its sat's page here, an inscription to the
+ * transaction that created it. A cat with neither is plain text.
  */
 @Component({
   selector: 'app-cat-sat-assets',
@@ -46,14 +46,14 @@ export class CatSatAssets {
 
   readonly links = computed<SatAssetLink[]>(() =>
     (this.content()?.assets ?? []).map((a) => {
-      const numberedCat = a.kind === 'cat' && a.number !== null;
-      return {
-        key: a.id,
-        kind: a.kind,
-        label: catUtxoAssetLabel(a),
-        route: numberedCat ? `/cat/${a.number}` : null,
-        href: numberedCat ? null : inscriptionReviewLink(a.id),
-      };
+      if (a.kind === 'inscription') {
+        return { key: a.inscriptionId, kind: a.kind, label: catUtxoAssetLabel(a), route: null, href: inscriptionReviewLink(a.inscriptionId) };
+      }
+      // A cat links to its page by number, or to the sat it rides when the
+      // number is unknown (the sat page names every cat on it); a cat's id
+      // is its mint txid and never a link label.
+      const route = a.number !== null ? `/cat/${a.number}` : a.sat !== null ? `/sat/${a.sat}` : null;
+      return { key: a.catId, kind: a.kind, label: catUtxoAssetLabel(a), route, href: null };
     }),
   );
 

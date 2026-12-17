@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { cat21OrdFetchReader, getCatsAtOutput } from 'ordpool-sdk';
+import { cat21OrdFetchReader, cat21OrdKeyOfCat, getCatsAtOutput, type CatId } from 'ordpool-sdk';
 import { defer, interval, map, Observable, shareReplay, startWith, switchMap } from 'rxjs';
 
 import { environment } from '../../environments/environment';
@@ -167,14 +167,15 @@ export class OrdApiService {
   }
 
   /**
-   * Look up a CAT-21 inscription by its inscription ID
-   * (format: `<mintTxid>i0`). Returns the cat's CURRENT location via
-   * `satpoint = txid:vout:offset`, which is what the transfer +
-   * accept-bid flows need (NOT the mint outpoint).
+   * cat21-ord's record of a cat, by its cat id (the mint txid). cat21-ord
+   * keeps cats in ord's inscription tables, so the request path carries its
+   * key for the cat (SDK `cat21OrdKeyOfCat`). Returns the cat's CURRENT
+   * location via `satpoint = txid:vout:offset`, which is what the transfer
+   * and accept-bid flows need (NOT the mint outpoint).
    */
-  getInscription(inscriptionId: string): Observable<OrdInscriptionResponse> {
+  getCat(catId: CatId): Observable<OrdInscriptionResponse> {
     return this.http.get<OrdInscriptionResponse>(
-      `${environment.ordExplorer}/inscription/${inscriptionId}`,
+      `${environment.ordExplorer}/inscription/${cat21OrdKeyOfCat(catId)}`,
       { headers: { Accept: 'application/json' } },
     );
   }

@@ -288,7 +288,7 @@ export class Transfer {
 
   // ---------- My cats, async load ----------
 
-  /* jscpd:ignore-start -- the holdings-resource plus selectedInscriptionId/selectedHolding
+  /* jscpd:ignore-start -- the holdings-resource plus selectedCatId/selectedHolding
      picker glue is deliberately mirrored on the money-path pages that let a wallet choose
      one of its own cats (transfer, place-bid, accept-bid). Each reads its own wallet
      signal and lives in its own zoneless component, so it stays per-page, not a base. */
@@ -310,12 +310,12 @@ export class Transfer {
   );
 
   /** Currently selected cat (by inscription ID, stable across re-fetches). */
-  readonly selectedInscriptionId = signal<string | null>(null);
+  readonly selectedCatId = signal<string | null>(null);
 
   readonly selectedHolding = computed<MyCatHolding | null>(() => {
-    const id = this.selectedInscriptionId();
+    const id = this.selectedCatId();
     if (!id) return null;
-    return this.myHoldings().find((h) => h.inscriptionId === id) ?? null;
+    return this.myHoldings().find((h) => h.catId === id) ?? null;
   });
   /* jscpd:ignore-end */
 
@@ -430,7 +430,7 @@ export class Transfer {
       if (this.lastSeenOrdinalsAddress === currentAddress) return;
       this.lastSeenOrdinalsAddress = currentAddress;
       // Wallet swapped. Clear form fields the orchestrator doesn't own.
-      this.selectedInscriptionId.set(null);
+      this.selectedCatId.set(null);
       this.recipientInput.set('');
       this.prefilledFor = null; // re-arm prefill for the new wallet
     });
@@ -448,7 +448,7 @@ export class Transfer {
       const match = holdings.find((h) => h.catNumber === n);
       if (!match) return; // wallet doesn't hold this cat
       this.prefilledFor = catNumberRaw;
-      this.selectedInscriptionId.set(match.inscriptionId);
+      this.selectedCatId.set(match.catId);
     });
   }
 
@@ -515,8 +515,8 @@ export class Transfer {
 
   // ---------- Commands ----------
 
-  onCatPick(inscriptionId: string): void {
-    this.selectedInscriptionId.set(inscriptionId || null);
+  onCatPick(catId: string): void {
+    this.selectedCatId.set(catId || null);
   }
 
   onRecipientChange(value: string): void {
@@ -568,7 +568,7 @@ export class Transfer {
 
   onResetClick(): void {
     this.orch.reset();
-    this.selectedInscriptionId.set(null);
+    this.selectedCatId.set(null);
     this.recipientInput.set('');
     this.holdingsResource.reload();
   }

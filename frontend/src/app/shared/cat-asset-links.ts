@@ -1,17 +1,16 @@
-import { inscriptionReviewLink } from './funding-asset-links';
-
 /** One cat entry as a funding surface renders it. */
 export interface CatAssetLink {
   key: string;
   label: string;
-  href: string;
+  /** Null for cats without a number when the sat is unknown: plain text. */
+  href: string | null;
 }
 
 /** The cat fields of a scan's asset detail that this needs. */
 export interface CatAssetContent {
   catIds: readonly string[];
   /** Cat numbers when the scan resolved them; `number` null when it could not. */
-  cats?: readonly { id: string; number: number | null }[];
+  cats?: readonly { catId: string; number: number | null }[];
   /** The sat every cat on this outpoint rides (CAT-21 pins cats to offset 0). */
   catSat?: number | null;
 }
@@ -28,28 +27,30 @@ export function catSatLink(catSat: number): string {
  * this site (`/cat/N`), so the person sees WHICH cat they would give away, not
  * a count. Cats the scan could not number share one entry linked to the sat
  * page, which lists every cat riding that sat (the picker's scan state and the
- * notice's `UtxoAssetDetail` both carry `catSat`). Without a sat each one is its
- * inscription id, linked to the inscription. A scan answer without `cats` (no
- * number lookup) is treated as all unnumbered.
+ * notice's `UtxoAssetDetail` both carry `catSat`). The entry reads like the
+ * SDK's coin card ("A cat, number unknown", "2 cats, numbers unknown") and is
+ * plain text when the sat is unknown: a cat's id is its mint txid and never a
+ * label. A scan answer without `cats` (no number lookup) is treated as all
+ * unnumbered.
  */
 export function catAssetLinks(content: CatAssetContent): CatAssetLink[] {
-  const cats = content.cats ?? content.catIds.map((id) => ({ id, number: null }));
+  const cats = content.cats ?? content.catIds.map((catId) => ({ catId, number: null }));
   const links: CatAssetLink[] = [];
   const unnumbered: string[] = [];
   for (const cat of cats) {
     if (cat.number === null) {
-      unnumbered.push(cat.id);
+      unnumbered.push(cat.catId);
     } else {
-      links.push({ key: cat.id, label: `Cat #${cat.number}`, href: `/cat/${cat.number}` });
+      links.push({ key: cat.catId, label: `Cat #${cat.number}`, href: `/cat/${cat.number}` });
     }
   }
   if (unnumbered.length === 0) return links;
   const catSat = content.catSat ?? null;
-  if (catSat !== null) {
-    const n = unnumbered.length;
-    links.push({ key: unnumbered.join(','), label: n === 1 ? 'CAT-21 cat' : `${n} CAT-21 cats`, href: catSatLink(catSat) });
-  } else {
-    for (const id of unnumbered) links.push({ key: id, label: id, href: inscriptionReviewLink(id) });
-  }
+  const n = unnumbered.length;
+  links.push({
+    key: unnumbered.join(','),
+    label: n === 1 ? 'A cat, number unknown' : `${n}\u00a0cats, numbers unknown`,
+    href: catSat !== null ? catSatLink(catSat) : null,
+  });
   return links;
 }

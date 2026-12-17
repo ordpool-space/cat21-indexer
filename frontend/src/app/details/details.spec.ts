@@ -14,7 +14,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 
-import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, normalizeInscriptionId, parseCatId, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
@@ -668,8 +668,8 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
   const twoCatsOnTwoSats = (outpoint: string): CatUtxoContent => ({
     indexed: true,
     assets: [
-      { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
-      { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
+      { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+      { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
     ],
     runeNames: [],
     runeBalances: null,
@@ -717,9 +717,9 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     const firstSat = (outpoint: string): CatUtxoContent => ({
       indexed: true,
       assets: [
-        { kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
-        { kind: 'cat', id: `${'b'.repeat(64)}i0`, number: 7, satpoint: `${outpoint}:0`, sat: 1_000_000 },
-        { kind: 'inscription', id: `${'b'.repeat(64)}i0`, number: 9, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+        { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+        { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 7, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+        { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${'b'.repeat(64)}i0`), number: 9, satpoint: `${outpoint}:0`, sat: 1_000_000 },
       ],
       runeNames: [],
       runeBalances: null,
@@ -733,7 +733,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
   it('a lone cat away from offset 0 is refused with the SDK sentence', async () => {
     const offCoinStart = (outpoint: string): CatUtxoContent => ({
       indexed: true,
-      assets: [{ kind: 'cat', id: `${'a'.repeat(64)}i0`, number: 42, satpoint: `${outpoint}:1`, sat: 1_000_001 }],
+      assets: [{ kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:1`, sat: 1_000_001 }],
       runeNames: [],
       runeBalances: null,
     });

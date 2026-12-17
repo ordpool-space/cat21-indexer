@@ -469,12 +469,12 @@ export class PlaceBid {
     });
 
     // The bid buys the whole coin and the page lists everything on it before
-    // the click (CatSatAssets), so the bid names the ids the preview lists
+    // the click (CatSatAssets), so the bid names what the preview lists
     // (`namesForWholeCoin`, only while that read is of the current target).
     // The first preview runs without names and only lists the coin; with the
     // names the SDK applies the accept rule the seller will apply.
     effect(() => {
-      this.orch.setExpectedInscriptionIds(namesForWholeCoin(this.catUtxoContent(), this.snap().targetCat));
+      this.orch.setExpectedNames(namesForWholeCoin(this.catUtxoContent(), this.snap().targetCat));
     });
 
     // Wallet-swap form reset (audit M5).

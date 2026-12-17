@@ -72,8 +72,8 @@
           (change)="onCatPick($any($event.target).value)"
           data-testid="accept-bid-cat-picker">
           <option value="">Choose a cat</option>
-          @for (h of myHoldings(); track h.inscriptionId) {
-            <option [value]="h.inscriptionId" [selected]="h.inscriptionId === catPickValue()">Cat&nbsp;#{{ h.catNumber }}</option>
+          @for (h of myHoldings(); track h.catId) {
+            <option [value]="h.catId" [selected]="h.catId === catPickValue()">Cat&nbsp;#{{ h.catNumber }}</option>
           }
         </select>
         @if (selectedHolding(); as h) {

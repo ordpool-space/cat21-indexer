@@ -192,12 +192,12 @@ export class AcceptBid implements OnInit {
 
   readonly myHoldings = computed<readonly MyCatHolding[]>(() => this.holdingsResource.value() ?? []);
 
-  readonly selectedInscriptionId = signal<string | null>(null);
+  readonly selectedCatId = signal<string | null>(null);
 
   readonly selectedHolding = computed<MyCatHolding | null>(() => {
-    const id = this.selectedInscriptionId();
+    const id = this.selectedCatId();
     if (!id) return null;
-    return this.myHoldings().find((h) => h.inscriptionId === id) ?? null;
+    return this.myHoldings().find((h) => h.catId === id) ?? null;
   });
 
   /**
@@ -220,7 +220,7 @@ export class AcceptBid implements OnInit {
    * as the expected cat below), so the list never reads "Choose a cat" while
    * a cat is in use.
    */
-  readonly catPickValue = computed(() => this.selectedInscriptionId() ?? this.urlCatHolding()?.inscriptionId ?? '');
+  readonly catPickValue = computed(() => this.selectedCatId() ?? this.urlCatHolding()?.catId ?? '');
 
   /**
    * Cat outpoint the URL-shareable accept link supplied. When the
@@ -321,11 +321,11 @@ export class AcceptBid implements OnInit {
     });
 
     // The seller sells the whole coin and the page lists everything on it
-    // before the click (CatSatAssets), so the names are the ids the read
-    // lists (`namesForWholeCoin`). No read yet, no names: `acceptBid()`
+    // before the click (CatSatAssets), so the names are the cats and
+    // inscriptions the read lists (`namesForWholeCoin`). No read yet, no names: `acceptBid()`
     // refuses to start without them.
     effect(() => {
-      this.orch.setExpectedInscriptionIds(namesForWholeCoin(this.catUtxoContent(), this.expectedCatUtxo()));
+      this.orch.setExpectedNames(namesForWholeCoin(this.catUtxoContent(), this.expectedCatUtxo()));
     });
 
     // Wallet-swap form reset (audit M5).
@@ -338,7 +338,7 @@ export class AcceptBid implements OnInit {
       }
       if (this.lastSeenOrdinalsAddress === current) return;
       this.lastSeenOrdinalsAddress = current;
-      this.selectedInscriptionId.set(null);
+      this.selectedCatId.set(null);
       this.floorPriceInput.set('');
       // pastedBid / parsedBid are owned by the orchestrator's own
       // wallet-change reset (Cat21AcceptBidOrchestrator).
@@ -379,8 +379,8 @@ export class AcceptBid implements OnInit {
     this.orch.setPastedBid(value);
   }
 
-  onCatPick(inscriptionId: string): void {
-    this.selectedInscriptionId.set(inscriptionId || null);
+  onCatPick(catId: string): void {
+    this.selectedCatId.set(catId || null);
   }
 
   onFloorPriceChange(value: string): void {
@@ -414,7 +414,7 @@ export class AcceptBid implements OnInit {
 
   onResetClick(): void {
     this.orch.reset();
-    this.selectedInscriptionId.set(null);
+    this.selectedCatId.set(null);
     this.floorPriceInput.set('');
     this.holdingsResource.reload();
   }

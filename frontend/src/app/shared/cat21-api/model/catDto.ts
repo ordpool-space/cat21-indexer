@@ -19,7 +19,7 @@ export interface CatDto {
      */
     catNumber: number;
     /**
-     * Transaction hash (hex) where the CAT-21 ordinal was minted
+     * Transaction hash (hex) where the cat was minted
      */
     txHash: string;
     /**
@@ -27,7 +27,7 @@ export interface CatDto {
      */
     blockHash: string;
     /**
-     * Block height where the CAT-21 ordinal was minted
+     * Block height where the cat was minted
      */
     blockHeight: number;
     /**
