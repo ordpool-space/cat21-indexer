@@ -451,15 +451,15 @@ test('a cat coin with a second cat on another sat cannot be listed: the Sell mod
   const text = (await refused.textContent())?.replace(/\s+/g, ' ').trim();
   expect([`This cat can't be listed. ${sentence(catA)}`, `This cat can't be listed. ${sentence(catB)}`]).toContain(text);
 
-  // Both cats are named and linked (money-path rule), and the opt-in is off.
+  // Both cats are named and linked (money-path rule), and there is nothing to
+  // list or share: an accept would refuse every bid this coin brings.
   const assets = page.getByTestId('sell-modal-sat-asset-cat');
   await expect(assets).toHaveCount(2);
   await expect(assets.getByRole('link', { name: `Cat #${catA}` })).toHaveAttribute('href', `/cat/${catA}`);
   await expect(assets.getByRole('link', { name: `Cat #${catB}` })).toHaveAttribute('href', `/cat/${catB}`);
-  await page.getByTestId('sell-modal-ask-input').fill('21000');
-  const optIn = page.getByTestId('sell-modal-publish-to-orderbook');
-  await expect(optIn).toBeDisabled();
-  await expect(optIn).not.toBeChecked();
+  await expect(page.getByTestId('sell-modal-ask-input')).toHaveCount(0);
+  await expect(page.getByTestId('sell-modal-list')).toHaveCount(0);
+  await expect(page.getByTestId('sell-modal-permalink')).toHaveCount(0);
 
   for (const [label, size] of [['1280', DESKTOP], ['390', PHONE]] as const) {
     await page.setViewportSize(size);
@@ -468,8 +468,7 @@ test('a cat coin with a second cat on another sat cannot be listed: the Sell mod
     await shot(page, `second-cat-ask-refused-${label}`);
   }
 
-  // Copy still offers the link, but no ask reaches the backend.
-  await page.getByTestId('sell-modal-copy-permalink').click();
+  // No ask reaches the backend.
   const ask = await fetch(`${BACKEND_URL}/api/v1/asks/cat/${catA}`);
   expect(ask.status).toBe(200);
   expect(await ask.json()).toBeNull();

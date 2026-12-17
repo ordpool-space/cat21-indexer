@@ -12,6 +12,7 @@ import {
   CatOutpoint,
   CatUtxoContent,
   CatUtxoRefusedError,
+  formatSatAmount,
   formatSatsWithUsd,
   bidAcceptRefusal,
   readBidCatUtxo,
@@ -504,18 +505,22 @@ export class Details {
   /** Just-clicked feedback for the copy button. */
   readonly copyStatus = signal<'idle' | 'copied'>('idle');
 
+  /** The SDK's sat amount, for the List button and the listed line. */
+  readonly formatSatAmount = formatSatAmount;
+
+  /** The asking price as a positive integer, or null while the field holds none. */
+  readonly askSatsInput = computed<number | null>(() => {
+    const raw = this.askInput().trim();
+    if (!/^\d+$/.test(raw)) return null;
+    const n = Number.parseInt(raw, 10);
+    return n > 0 ? n : null;
+  });
+
   // ---------- Orderbook publish ----------
 
   /**
-   * Pre-checked: the seller opts INTO the orderbook by default (the
-   * whole point is to be discoverable). Unchecking means "just give
-   * me a shareable link, don't publish anywhere public".
-   */
-  readonly publishToOrderbook = signal<boolean>(true);
-
-  /**
-   * State machine for the "list on orderbook" flow:
-   *   - `idle`, checkbox may be on or off; nothing has been posted.
+   * State machine for the List flow:
+   *   - `idle`, nothing has been posted.
    *   - `signing`, wallet's signature-prompt is open.
    *   - `posting`, signature back, HTTP POST in flight.
    *   - `success`, ask accepted; row is live.
@@ -524,6 +529,37 @@ export class Details {
    */
   readonly orderbookState = signal<'idle' | 'signing' | 'posting' | 'success' | 'error'>('idle');
   readonly orderbookError = signal<CreateAskError | null>(null);
+
+  /** The price the backend accepted, for the "Listed" line. */
+  private readonly listedAskSats = signal<number | null>(null);
+  readonly listedSats = computed(() => {
+    const sats = this.listedAskSats();
+    return sats === null ? '' : formatSatAmount(sats);
+  });
+
+  /**
+   * List is the dialog's one action: a wallet that signs messages, a price,
+   * a coin an accept would take, and no listing already in flight. A coin
+   * still being read may be listed: `publishAsk` reads it again first.
+   */
+  readonly canList = computed(() =>
+    this.walletCanSignMessage()
+    && this.askSatsInput() !== null
+    && this.catCoinState() !== 'refused'
+    && this.orderbookState() !== 'signing',
+  );
+
+  /**
+   * The link to share. A wallet that signs messages gets it once the ask is
+   * listed, so the link and the orderbook row name the same price; a wallet
+   * that cannot sign gets it for the price in the field. A refused coin has
+   * no link: an accept would refuse every bid it brings.
+   */
+  readonly shareablePermalink = computed<string | null>(() => {
+    if (this.catCoinState() === 'refused') return null;
+    if (this.walletCanSignMessage() && this.orderbookState() !== 'success') return null;
+    return this.generatedPermalink();
+  });
 
   constructor() {
     // Close the sell modal automatically when the wallet disconnects
@@ -546,6 +582,9 @@ export class Details {
     const cat = this.catResource.value();
     this.askInput.set(cat && cat.value !== null ? String(cat.value + cat.fee) : '');
     this.copyStatus.set('idle');
+    this.orderbookState.set('idle');
+    this.orderbookError.set(null);
+    this.listedAskSats.set(null);
     this.modalRef = this.modalService.open(this.sellModalTemplate(), {
       ariaLabelledBy: 'sell-ask-title',
       centered: true,
@@ -557,42 +596,30 @@ export class Details {
     this.modalRef = undefined;
   }
 
+  /** A new price clears a failed listing, so the error never describes another price. */
   onAskInputChange(value: string): void {
     this.askInput.set(value);
     this.copyStatus.set('idle');
+    if (this.orderbookState() === 'error') {
+      this.orderbookState.set('idle');
+      this.orderbookError.set(null);
+    }
   }
 
+  /** Lists the ask: the wallet signs the ownership message, the backend posts the row. */
+  onListClick(): void {
+    if (!this.canList()) return;
+    this.publishAsk();
+  }
+
+  /** Copies the shareable link; it lists nothing. */
   onCopyPermalinkClick(): void {
-    const url = this.generatedPermalink();
+    const url = this.shareablePermalink();
     if (!url) return;
-    // Always copy the URL, an offline "just share this link" workflow
-    // still needs to work even if the checkbox is off.
     navigator.clipboard?.writeText(url).then(
       () => this.copyStatus.set('copied'),
       () => this.copyStatus.set('idle'),
     );
-    // Additionally publish to the orderbook if opted in. Sequential so
-    // a wallet rejection during signing doesn't clobber the copied-URL
-    // feedback the user already got. Skipped for watch-only wallets: the
-    // opt-in is hidden for them and publishing needs a signMessage they
-    // can't produce. Skipped for a refused coin: the modal shows why, and
-    // the opt-in is disabled.
-    if (this.publishToOrderbook() && this.walletCanSignMessage() && this.catCoinState() !== 'refused') {
-      this.publishAsk();
-    }
-  }
-
-  /**
-   * Toggle handler for the "list on orderbook" checkbox. Persists
-   * signal state; also clears any prior error so the UI doesn't show
-   * a stale rejection after the seller unchecks + re-checks.
-   */
-  onPublishToOrderbookToggle(value: boolean): void {
-    this.publishToOrderbook.set(value);
-    if (!value) {
-      this.orderbookState.set('idle');
-      this.orderbookError.set(null);
-    }
   }
 
   /**
@@ -678,6 +705,7 @@ export class Details {
           })
           .subscribe({
             next: () => {
+              this.listedAskSats.set(askSats);
               this.orderbookState.set('success');
             },
             error: (err: CreateAskError) => {
@@ -701,7 +729,7 @@ export class Details {
   }
 
   onShareOnXClick(): void {
-    const url = this.generatedPermalink();
+    const url = this.shareablePermalink();
     if (!url) return;
     const text = `Cat #${this.catNumber()} for sale on cat21.space`;
     const share = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;

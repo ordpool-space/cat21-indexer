@@ -287,12 +287,13 @@ test('orderbook: an ask published from the Sell modal is a row, and Buy opens pl
   // is visible; typing before it lands appends to it.
   await expect(askInput).toHaveValue(/^\d+$/);
   await askInput.fill(String(ASK_SATS));
-  await expect(page.getByTestId('sell-modal-publish-to-orderbook')).toBeChecked();
 
-  // Copy also publishes: the page asks the wallet to sign the session message,
+  // List publishes: the page asks the wallet to sign the session message,
   // then posts the ask.
+  await expect(page.getByTestId('sell-modal-list')).toHaveText(/^List for 21\s000\ssat$/);
+  await shot(page, '02-sell-modal');
   const knownBeforeSign = new Set(context.pages());
-  await page.getByTestId('sell-modal-copy-permalink').click();
+  await page.getByTestId('sell-modal-list').click();
   await approveCat21WalletSignPopup({ context, knownPages: knownBeforeSign });
   await expect(page.getByTestId('sell-modal-orderbook-success')).toBeVisible();
   await shot(page, '02-listed');

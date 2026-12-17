@@ -56,19 +56,29 @@
   }
 }
 
-.ask-input,
-.permalink-readout {
-  font-family: var(--bs-font-monospace);
+// The Sell dialog stacks its parts in one column, the same rhythm as the
+// dashboard forms: lede, coin notice, price, the List button, the link.
+.sell-modal-body {
+  display: grid;
+  gap: 1rem;
+
+  > p { margin: 0; }
 }
 
+.sell-modal-done {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-base);
+}
+
+// Copy and Share sit side by side and share the row.
 .permalink-actions {
   display: flex;
   gap: 0.5rem;
-  flex-wrap: wrap;
 
-  .btn {
-    flex: 1 1 auto;
-    min-width: 8rem;
+  .c21-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
   }
 }
 

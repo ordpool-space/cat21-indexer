@@ -14,7 +14,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 
-import { BidTargetCat, CatUtxoContent, KnownOrdinalWalletType, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
@@ -509,16 +509,41 @@ describe('Details: catOutpoint intent-lock (stale detection)', () => {
 });
 
 
-describe('Details: orderbook publish flow (sell modal checkbox → sign → POST)', () => {
+describe('Details: orderbook publish flow (Sell modal List → sign → POST)', () => {
 
   const TXID = 'aa'.repeat(32);
 
-  it('checkbox defaults to CHECKED: publishing is the default seller intent', async () => {
-    const { component } = await setup();
-    expect(component.publishToOrderbook()).toBe(true);
+  it('a signing wallet gets the link only once the ask is listed, for the listed price', async () => {
+    const { component, walletService, askService } = await setup({
+      currentTarget: () => of(targetAt(TXID, 0)),
+      catsAtOutput: () => of([42]),
+    });
+    walletService.connectedWalletSubject.next(wallet());
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    component.onAskInputChange('21000');
+    expect(component.canList()).toBe(true);
+    expect(component.shareablePermalink()).toBeNull();
+
+    askService.publishAsk.mockReturnValue(of({ id: 'x' } as never));
+    component.onListClick();
+    await settle();
+    expect(component.shareablePermalink()).toBe(component.generatedPermalink());
+    expect(component.shareablePermalink()).toContain('/cat/42?ask=21000');
+    expect(component.listedSats()).toBe(formatSatAmount(21_000));
   });
 
-  it('Copy click with checkbox ON invokes askService.publishAsk with the ask + current outpoint + cats bundle', async () => {
+  it('a wallet without message signing cannot list, and gets the link for the price in the field', async () => {
+    const { component, walletService } = await setup({
+      currentTarget: () => of(targetAt(TXID, 0)),
+    });
+    walletService.connectedWalletSubject.next(wallet({ type: KnownOrdinalWalletType.wizz }));
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    component.onAskInputChange('21000');
+    expect(component.canList()).toBe(false);
+    expect(component.shareablePermalink()).toContain('/cat/42?ask=21000');
+  });
+
+  it('List click invokes askService.publishAsk with the ask + current outpoint + cats bundle', async () => {
     const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
       catsAtOutput: () => of([42]),
@@ -529,7 +554,7 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     component.onAskInputChange('21000');
     askService.publishAsk.mockReturnValue(of({ id: 'x' } as never));
 
-    component.onCopyPermalinkClick();
+    component.onListClick();
     await settle();
     expect(askService.publishAsk).toHaveBeenCalledTimes(1);
     expect(askService.publishAsk.mock.calls[0]?.[0]).toEqual({
@@ -541,18 +566,22 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     });
   });
 
-  it('Copy click with checkbox OFF does NOT invoke publishAsk', async () => {
+  it('Copy link after listing copies only: it does NOT list a second time', async () => {
     const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
+      catsAtOutput: () => of([42]),
     });
     walletService.connectedWalletSubject.next(wallet());
     for (let i = 0; i < 5; i++) await Promise.resolve();
-
     component.onAskInputChange('21000');
-    component.onPublishToOrderbookToggle(false);
-    component.onCopyPermalinkClick();
+    askService.publishAsk.mockReturnValue(of({ id: 'x' } as never));
+    component.onListClick();
+    await settle();
+    expect(askService.publishAsk).toHaveBeenCalledTimes(1);
 
-    expect(askService.publishAsk).not.toHaveBeenCalled();
+    component.onCopyPermalinkClick();
+    await settle();
+    expect(askService.publishAsk).toHaveBeenCalledTimes(1);
   });
 
   it('publishAsk success → orderbookState becomes "success", no error', async () => {
@@ -565,7 +594,7 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     component.onAskInputChange('21000');
     askService.publishAsk.mockReturnValue(of({ id: 'x' } as never));
 
-    component.onCopyPermalinkClick();
+    component.onListClick();
     // The coin read is async; the ord + service chain after it is synchronous (of()).
     await settle();
     expect(component.orderbookState()).toBe('success');
@@ -584,7 +613,7 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
       throwError(() => ({ code: 'not-current-owner', detail: 'not owner' })),
     );
 
-    component.onCopyPermalinkClick();
+    component.onListClick();
     await settle();
     expect(component.orderbookState()).toBe('error');
     expect(component.orderbookError()).toEqual({ code: 'not-current-owner', detail: 'not owner' });
@@ -598,14 +627,14 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     for (let i = 0; i < 5; i++) await Promise.resolve();
     component.onAskInputChange('21000');
 
-    component.onCopyPermalinkClick();
+    component.onListClick();
     // askService NEVER called, we short-circuit before signing.
     expect(askService.publishAsk).not.toHaveBeenCalled();
     expect(component.orderbookState()).toBe('error');
     expect(component.orderbookError()?.detail).toContain('outpoint not yet resolved');
   });
 
-  it('unchecking the checkbox clears prior error state', async () => {
+  it('a new price clears a failed listing', async () => {
     const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
     });
@@ -615,11 +644,11 @@ describe('Details: orderbook publish flow (sell modal checkbox → sign → POST
     askService.publishAsk.mockReturnValue(
       throwError(() => ({ code: 'wallet-signature-failed', detail: 'rejected' })),
     );
-    component.onCopyPermalinkClick();
+    component.onListClick();
     await settle();
     expect(component.orderbookState()).toBe('error');
 
-    component.onPublishToOrderbookToggle(false);
+    component.onAskInputChange('22000');
     expect(component.orderbookState()).toBe('idle');
     expect(component.orderbookError()).toBeNull();
   });
@@ -708,17 +737,19 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     expect(component.catCoinContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
   });
 
-  it('Copy on a refused coin copies the link but neither signs nor posts an ask', async () => {
+  it('a refused coin can neither be listed nor shared: no sign, no post, no link', async () => {
     const { component, askService } = await owner(async (o) => twoCatsOnTwoSats(o));
     component.onAskInputChange('21000');
-    component.onCopyPermalinkClick();
+    expect(component.canList()).toBe(false);
+    component.onListClick();
     await settle();
     expect(askService.publishAsk).not.toHaveBeenCalled();
     // The click starts no publish at all: the refusal is already on screen.
     expect(component.orderbookState()).toBe('idle');
+    expect(component.shareablePermalink()).toBeNull();
   });
 
-  it('the Sell modal shows the refusal, links both cats and disables the orderbook opt-in', async () => {
+  it('the Sell modal shows the refusal, links both cats and offers neither List nor a link', async () => {
     const { fixture, component } = await owner(async (o) => twoCatsOnTwoSats(o), true);
     component.openSellModal();
     fixture.detectChanges();
@@ -730,10 +761,26 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     expect(links).toEqual([['Cat #42', '/cat/42'], ['Cat #7', '/cat/7']]);
     component.onAskInputChange('21000');
     fixture.detectChanges();
-    const optIn = q('sell-modal-publish-to-orderbook') as HTMLInputElement;
-    expect(optIn.disabled).toBe(true);
-    expect(optIn.checked).toBe(false);
+    expect(q('sell-modal-list')).toBeNull();
+    expect(q('sell-modal-ask-input')).toBeNull();
+    expect(q('sell-modal-permalink')).toBeNull();
     // Close it while the page still exists, so the modal's teardown finds its DOM.
+    component.closeSellModal();
+    await settle();
+  });
+
+  it('the Sell modal on a listable coin has one List button that names the price, and no link before listing', async () => {
+    const { fixture, component } = await owner(async (o) => oneCatUtxo(o, 42), true);
+    component.openSellModal();
+    fixture.detectChanges();
+    await settle();
+    component.onAskInputChange('21000');
+    fixture.detectChanges();
+    const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
+    const list = q('sell-modal-list') as HTMLButtonElement;
+    expect(list.textContent?.replace(/[ \t\n]+/g, ' ').trim()).toBe(`List for ${formatSatAmount(21_000)}`);
+    expect(list.disabled).toBe(false);
+    expect(q('sell-modal-permalink')).toBeNull();
     component.closeSellModal();
     await settle();
   });
@@ -744,7 +791,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     const { component, askService, scanner } = await owner(async (o) => (reads++ === 0 ? oneCatUtxo(o, 42) : twoCatsOnTwoSats(o)));
     expect(component.catCoinState()).toBe('ok');
     component.onAskInputChange('21000');
-    component.onCopyPermalinkClick();
+    component.onListClick();
     await settle();
     expect(scanner.inspectCatUtxo).toHaveBeenCalledTimes(2);
     expect(askService.publishAsk).not.toHaveBeenCalled();
@@ -919,8 +966,7 @@ describe('Details: publishAsk threads the cats bundle from ord (v3 flow)', () =>
     const catsSpy = jest.spyOn(ordApi, 'getCatsAtOutput');
 
     component.onAskInputChange('21000');
-    component.publishToOrderbook.set(true);
-    component.onCopyPermalinkClick();
+    component.onListClick();
     await settle();
 
     expect(catsSpy).toHaveBeenCalledWith(REAL_TXID, 0);
@@ -949,8 +995,7 @@ describe('Details: publishAsk threads the cats bundle from ord (v3 flow)', () =>
     const spy = jest.spyOn(askService, 'publishAsk');
 
     component.onAskInputChange('21000');
-    component.publishToOrderbook.set(true);
-    component.onCopyPermalinkClick();
+    component.onListClick();
     await settle();
 
     expect(spy).not.toHaveBeenCalled();
@@ -971,8 +1016,7 @@ describe('Details: publishAsk threads the cats bundle from ord (v3 flow)', () =>
     const spy = jest.spyOn(askService, 'publishAsk');
 
     component.onAskInputChange('21000');
-    component.publishToOrderbook.set(true);
-    component.onCopyPermalinkClick();
+    component.onListClick();
     await settle();
 
     expect(spy).not.toHaveBeenCalled();
@@ -998,8 +1042,7 @@ describe('Details: orderbook publish is gated by the SDK SignMessage capability'
     for (let i = 0; i < 10; i++) await Promise.resolve();
     const spy = jest.spyOn(askService, 'publishAsk').mockReturnValue(of({} as never));
     component.onAskInputChange('21000');
-    component.publishToOrderbook.set(true);
-    component.onCopyPermalinkClick();
+    component.onListClick();
     await settle();
     return spy;
   }

@@ -746,6 +746,16 @@ test('/cat/N: three action buttons + Sell modal generates the shareable permalin
   await expect(askInput).toHaveValue(/^\d+$/);
   await askInput.fill('21000');
 
+  // One button lists: the wallet signs the ownership message, then the link
+  // to share appears for the listed price.
+  const list = page.getByTestId('sell-modal-list');
+  await expect(list).toHaveText(/^List for 21\s000\ssat$/);
+  await expect(page.getByTestId('sell-modal-permalink')).toHaveCount(0);
+  const knownBeforeSign = new Set(context.pages());
+  await list.click();
+  await approveCat21WalletSignPopup({ context, knownPages: knownBeforeSign });
+  await expect(page.getByTestId('sell-modal-orderbook-success')).toBeVisible();
+
   const permalink = page.getByTestId('sell-modal-permalink');
   await expect(permalink).toBeVisible();
   const url = await permalink.inputValue();

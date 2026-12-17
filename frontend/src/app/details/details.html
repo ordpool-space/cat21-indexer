@@ -250,13 +250,10 @@
     <h2 class="modal-title sell-ask-title" id="sell-ask-title" ngbAutofocus tabindex="-1">List Cat&nbsp;#{{ catNumber() }} for sale</h2>
     <button type="button" class="btn-close" aria-label="Close" (click)="modal.dismiss()"></button>
   </div>
-  <div class="modal-body">
-    <p>
-      You're not building a bid here. You're advertising a price. When
-      you share the link below, an interested buyer clicks it and their
-      wallet builds and signs a bid PSBT for the price you're asking.
-      They send the signed PSBT back to you, and you countersign to seal
-      the deal.
+  <div class="modal-body sell-modal-body">
+    <p class="c21-lede">
+      Name your price. Buyers see your ask on the orderbook and send you a
+      bid at that price. Nothing moves until you accept one.
     </p>
 
     <!-- The coin is read with the rule an accept applies; a refusal shows
@@ -282,72 +279,73 @@
     }
     <app-cat-sat-assets [content]="catCoinContent()" [lead]="catCoinLead()" testidPrefix="sell-modal" />
 
-    <label class="form-label fw-bold" for="ask-input">Asking price (sat)</label>
-    <input
-      id="ask-input"
-      type="number"
-      class="form-control ask-input"
-      inputmode="numeric"
-      min="1"
-      step="1"
-      placeholder="e.g. 21000"
-      data-testid="sell-modal-ask-input"
-      [value]="askInput()"
-      (input)="onAskInputChange($any($event.target).value)" />
+    @if (orderbookState() === 'success') {
+      <!-- Listed: the form gives way to the result and the link to share. -->
+      <div role="status" data-testid="sell-modal-orderbook-success">
+        <h3 class="sell-modal-done">✓ Listed on the orderbook</h3>
+        <p>
+          Buyers on cat21.space now see Cat&nbsp;#{{ catNumber() }} for {{ listedSats() }}.
+          If the cat moves before someone buys it, the ask lapses.
+        </p>
+      </div>
+    } @else if (catCoinState() !== 'refused') {
+      <section class="c21-field">
+        <label for="ask-input">Asking price (sat)</label>
+        <input
+          id="ask-input"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="e.g. 21000"
+          data-testid="sell-modal-ask-input"
+          [value]="askInput()"
+          (input)="onAskInputChange($any($event.target).value)" />
+      </section>
 
-    @if (generatedPermalink(); as url) {
-      <label class="form-label fw-bold mt-3" for="permalink">Sharing link</label>
-      <input
-        id="permalink"
-        type="text"
-        class="form-control permalink-readout"
-        readonly
-        data-testid="sell-modal-permalink"
-        [value]="url" />
-
-      <!-- Orderbook opt-in, pre-checked because the whole point of
-           ask is to be discoverable. Unchecking degrades to the
-           original "just give me a link" behaviour. Hidden for watch-only
-           (xpub) wallets: publishing signs a BIP-322 ownership message,
-           which a watch-only wallet can't produce. -->
-      @if (walletCanSignMessage()) {
-        <div class="form-check mt-3">
-          <input
-            id="publish-to-orderbook"
-            type="checkbox"
-            class="form-check-input"
-            data-testid="sell-modal-publish-to-orderbook"
-            [disabled]="catCoinState() === 'refused'"
-            [checked]="publishToOrderbook() && catCoinState() !== 'refused'"
-            (change)="onPublishToOrderbookToggle($any($event.target).checked)" />
-          <label class="form-check-label" for="publish-to-orderbook">
-            <strong>List on the CAT-21 orderbook (public).</strong>
-            Anyone browsing cat21.space will see this ask. You'll sign a
-            message proving you own the cat, at no on-chain cost.
-          </label>
-        </div>
-      }
-
-      @if (orderbookState() === 'signing') {
-        <div class="alert alert-info mt-3" role="status" data-testid="sell-modal-orderbook-signing">
-          Waiting for your wallet to sign the ask message…
-        </div>
-      }
-      @if (orderbookState() === 'success') {
-        <div class="alert alert-success mt-3" role="status" data-testid="sell-modal-orderbook-success">
-          <strong>Listed on the orderbook.</strong>
-          Buyers browsing cat21.space now see Cat&nbsp;#{{ catNumber() }} at your price.
-          If the cat moves before someone buys it, the ask self-invalidates.
-        </div>
-      }
       @if (orderbookState() === 'error') {
-        <div class="alert alert-danger mt-3" role="alert" data-testid="sell-modal-orderbook-error">
+        <p class="c21-error" role="alert" data-testid="sell-modal-orderbook-error">
           <strong>Couldn't publish the ask.</strong>
           {{ orderbookError()?.detail || 'Unknown error. Please retry.' }}
-        </div>
+        </p>
       }
 
-      <div class="permalink-actions mt-3">
+      @if (walletCanSignMessage()) {
+        <!-- Listing signs a BIP-322 ownership message; nothing goes on-chain. -->
+        <button
+          type="button"
+          class="c21-btn"
+          data-testid="sell-modal-list"
+          [disabled]="!canList()"
+          (click)="onListClick()">
+          @if (orderbookState() === 'signing') {
+            Waiting for your wallet…
+          } @else if (askSatsInput(); as sats) {
+            List for {{ formatSatAmount(sats) }}
+          } @else {
+            List for sale
+          }
+        </button>
+        <p class="c21-reason">Your wallet signs a message that proves you own the cat. It costs nothing.</p>
+      } @else {
+        <!-- A wallet without message signing can't publish an ask; the link
+             still carries the price to any buyer it reaches. -->
+        <p class="c21-reason" data-testid="sell-modal-no-signmessage">
+          This wallet can't sign a message, so it can't list on the orderbook. Share the link instead.
+        </p>
+      }
+    }
+
+    @if (shareablePermalink(); as url) {
+      <section class="c21-field">
+        <label for="permalink">Link for buyers</label>
+        <input
+          id="permalink"
+          type="text"
+          readonly
+          data-testid="sell-modal-permalink"
+          [value]="url" />
+      </section>
+      <div class="permalink-actions">
         <button
           type="button"
           class="c21-btn"
@@ -357,18 +355,12 @@
         </button>
         <button
           type="button"
-          class="btn btn-secondary fw-bold"
+          class="c21-btn"
           data-testid="sell-modal-share-x"
           (click)="onShareOnXClick()">
           Share on X
         </button>
       </div>
     }
-
-    <p class="mt-4 small">
-      This link doesn't lock anything on-chain. Update the price by
-      generating a new link. You're only committed when you countersign
-      a specific buyer's PSBT on the accept-bid page.
-    </p>
   </div>
 </ng-template>
