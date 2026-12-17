@@ -296,12 +296,17 @@ export class Details {
 
   /** `checking` until the read answers; `refused` blocks the orderbook opt-in. */
   readonly catCoinState = computed<'checking' | 'ok' | 'refused' | 'error'>(() => {
+    // Until the outpoint is known the read has not started. Its resource then
+    // completes empty, which Angular reports as error NG0991; that is not a
+    // failed read.
+    if (!this.currentOutpoint()) return 'checking';
     if (this.catCoinCheckResource.error()) return 'error';
     const check = this.catCoinCheckResource.value();
     return check ? check.state : 'checking';
   });
 
   readonly catCoinError = computed<string | null>(() => {
+    if (!this.currentOutpoint()) return null;
     const err = this.catCoinCheckResource.error();
     if (!err) return null;
     return err instanceof Error ? err.message : String(err);

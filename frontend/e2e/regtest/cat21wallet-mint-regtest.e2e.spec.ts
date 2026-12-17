@@ -701,6 +701,7 @@ async function ensureSellerOrdinalsAddress(): Promise<string> {
 }
 
 let ownedCatNumber: number | undefined;
+let ownedCatOutpoint: string | undefined;
 
 /**
  * A real cat owned by the connected wallet, seeded once for the detail-flow
@@ -717,12 +718,17 @@ async function ensureOwnedCat(): Promise<number> {
   ).toBe(200);
   console.log(`[detail-flow] owned cat #${seeded.catNumber} at ${seeded.txid}:${seeded.vout}`);
   ownedCatNumber = seeded.catNumber;
+  ownedCatOutpoint = `${seeded.txid}:${seeded.vout}`;
   return ownedCatNumber;
 }
 
 test('/cat/N: three action buttons + Sell modal generates the shareable permalink', async () => {
   const N = await ensureOwnedCat();
   const page = await context.newPage();
+  // This lane's ord URLs answer the stub; listing reads the cat's coin from
+  // the real cat21-ord (see routeRealCatUtxo).
+  if (!ownedCatOutpoint) throw new Error('ensureOwnedCat sets the outpoint');
+  await routeRealCatUtxo(page, ownedCatOutpoint);
 
   await page.goto(`${FRONTEND_URL}/cat/${N}`, { waitUntil: 'domcontentloaded' });
   await shot(page, 'detail-01-loaded');

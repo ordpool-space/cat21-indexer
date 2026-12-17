@@ -693,6 +693,18 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     return ctx;
   }
 
+  it('an owner whose cat outpoint is not resolved yet reads as checking, never as a failed read', async () => {
+    const ctx = await setup({
+      currentTarget: () => EMPTY, // the outpoint lookup has not answered
+      owner: () => of(WALLET_ORDINALS),
+    });
+    ctx.walletService.connectedWalletSubject.next(wallet({ ordinalsAddress: WALLET_ORDINALS, paymentAddress: WALLET_PAYMENT }));
+    await settle();
+    expect(ctx.component.sellButtonState()).toBe('enabled');
+    expect(ctx.component.catCoinState()).toBe('checking');
+    expect(ctx.component.catCoinError()).toBeNull();
+  });
+
   it('a coin with one cat reads as ok, and the read asked for the current outpoint', async () => {
     const { component, scanner } = await owner();
     expect(component.sellButtonState()).toBe('enabled');
