@@ -84,7 +84,8 @@ function party(): Party {
   return { priv, pub, xonly, payment: btc.p2wpkh(pub, SCURE).address!, ordinals: p2tr.address!, ordinalsScript: p2tr.script };
 }
 
-const ORD_URLS = { ordApiUrl: URLS.ordStock, cat21OrdApiUrl: URLS.ord };
+// The ords index regtest; this lane's fixtures do not count palindromes as rare sats.
+const ORD_URLS = { ordApiUrl: URLS.ordStock, cat21OrdApiUrl: URLS.ord, contentScan: { network: Network.Regtest as const, rarePalindromes: 'off' as const } };
 
 /**
  * The SDK's content scan for the fixture's own funding coins, from the

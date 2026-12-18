@@ -39,6 +39,7 @@ export class WatchOnlyConnectService {
     esploraApiUrl: esploraApiBase(this.cfg), // electrs -> /address/:a/utxo
     ordApiUrl: this.cfg.ordApiUrl,                  // full ord (inscriptions + runes + rare sats)
     cat21OrdApiUrl: this.cfg.cat21OrdApiUrl,         // cat21-ord (cats)
+    contentScan: this.cfg.contentScan,               // the network the ords index
   });
 
   /**

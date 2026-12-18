@@ -43,7 +43,7 @@ import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { environment } from '../../../environments/environment';
 import { Transfer } from './transfer';
-import { FUNDING_TEST_CONFIG, FundingFetch, installFundingFetch } from '../../testing/funding-fetch.fixtures';
+import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch } from '../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
@@ -85,7 +85,7 @@ async function mount(coins: TxnOutput[]) {
   io = installFundingFetch();
   io.setUtxos(TEST_PAYMENT_ADDRESS, coins);
   for (const c of coins) io.setOutput(outpointKey(c), cleanOutputFixture());
-  const cat21 = new Cat21Service(FUNDING_TEST_CONFIG, Network.Mainnet);
+  const cat21 = new Cat21Service(FUNDING_TEST_SERVICE_CONFIG, Network.Mainnet);
   const scanner = new UtxoContentScanner(FUNDING_TEST_CONFIG);
   // The orchestrator's scan port is the page's scanner behind a gate a case can
   // close, to hold a recompute in flight.

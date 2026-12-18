@@ -204,7 +204,8 @@ test('funding-safety guard: an inscribed-only pool on a separate-address wallet 
   // The gate: separate payment address, so the mint proceeds on the noticed
   // coin, and that coin is the SDK's choice. No expert-required block.
   await expect(page.getByTestId('mint-btn')).toBeEnabled();
-  await expect(seededRow.getByTestId('utxo-recommended')).toBeVisible();
+  // An asset coin the SDK spends is its best fit, never "Recommended".
+  await expect(seededRow.getByTestId('utxo-best-fit')).toHaveText('Best fit');
   await expect(page.getByTestId('mint-funding-expert-required')).toHaveCount(0);
 
   // ─── 6. Supporting checks (fire on the rare sat too — NOT the proof) ─

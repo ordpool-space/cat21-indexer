@@ -22,6 +22,8 @@
 #   --with-ord-stock             bring up the stock ord: the frontend's ordFullExplorer
 #   --scan real|stub             where cat21Config's two ord URLs point for the funding
 #                                scan: the two real ords, or the fees stub's /output
+#   --palindromes on|off         whether the build counts rare palindrome sats (default off;
+#                                at least one lane runs 'on', SDK consumer note 7)
 #   -- <spec>...                 Playwright spec paths, relative to frontend/
 #
 # Environment:
@@ -45,12 +47,14 @@ WALLET=""
 WITH_CAT21_ORD=0
 WITH_ORD_STOCK=0
 SCAN=""
+PALINDROMES=off
 while [ $# -gt 0 ]; do
   case "$1" in
     --wallet) WALLET="$2"; shift 2 ;;
     --with-cat21-ord) WITH_CAT21_ORD=1; shift ;;
     --with-ord-stock) WITH_ORD_STOCK=1; shift ;;
     --scan) SCAN="$2"; shift 2 ;;
+    --palindromes) PALINDROMES="$2"; shift 2 ;;
     --) shift; break ;;
     *) echo "e2e-lane: unknown argument $1" >&2; exit 2 ;;
   esac
@@ -59,6 +63,7 @@ SPECS=( "$@" )
 
 case "$WALLET" in cat21wallet|xverse|unisat) ;; *) echo "e2e-lane: --wallet cat21wallet|xverse|unisat is required" >&2; exit 2 ;; esac
 case "$SCAN" in real|stub) ;; *) echo "e2e-lane: --scan real|stub is required" >&2; exit 2 ;; esac
+case "$PALINDROMES" in on|off) ;; *) echo "e2e-lane: --palindromes on|off" >&2; exit 2 ;; esac
 if [ "$SCAN" = real ] && { [ "$WITH_CAT21_ORD" = 0 ] || [ "$WITH_ORD_STOCK" = 0 ]; }; then
   echo "e2e-lane: --scan real reads both ords; add --with-cat21-ord --with-ord-stock" >&2
   exit 2
@@ -88,7 +93,7 @@ ORD_URL="$(url "$E2E_ORD_HOST_PORT")"
 ORD_STOCK_URL="$(url "$E2E_ORD_STOCK_HOST_PORT")"
 
 PIDS=()
-PATCHED=( "$FRONTEND/src/app/app.config.ts" "$FRONTEND/src/environments/environment.prod.ts" )
+PATCHED=( "$FRONTEND/src/app/app.config.ts" "$FRONTEND/src/environments/environment.prod.ts" "$FRONTEND/src/app/shared/content-scan.ts" )
 
 restore_sources() {
   local f
@@ -194,7 +199,11 @@ perl -pi \
   -e "s|https://ord\\.cat21\\.space|$EXPLORER_ORD|g;" \
   -e "s|https://ord\\.ordpool\\.space|$EXPLORER_FULL_ORD|g;" \
   "$FRONTEND/src/environments/environment.prod.ts"
-if grep -nE "'https://(api\.ordpool|backend2\.cat21|ord\.ordpool|ord\.cat21)\.space'|Network\.Mainnet" "${PATCHED[@]}"; then
+perl -pi -e "s#TEST_NETWORK_RARE_PALINDROMES: 'on' \\| 'off' = 'off'#TEST_NETWORK_RARE_PALINDROMES: 'on' | 'off' = '$PALINDROMES'#;" \
+  "$FRONTEND/src/app/shared/content-scan.ts"
+grep -q "TEST_NETWORK_RARE_PALINDROMES: 'on' | 'off' = '$PALINDROMES'" "$FRONTEND/src/app/shared/content-scan.ts" \
+  || { echo "e2e-lane: the palindrome switch was not patched to $PALINDROMES" >&2; exit 1; }
+if grep -nE "'https://(api\.ordpool|backend2\.cat21|ord\.ordpool|ord\.cat21)\.space'|useValue: Network\.Mainnet" "$FRONTEND/src/app/app.config.ts" "$FRONTEND/src/environments/environment.prod.ts"; then
   echo "e2e-lane: a production host or mainnet survived the patch (above)" >&2
   exit 1
 fi

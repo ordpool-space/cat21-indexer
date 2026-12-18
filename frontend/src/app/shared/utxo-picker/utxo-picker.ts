@@ -67,9 +67,10 @@ export class UtxoPicker {
 
   /**
    * The flow's funding recommendation (the snapshot's). The SDK reads the
-   * badge from it: "Recommended" on the coin it would spend (`auto`,
-   * `asset-notice`), marked in place and never sorted to the top; "Best fit,
-   * not picked" on the coin it refuses to spend (`expert-required`).
+   * badge from it (`coinCardView`): "Recommended" on the clean coin it would
+   * spend (`auto`), "Best fit" on the asset coin it would spend
+   * (`asset-notice`), "Best fit, not picked" on the coin it refuses to spend
+   * (`expert-required`). Each is marked in place, never sorted to the top.
    */
   readonly recommendation = input<{ status: FundingRecommendationStatus; recommended: { txid: string; vout: number } | null } | null>(null);
 

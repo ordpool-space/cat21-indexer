@@ -56,7 +56,7 @@ import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
-import { FUNDING_TEST_CONFIG, FundingFetch, installFundingFetch } from '../../testing/funding-fetch.fixtures';
+import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch } from '../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
@@ -96,11 +96,16 @@ afterEach(() => {
   provider = null;
 });
 
-async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring }) {
+async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on' }) {
   io = installFundingFetch();
+  // With palindromes 'on' the scan counts rare palindrome sats (SDK consumer note 7);
+  // the captured regtest coin of cleanOutputFixture holds one, sat 664999999466.
+  const config = opts.palindromes === 'on'
+    ? { ...FUNDING_TEST_CONFIG, contentScan: { network: Network.Regtest, rarePalindromes: 'on' as const } }
+    : FUNDING_TEST_CONFIG;
   io.setUtxos(TEST_PAYMENT_ADDRESS, opts.coins);
-  const cat21 = new Cat21Service(FUNDING_TEST_CONFIG, Network.Mainnet);
-  const scanner = new UtxoContentScanner(FUNDING_TEST_CONFIG);
+  const cat21 = new Cat21Service(FUNDING_TEST_SERVICE_CONFIG, Network.Mainnet);
+  const scanner = new UtxoContentScanner(config);
   const ports: Record<ScanWiring, ContentScanPort> = {
     scanner,
     'bare-has-assets': { classify: async () => 'has-assets' },
@@ -109,7 +114,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring }) {
     },
   };
   const orch = new Cat21TransferOrchestrator({
-    ...cat21OrchestratorPorts(cat21, FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'),
+    ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
     scan: ports[opts.scan ?? 'scanner'],
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
     catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint) },
@@ -122,7 +127,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring }) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
-      { provide: cat21Config, useValue: FUNDING_TEST_CONFIG },
+      { provide: cat21Config, useValue: config },
       { provide: bitcoinNetwork, useValue: Network.Mainnet },
       { provide: Cat21Service, useValue: cat21 },
       { provide: UtxoContentScanner, useValue: scanner },
@@ -375,14 +380,24 @@ describe('Transfer: the asset notice (separate-address wallet, named assets) sta
   });
   /* jscpd:ignore-end */
 
-  it('keeps the transfer CTA enabled and marks the coin as recommended', async () => {
+  it('keeps the transfer CTA enabled and marks the asset coin "Best fit", never "Recommended"', async () => {
     const coin = fundingCoin(30_000, 0x79);
     const t = await mount({ coins: [coin] });
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     await t.connect(testWallet(), 'asset-notice');
     await t.until(() => !t.cta().disabled, 'CTA enabled');
     const row = t.q(`utxo-row-${coin.txid}-${coin.vout}`);
-    expect(row?.querySelector('[data-testid="utxo-recommended"]')).not.toBeNull();
+    expect(text(row?.querySelector('[data-testid="utxo-best-fit"]') ?? null)).toBe('Best fit');
+    expect(row?.querySelector('[data-testid="utxo-recommended"]')).toBeNull();
+  });
+
+  it('a clean coin on auto is "Recommended"', async () => {
+    const coin = fundingCoin(200_000, 0x7f);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    const row = t.q(`utxo-row-${coin.txid}-${coin.vout}`);
+    expect(text(row?.querySelector('[data-testid="utxo-recommended"]') ?? null)).toBe('Recommended');
   });
 });
 
@@ -493,6 +508,27 @@ describe('Transfer: what a coin that is not plain bitcoin says, before the butto
     await t.until(() => t.q('transfer-asset-notice') !== null && !t.cta().disabled, 'notice for the picked coin, button enabled');
   }
   const heading = (t: Mounted) => text(t.q('transfer-asset-notice-heading'));
+
+  it('7: with rare palindromes on, the captured regtest coin names its 3D palindrome, linked to its sat, in the warning and on the card, before the button', async () => {
+    const coin = fundingCoin(60_000, 0xf8);
+    const t = await mount({ coins: [coin], palindromes: 'on' });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(oneAddressTestWallet(), 'expert-required');
+    const line = t.q('transfer-funding-expert-required-raresat');
+    expect(text(line)).toBe('Rare sat: 3D palindrome 664999999466');
+    expect(line?.getAttribute('href')).toBe('/sat/664999999466');
+    const cardLines = [...(t.q(`utxo-row-${coin.txid}-${coin.vout}`)?.querySelectorAll('[data-testid="utxo-content-line"]') ?? [])].map((l) => text(l));
+    expect(cardLines).toEqual(['Rare sat: 3D palindrome 664999999466']);
+    expect(before(t.q('transfer-funding-expert-required'), t.cta())).toBe(true);
+  });
+
+  it('7: with rare palindromes off, the same coin is plain bitcoin', async () => {
+    const coin = fundingCoin(60_000, 0xf9);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(oneAddressTestWallet(), 'auto');
+    expect(t.q('transfer-funding-expert-required')).toBeNull();
+  });
 
   it('1: a picked coin whose scan failed: "could not be checked", the button enabled, the notice before it', async () => {
     const clean = fundingCoin(200_000, 0xf1);

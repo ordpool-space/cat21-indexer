@@ -2,6 +2,7 @@ import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 import {
   Cat21SdkConfig,
+  Network,
   OutputFixture,
   TxnOutput,
   preciseFeesFixture,
@@ -28,7 +29,19 @@ export const FUNDING_TEST_CONFIG: Cat21SdkConfig = {
   cat21ApiUrl: 'http://cat21-api.test',
   ordApiUrl: 'http://ord.test',
   cat21OrdApiUrl: 'http://cat21-ord.test',
+  // The ord answers the specs serve are the SDK's captured regtest outputs
+  // (bcrt1 addresses), and the SDK refuses to scan an output of another
+  // network, so the scan names regtest; palindromes stay off, as in the
+  // SDK's own specs.
+  contentScan: { network: Network.Regtest, rarePalindromes: 'off' },
 };
+
+/**
+ * The config for a spec's `Cat21Service`, which runs on the spec's mainnet
+ * test wallet: Cat21Service refuses a content-scan network other than its own.
+ * It reads UTXOs and fees and broadcasts; it scans nothing.
+ */
+export const FUNDING_TEST_SERVICE_CONFIG: Cat21SdkConfig = { ...FUNDING_TEST_CONFIG, contentScan: { network: Network.Mainnet } };
 
 export interface FundingFetch {
   /** Set what electrs lists at `address`. */

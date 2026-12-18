@@ -73,10 +73,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The xverse lane builds with rare palindrome sats counted (SDK consumer
+          # note 7: at least one lane per consumer runs 'on'); the others keep 'off'.
           - wallet: xverse
             spec: e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts
+            palindromes: 'on'
           - wallet: unisat
             spec: e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts
+            palindromes: 'off'
     steps:
       - name: Checkout cat21-indexer
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -234,7 +238,7 @@ jobs:
           XVERSE_EXT_PATH: ${{ github.workspace }}/sdk/e2e/extensions/xverse
           UNISAT_EXT_PATH: ${{ github.workspace }}/sdk/e2e/extensions/unisat
         run: |
-          scripts/e2e-lane.sh --wallet ${{ matrix.wallet }} --with-cat21-ord --with-ord-stock --scan real -- \
+          scripts/e2e-lane.sh --wallet ${{ matrix.wallet }} --with-cat21-ord --with-ord-stock --scan real --palindromes ${{ matrix.palindromes }} -- \
             ${{ matrix.spec }}
 
       - name: Dump container and process logs on failure

@@ -236,18 +236,20 @@ async function runTransferNoticeCell(): Promise<void> {
   // (not "we used a dark colour"). This panel's contrast regressed twice; a
   // text colour dropped later goes near-white and a source check misses it.
   // The over-pay coin's fee line names the change folded into the fee (the
-  // 'overpay' state asserted above); "Recommended" is tied to no fee-state, so
-  // assert it is present in its own right before measuring it, or a missing
-  // recommendation reads as a generic contrast timeout.
+  // 'overpay' state asserted above); the best-fit badge is tied to no
+  // fee-state, so assert it is present in its own right before measuring it,
+  // or a missing recommendation reads as a generic contrast timeout. On this
+  // asset-notice pool the SDK's coin carries assets, so its badge is "Best fit",
+  // never "Recommended".
   const overpayMeta = '[data-fee-state="overpay"] [data-testid="utxo-fee"]';
   await expect(page.locator(overpayMeta).first()).toContainText('of change too small to send back');
   const overpayRatio = await measuredTextContrast(page, overpayMeta);
   expect(overpayRatio, `over-pay fee line contrast ${overpayRatio.toFixed(2)}:1 on the card (WCAG AA needs 4.5)`).toBeGreaterThanOrEqual(4.5);
   await expect(
-    page.getByTestId('utxo-recommended'),
-    'no RECOMMENDED coin badge rendered: the picker must surface a best-fit pick',
-  ).toHaveText('Recommended');
-  const recRatio = await measuredTextContrast(page, '[data-testid="utxo-recommended"]');
+    page.getByTestId('utxo-best-fit'),
+    'no best-fit coin badge rendered: the picker must surface the SDK\'s pick',
+  ).toHaveText('Best fit');
+  const recRatio = await measuredTextContrast(page, '[data-testid="utxo-best-fit"]');
   expect(recRatio, `recommended badge contrast ${recRatio.toFixed(2)}:1 (WCAG AA needs 4.5)`).toBeGreaterThanOrEqual(4.5);
   console.log(`[${tag}] contrast: overpay=${overpayRatio.toFixed(2)}:1 recommended=${recRatio.toFixed(2)}:1`);
 

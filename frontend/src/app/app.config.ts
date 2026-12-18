@@ -13,6 +13,7 @@ import { environment } from '../environments/environment';
 import { routes } from './app.routes';
 import { BrowserStorageAdapter } from './shared/browser-storage.adapter';
 import { ApiModule, Configuration } from './shared/cat21-api';
+import { contentScanFor } from './shared/content-scan';
 import { bitcoinNetwork, cat21Config } from './shared/sdk-tokens';
 import { SmartScrollService } from './shared/smart-scroll.service';
 
@@ -40,14 +41,16 @@ export const appConfig: ApplicationConfig = {
     //    outpoint inscription + rune detection for UtxoContentScanner
     //  - cat21OrdApiUrl  → ord.cat21.space, cat21-ord, per-outpoint
     //    CAT-21 cat detection for the same scanner
+    // and contentScan, the network those ords index (contentScanFor).
     {
       provide: cat21Config,
-      useValue: {
+      useFactory: () => ({
         mempoolApiUrl: 'https://api.ordpool.space',
         cat21ApiUrl: 'https://backend2.cat21.space',
         ordApiUrl: 'https://ord.ordpool.space',
         cat21OrdApiUrl: 'https://ord.cat21.space',
-      },
+        contentScan: contentScanFor(inject(bitcoinNetwork)),
+      }),
     },
     // The SDK's stateful classes are plain (no @Injectable), cat21.space
     // registers them here as root singletons, constructing each with the
