@@ -105,6 +105,7 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
     const refusal = q('accept-bid-error');
     expect(refusal?.textContent?.trim()).toBe(`inscription ${INSCRIPTION} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
     expect(cta().disabled).toBe(true);
+    expect(cta().textContent?.trim()).toBe("Can't accept this coin");
     expect(before(refusal, cta())).toBe(true);
   });
 
@@ -113,6 +114,7 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
     const reason = q('accept-bid-error');
     expect(reason?.textContent?.trim()).toBe('This coin could not be read, so it cannot be moved safely. Try again.');
     expect(cta().disabled).toBe(true);
+    expect(cta().textContent?.trim()).toBe("Can't accept this coin");
     expect(before(reason, cta())).toBe(true);
   });
 });

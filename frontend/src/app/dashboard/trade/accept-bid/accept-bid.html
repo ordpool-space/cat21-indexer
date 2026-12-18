@@ -179,6 +179,8 @@
         (click)="onAcceptClick()">
         @if (state() === 'accepting') {
           Confirm in your wallet…
+        } @else if (coinRefused()) {
+          Can't accept this coin
         } @else if (acceptProceeds(); as proceeds) {
           Accept for {{ formatSatAmount(proceeds.totalSats) }}
         } @else {

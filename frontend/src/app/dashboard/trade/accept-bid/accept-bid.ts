@@ -124,6 +124,15 @@ export class AcceptBid implements OnInit {
     this.snap().acceptRefusal ? 'On this coin:' : 'You sell everything on this sat:',
   );
 
+  /**
+   * The SDK refuses the seller's coin: ord's accept rule (`acceptRefusal`), or
+   * a coin the SDK will not move (`cat-utxo-refused`: other assets on it, or a
+   * content it could not read). The button then says so instead of a price.
+   */
+  readonly coinRefused = computed(() =>
+    this.snap().acceptRefusal !== null || this.snap().failureCode === 'cat-utxo-refused',
+  );
+
   /** A valid, parsed bid whose coin passes the accept rule, with every item named. */
   readonly canAccept = computed(() =>
     this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null,
