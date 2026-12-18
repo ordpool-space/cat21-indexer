@@ -35,6 +35,7 @@ import * as btc from '@scure/btc-signer';
 import {
   COST_LINE_LABELS,
   Cat21Service,
+  CatUtxoContent,
   Cat21TransferOrchestrator,
   ContentScanPort,
   LEDGER_LABELS,
@@ -51,6 +52,8 @@ import {
   notIndexedOutputFixture,
   outpointKey,
 } from 'ordpool-sdk';
+
+import { TEST_BID_STRANGER_ADDRESS } from 'ordpool-sdk/testing';
 
 import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
@@ -84,7 +87,7 @@ type ScanWiring = 'scanner' | 'bare-has-assets' | 'empty-detail';
  * recompute lands; a deadline holds under that load (the per-test limit is
  * `testTimeout` in jest.config.js).
  */
-const UNTIL_MS = 20_000;
+const UNTIL_MS = 45_000;
 
 let io: FundingFetch | null = null;
 let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
@@ -96,7 +99,7 @@ afterEach(() => {
   provider = null;
 });
 
-async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on' }) {
+async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on'; catCoin?: (outpoint: string) => CatUtxoContent }) {
   io = installFundingFetch();
   // With palindromes 'on' the scan counts rare palindrome sats (SDK consumer note 7);
   // the captured regtest coin of cleanOutputFixture holds one, sat 664999999466.
@@ -117,7 +120,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
     scan: ports[opts.scan ?? 'scanner'],
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
-    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint) },
+    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (opts.catCoin ?? oneCatUtxo)(outpoint) },
   });
   const wallets = new WalletServiceStub();
 
@@ -600,6 +603,85 @@ describe('Transfer: the asset notice proceeds to a transfer funded by the notice
     expect(tx.getOutput(0).amount).toBe(546n);
     expect(tx.lockTime).toBe(21);
     expect(io!.unexpected).toEqual([]);
+  });
+});
+
+/**
+ * A cat coin that carries runes beside the cat: the SDK asks for a
+ * confirmation by name instead of refusing the transfer (SDK consumer note
+ * 10). One checkbox, never ticked by default, its label the request's
+ * statements word for word; the button waits for the tick; a changed request
+ * starts unticked. A transfer to the wallet's own address raises no request,
+ * so these cases send to a stranger.
+ */
+describe('Transfer: runes on the cat coin are confirmed with a checkbox, not refused', () => {
+  const before = (a: Element | null, b: Element | null): boolean =>
+    !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
+    ...oneCatUtxo(outpoint),
+    runeNames: ['UNCOMMON•GOODS'],
+    runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },
+  });
+  type Mounted = Awaited<ReturnType<typeof mount>>;
+  async function toStranger(t: Mounted): Promise<void> {
+    t.wallets.connectedWalletSubject.next(testWallet());
+    t.fixture.detectChanges();
+    t.http.expectOne(`${environment.ordExplorer}/address/${TEST_ORDINALS_ADDRESS}`).flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    t.orch.setCatUtxo(CAT);
+    t.component.onRecipientChange(TEST_BID_STRANGER_ADDRESS);
+    await t.until(() => t.component.assetConsentRequest() !== null, 'a consent request');
+  }
+  const box = (t: Mounted) => t.q('transfer-consent-box') as HTMLInputElement | null;
+  const statements = (t: Mounted) => [...t.el.querySelectorAll('[data-testid="transfer-consent-statement"]')].map((n) => n.textContent);
+
+  it('shows the SDK\'s statements beside an unticked box, above a disabled button', async () => {
+    const coin = fundingCoin(200_000, 0xc1);
+    const t = await mount({ coins: [coin], catCoin: withRunes('1') });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await toStranger(t);
+    const request = t.orch.getSnapshot().assetConsentRequest;
+    expect(request?.statements.length).toBeGreaterThan(0);
+    expect(statements(t)).toEqual(request?.statements);
+    expect(box(t)?.checked).toBe(false);
+    expect(t.cta().disabled).toBe(true);
+    expect(before(t.q('transfer-consent'), t.cta())).toBe(true);
+  });
+
+  it('a tick frees the button and the transfer reaches the wallet; untick locks it again', async () => {
+    const coin = fundingCoin(200_000, 0xc2);
+    const t = await mount({ coins: [coin], catCoin: withRunes('1') });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await toStranger(t);
+    box(t)?.click();
+    await t.until(() => !t.cta().disabled, 'button free after the tick');
+    box(t)?.click();
+    await t.until(() => t.cta().disabled, 'button locked after the untick');
+    box(t)?.click();
+    await t.until(() => !t.cta().disabled, 'button free again');
+    provider = installFakeCat21Provider();
+    t.cta().click();
+    await t.until(() => provider!.requests.length > 0, 'the wallet asked to sign');
+    expect(provider!.requests).toHaveLength(1);
+  });
+
+  it('a request with a new token starts unticked: the tick does not carry over', async () => {
+    // The cat coin is read on every recompute; the rune amount on it changes
+    // only once the test says so, which changes what leaves and so the token.
+    let amount = '1';
+    const coin = fundingCoin(200_000, 0xc3);
+    const t = await mount({ coins: [coin], catCoin: (o) => withRunes(amount)(o) });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await toStranger(t);
+    const first = t.component.assetConsentRequest()?.token;
+    box(t)?.click();
+    await t.until(() => !t.cta().disabled, 'button free after the tick');
+
+    amount = '2';
+    // Any input change recomputes the transfer and reads the cat coin again; a new fee rate is one.
+    t.orch.setFeeRate((t.orch.getSnapshot().feeRate ?? 1) + 1);
+    await t.until(() => t.component.assetConsentRequest()?.token !== first && t.component.assetConsentRequest() !== null, 'a new request');
+    expect(box(t)?.checked).toBe(false);
+    expect(t.cta().disabled).toBe(true);
   });
 });
 

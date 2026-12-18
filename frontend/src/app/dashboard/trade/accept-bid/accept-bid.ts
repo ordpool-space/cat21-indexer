@@ -19,6 +19,7 @@ import {
   WalletService,
 } from 'ordpool-sdk';
 
+import { AssetConsent, AssetConsentTicks } from '../../../shared/asset-consent/asset-consent';
 import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
 import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork } from '../../../shared/sdk-tokens';
@@ -35,7 +36,7 @@ import { OrdAddressNotice } from '../../../shared/ord-address-notice/ord-address
 @Component({
   selector: 'app-accept-bid',
   templateUrl: './accept-bid.html',
-  imports: [CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice],
+  imports: [CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptBid implements OnInit {
@@ -125,17 +126,30 @@ export class AcceptBid implements OnInit {
   );
 
   /**
-   * The SDK refuses the seller's coin: ord's accept rule (`acceptRefusal`), or
-   * a coin the SDK will not move (`cat-utxo-refused`: other assets on it, or a
-   * content it could not read). The button then says so instead of a price.
+   * The SDK's request to confirm, by name, what leaves with the action
+   * (`AssetConsentRequest`), or null. The page shows its statements beside one
+   * checkbox above the button; `consent` hands each tick to the orchestrator.
+   */
+  readonly assetConsentRequest = computed(() => this.snap().assetConsentRequest);
+  readonly consent = new AssetConsentTicks(this.assetConsentRequest, (consents) => this.orch.setAssetConsents(consents));
+
+  /**
+   * The SDK refuses the seller's coin and no confirmation can lift it: ord's
+   * accept rule (`acceptRefusal`) without an `assetConsentRequest` (a doubled
+   * name, nothing on the coin, a named item missing, an item away from offset
+   * 0), or a coin the SDK will not move (`cat-utxo-refused`, a content it could
+   * not read). The button then says so instead of a price. A refusal that a
+   * confirmation lifts shows the checkbox instead.
    */
   readonly coinRefused = computed(() =>
-    this.snap().acceptRefusal !== null || this.snap().failureCode === 'cat-utxo-refused',
+    (this.snap().acceptRefusal !== null && this.snap().assetConsentRequest === null)
+    || this.snap().failureCode === 'cat-utxo-refused',
   );
 
   /** A valid, parsed bid whose coin passes the accept rule, with every item named. */
   readonly canAccept = computed(() =>
-    this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null,
+    this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null
+    && this.snap().assetConsentGiven,
   );
 
   /**

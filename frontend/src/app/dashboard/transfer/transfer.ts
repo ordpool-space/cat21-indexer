@@ -41,6 +41,7 @@ import { rxResourceFixed } from '../../shared/rx-resource-fixed';
 import { CatSatAssets } from '../../shared/cat-sat-assets/cat-sat-assets';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow, transactionRows } from '../../shared/cost-line/cost-line';
+import { AssetConsent, AssetConsentTicks } from '../../shared/asset-consent/asset-consent';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { OrdAddressNotice } from '../../shared/ord-address-notice/ord-address-notice';
@@ -50,7 +51,7 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, OrdAddressNotice],
+  imports: [CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -137,6 +138,14 @@ export class Transfer {
   readonly state = computed(() => this.snap().state);
   /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
   readonly userMessage = computed(() => this.snap().userMessage);
+
+  /**
+   * The SDK's request to confirm, by name, what leaves with the action
+   * (`AssetConsentRequest`), or null. The page shows its statements beside one
+   * checkbox above the button; `consent` hands each tick to the orchestrator.
+   */
+  readonly assetConsentRequest = computed(() => this.snap().assetConsentRequest);
+  readonly consent = new AssetConsentTicks(this.assetConsentRequest, (consents) => this.orch.setAssetConsents(consents));
   readonly successTxId = computed(() => this.snap().successTxId);
   readonly feeRate = computed(() => this.snap().feeRate);
 
@@ -362,6 +371,8 @@ export class Transfer {
     if (!this.recipientAddress()) return false;
     if (this.recipientStatus() !== 'valid') return false;
     if (!this.feeRate()) return false;
+    // Assets that leave with the cat coin go only once the person confirmed them.
+    if (!this.snap().assetConsentGiven) return false;
     const status = this.resolvedFundingStatus();
     return !!this.resolvedFundingUtxo() && (status === 'ready' || status === 'asset-notice');
   });

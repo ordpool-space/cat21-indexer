@@ -9,9 +9,11 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/setup-jest.ts'],
   // A full parallel run loads every worker: the first case of a page spec
   // (TestBed compile, the SDK orchestrator's first recompute) then takes
-  // longer than Jest's 5 s default, which fails a correct test. 60 s holds
-  // under that load and still stops a test that hangs.
-  testTimeout: 60_000,
+  // longer than Jest's 5 s default, which fails a correct test. A page spec
+  // waits up to 45 s per state (UNTIL_MS) and a case may wait several times,
+  // so 120 s holds on a machine shared with other work (a full run at load 32
+  // took 120 s for one spec file) and still stops a test that hangs.
+  testTimeout: 120_000,
   // jest-preset-angular's createEsmPreset already handles Angular ESM;
   // extend the ignore-list so @noble/*, @scure/*, sats-connect, rxjs,
   // and the SDK get transformed too — otherwise their bare `export`

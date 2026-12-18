@@ -207,6 +207,10 @@
       @if (userMessage(); as err) {
         <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
       }
+      @if (assetConsentRequest(); as request) {
+        <app-asset-consent class="c21-notice" [request]="request" [checked]="consent.checked()" testidPrefix="transfer"
+                           (checkedChange)="consent.change($event)" />
+      }
 
       <button
         type="button"

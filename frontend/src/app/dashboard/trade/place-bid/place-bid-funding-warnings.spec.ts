@@ -87,7 +87,7 @@ type ScanWiring = 'scanner' | 'bare-has-assets' | 'empty-detail';
  * recompute lands; a deadline holds under that load (the per-test limit is
  * `testTimeout` in jest.config.js).
  */
-const UNTIL_MS = 20_000;
+const UNTIL_MS = 45_000;
 
 let io: FundingFetch | null = null;
 let provider: ReturnType<typeof installFakeCat21Provider> | null = null;

@@ -13,7 +13,7 @@
  *         disables the button; a coin whose content cannot be read shows why and disables the button. Every refusal
  *         and warning stands before the button in the document.
  */
-import { describe, it, expect } from '@jest/globals';
+import { jest, describe, it, expect, afterEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -28,7 +28,7 @@ import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
-import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, testWallet } from '../../../testing/test-wallet.fixtures';
+import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, installFakeCat21Provider, testWallet } from '../../../testing/test-wallet.fixtures';
 
 const CAT = { txid: 'b'.repeat(64), vout: 1, value: 546 };
 const HOLDING: MyCatHolding = { txid: CAT.txid, vout: CAT.vout, value: CAT.value, catNumber: 42, catId: parseCatId('c0'.repeat(32)) };
@@ -45,8 +45,9 @@ const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
 });
 
 async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
+  const broadcast = jest.fn(async (): Promise<BroadcastOutcome> => ({ txid: 'x', channel: 'mempool' }));
   const orchestrator = new Cat21AcceptBidOrchestrator({
-    broadcast: async (): Promise<BroadcastOutcome> => ({ txid: 'x', channel: 'mempool' }),
+    broadcast,
     network: Network.Mainnet,
     catUtxoContent: { inspectCatUtxo: read },
   });
@@ -76,14 +77,13 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
     fixture.detectChanges();
   };
   await settle();
-  fixture.componentInstance.onPasteChange(
-    buildSignedTestBid({ sellerUtxo: CAT, sellerOrdinalsScript: TEST_ORDINALS_SCRIPT, priceSats: 21_000, sellerPaymentAddress: TEST_PAYMENT_ADDRESS }).base64,
-  );
+  const bid = buildSignedTestBid({ sellerUtxo: CAT, sellerOrdinalsScript: TEST_ORDINALS_SCRIPT, priceSats: 21_000, sellerPaymentAddress: TEST_PAYMENT_ADDRESS }).base64;
+  fixture.componentInstance.onPasteChange(bid);
   await settle();
   const el: HTMLElement = fixture.nativeElement;
   const cta = () => el.querySelector('button[data-testid="accept-bid-sign-cta"]') as HTMLButtonElement;
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`);
-  return { el, cta, q };
+  return { el, cta, q, fixture, component: fixture.componentInstance, orchestrator, settle, bid, broadcast };
 }
 
 /** True when `a` comes before `b` in the document. */
@@ -116,5 +116,74 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
     expect(cta().disabled).toBe(true);
     expect(cta().textContent?.trim()).toBe("Can't accept this coin");
     expect(before(reason, cta())).toBe(true);
+  });
+});
+
+/**
+ * A coin that carries runes beside the cat: the SDK does not refuse it, it
+ * asks the seller to confirm by name what leaves (SDK consumer note 10). One
+ * checkbox, never ticked by default, its label the request's statements word
+ * for word; the button waits for the tick; a changed request starts unticked.
+ */
+describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not refused', () => {
+  let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
+  afterEach(() => { provider?.restore(); provider = null; });
+
+  const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
+    indexed: true,
+    assets: [{ kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
+    runeNames: ['UNCOMMON•GOODS'],
+    runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },
+  });
+  const box = (q: (id: string) => Element | null) => q('accept-bid-consent-box') as HTMLInputElement | null;
+  const statements = (el: HTMLElement) => [...el.querySelectorAll('[data-testid="accept-bid-consent-statement"]')].map((n) => n.textContent);
+
+  it('shows the SDK\'s statements beside an unticked box, above a disabled button', async () => {
+    const { el, cta, q, orchestrator } = await seller(async (o) => withRunes('1')(o));
+    const request = orchestrator.getSnapshot().assetConsentRequest;
+    expect(request?.statements.length).toBeGreaterThan(0);
+    expect(statements(el)).toEqual(request?.statements);
+    expect(box(q)?.checked).toBe(false);
+    expect(cta().disabled).toBe(true);
+    expect(cta().textContent?.trim()).not.toBe("Can't accept this coin");
+    expect(before(q('accept-bid-consent'), cta())).toBe(true);
+  });
+
+  it('a tick frees the button and the accept reaches the wallet; untick locks it again', async () => {
+    provider = installFakeCat21Provider();
+    const { cta, q, settle, component } = await seller(async (o) => withRunes('1')(o));
+    box(q)?.click();
+    await settle();
+    expect(component.consent.checked()).toBe(true);
+    expect(cta().disabled).toBe(false);
+
+    box(q)?.click();
+    await settle();
+    expect(cta().disabled).toBe(true);
+
+    box(q)?.click();
+    await settle();
+    await component.onAcceptClick();
+    await settle();
+    expect(provider.requests.map((r) => r.signAtIndex)).toEqual([[0]]);
+  });
+
+  it('a request with a new token starts unticked: the tick does not carry over', async () => {
+    let reads = 0;
+    const { cta, q, settle, component, orchestrator, bid } = await seller(async (o) => withRunes(reads++ === 0 ? '1' : '2')(o));
+    const first = orchestrator.getSnapshot().assetConsentRequest?.token;
+    box(q)?.click();
+    await settle();
+    expect(cta().disabled).toBe(false);
+
+    component.onPasteChange('');
+    await settle();
+    component.onPasteChange(bid);
+    await settle();
+    const second = orchestrator.getSnapshot().assetConsentRequest?.token;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+    expect(box(q)?.checked).toBe(false);
+    expect(cta().disabled).toBe(true);
   });
 });
