@@ -10,8 +10,8 @@
  *         their offsets, at the coin's old value. The same coin sent to the wallet's own ordinals address
  *         needs no box and stays whole there.
  *
- * THE MUTATION CHECK (throwaway branch): row 1: the page confirms the request by itself, without the
- * tick; row 1 goes red at the disabled button before the tick. Row 2: the page hands the SDK the payment
+ * THE MUTATION CHECK (throwaway branch): row 1: the box starts ticked and the page confirms the request
+ * by itself; row 1 goes red at `not.toBeChecked`. Row 2: the page hands the SDK the payment
  * address as the ordinals address, so the own ordinals address reads as foreign; row 2 goes red at
  * `expectNoConsent`.
  */
@@ -56,6 +56,13 @@ function bitcoindAddress(type: 'bech32' | 'bech32m'): string {
   return rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', type).trim();
 }
 
+/** The full address the wallet popover shows, read once it is rendered. */
+async function addressShown(page: Page, testid: string, shape: RegExp): Promise<string> {
+  const el = page.getByTestId(testid);
+  await expect(el).toHaveText(shape);
+  return ((await el.textContent()) ?? '').trim();
+}
+
 test.beforeAll(async () => {
   if (!fs.existsSync(path.join(EXT_PATH, 'manifest.json'))) {
     throw new Error(`Xverse extension not unpacked at ${EXT_PATH}. The workflow's playwright-bootstrap.sh xverse step should have run first.`);
@@ -88,8 +95,8 @@ test.beforeAll(async () => {
   const connected = page.getByTestId('wallet-connected-btn');
   await connected.click();
   wallet = {
-    paymentAddress: ((await page.getByTestId('wallet-payment-address-full').textContent()) ?? '').trim(),
-    ordinalsAddress: ((await page.getByTestId('wallet-ordinals-address-full').textContent()) ?? '').trim(),
+    paymentAddress: await addressShown(page, 'wallet-payment-address-full', /^bcrt1q/),
+    ordinalsAddress: await addressShown(page, 'wallet-ordinals-address-full', /^bcrt1p/),
   };
   await connected.click();
   await page.close();

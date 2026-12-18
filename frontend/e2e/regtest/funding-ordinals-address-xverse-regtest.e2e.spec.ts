@@ -67,6 +67,13 @@ async function waitForBackendCat(catNumber: number): Promise<void> {
   ).toBe(200);
 }
 
+/** The full address the wallet popover shows, read once it is rendered. */
+async function addressShown(page: Page, testid: string, shape: RegExp): Promise<string> {
+  const el = page.getByTestId(testid);
+  await expect(el).toHaveText(shape);
+  return ((await el.textContent()) ?? '').trim();
+}
+
 test.beforeAll(async () => {
   if (!fs.existsSync(path.join(EXT_PATH, 'manifest.json'))) {
     throw new Error(`Xverse extension not unpacked at ${EXT_PATH}. The workflow's playwright-bootstrap.sh xverse step should have run first.`);
@@ -131,8 +138,8 @@ test('separate payment address: the cat and inscription coins of the ordinals ad
 
   const connected = page.getByTestId('wallet-connected-btn');
   await connected.click();
-  const paymentAddress = ((await page.getByTestId('wallet-payment-address-full').textContent()) ?? '').trim();
-  const ordinalsAddress = ((await page.getByTestId('wallet-ordinals-address-full').textContent()) ?? '').trim();
+  const paymentAddress = await addressShown(page, 'wallet-payment-address-full', /^bcrt1q/);
+  const ordinalsAddress = await addressShown(page, 'wallet-ordinals-address-full', /^bcrt1p/);
   await connected.click();
   expect(paymentAddress).toMatch(/^bcrt1q/);
   expect(ordinalsAddress).toMatch(/^bcrt1p/);
