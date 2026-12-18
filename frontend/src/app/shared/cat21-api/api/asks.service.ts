@@ -164,7 +164,7 @@ export class AsksService extends BaseService {
 
     /**
      * Get the active ask for a cat
-     * Returns the active seller-signed ask for cat #catNumber, or null if the cat is not currently listed. \&quot;Not listed\&quot; is a normal state, so it answers 200, not an error. External clients can re-verify the returned signature offline via ordpool-sdk &#x60;verifyAskSignature&#x60;, with no trust in cat21-indexer required.
+     * Returns the active ask for cat #catNumber, or null if the cat is not currently listed. \&quot;Not listed\&quot; is a normal state, so it answers 200, not an error. The seller is authenticated by the Cat21 session token (a BIP-322 signature over the session message, not over this ask). At insert the server checks that the session address holds the UTXO (electrs) and that ord lists the submitted cats on it. &#x60;askSats&#x60; and &#x60;payTo&#x60; are what the seller submitted under that session; no signature covers them, so a client trusts cat21-indexer for them.
      * @endpoint get /api/v1/asks/cat/{catNumber}
      * @param catNumber Cat number (0 &#x3D; Genesis Cat).
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -221,7 +221,7 @@ export class AsksService extends BaseService {
 
     /**
      * Browse the CAT-21 orderbook
-     * Paginated feed of all active asks, most-recently-signed first. Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes per ask/archive).
+     * Paginated feed of all active asks, most recently listed first. Bounded at 100 items per page. No Cache-Control set, so the edge bypasses the cache (orderbook changes per ask/archive).
      * @endpoint get /api/v1/asks/{itemsPerPage}/{currentPage}
      * @param itemsPerPage Page size, 1..100.
      * @param currentPage Page number, 1-indexed.

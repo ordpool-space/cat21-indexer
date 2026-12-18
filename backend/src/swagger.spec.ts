@@ -2,7 +2,8 @@
  * @test-kind unit
  * Real:   AppModule (every controller and DTO), the ConfigModule's env validation, createSwaggerDocument as main.ts calls it, the Nest Swagger plugin (ts-jest transformer, as nest build)
  * Faked:  nothing; the app is never initialised, so no migration, sync or database connection runs (the mysql2 pool connects on first query)
- * Proves: no string in the OpenAPI document that /docs, /docs-json and the generated frontend client show contains an em-dash (U+2014) or a middle dot (U+00B7)
+ * Proves: no string in the OpenAPI document that /docs, /docs-json and the generated frontend client show contains an em-dash (U+2014) or a middle dot (U+00B7);
+ *         the document offers no ask signature to verify and says what authenticates an ask
  */
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
@@ -70,6 +71,19 @@ describe('OpenAPI document', () => {
 
   it('carries no em-dash and no middle dot in any string', () => {
     expect(stringsMatching(createSwaggerDocument(booted()), BANNED)).toEqual([]);
+  });
+
+  // An agent reads this document as the contract. An ask carries no
+  // signature of its own (asks.service stores signature ''), so the document
+  // never offers one to verify, and says what authenticates an ask instead.
+  it('offers no ask signature to verify: `signature` is documented as always empty, and nothing names verifyAskSignature', () => {
+    const doc = createSwaggerDocument(booted());
+    expect(stringsMatching(doc, /verifyAskSignature|re-verif/i)).toEqual([]);
+    const askDto = doc.components?.schemas?.['AskDto'] as { properties: Record<string, { description?: string; example?: unknown }> };
+    expect(askDto.properties['signature']?.description).toMatch(/^Always empty\. An ask carries no signature of its own: The seller is authenticated by the Cat21 session token/);
+    expect(askDto.properties['signature']?.example).toBe('');
+    const byCat = doc.paths['/api/v1/asks/cat/{catNumber}']?.get?.description ?? '';
+    expect(byCat).toContain('no signature covers them, so a client trusts cat21-indexer for them');
   });
 
   it('names the JSON path of a banned character', () => {

@@ -3,8 +3,11 @@ import { ApiProperty } from '@nestjs/swagger';
 /**
  * Response shape for GET asks endpoints. Same fields as
  * `CreateAskDto` plus server-assigned `id` and `createdAt`.
- * Every field is what the seller signed — external clients can
- * re-verify the BIP-322 signature offline from any row.
+ *
+ * No field carries a signature a client could verify: the seller is
+ * authenticated by the session token (BIP-322 over the session message),
+ * and at insert the server checks the UTXO's holder (electrs) and the cats
+ * on it (ord). `signature` is always empty.
  */
 export class AskDto {
   @ApiProperty({
@@ -26,7 +29,7 @@ export class AskDto {
   cats!: number[];
 
   @ApiProperty({
-    description: 'Bitcoin network the seller signed against.',
+    description: 'Bitcoin network of the ask; it must match the network this backend serves.',
     example: 'mainnet',
     enum: ['mainnet', 'testnet3', 'testnet4', 'signet', 'regtest'],
   })
@@ -56,12 +59,14 @@ export class AskDto {
   })
   ordinalsAddress!: string;
 
-  @ApiProperty({ description: 'Unix seconds at signing time.', example: 1_700_000_000 })
+  @ApiProperty({ description: 'Unix seconds when the server accepted the ask.', example: 1_700_000_000 })
   signedAt!: number;
 
   @ApiProperty({
-    description: 'Base64 BIP-322 signature, re-verifiable offline via ordpool-sdk `verifyAskSignature`.',
-    example: 'AUHd69PrJQEv+oKTfZ8l+WROBHuy9HKrbFCJu7U1iK2iiEy1vMU5EfMtjc+VSHM7aU0SDbak5IUZRVno2P5mjSafAQ==',
+    description:
+      'Always empty. An ask carries no signature of its own: ' +
+      'The seller is authenticated by the Cat21 session token (a BIP-322 signature over the session message, not over this ask). At insert the server checks that the session address holds the UTXO (electrs) and that ord lists the submitted cats on it. `askSats` and `payTo` are what the seller submitted under that session; no signature covers them, so a client trusts cat21-indexer for them.',
+    example: '',
   })
   signature!: string;
 

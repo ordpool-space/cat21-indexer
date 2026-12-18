@@ -176,9 +176,8 @@ export class AsksService {
     //     atomically, and the replaced price stays in `asks_archive`
     //     as `superseded`. Server-assigns `signedAt`
     //     (used by the archiver's id+signedAt race-safe move to the archive) and
-    //     stores an empty `signature` — the column is a legacy field
-    //     from the pre-session-token per-ask BIP-322 era and no
-    //     longer carries authoritative meaning.
+    //     stores an empty `signature`: an ask carries no signature of its
+    //     own, the session token authenticates the seller.
     const catsSorted = [...new Set(dto.cats)].sort((a, b) => a - b);
     const insertedSignedAt = Math.floor(Date.now() / 1000);
     const row = {

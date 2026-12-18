@@ -23,7 +23,7 @@ export interface AskDto {
      */
     cats: Array<number>;
     /**
-     * Bitcoin network the seller signed against.
+     * Bitcoin network of the ask; it must match the network this backend serves.
      */
     network: AskDto.NetworkEnum;
     /**
@@ -47,11 +47,11 @@ export interface AskDto {
      */
     ordinalsAddress: string;
     /**
-     * Unix seconds at signing time.
+     * Unix seconds when the server accepted the ask.
      */
     signedAt: number;
     /**
-     * Base64 BIP-322 signature, re-verifiable offline via ordpool-sdk `verifyAskSignature`.
+     * Always empty. An ask carries no signature of its own: The seller is authenticated by the Cat21 session token (a BIP-322 signature over the session message, not over this ask). At insert the server checks that the session address holds the UTXO (electrs) and that ord lists the submitted cats on it. `askSats` and `payTo` are what the seller submitted under that session; no signature covers them, so a client trusts cat21-indexer for them.
      */
     signature: string;
     /**

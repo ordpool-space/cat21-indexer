@@ -44,11 +44,10 @@ interface PaginatedAsks {
 const DEFAULT_ITEMS_PER_PAGE = 25;
 
 /**
- * The CAT-21 orderbook, a paginated feed of active seller-signed
- * asks. Every row is publicly re-verifiable (the BIP-322
- * signature travels with the row, and any consumer can rebuild the
- * canonical message via `buildAskMessage` and validate it via
- * `verifyAskSignature`).
+ * The CAT-21 orderbook, a paginated feed of active asks. A row carries
+ * no signature of its own: the seller listed it under a session token,
+ * and the backend checked the UTXO's holder and its cats at insert. The
+ * buyer's PSBT is what settles, and the seller still signs it.
  *
  * "Active" here means "still present in the backend's `asks`
  * table". The backend archives hourly against on-chain state, rows

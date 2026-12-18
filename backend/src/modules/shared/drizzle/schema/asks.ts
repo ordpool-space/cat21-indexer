@@ -20,10 +20,11 @@ const jsonNumberArray = jsonColumn<number[]>();
  */
 export function askColumns() {
   return {
-    // ---- Signed fields — the BIP-322 signature commits to these ----
-    // Order matches ordpool-sdk `buildAskMessage`'s field order (v3).
+    // ---- The ask, as the seller submitted it under a session token ----
+    // No signature covers these columns; the server checks the UTXO's
+    // holder (electrs) and its cats (ord) at insert.
 
-    // Bitcoin network the seller signed against — 'mainnet' /
+    // Bitcoin network of the ask — 'mainnet' /
     // 'testnet3' / 'testnet4' / 'signet' / 'regtest'. Load-bearing
     // for anti-replay across networks.
     network: varchar('network', { length: 16 }).notNull(),
@@ -53,23 +54,21 @@ export function askColumns() {
     catVout: int('cat_vout').notNull(),
     ordinalsAddress: varchar('ordinals_address', { length: 128 }).notNull(),
 
-    // Unix seconds at signing time. BIGINT (not INT) — INT overflows
-    // 2038-01-19 (Y2038). Anti-replay hint — the service rejects
-    // asks whose signedAt is outside a 24h back / 1h future
-    // window.
+    // Unix seconds when the server accepted the ask (server-assigned).
+    // BIGINT (not INT) — INT overflows 2038-01-19 (Y2038). The archiver
+    // moves a row by id guarded by this value.
     signedAt: bigint('signed_at', { mode: 'number' }).notNull(),
 
-    // ---- Signature over the above (base64, wallet-emitted) ----
-    // Length up to ~256 chars: Xverse's wrapped-witness format is
-    // roughly 90 chars base64; leave headroom for future wallet variants
-    // or upgraded signature schemes.
+    // Always empty: an ask carries no signature of its own. The column
+    // stays so a per-ask signature can be added without a schema change.
     signature: varchar('signature', { length: 512 }).notNull(),
   };
 }
 
 /**
- * The "cat orderbook" — public sell asks. Each row is a seller-
- * signed intent-to-sell for a specific cat UTXO at a specific price.
+ * The "cat orderbook" — public sell asks. Each row is a seller's
+ * intent-to-sell for a specific cat UTXO at a specific price, submitted
+ * under a Cat21 session token.
  *
  * v3 identity model (2026-07-22): the load-bearing identifier is
  * (cat_txid, cat_vout) — the UTXO — plus the FULL set of cats
@@ -78,12 +77,12 @@ export function askColumns() {
  * hiding a bundle-mate would leak the bundle-mate to the buyer for
  * free.
  *
- * Anti-fraud gate: every row's `signature` is a BIP-322 signature by
- * the seller's ordinals wallet over the canonical ask message
- * (ordpool-sdk `buildAskMessage` v3, which includes the sorted
- * `cats=` line). The signature commits to every column via the
- * message, so external clients can re-verify the row offline from
- * columns alone.
+ * Anti-fraud gate: the session token (a BIP-322 signature over the
+ * session message) proves control of `ordinals_address`, and at insert
+ * the server checks that this address holds the UTXO (electrs) and that
+ * ord lists exactly `cats_on_utxo` on it. No signature covers the row
+ * itself, so a client trusts cat21-indexer for `ask_sats` and `pay_to`;
+ * the buyer's PSBT is what settles, and the seller still signs it.
  *
  * Unique per UTXO: at most one active ask per
  * `(network, cat_txid, cat_vout)` — a seller asking again at a new
