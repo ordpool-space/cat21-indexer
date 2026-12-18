@@ -26,6 +26,7 @@ on:
       - 'frontend/e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-palindrome-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/funding-ordinals-address-xverse-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -40,6 +41,7 @@ on:
       - 'frontend/e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-palindrome-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/funding-ordinals-address-xverse-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -91,6 +93,12 @@ jobs:
             wallet: xverse
             spec: e2e/regtest/funding-palindrome-regtest.e2e.spec.ts
             palindromes: 'on'
+          # Asset-safety matrix row 12: a separate payment address never offers the
+          # ordinals address's cat and inscription coins as funding (mint, transfer, place-bid).
+          - lane: ordinals-address
+            wallet: xverse
+            spec: e2e/regtest/funding-ordinals-address-xverse-regtest.e2e.spec.ts
+            palindromes: 'off'
     steps:
       - name: Checkout cat21-indexer
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
