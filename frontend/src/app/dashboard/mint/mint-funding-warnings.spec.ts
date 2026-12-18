@@ -468,6 +468,64 @@ describe('Mint: a blocked mint renders the facts the FundingBlockedError carries
   });
 });
 
+/**
+ * Every warning and notice stands before the button in the document, so a
+ * person meets it before the click (HQ "Never let a user spend an asset to
+ * the miners by accident": a notice shown after the click does not count).
+ */
+describe('Mint: every funding warning stands before the button', () => {
+  const before = (a: Element | null, b: Element | null): boolean =>
+    !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it('expert-required, named assets (one-address wallet)', async () => {
+    const coin = fundingCoin(60_000, 0xe1);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    await t.connect(oneAddressTestWallet(), 'expert-required');
+    expect(before(t.q('mint-funding-expert-required'), t.cta())).toBe(true);
+  });
+
+  it('expert-required, unnamed assets (bare has-assets verdict)', async () => {
+    const coin = fundingCoin(60_000, 0xe2);
+    const t = await mount({ coins: [coin], scan: 'bare-has-assets' });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    await t.connect(testWallet(), 'expert-required');
+    expect(t.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
+    expect(before(t.q('mint-funding-expert-required'), t.cta())).toBe(true);
+  });
+
+  it('expert-required, content unknown (a coin ord has not indexed)', async () => {
+    const coin = fundingCoin(60_000, 0xe3);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), notIndexedOutputFixture());
+    await t.connect(testWallet(), 'expert-required');
+    expect(t.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unknown-content');
+    expect(before(t.q('mint-funding-expert-required'), t.cta())).toBe(true);
+  });
+
+  it('asset-notice (separate-address wallet, named assets)', async () => {
+    const coin = fundingCoin(60_000, 0xe4);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    await t.connect(testWallet(), 'asset-notice');
+    await t.until(() => t.q('mint-asset-notice') !== null, 'notice rendered');
+    expect(before(t.q('mint-asset-notice'), t.cta())).toBe(true);
+  });
+
+  it('a deliberate pick of an asset coin while a clean coin covers', async () => {
+    const clean = fundingCoin(200_000, 0xe5);
+    const picked = fundingCoin(60_000, 0xe6);
+    const t = await mount({ coins: [clean, picked] });
+    io!.setOutput(outpointKey(clean), cleanOutputFixture());
+    io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_ID));
+    await t.connect(testWallet(), 'auto');
+    t.openList();
+    (t.el.querySelector(`input.utxo-pick[data-testid$="-${picked.txid}"]`) as HTMLInputElement).click();
+    await t.until(() => t.q('asset-found-warning') !== null, 'notice for the picked coin');
+    expect(before(t.q('asset-found-warning'), t.cta())).toBe(true);
+  });
+});
+
 describe('Mint: the asset notice proceeds to a mint with the noticed coin', () => {
 
   it('a separate-address wallet whose only cover carries a named inscription mints after the notice, spending that coin', async () => {

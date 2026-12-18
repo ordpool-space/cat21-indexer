@@ -1,0 +1,118 @@
+/**
+ * @test-kind unit
+ * Real:   AcceptBid component with its real template and children (CatSatAssets, CostLine, OrdAddressNotice); the SDK
+ *         Cat21AcceptBidOrchestrator (validates for real); bid PSBTs built and buyer-signed by the SDK's buildSignedTestBid
+ *         (ordpool-sdk/testing)
+ * Faked:  the orchestrator's catUtxoContent port -> the cat coin's content in `inspectCatUtxoViaOrd`'s answer shape, or a
+ *         rejected read (ord unreachable)
+ *         WalletService -> WalletServiceStub (testing/wallet.fixtures)
+ *         CatUtxoLookupService -> the seller's holdings (hand-written; a sibling module)
+ *         ActivatedRoute -> hand-written query params; HttpClient -> HttpTestingController
+ * Proves: on the seller's coin the page renders the verdict above the button: a plain cat coin leaves the button enabled
+ *         with no refusal; a coin carrying something away from the cat's sat shows the SDK's refusal naming it and
+ *         disables the button; a coin whose content cannot be read shows why and disables the button. Every refusal
+ *         and warning stands before the button in the document.
+ */
+import { describe, it, expect } from '@jest/globals';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+
+import { BroadcastOutcome, Cat21AcceptBidOrchestrator, CatUtxoContent, Network, formatSatAmount, normalizeInscriptionId, parseCatId, WalletService } from 'ordpool-sdk';
+import { buildSignedTestBid } from 'ordpool-sdk/testing';
+
+import { cat21Config } from '../../../shared/sdk-tokens';
+import { AcceptBid } from './accept-bid';
+import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
+import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { WalletServiceStub } from '../../../testing/wallet.fixtures';
+import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, testWallet } from '../../../testing/test-wallet.fixtures';
+
+const CAT = { txid: 'b'.repeat(64), vout: 1, value: 546 };
+const HOLDING: MyCatHolding = { txid: CAT.txid, vout: CAT.vout, value: CAT.value, catNumber: 42, catId: parseCatId('c0'.repeat(32)) };
+const INSCRIPTION = `${'c'.repeat(64)}i0`;
+
+/** The cat on the coin's first sat and an inscription on its second: ord would move both, cat21.space refuses. */
+const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
+  indexed: true,
+  assets: [
+    { kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+    { kind: 'inscription', inscriptionId: normalizeInscriptionId(INSCRIPTION), number: 7, satpoint: `${outpoint}:1`, sat: 1_000_001 },
+  ],
+  runeNames: [],
+});
+
+async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
+  const orchestrator = new Cat21AcceptBidOrchestrator({
+    broadcast: async (): Promise<BroadcastOutcome> => ({ txid: 'x', channel: 'mempool' }),
+    network: Network.Mainnet,
+    catUtxoContent: { inspectCatUtxo: read },
+  });
+  const wallets = new WalletServiceStub();
+  await TestBed.configureTestingModule({
+    imports: [AcceptBid],
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      { provide: Cat21AcceptBidOrchestrator, useValue: orchestrator },
+      { provide: WalletService, useValue: wallets },
+      { provide: CatUtxoLookupService, useValue: { getMyHoldings: () => of([HOLDING]), getTargetByNumber: () => of(null) } },
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { catTxid: CAT.txid, catVout: String(CAT.vout) } } } },
+      { provide: cat21Config, useValue: { ordApiUrl: 'http://test-ord/', cat21OrdApiUrl: 'http://test-cat21-ord/' } },
+    ],
+  }).compileComponents();
+  const fixture = TestBed.createComponent(AcceptBid);
+  fixture.componentRef.instance.ngOnInit();
+  fixture.detectChanges();
+  wallets.connectedWalletSubject.next(testWallet());
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) {
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    fixture.detectChanges();
+  };
+  await settle();
+  fixture.componentInstance.onPasteChange(
+    buildSignedTestBid({ sellerUtxo: CAT, sellerOrdinalsScript: TEST_ORDINALS_SCRIPT, priceSats: 21_000, sellerPaymentAddress: TEST_PAYMENT_ADDRESS }).base64,
+  );
+  await settle();
+  const el: HTMLElement = fixture.nativeElement;
+  const cta = () => el.querySelector('button[data-testid="accept-bid-sign-cta"]') as HTMLButtonElement;
+  const q = (id: string) => el.querySelector(`[data-testid="${id}"]`);
+  return { el, cta, q };
+}
+
+/** True when `a` comes before `b` in the document. */
+const before = (a: Element | null, b: Element | null): boolean =>
+  !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
+
+  it('a plain cat coin: no refusal, the button names the price and is enabled', async () => {
+    const { cta, q } = await seller(async (o) => oneCatUtxo(o));
+    expect(q('accept-bid-error')).toBeNull();
+    expect(q('accept-bid-invalid')).toBeNull();
+    expect(cta().disabled).toBe(false);
+    expect(cta().textContent?.replace(/[ \t\n]+/g, ' ').trim()).toBe(`Accept for ${formatSatAmount(21_000)}`);
+  });
+
+  it('a coin carrying an inscription away from the cat\'s sat: the refusal names it, above a disabled button', async () => {
+    const { cta, q } = await seller(async (o) => inscriptionOnAnotherSat(o));
+    const refusal = q('accept-bid-error');
+    expect(refusal?.textContent?.trim()).toBe(`inscription ${INSCRIPTION} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
+    expect(cta().disabled).toBe(true);
+    expect(before(refusal, cta())).toBe(true);
+  });
+
+  it('a coin whose content cannot be read: the page says so, above a disabled button', async () => {
+    const { cta, q } = await seller(async () => { throw new Error('ord unreachable'); });
+    const reason = q('accept-bid-error');
+    expect(reason?.textContent?.trim()).toBe('This coin could not be read, so it cannot be moved safely. Try again.');
+    expect(cta().disabled).toBe(true);
+    expect(before(reason, cta())).toBe(true);
+  });
+});
