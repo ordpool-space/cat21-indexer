@@ -37,8 +37,8 @@ import { openCoinList } from './lib/open-coin-list';
  * palindrome before the click.
  *
  * A sat can carry more than one form (on an early block it is also a
- * paliblock), so the spec looks for the line that names the seeded sat, not
- * the first rare-sat line.
+ * paliblock), so the spec looks for the few-digit line among the lines that
+ * name the seeded sat, not for the first or the only rare-sat line.
  *
  * The same coin is plain bitcoin with the check off; the lane builds this spec
  * with `--palindromes on`, and every other lane with off.
@@ -124,18 +124,19 @@ test('a seeded palindrome sat is named on the card and in the notice above the m
   await expect(row).toHaveAttribute('data-bucket', 'assets');
   await expect(page.locator('[data-testid^="utxo-row-"]'), 'premise: the seeded coin is the payment address\'s only coin').toHaveCount(1);
 
-  // The line for the seeded sat, wherever it sits among the coin's rare sats.
+  // The seeded sat can be named more than once: as its few-digit form (1D, 2D
+  // or 3D palindrome, what seedPalindromeCoin seeds) and, on an early block
+  // whose height is itself a palindrome, as a paliblock too. The spec looks
+  // for the few-digit line among the lines for that sat.
   const satHref = `/sat/${seeded.sat}`;
-  const cardLine = row.locator(`[data-testid="utxo-content-line"]:has(a[href="${satHref}"])`);
-  await expect(cardLine).toHaveCount(1);
-  await expect(cardLine).toContainText(/palindrome/i);
+  const fewDigit = new RegExp(`Rare sat: [123]D palindrome ${seeded.sat}`);
+  const cardLines = row.locator(`[data-testid="utxo-content-line"]:has(a[href="${satHref}"])`);
+  await expect(cardLines.filter({ hasText: fewDigit })).toHaveCount(1);
 
   const notice = page.getByTestId('mint-asset-notice');
   await expect(notice).toBeVisible();
-  const noticeLine = notice.locator(`[data-testid="mint-asset-notice-raresat"][href="${satHref}"]`);
-  await expect(noticeLine).toHaveCount(1);
-  await expect(noticeLine).toContainText(/palindrome/i);
-  await expect(noticeLine).toContainText(String(seeded.sat));
+  const noticeLines = notice.locator(`[data-testid="mint-asset-notice-raresat"][href="${satHref}"]`);
+  await expect(noticeLines.filter({ hasText: fewDigit })).toHaveCount(1);
 
   // Before the button, and the button follows the funding rule (separate payment address: proceed under the notice).
   const cta = page.getByTestId('mint-btn');
