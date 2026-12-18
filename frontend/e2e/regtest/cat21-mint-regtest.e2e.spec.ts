@@ -5,8 +5,8 @@
  * Faked:  fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), written in the stub, not captured:
  *         /api/v1/fees/precise (static DEFAULT_FEES) and ord /output for both ord URLs; every other
  *         /api/* path is proxied to the real electrs
- *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: real ord and
- *         cat21-ord answers for one clean mainnet coin, captured 2026-12-09)
+ *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: the SDK's
+ *         cleanOutputFixture, real ord and cat21-ord answers for one clean regtest coin)
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
  *         page route on /api/v1/fees/precise -> preciseFeesFixture with an invented spread
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
@@ -46,9 +46,9 @@ import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscript
 import { openCoinList } from './lib/open-coin-list';
 import { CAPTURED_CLEAN_OUTPUT_BODY } from './lib/captured-clean-output';
 
-// Clean `/output` body (indexed, carries nothing): real ord and cat21-ord
-// answers for one clean mainnet coin, captured 2026-12-09
-// (fixtures/clean-output/README.md). The fail-closed classifier reads an absent
+// Clean `/output` body (indexed, carries nothing): the SDK's captured ord and
+// cat21-ord answers for one clean regtest coin (lib/captured-clean-output; the
+// scan refuses an answer from another network). The fail-closed classifier reads an absent
 // `sat_ranges` as NOT-INDEXED, so a hand-written body without it would class
 // the funding coin unknown and disable the mint button.
 const CLEAN_OUTPUT_BODY = CAPTURED_CLEAN_OUTPUT_BODY;

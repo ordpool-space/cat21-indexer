@@ -7,8 +7,8 @@
  *         /api/v1/fees/precise (static DEFAULT_FEES; HIGH_FEES_PRESET posted to /admin/fees is
  *         preciseFeesFixture with an invented spread); ord /output for the frontend's ord URLs;
  *         every other /api/* path is proxied to the real electrs
- *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: real ord and
- *         cat21-ord answers for one clean mainnet coin, captured 2026-12-09)
+ *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: the SDK's
+ *         cleanOutputFixture, real ord and cat21-ord answers for one clean regtest coin)
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
  * Proves: mint round-trip with nLockTime=21 and sequence 0xfffffffd; "Use anyway" spends a cat-flagged
@@ -74,9 +74,9 @@ function bidSessionHeaders(address: string): Record<string, string> {
   };
 }
 
-// Clean `/output` body (indexed, carries nothing): real ord and cat21-ord
-// answers for one clean mainnet coin, captured 2026-12-09
-// (fixtures/clean-output/README.md). The fail-closed classifier reads an absent
+// Clean `/output` body (indexed, carries nothing): the SDK's captured ord and
+// cat21-ord answers for one clean regtest coin (lib/captured-clean-output; the
+// scan refuses an answer from another network). The fail-closed classifier reads an absent
 // `sat_ranges` as NOT-INDEXED, so a hand-written body without it would class
 // the funding coin unknown and disable the mint button.
 const CLEAN_OUTPUT_BODY = CAPTURED_CLEAN_OUTPUT_BODY;
