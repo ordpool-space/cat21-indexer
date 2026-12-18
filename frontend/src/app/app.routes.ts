@@ -31,7 +31,7 @@ export const routes: Routes = [
   { path: 'debug/colors', component: DebugColors, title: 'CAT-21 - Debug colors' },
   { path: 'about', component: About, title: 'CAT-21 - About' },
 
-  // CAT-21 orderbook, public feed of seller-signed asks. No
+  // CAT-21 orderbook, public feed of the owners' asks. No
   // wallet required for read; sellers publish from the sell modal
   // on their cat's details page.
   { path: 'orderbook', component: Orderbook, title: 'CAT-21 - Orderbook' },

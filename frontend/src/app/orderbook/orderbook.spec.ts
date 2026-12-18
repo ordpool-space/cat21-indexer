@@ -196,6 +196,18 @@ async function setupRendered(btcUsd: number | null = null) {
 
 describe('Orderbook: rendered states', () => {
 
+  // The lede says what an ask is: the current owner's, checked by cat21.space
+  // at insert (the seller's session, the UTXO's holder, the cats on it). No
+  // per-ask signature exists, so the page does not call the asks signed.
+  it('the lede names the asks as the current owner\'s, checked by cat21.space', async () => {
+    const { render, byTestId, httpMock } = await setupRendered();
+    httpMock.expectOne((r) => r.url.endsWith('/api/v1/asks/25/1')).flush({ total: 0, currentPage: 1, itemsPerPage: 25, items: [] });
+    await render();
+    expect(byTestId('orderbook-lede')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Welcome to the Bazaar. Asks from the current owner, checked by cat21.space. Cats that move drop off the list. Bring a Bitcoin wallet, take one home.',
+    );
+  });
+
   it('a failed feed load renders the error alert, and Retry asks for the same page again', async () => {
     const { render, byTestId, httpMock } = await setupRendered();
     httpMock

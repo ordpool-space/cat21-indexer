@@ -111,7 +111,7 @@ export class EnvironmentVariables {
   /**
    * Bitcoin network this deployment targets. Prod defaults to
    * mainnet. Regtest CI overrides via `BACKEND_NETWORK=regtest` so
-   * signed asks + posted bids with `network: 'regtest'` pass the
+   * asks + posted bids with `network: 'regtest'` pass the
    * DTO's `network-mismatch` gate.
    *
    * The asks + bids services read this to decide which DTO
