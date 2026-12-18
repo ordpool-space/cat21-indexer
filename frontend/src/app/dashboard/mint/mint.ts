@@ -14,6 +14,7 @@ import {
   SMALL_UTXO_WARNING_THRESHOLD_SAT,
   SimulateTransactionResult,
   TxnOutput,
+  FundingNoticePick,
   UtxoAssetDetail,
   UtxoContent,
   UtxoContentScanner,
@@ -35,7 +36,7 @@ import { catAssetLinks } from '../../shared/cat-asset-links';
 import { rescanFundingCoin } from '../../shared/rescan-funding-coin';
 
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
-import { resolvedNoticeAssets } from '../../shared/resolved-notice-assets';
+import { spentCoinNotice } from '../../shared/spent-coin-notice';
 import { handleFundingExecuteError } from '../../shared/funding-execute-errors';
 import { DroppedSelectionNotice } from '../../shared/dropped-selection-notice/dropped-selection-notice';
 import { FundingAssetList } from '../../shared/funding-asset-list/funding-asset-list';
@@ -202,7 +203,7 @@ export class Mint {
     return rec?.status === 'expert-required' ? expertRequiredCause(rec) : null;
   });
 
-  /** The assets the `named-assets` warning names, from the recommended coin. */
+  /** The assets the `named-assets` warning names: the recommended coin, which the SDK refuses to spend. */
   readonly expertAssets = computed<UtxoAssetDetail | null>(() =>
     this.expertCause() === 'named-assets' ? (this.fundingRecommendation()?.recommended?.assets ?? null) : null,
   );
@@ -238,11 +239,28 @@ export class Mint {
     };
   });
 
-  /** The asset detail the notice names: the assets of the coin the MINT WILL
-   *  spend, via the shared `resolvedNoticeAssets` (names the resolved pick, not
-   *  the recommended coin, after an explicit override). */
+  /**
+   * The coin the mint SPENDS (`resolvedFundingUtxo`) whenever it is not clean
+   * (`spentCoinNotice`): the SDK's asset-notice choice, a deliberate pick while
+   * a clean coin covers, and a deliberate pick on expert-required. While it is
+   * set, the expert-required warning about the recommended coin stays away:
+   * that coin is not the one spent.
+   */
+  readonly spentNotice = computed<FundingNoticePick | null>(() => spentCoinNotice(this.resolvedFundingUtxo()));
+
+  /**
+   * The spent coin when the scan found assets on it, named or not: the notice
+   * above the button. A coin whose content is unscanned or failed gets the
+   * page's own line with its "Check it" / "Try again" action instead.
+   */
+  readonly spentAssetCoin = computed<FundingNoticePick | null>(() => {
+    const coin = this.spentNotice();
+    return coin?.bucket === 'assets' ? coin : null;
+  });
+
+  /** What the asset-notice names: the spent coin's assets, while the SDK itself chose an asset coin (`asset-notice`). */
   readonly noticeAssets = computed<UtxoAssetDetail | null>(() =>
-    resolvedNoticeAssets(this.fundingRecommendation(), this.resolvedFundingUtxo()),
+    this.assetNotice() ? (this.spentAssetCoin()?.assets ?? null) : null,
   );
 
   /**
@@ -397,17 +415,6 @@ export class Mint {
     };
   });
 
-  /**
-   * The assets of a coin the person picked deliberately while a clean coin
-   * covers (the recommendation is not `asset-notice`): the notice names what
-   * the mint will spend, read from the SDK's annotated candidates.
-   */
-  readonly pickedAssets = computed<UtxoAssetDetail | null>(() => {
-    const sel = this.selectedRow();
-    if (!sel || sel.bucket !== 'assets' || this.noticeAssets()) return null;
-    const key = outpointKey(sel.utxo);
-    return this.fundingRecommendation()?.candidates.find((c) => outpointKey(c) === key)?.assets ?? null;
-  });
 
   readonly recommendedFundingSats = computed<number>(() => calculateRecommendedFundingSats(this.feeRate() ?? 1));
 

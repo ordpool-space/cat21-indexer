@@ -373,6 +373,57 @@ describe('Mint: deliberately picking an asset coin while a clean coin covers (au
     // Informational, not a hard block: the person owns their funds.
     expect(m.cta().disabled).toBe(false);
   });
+
+  it('content unknown: a deliberate pick of a coin ord has not indexed is named as unchecked', async () => {
+    const clean = fundingCoin(100_000, 0x76);
+    const unknown = fundingCoin(60_000, 0x77);
+    const m = await mount({ coins: [clean, unknown] });
+    io!.setOutput(outpointKey(clean), cleanOutputFixture());
+    io!.setOutput(outpointKey(unknown), notIndexedOutputFixture());
+    await m.connect(testWallet(), 'auto');
+
+    m.openList();
+    (m.el.querySelector(`input.utxo-pick[data-testid$="-${unknown.txid}"]`) as HTMLInputElement).click();
+    await m.until(
+      () => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === unknown.txid
+        && m.fixture.componentInstance.resolvedFundingStatus() !== 'scanning',
+      'unknown coin resolved',
+    );
+
+    expect(text(m.q('scan-failed-info'))).toBe("We couldn't check this coin for assets. Try again");
+    expect(m.q('asset-found-warning')).toBeNull();
+  });
+});
+
+describe('Mint: on expert-required, a deliberate pick is the coin the notice names', () => {
+
+  // The notice above the button binds to the coin the mint SPENDS
+  // (resolvedFundingUtxo). The expert-required warning about the recommended
+  // coin shows only while no coin is spent; beside a spent coin it would name
+  // a coin the mint does not spend.
+  it('A: one-address wallet, two asset coins, pick the other: only the picked coin is named', async () => {
+    const INSCRIPTION_A = `${'a'.repeat(64)}i0`;
+    const INSCRIPTION_B = `${'b'.repeat(64)}i0`;
+    const recommended = fundingCoin(30_000, 0x7a);
+    const picked = fundingCoin(60_000, 0x7b);
+    const m = await mount({ coins: [recommended, picked] });
+    io!.setOutput(outpointKey(recommended), inscribedOutputFixture(INSCRIPTION_A));
+    io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
+    await m.connect(oneAddressTestWallet(), 'expert-required');
+    expectInscriptionLine(m.q('mint-funding-expert-required-inscription'), INSCRIPTION_A);
+
+    m.openList();
+    (m.el.querySelector(`input[data-testid="utxo-pick-override-${picked.txid}"]`) as HTMLInputElement).click();
+    await m.until(
+      () => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === picked.txid
+        && m.fixture.componentInstance.resolvedFundingStatus() !== 'scanning',
+      'picked coin resolved',
+    );
+
+    expectInscriptionLine(m.q('asset-found-warning-inscription'), INSCRIPTION_B);
+    expect(m.q('mint-funding-expert-required')).toBeNull();
+    expect(m.el.querySelectorAll('[data-testid$="-inscription"]').length).toBe(1);
+  });
 });
 
 describe('Mint: a blocked mint renders the facts the FundingBlockedError carries', () => {

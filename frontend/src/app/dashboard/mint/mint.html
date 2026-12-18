@@ -71,25 +71,29 @@
       </section>
     }
 
-    <!-- The line directly above the button: at most one notice or reason. -->
-    @switch (expertCause()) {
-      @case ('named-assets') {
-        @if (expertAssets(); as assets) {
-          <app-funding-notice data-testid="mint-funding-expert-required" data-cause="named-assets"
-                              [coin]="{ bucket: 'assets', assets }" testidPrefix="mint-funding-expert-required"
-                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+    <!-- The line directly above the button: at most one notice or reason.
+         Only while no coin is spent does the expert-required warning name
+         the coin the SDK refuses; a spent coin is named by its own data. -->
+    @if (!resolvedFundingUtxo()) {
+      @switch (expertCause()) {
+        @case ('named-assets') {
+          @if (expertAssets(); as assets) {
+            <app-funding-notice data-testid="mint-funding-expert-required" data-cause="named-assets"
+                                [coin]="{ bucket: 'assets', assets }" testidPrefix="mint-funding-expert-required"
+                                actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+          }
         }
-      }
-      @case ('unnamed-assets') {
-        <p class="c21-reason" data-testid="mint-funding-expert-required" data-cause="unnamed-assets">
-          <span data-testid="mint-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
-        </p>
-      }
-      @case ('unknown-content') {
-        <p class="c21-reason" data-testid="mint-funding-expert-required" data-cause="unknown-content">
-          <span data-testid="mint-funding-expert-required-text">We couldn't check your coins for assets.</span>&ngsp;
-          <button type="button" class="c21-link" (click)="retryFundingScan()" data-testid="mint-funding-retry-scan">Try again</button>
-        </p>
+        @case ('unnamed-assets') {
+          <p class="c21-reason" data-testid="mint-funding-expert-required" data-cause="unnamed-assets">
+            <span data-testid="mint-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
+          </p>
+        }
+        @case ('unknown-content') {
+          <p class="c21-reason" data-testid="mint-funding-expert-required" data-cause="unknown-content">
+            <span data-testid="mint-funding-expert-required-text">We couldn't check your coins for assets.</span>&ngsp;
+            <button type="button" class="c21-link" (click)="retryFundingScan()" data-testid="mint-funding-retry-scan">Try again</button>
+          </p>
+        }
       }
     }
 
@@ -112,15 +116,18 @@
           {{ reason }} Nothing was signed. Press Mint again to confirm, or pick another coin.
         </p>
       }
-      @if (noticeAssets(); as assets) {
-        <!-- asset-notice: the only cover carries assets the scan named, and the
-             wallet keeps a separate payment address. The button stays enabled;
-             the notice names the assets before the click. -->
-        <app-funding-notice data-testid="mint-asset-notice" [coin]="{ bucket: 'assets', assets }" testidPrefix="mint-asset-notice"
-                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
-      } @else if (pickedAssets(); as assets) {
-        <app-funding-notice data-testid="asset-found-warning" [coin]="{ bucket: 'assets', assets }" testidPrefix="asset-found-warning"
-                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+      @if (spentAssetCoin(); as coin) {
+        <!-- The coin the mint spends carries assets. asset-notice: the SDK chose
+             it (no clean cover, separate payment address). Otherwise the person
+             picked it deliberately. Either way the button's coin is named here,
+             before the click. -->
+        @if (assetNotice()) {
+          <app-funding-notice data-testid="mint-asset-notice" [coin]="coin" testidPrefix="mint-asset-notice"
+                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+        } @else {
+          <app-funding-notice data-testid="asset-found-warning" [coin]="coin" testidPrefix="asset-found-warning"
+                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+        }
       } @else if (sel.bucket === 'unscanned') {
         <p class="c21-reason" data-testid="unscanned-info">
           This coin is above {{ formatSatAmount(autoScanThreshold) }} and very likely plain bitcoin. It is not checked yet.
