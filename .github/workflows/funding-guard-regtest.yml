@@ -27,6 +27,7 @@ on:
       - 'frontend/e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-palindrome-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-ordinals-address-xverse-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/asset-consent-transfer-xverse-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -42,6 +43,7 @@ on:
       - 'frontend/e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-palindrome-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-ordinals-address-xverse-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/asset-consent-transfer-xverse-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -98,6 +100,12 @@ jobs:
           - lane: ordinals-address
             wallet: xverse
             spec: e2e/regtest/funding-ordinals-address-xverse-regtest.e2e.spec.ts
+            palindromes: 'off'
+          # Asset-safety matrix rows 1 and 2: a cat coin with an inscription on another
+          # sat leaves for a foreign address only after the box; to the own address, no box.
+          - lane: consent-transfer
+            wallet: xverse
+            spec: e2e/regtest/asset-consent-transfer-xverse-regtest.e2e.spec.ts
             palindromes: 'off'
     steps:
       - name: Checkout cat21-indexer

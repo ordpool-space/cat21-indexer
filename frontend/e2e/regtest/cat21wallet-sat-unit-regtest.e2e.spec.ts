@@ -54,6 +54,7 @@ import {
 import { buildCat21BidPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
 
 import { readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-fixtures';
+import { expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
 
 const FRONTEND_URL = regtestServiceUrls().app;
 const BACKEND_URL = regtestServiceUrls().appBackend;
@@ -424,6 +425,26 @@ test('a cat UTXO with an inscription on another sat is refused, and the refusal 
     await expect(error).toBeInViewport();
     await shot(page, `other-sat-refused-${label}`);
   }
+  await page.close();
+});
+
+test('row 1: from the cat page, a cat coin with an inscription on another sat goes to a foreign address only after the box is ticked, and the recipient holds all of it', async () => {
+  const unit = await seedSatUnit('other-sat', wallet.ordinalsAddress);
+  console.log(`[row1] unit ${JSON.stringify(unit)}`);
+  const recipient = bitcoindAddress('bech32m');
+
+  const page = await context.newPage();
+  await page.setViewportSize(DESKTOP);
+  await openTransferFromCatPage(page, unit, recipient);
+  await tickConsent(page, [`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient.`]);
+  await shot(page, 'row1-ticked');
+
+  const knownBefore = new Set(context.pages());
+  await page.getByTestId('transfer-cta').click();
+  await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
+  const txid = await transferTxid(page);
+  const after = await expectWholeCoinAt(txid, unit, recipient);
+  console.log(`[row1] at the recipient: ${JSON.stringify(after)}`);
   await page.close();
 });
 
