@@ -105,7 +105,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring }) {
     scanner,
     'bare-has-assets': { classify: async () => 'has-assets' },
     'empty-detail': {
-      classify: async () => ({ verdict: 'has-assets', assets: { inscriptionIds: [], runeNames: [], catIds: [], rareSat: null } }),
+      classify: async () => ({ verdict: 'has-assets', assets: { inscriptionIds: [], runeNames: [], catIds: [], rareSat: null, rareSats: [], incomplete: false } }),
     },
   };
   const orch = new Cat21TransferOrchestrator({
@@ -410,7 +410,7 @@ describe('Transfer: a blocked transfer renders the facts the FundingBlockedError
       vout: coin.vout,
       value: 30_000,
       bucket: 'assets',
-      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, runeBalances: null },
+      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], incomplete: false, runeBalances: null },
     });
     expectInscriptionLine(t.q('transfer-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
     expect(t.cta().disabled).toBe(true);
@@ -473,6 +473,72 @@ describe('Transfer: every funding warning stands before the button', () => {
     t.openList();
     (t.el.querySelector(`input.utxo-pick[data-testid$="-${picked.txid}"]`) as HTMLInputElement).click();
     await t.until(() => t.q('transfer-asset-notice') !== null, 'notice for the picked coin');
+    expect(before(t.q('transfer-asset-notice'), t.cta())).toBe(true);
+  });
+});
+
+/**
+ * SDK ad62e0c on this page (consumer note 1, 3, 6): a deliberately picked coin
+ * says why it is not plain bitcoin, every rare sat on a coin gets its own
+ * linked line, and a coin whose full ord could not answer for everything is
+ * never named. Every case also pins the notice before the button.
+ */
+describe('Transfer: what a coin that is not plain bitcoin says, before the button', () => {
+  const before = (a: Element | null, b: Element | null): boolean =>
+    !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  type Mounted = Awaited<ReturnType<typeof mount>>;
+  async function pick(t: Mounted, c: TxnOutput): Promise<void> {
+    t.openList();
+    (t.el.querySelector(`input.utxo-pick[data-testid$="-${c.txid}"]`) as HTMLInputElement).click();
+    await t.until(() => t.q('transfer-asset-notice') !== null && !t.cta().disabled, 'notice for the picked coin, button enabled');
+  }
+  const heading = (t: Mounted) => text(t.q('transfer-asset-notice-heading'));
+
+  it('1: a picked coin whose scan failed: "could not be checked", the button enabled, the notice before it', async () => {
+    const clean = fundingCoin(200_000, 0xf1);
+    const failed = fundingCoin(30_000, 0xf2);
+    const t = await mount({ coins: [clean, failed] });
+    io!.setOutput(outpointKey(clean), cleanOutputFixture());
+    io!.setOutput(outpointKey(failed), notIndexedOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    await pick(t, failed);
+    expect(heading(t)).toBe('This payment uses a coin whose contents could not be checked');
+    expect(t.cta().disabled).toBe(false);
+    expect(before(t.q('transfer-asset-notice'), t.cta())).toBe(true);
+  });
+
+  it('1: a picked coin with assets the scan could not name: "could not be named", the button enabled, the notice before it', async () => {
+    const coin = fundingCoin(30_000, 0xf3);
+    const t = await mount({ coins: [coin], scan: 'bare-has-assets' });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    await t.connect(testWallet(), 'expert-required');
+    await pick(t, coin);
+    expect(heading(t)).toBe('This payment uses a coin with assets that could not be named');
+    expect(t.cta().disabled).toBe(false);
+    expect(before(t.q('transfer-asset-notice'), t.cta())).toBe(true);
+  });
+
+  it('3: a coin with two block starts names two rare sats, each linked to its sat page, before the button', async () => {
+    const coin = fundingCoin(30_000, 0xf4);
+    const t = await mount({ coins: [coin] });
+    const plain = cleanOutputFixture();
+    io!.setOutput(outpointKey(coin), { ...plain, ord: { ...plain.ord, sat_ranges: [[5_000_000_000, 5_000_000_300], [10_000_000_000, 10_000_000_300]] } });
+    await t.connect(oneAddressTestWallet(), 'expert-required');
+    const lines = [...t.el.querySelectorAll('[data-testid="transfer-funding-expert-required-raresat"]')] as HTMLAnchorElement[];
+    expect(lines.map((a) => a.getAttribute('href'))).toEqual(['/sat/5000000000', '/sat/10000000000']);
+    expect(before(t.q('transfer-funding-expert-required'), t.cta())).toBe(true);
+  });
+
+  it('6: a full ord that cannot answer for runes: the inscription it names, "Other content on this coin could not be checked", "could not be checked", before the button', async () => {
+    const coin = fundingCoin(30_000, 0xf5);
+    const t = await mount({ coins: [coin] });
+    const inscribed = inscribedOutputFixture(INSCRIPTION_ID);
+    io!.setOutput(outpointKey(coin), { ...inscribed, ord: { ...inscribed.ord, runes: null } } as typeof inscribed);
+    await t.connect(testWallet(), 'expert-required');
+    await pick(t, coin);
+    expect(heading(t)).toBe('This payment uses a coin whose contents could not be checked');
+    expectInscriptionLine(t.q('transfer-asset-notice-inscription'), INSCRIPTION_ID);
+    expect(text(t.q('transfer-asset-notice-incomplete'))).toBe('Other content on this coin could not be checked');
     expect(before(t.q('transfer-asset-notice'), t.cta())).toBe(true);
   });
 });

@@ -47,18 +47,17 @@ export class FundingNotice {
     return { runeEtchingTxid, linkFor: cat21CoinLink(runeEtchingTxid) };
   });
 
-  /** The kind of each asset line, in the SDK's order (inscriptions, runes, cats, the rare sat), for its test id. */
-  readonly kinds = computed<AssetLineKind[]>(() => {
-    const a = this.coin().assets;
-    if (!a) return [];
-    const cats = a.cats.length > 0 ? a.cats.length : a.catIds.length;
-    return [
-      ...a.inscriptionIds.map((): AssetLineKind => 'inscription'),
-      ...a.runeNames.map((): AssetLineKind => 'rune'),
-      ...Array.from({ length: cats }, (): AssetLineKind => 'cat'),
-      ...(a.rareSat ? ['raresat' as const] : []),
-    ];
-  });
+  /**
+   * The kind of each asset line, for its test id, read off the SDK's own line
+   * (`parts.kind`), so one id per line however many rare sats a coin carries.
+   * The line without parts is the SDK's "Other content on this coin could not
+   * be checked".
+   */
+  readonly kinds = computed<AssetLineKind[]>(() =>
+    (this.view()?.assetLines ?? []).map((line): AssetLineKind => {
+      if (!line.parts) return 'incomplete';
+      return line.parts.kind === 'rare-sat' ? 'raresat' : line.parts.kind;
+    }));
 
   constructor() {
     // Resolve the rune etchings when the notice appears, so a rune line links

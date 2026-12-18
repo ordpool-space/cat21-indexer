@@ -3,8 +3,8 @@ import { CoinCardContentLine } from 'ordpool-sdk';
 
 import { AssetPart } from '../asset-part/asset-part';
 
-/** Which asset a line names, for its test id. */
-export type AssetLineKind = 'inscription' | 'rune' | 'cat' | 'raresat';
+/** Which asset a line names, for its test id; `incomplete` is the line that says the rest could not be checked. */
+export type AssetLineKind = 'inscription' | 'rune' | 'cat' | 'raresat' | 'incomplete';
 
 /**
  * The asset lines of the funding notice, the SDK's `assetLines` (the coin

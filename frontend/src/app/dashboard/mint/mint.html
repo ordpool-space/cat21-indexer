@@ -116,11 +116,11 @@
           {{ reason }} Nothing was signed. Press Mint again to confirm, or pick another coin.
         </p>
       }
-      @if (spentAssetCoin(); as coin) {
-        <!-- The coin the mint spends carries assets. asset-notice: the SDK chose
-             it (no clean cover, separate payment address). Otherwise the person
-             picked it deliberately. Either way the button's coin is named here,
-             before the click. -->
+      @if (spentNoticeCoin(); as coin) {
+        <!-- The coin the mint spends carries assets, or its scan failed.
+             asset-notice: the SDK chose it; otherwise the person picked it
+             deliberately. Either way the button's coin is named here, in the
+             SDK's words, before the click. -->
         @if (assetNotice()) {
           <app-funding-notice data-testid="mint-asset-notice" [coin]="coin" testidPrefix="mint-asset-notice"
                               actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
@@ -135,11 +135,6 @@
         </p>
       } @else if (sel.bucket === 'scanning') {
         <p class="c21-reason" data-testid="scanning-info" aria-live="polite">Checking this coin for assets…</p>
-      } @else if (sel.bucket === 'failed') {
-        <p class="c21-reason" data-testid="scan-failed-info">
-          We couldn't check this coin for assets.
-          <button type="button" class="c21-link" (click)="scanRow(sel)">Try again</button>
-        </p>
       } @else if (showSmallUtxoWarning()) {
         <p class="c21-reason" data-testid="small-utxo-warning">
           Your wallet keeps assets and payments on one address, and a coin this small can carry one. Check that it is plain bitcoin before minting.

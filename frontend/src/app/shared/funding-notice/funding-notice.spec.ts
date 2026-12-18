@@ -27,6 +27,8 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
     cats: [{ catId: parseCatId('cd'.repeat(32)), number: 2 }],
     catSat: null,
     rareSat: { sat: '2099999997689999', block: 6929999, rarity: 'mythic' },
+    rareSats: [{ sat: '2099999997689999', offset: 0, block: 6929999, kind: 'mythic' }],
+    incomplete: false,
   };
 
   function render() {

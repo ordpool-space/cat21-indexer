@@ -83,7 +83,9 @@ const CLEAN_OUTPUT_BODY = CAPTURED_CLEAN_OUTPUT_BODY;
 
 // The same merge for a coin carrying a CAT-21 cat (cat21-ord reports the cat,
 // the full ord reports nothing), so the scanner classifies it as an asset coin.
-const CAT_OUTPUT_BODY = { ...MOCKED_CAT.ord, ...MOCKED_CAT.cat21Ord };
+// One body serves both reads; the full ord's inscriptions and runes win over
+// cat21-ord's `runes: null`, which a full ord's answer would read as not indexed.
+const CAT_OUTPUT_BODY = { ...MOCKED_CAT.ord, ...MOCKED_CAT.cat21Ord, inscriptions: MOCKED_CAT.ord.inscriptions, runes: MOCKED_CAT.ord.runes };
 
 /**
  * E2E (regtest mint) — cat21.space /dashboard/mint via CAT-21 wallet.

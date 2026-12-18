@@ -99,6 +99,8 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       cats: [],
       catSat: null,
       rareSat: rarity,
+      rareSats: [{ sat: rarity.sat, offset: 0, block: rarity.block, kind: 'uncommon' as const }],
+      incomplete: false,
     };
     const scans: [string, UtxoScanState][] = [
       [outpointKey(big), { kind: 'scanned-clean' }],

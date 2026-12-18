@@ -249,18 +249,19 @@ export class Mint {
   readonly spentNotice = computed<FundingNoticePick | null>(() => spentCoinNotice(this.resolvedFundingUtxo()));
 
   /**
-   * The spent coin when the scan found assets on it, named or not: the notice
-   * above the button. A coin whose content is unscanned or failed gets the
-   * page's own line with its "Check it" / "Try again" action instead.
+   * The spent coin the notice above the button names, in the SDK's words
+   * (`fundingNoticeView`): one whose scan found assets, named or not, or whose
+   * scan failed. A coin not scanned yet, or still scanning, gets the page's
+   * own line with its "Check it" action instead.
    */
-  readonly spentAssetCoin = computed<FundingNoticePick | null>(() => {
+  readonly spentNoticeCoin = computed<FundingNoticePick | null>(() => {
     const coin = this.spentNotice();
-    return coin?.bucket === 'assets' ? coin : null;
+    return coin?.bucket === 'assets' || coin?.bucket === 'failed' ? coin : null;
   });
 
   /** What the asset-notice names: the spent coin's assets, while the SDK itself chose an asset coin (`asset-notice`). */
   readonly noticeAssets = computed<UtxoAssetDetail | null>(() =>
-    this.assetNotice() ? (this.spentAssetCoin()?.assets ?? null) : null,
+    this.assetNotice() ? (this.spentNoticeCoin()?.assets ?? null) : null,
   );
 
   /**
