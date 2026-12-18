@@ -70,7 +70,7 @@ let context: BrowserContext;
 let browserErrorGuard: ReturnType<typeof installContextErrorGuard>;
 let wallet: { paymentAddress: string; ordinalsAddress: string };
 
-test.describe.configure({ mode: 'serial' });
+// Not serial: each test seeds its own coin, so a failure early in the file never hides a later row.
 
 async function shot(p: Page, name: string): Promise<void> {
   await p.screenshot({ path: path.resolve(RESULTS_DIR, `sat-unit-${name}.png`), fullPage: true });
