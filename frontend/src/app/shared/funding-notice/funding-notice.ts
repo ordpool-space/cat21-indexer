@@ -10,7 +10,8 @@ import { RuneEtchingService } from '../rune-etching.service';
  * box"): the SDK's `fundingNoticeView` for the coin the action spends, its
  * heading, one line per asset (a rune with its amount on this coin), one
  * sentence on where they go, and one action that opens the coin list. Amber,
- * and the page places it directly above its button. The page decides WHICH
+ * and the page places it directly above its button. Content the page projects
+ * (a "Try again" for a coin whose scan failed) sits beside the action. The page decides WHICH
  * coin it names (the coin the action spends, or on expert-required the coin
  * the SDK refuses); this component renders the SDK's words for that coin's
  * bucket: named assets, assets it could not name, or content it could not

@@ -556,6 +556,26 @@ describe('Mint: what a coin that is not plain bitcoin says, before the button', 
     expect(before(t.q('asset-found-warning'), t.cta())).toBe(true);
   });
 
+  it('a picked coin whose scan failed can be read again from the notice: Try again asks ord again, and a clean answer clears the notice', async () => {
+    const clean = fundingCoin(200_000, 0xf6);
+    const failed = fundingCoin(60_000, 0xf7);
+    const t = await mount({ coins: [clean, failed] });
+    io!.setOutput(outpointKey(clean), cleanOutputFixture());
+    io!.setOutput(outpointKey(failed), notIndexedOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    await pick(t, failed);
+    const retry = t.q('mint-spent-coin-retry') as HTMLButtonElement | null;
+    expect(retry?.textContent?.trim()).toBe('Try again');
+    expect(t.q('asset-found-warning')?.contains(retry)).toBe(true);
+
+    const asked = () => io!.calls.filter((u) => u.endsWith(`/output/${outpointKey(failed)}`)).length;
+    const askedBefore = asked();
+    io!.setOutput(outpointKey(failed), cleanOutputFixture());
+    retry?.click();
+    await t.until(() => asked() > askedBefore && t.q('asset-found-warning') === null, 'the coin read again and clean');
+    expect(t.q('mint-spent-coin-retry')).toBeNull();
+  });
+
   it('1: a picked coin with assets the scan could not name: "could not be named", the button enabled, the notice before it', async () => {
     const coin = fundingCoin(60_000, 0xf3);
     const t = await mount({ coins: [coin], scan: 'bare-has-assets' });

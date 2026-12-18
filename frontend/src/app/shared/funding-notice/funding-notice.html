@@ -5,4 +5,5 @@
 }
 <p>
   <button type="button" class="c21-link" (click)="chooseCoin.emit()" [attr.data-testid]="testidPrefix() + '-choose'">{{ actionLabel() }}</button>
+  <ng-content />
 </p>

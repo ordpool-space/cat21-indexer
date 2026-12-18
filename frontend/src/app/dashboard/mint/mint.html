@@ -121,12 +121,21 @@
              asset-notice: the SDK chose it; otherwise the person picked it
              deliberately. Either way the button's coin is named here, in the
              SDK's words, before the click. -->
+        <!-- A coin whose scan failed can be read again from here. -->
         @if (assetNotice()) {
           <app-funding-notice data-testid="mint-asset-notice" [coin]="coin" testidPrefix="mint-asset-notice"
-                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()">
+            @if (coin.bucket === 'failed') {
+              <button type="button" class="c21-link" (click)="scanRow(sel)" data-testid="mint-spent-coin-retry">Try again</button>
+            }
+          </app-funding-notice>
         } @else {
           <app-funding-notice data-testid="asset-found-warning" [coin]="coin" testidPrefix="asset-found-warning"
-                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()">
+            @if (coin.bucket === 'failed') {
+              <button type="button" class="c21-link" (click)="scanRow(sel)" data-testid="mint-spent-coin-retry">Try again</button>
+            }
+          </app-funding-notice>
         }
       } @else if (sel.bucket === 'unscanned') {
         <p class="c21-reason" data-testid="unscanned-info">
