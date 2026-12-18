@@ -7,6 +7,11 @@ module.exports = {
   testEnvironment: 'jsdom',
   testPathIgnorePatterns: ['<rootDir>/playwright/', '<rootDir>/e2e/', '<rootDir>/node_modules/', '<rootDir>/dist/'],
   setupFilesAfterEnv: ['<rootDir>/setup-jest.ts'],
+  // A full parallel run loads every worker: the first case of a page spec
+  // (TestBed compile, the SDK orchestrator's first recompute) then takes
+  // longer than Jest's 5 s default, which fails a correct test. 60 s holds
+  // under that load and still stops a test that hangs.
+  testTimeout: 60_000,
   // jest-preset-angular's createEsmPreset already handles Angular ESM;
   // extend the ignore-list so @noble/*, @scure/*, sats-connect, rxjs,
   // and the SDK get transformed too — otherwise their bare `export`

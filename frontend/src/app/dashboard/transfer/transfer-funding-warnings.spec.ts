@@ -78,6 +78,14 @@ const text = (el: Element | null): string | null => el?.textContent?.replace(/\s
 
 type ScanWiring = 'scanner' | 'bare-has-assets' | 'empty-detail';
 
+/**
+ * How long `until` waits for a state, by the clock. A full parallel run loads
+ * every worker, and a fixed count of ticks then runs out before the SDK's
+ * recompute lands; a deadline holds under that load (the per-test limit is
+ * `testTimeout` in jest.config.js).
+ */
+const UNTIL_MS = 20_000;
+
 let io: FundingFetch | null = null;
 let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
 
@@ -130,7 +138,8 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring }) {
   fixture.detectChanges();
 
   async function until(done: () => boolean, what: string): Promise<void> {
-    for (let i = 0; i < 200; i++) {
+    const deadline = Date.now() + UNTIL_MS;
+    while (Date.now() < deadline) {
       fixture.detectChanges();
       if (done()) return;
       await new Promise((r) => setTimeout(r, 0));

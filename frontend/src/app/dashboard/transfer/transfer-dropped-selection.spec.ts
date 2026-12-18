@@ -66,6 +66,14 @@ const CAT = { catNumber: 7, txid: 'c7'.repeat(32), vout: 0, value: 546 };
 /** Collapse template whitespace so a sentence compares as one line. */
 const text = (el: Element | null): string | null => el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
 
+/**
+ * How long `until` waits for a state, by the clock. A full parallel run loads
+ * every worker, and a fixed count of ticks then runs out before the SDK's
+ * recompute lands; a deadline holds under that load (the per-test limit is
+ * `testTimeout` in jest.config.js).
+ */
+const UNTIL_MS = 20_000;
+
 let io: FundingFetch | null = null;
 
 afterEach(() => {
@@ -117,7 +125,8 @@ async function mount(coins: TxnOutput[]) {
   fixture.detectChanges();
 
   async function until(done: () => boolean, what: string): Promise<void> {
-    for (let i = 0; i < 200; i++) {
+    const deadline = Date.now() + UNTIL_MS;
+    while (Date.now() < deadline) {
       fixture.detectChanges();
       if (done()) return;
       await new Promise((r) => setTimeout(r, 0));
