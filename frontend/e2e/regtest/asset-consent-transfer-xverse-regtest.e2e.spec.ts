@@ -10,8 +10,9 @@
  *         their offsets, at the coin's old value. The same coin sent to the wallet's own ordinals address
  *         needs no box and stays whole there.
  *
- * THE MUTATION CHECK (throwaway branch): count the wallet's own scripts as foreign in the page's
- * consent gate, or drop the box. Row 1 goes red at the box or the disabled button; row 2 goes red at
+ * THE MUTATION CHECK (throwaway branch): row 1: the page confirms the request by itself, without the
+ * tick; row 1 goes red at the disabled button before the tick. Row 2: the page hands the SDK the payment
+ * address as the ordinals address, so the own ordinals address reads as foreign; row 2 goes red at
  * `expectNoConsent`.
  */
 /* eslint-disable no-console */
@@ -49,7 +50,7 @@ let extensionId: string;
 let browserErrorGuard: ReturnType<typeof installContextErrorGuard>;
 let wallet: { paymentAddress: string; ordinalsAddress: string };
 
-test.describe.configure({ mode: 'serial' });
+// Not serial: row 2 runs even when row 1 fails, so each row's mutant shows where it breaks.
 
 function bitcoindAddress(type: 'bech32' | 'bech32m'): string {
   return rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', type).trim();
