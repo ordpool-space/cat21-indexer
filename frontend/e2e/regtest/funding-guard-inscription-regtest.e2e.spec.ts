@@ -5,8 +5,10 @@
  * Faked:  /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
  *         Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
- * Proves: an inscribed funding coin is scanned against the real stock ord, lands in the assets bucket
- *         and the asset notice names its inscription id
+ * Proves: an inscribed funding coin is scanned against the real stock ord and lands in the assets bucket;
+ *         on a separate-address wallet whose only coin it is, the guard's asset-notice row holds: the coin is
+ *         the one the mint spends, the mint button is enabled, and the notice naming its inscription id is
+ *         visible before any click, with no expert-required warning
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
@@ -42,13 +44,13 @@ import { openCoinList } from './lib/open-coin-list';
  *     might never be considered, and the guard would never be asked).
  *   - The scan reads the REAL local ords the workflow wires in: stock ord
  *     for the `inscriptions` field, cat21-ord for cats. No mock.
- *   - With a working guard the coin lands in the unsafe bucket: the row shows
- *     "⚠ asset found" and offers "Use anyway" instead of auto-selecting it, and
- *     the asset-notice panel names the inscription. (Xverse keeps a separate
- *     payment address, so a dirty-only funding pool is NOTICE-and-proceed, not a
- *     block; the panel that names the asset is `mint-asset-notice`. The proof
- *     here is topology-independent: the scanner reading stock ord's inscriptions
- *     field, not the wallet's block/notice behaviour.)
+ *   - With a working guard the coin lands in the unsafe bucket and the
+ *     asset-notice panel names the inscription. Xverse keeps a separate payment
+ *     address, so a dirty-only funding pool is NOTICE-and-proceed (HQ "Never let
+ *     a user spend an asset to the miners by accident", second row): the SDK
+ *     spends the coin, the mint button stays enabled, and `mint-asset-notice`
+ *     names the asset BEFORE any click. The one-address block (fourth row) is
+ *     `funding-guard-one-address-unisat-regtest.e2e.spec.ts`.
  *
  * THE LOAD-BEARING ASSERTION is the inscription id in the asset-notice panel, NOT
  * the "asset found" badge or the "Use anyway" override. The seeded coin ALSO carries
@@ -138,7 +140,7 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test('funding-safety guard refuses an inscribed coin as a mint fee (real ord, no mock)', async () => {
+test('funding-safety guard: an inscribed-only pool on a separate-address wallet is spent only under a notice naming the inscription, shown before any click (real ord, no mock)', async () => {
   // ─── 1. Unlock the Xverse vault ─────────────────────────────────
   const primer = await unlockXverse(context, extensionId);
   await primer.close();
@@ -186,6 +188,24 @@ test('funding-safety guard refuses an inscribed coin as a mint fee (real ord, no
   // bucket state lives in the [data-bucket] attribute (identity stays in the
   // test-id), so it is directly assertable.
   await expect(seededRow).toHaveAttribute('data-bucket', 'assets');
+
+  // ─── 5b. The guard's asset-notice row, before any click ──────────
+  // Premise first: the seeded coin is the payment address's only coin, so the
+  // pool is dirty-only. A regtest wallet reused across local runs holds more.
+  await expect(
+    page.locator('[data-testid^="utxo-row-"]'),
+    'premise: the payment address holds only the seeded inscribed coin; a reused regtest wallet holds more, reset the regtest chain',
+  ).toHaveCount(1);
+  // The justification: the notice above the button names the inscription,
+  // visible without any click.
+  const noticeBeforeClick = page.getByTestId('mint-asset-notice');
+  await expect(noticeBeforeClick).toBeVisible();
+  await expect(noticeBeforeClick.getByTestId('mint-asset-notice-inscription')).toHaveAttribute('title', inscribed.inscriptionId);
+  // The gate: separate payment address, so the mint proceeds on the noticed
+  // coin, and that coin is the SDK's choice. No expert-required block.
+  await expect(page.getByTestId('mint-btn')).toBeEnabled();
+  await expect(seededRow.getByTestId('utxo-recommended')).toBeVisible();
+  await expect(page.getByTestId('mint-funding-expert-required')).toHaveCount(0);
 
   // ─── 6. Supporting checks (fire on the rare sat too — NOT the proof) ─
   // The row bids "Use anyway", not auto-selected.
