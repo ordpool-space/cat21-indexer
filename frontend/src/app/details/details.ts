@@ -488,6 +488,11 @@ export class Details {
     if (!raw) return null;
     const n = Number.parseInt(raw, 10);
     if (!Number.isFinite(n) || n <= 0) return null;
+    return this.permalinkFor(n);
+  });
+
+  /** The share link for `askSats`: the cat page with the ask, the seller's payment address and the cat's outpoint. */
+  private permalinkFor(n: number): string | null {
     if (typeof window === 'undefined') return null;
     const paymentAddress = this.connectedWallet()?.paymentAddress;
     // Sell button is gated on `enabled` (wallet connected + isOwner),
@@ -505,7 +510,7 @@ export class Details {
     if (currentTarget) args.catOutpoint = { txid: currentTarget.txid, vout: currentTarget.vout };
     const query = new URLSearchParams(buildAskQueryParams(args)).toString();
     return `${window.location.origin}/cat/${this.catNumber()}?${query}`;
-  });
+  }
 
   /** Just-clicked feedback for the copy button. */
   readonly copyStatus = signal<'idle' | 'copied'>('idle');
@@ -556,14 +561,16 @@ export class Details {
 
   /**
    * The link to share. A wallet that signs messages gets it once the ask is
-   * listed, so the link and the orderbook row name the same price; a wallet
-   * that cannot sign gets it for the price in the field. A refused coin has
-   * no link: an accept would refuse every bid it brings.
+   * listed, built from the price the backend accepted (`listedAskSats`), so
+   * the link and the orderbook row name the same price whatever the field
+   * holds; a wallet that cannot sign gets it for the price in the field. A
+   * refused coin has no link: an accept would refuse every bid it brings.
    */
   readonly shareablePermalink = computed<string | null>(() => {
     if (this.catCoinState() === 'refused') return null;
-    if (this.walletCanSignMessage() && this.orderbookState() !== 'success') return null;
-    return this.generatedPermalink();
+    if (!this.walletCanSignMessage()) return this.generatedPermalink();
+    const listed = this.listedAskSats();
+    return this.orderbookState() === 'success' && listed !== null ? this.permalinkFor(listed) : null;
   });
 
   constructor() {
@@ -601,8 +608,13 @@ export class Details {
     this.modalRef = undefined;
   }
 
-  /** A new price clears a failed listing, so the error never describes another price. */
+  /**
+   * A new price clears a failed listing, so the error never describes another
+   * price. While the wallet signs, the price is the one being listed and does
+   * not change (the field is disabled too).
+   */
   onAskInputChange(value: string): void {
+    if (this.orderbookState() === 'signing') return;
     this.askInput.set(value);
     this.copyStatus.set('idle');
     if (this.orderbookState() === 'error') {

@@ -12,7 +12,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
-import { EMPTY, Observable, of, throwError } from 'rxjs';
+import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
 
 import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, normalizeInscriptionId, parseCatId, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
 
@@ -809,6 +809,50 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     expect(askService.publishAsk).not.toHaveBeenCalled();
     expect(component.orderbookState()).toBe('error');
     expect(component.orderbookError()).toEqual({ code: 'cat-coin-refused', detail: REFUSAL });
+  });
+
+  // The orderbook row and the shared link name one price: the one the backend
+  // accepted, whatever the field held while the wallet signed.
+  it('a price typed while the wallet signs changes neither the listing nor the link: both name the listed price', async () => {
+    const { component, askService } = await owner(async (o) => oneCatUtxo(o, 42));
+    const posted = new Subject<{ id: string }>();
+    askService.publishAsk.mockReturnValue(posted as never);
+    component.onAskInputChange('50000');
+    component.onListClick();
+    await settle();
+    expect(component.orderbookState()).toBe('signing');
+
+    component.onAskInputChange('5000');
+    expect(component.askInput()).toBe('50000');
+    // A field that changes anyway (programmatic set) still does not move the link.
+    component.askInput.set('5000');
+    posted.next({ id: 'x' });
+    await settle();
+
+    expect(component.orderbookState()).toBe('success');
+    expect(askService.publishAsk.mock.calls[0]?.[0]).toMatchObject({ askSats: 50_000 });
+    expect(component.shareablePermalink()).toContain('ask=50000');
+    expect(component.shareablePermalink()).not.toContain('ask=5000&');
+  });
+
+  it('the Sell modal locks the price field while the wallet signs', async () => {
+    const { fixture, component, askService } = await owner(async (o) => oneCatUtxo(o, 42), true);
+    askService.publishAsk.mockReturnValue(new Subject() as never);
+    component.openSellModal();
+    fixture.detectChanges();
+    await settle();
+    component.onAskInputChange('21000');
+    fixture.detectChanges();
+    const input = () => document.body.querySelector('[data-testid="sell-modal-ask-input"]') as HTMLInputElement;
+    expect(input().disabled).toBe(false);
+
+    component.onListClick();
+    await settle();
+    fixture.detectChanges();
+    expect(component.orderbookState()).toBe('signing');
+    expect(input().disabled).toBe(true);
+    component.closeSellModal();
+    await settle();
   });
 });
 

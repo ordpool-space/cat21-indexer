@@ -298,6 +298,7 @@
           autocomplete="off"
           placeholder="e.g. 21000"
           data-testid="sell-modal-ask-input"
+          [disabled]="orderbookState() === 'signing'"
           [value]="askInput()"
           (input)="onAskInputChange($any($event.target).value)" />
       </section>
