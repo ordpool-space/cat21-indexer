@@ -14,6 +14,7 @@ import {
   CatOutpoint,
   CreateBidSnapshot,
   ExpertRequiredCause,
+  FundingNoticePick,
   UtxoAssetDetail,
   UtxoContentScanner,
   WalletCapability,
@@ -33,7 +34,7 @@ import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
-import { resolvedNoticeAssets } from '../../../shared/resolved-notice-assets';
+import { spentCoinNotice } from '../../../shared/spent-coin-notice';
 import { handlePinnedFundingExecuteError } from '../../../shared/funding-execute-errors';
 import { parseCatOutpointFromParams } from '../../../shared/cat-outpoint-params';
 import { DroppedSelectionNotice } from '../../../shared/dropped-selection-notice/dropped-selection-notice';
@@ -263,7 +264,7 @@ export class PlaceBid {
     return rec.status === 'expert-required' ? expertRequiredCause(rec) : null;
   });
 
-  /** The assets the `named-assets` warning names, from the recommended coin. */
+  /** The assets the `named-assets` warning names: the recommended coin, which the SDK refuses to spend. */
   readonly buyerExpertAssets = computed<UtxoAssetDetail | null>(() =>
     this.buyerExpertCause() === 'named-assets' ? (this.buyerFundingRecommendation().recommended?.assets ?? null) : null,
   );
@@ -280,13 +281,14 @@ export class PlaceBid {
   readonly buyerAssetNotice = computed(() => this.buyerFundingRecommendation().status === 'asset-notice');
 
   /**
-   * The asset detail the notice must name, from the RECOMMENDATION itself (the
-   * coin the SDK picked). Null unless `asset-notice`, where the SDK guarantees
-   * it names at least one asset (`namesAssets`).
+   * The coin the notice above the button names: the coin the bid SPENDS
+   * (`resolvedFundingUtxo`), whenever it is not clean (`spentCoinNotice`). It
+   * covers the SDK's asset-notice choice, a deliberate pick while a clean coin
+   * covers, and a deliberate pick on expert-required. While it is set, the
+   * expert-required warning about the recommended coin stays away: that coin
+   * is not the one spent.
    */
-  readonly buyerNoticeAssets = computed<UtxoAssetDetail | null>(() =>
-    resolvedNoticeAssets(this.buyerFundingRecommendation(), this.resolvedFundingUtxo()),
-  );
+  readonly buyerSpentNotice = computed<FundingNoticePick | null>(() => spentCoinNotice(this.resolvedFundingUtxo()));
 
   /** Per-coin fee for the picker's fee column, keyed by `outpointKey`, from the
    *  snapshot's `candidateFees`. Present on every status where a picker renders. */

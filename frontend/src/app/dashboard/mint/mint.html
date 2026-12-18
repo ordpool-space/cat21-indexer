@@ -76,7 +76,7 @@
       @case ('named-assets') {
         @if (expertAssets(); as assets) {
           <app-funding-notice data-testid="mint-funding-expert-required" data-cause="named-assets"
-                              [assets]="assets" testidPrefix="mint-funding-expert-required"
+                              [coin]="{ bucket: 'assets', assets }" testidPrefix="mint-funding-expert-required"
                               actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
         }
       }
@@ -116,10 +116,10 @@
         <!-- asset-notice: the only cover carries assets the scan named, and the
              wallet keeps a separate payment address. The button stays enabled;
              the notice names the assets before the click. -->
-        <app-funding-notice data-testid="mint-asset-notice" [assets]="assets" testidPrefix="mint-asset-notice"
+        <app-funding-notice data-testid="mint-asset-notice" [coin]="{ bucket: 'assets', assets }" testidPrefix="mint-asset-notice"
                             actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       } @else if (pickedAssets(); as assets) {
-        <app-funding-notice data-testid="asset-found-warning" [assets]="assets" testidPrefix="asset-found-warning"
+        <app-funding-notice data-testid="asset-found-warning" [coin]="{ bucket: 'assets', assets }" testidPrefix="asset-found-warning"
                             actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       } @else if (sel.bucket === 'unscanned') {
         <p class="c21-reason" data-testid="unscanned-info">

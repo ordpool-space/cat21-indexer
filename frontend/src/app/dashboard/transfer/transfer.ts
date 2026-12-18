@@ -13,6 +13,7 @@ import {
   ExpertRequiredCause,
   TransferSnapshot,
   TxnOutput,
+  FundingNoticePick,
   UtxoAssetDetail,
   UtxoContentScanner,
   WalletCapability,
@@ -27,7 +28,7 @@ import {
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
-import { resolvedNoticeAssets } from '../../shared/resolved-notice-assets';
+import { spentCoinNotice } from '../../shared/spent-coin-notice';
 import { handlePinnedFundingExecuteError } from '../../shared/funding-execute-errors';
 import { FeesPicker } from '../../shared/fees-picker/fees-picker';
 import { DroppedSelectionNotice } from '../../shared/dropped-selection-notice/dropped-selection-notice';
@@ -199,7 +200,7 @@ export class Transfer {
     return rec.status === 'expert-required' ? expertRequiredCause(rec) : null;
   });
 
-  /** The assets the `named-assets` warning names, from the recommended coin. */
+  /** The assets the `named-assets` warning names: the recommended coin, which the SDK refuses to spend. */
   readonly expertAssets = computed<UtxoAssetDetail | null>(() =>
     this.expertCause() === 'named-assets' ? (this.fundingRecommendation().recommended?.assets ?? null) : null,
   );
@@ -216,14 +217,14 @@ export class Transfer {
   readonly assetNotice = computed(() => this.fundingRecommendation().status === 'asset-notice');
 
   /**
-   * The asset detail the notice must name, from the RECOMMENDATION itself (the
-   * coin the SDK picked), never a second scan. Null unless the status is
-   * `asset-notice`, where the SDK guarantees it names at least one asset
-   * (`namesAssets`).
+   * The coin the notice above the button names: the coin the transfer SPENDS
+   * (`resolvedFundingUtxo`), whenever it is not clean (`spentCoinNotice`). It
+   * covers the SDK's asset-notice choice, a deliberate pick while a clean coin
+   * covers, and a deliberate pick on expert-required. While it is set, the
+   * expert-required warning about the recommended coin stays away: that coin
+   * is not the one spent.
    */
-  readonly noticeAssets = computed<UtxoAssetDetail | null>(() =>
-    resolvedNoticeAssets(this.fundingRecommendation(), this.resolvedFundingUtxo()),
-  );
+  readonly spentNotice = computed<FundingNoticePick | null>(() => spentCoinNotice(this.resolvedFundingUtxo()));
 
   /**
    * Per-coin fee for the picker's fee column, keyed by `outpointKey`, from the

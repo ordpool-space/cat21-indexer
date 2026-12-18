@@ -32,7 +32,7 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
   function render() {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(FundingNotice);
-    fixture.componentRef.setInput('assets', assets);
+    fixture.componentRef.setInput('coin', { bucket: 'assets', assets });
     fixture.componentRef.setInput('testidPrefix', 'notice');
     fixture.componentRef.setInput('actionLabel', 'Choose another coin');
     fixture.detectChanges();

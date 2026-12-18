@@ -45,6 +45,7 @@ import {
   UtxoContentScanner,
   WalletInfo,
   WalletService,
+  cleanOutputFixture,
   inscribedOutputFixture,
   isFundingBlockedError,
   notIndexedOutputFixture,
@@ -298,6 +299,70 @@ describe('Transfer: the asset notice (separate-address wallet, named assets) sta
       'picked coin resolved',
     );
     expectInscriptionLine(t.q('transfer-asset-notice-inscription'), INSCRIPTION_B);
+  });
+  /* jscpd:ignore-end */
+
+  /* jscpd:ignore-start -- per-consumer seam test, same shape as place-bid on
+     purpose; each proves its own page binds the notice to the spent coin. */
+  // The notice above the button binds to the coin the transfer SPENDS
+  // (resolvedFundingUtxo), never to the recommendation or its status.
+  async function pickCoin(t: Awaited<ReturnType<typeof mount>>, c: TxnOutput): Promise<void> {
+    t.openList();
+    // An asset coin's radio is `utxo-pick-override-<txid>`, any other coin's `utxo-pick-<txid>`.
+    (t.el.querySelector(`input.utxo-pick[data-testid$="-${c.txid}"]`) as HTMLInputElement).click();
+    await t.until(
+      () => t.component.resolvedFundingUtxo()?.txid === c.txid && t.component.resolvedFundingStatus() !== 'scanning',
+      'picked coin resolved',
+    );
+  }
+
+  it('A: expert-required (one-address), a deliberate pick of another asset coin: the notice names the PICKED coin, not the recommended one', async () => {
+    const INSCRIPTION_A = `${'a'.repeat(64)}i0`;
+    const INSCRIPTION_B = `${'b'.repeat(64)}i0`;
+    const recommended = fundingCoin(30_000, 0x7c);
+    const picked = fundingCoin(60_000, 0x7d);
+    const t = await mount({ coins: [recommended, picked] });
+    io!.setOutput(outpointKey(recommended), inscribedOutputFixture(INSCRIPTION_A));
+    io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
+    await t.connect(oneAddressTestWallet(), 'expert-required');
+    expectInscriptionLine(t.q('transfer-funding-expert-required-inscription'), INSCRIPTION_A);
+
+    await pickCoin(t, picked);
+
+    expect(t.component.fundingRecommendation().status).toBe('expert-required');
+    expectInscriptionLine(t.q('transfer-asset-notice-inscription'), INSCRIPTION_B);
+    expect(t.el.querySelectorAll('[data-testid$="-inscription"]').length).toBe(1);
+    expect(t.q('transfer-funding-expert-required')).toBeNull();
+  });
+
+  it('B: a clean coin covers, a deliberate pick of an asset coin: the notice names it above the button', async () => {
+    const INSCRIPTION_B = `${'b'.repeat(64)}i0`;
+    const clean = fundingCoin(200_000, 0x7e);
+    const picked = fundingCoin(60_000, 0x7f);
+    const t = await mount({ coins: [clean, picked] });
+    io!.setOutput(outpointKey(clean), cleanOutputFixture());
+    io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
+    await t.connect(testWallet(), 'auto');
+    expect(t.q('transfer-asset-notice')).toBeNull();
+
+    await pickCoin(t, picked);
+
+    expect(t.component.fundingRecommendation().status).toBe('auto');
+    expect(text(t.q('transfer-asset-notice-heading'))).toBe('This payment uses a coin that carries assets');
+    expectInscriptionLine(t.q('transfer-asset-notice-inscription'), INSCRIPTION_B);
+  });
+
+  it('B, content unknown: a deliberate pick of a coin ord has not indexed is named as unchecked', async () => {
+    const clean = fundingCoin(200_000, 0x80);
+    const picked = fundingCoin(60_000, 0x81);
+    const t = await mount({ coins: [clean, picked] });
+    io!.setOutput(outpointKey(clean), cleanOutputFixture());
+    io!.setOutput(outpointKey(picked), notIndexedOutputFixture());
+    await t.connect(testWallet(), 'auto');
+
+    await pickCoin(t, picked);
+
+    expect(text(t.q('transfer-asset-notice-heading'))).toBe('This payment uses a coin whose contents could not be checked');
   });
   /* jscpd:ignore-end */
 

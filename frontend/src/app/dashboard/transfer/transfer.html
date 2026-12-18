@@ -157,29 +157,33 @@
       </section>
       }
 
-      <!-- The line directly above the button: at most one notice or reason. -->
-      @switch (expertCause()) {
-        @case ('named-assets') {
-          @if (expertAssets(); as assets) {
-            <app-funding-notice data-testid="transfer-funding-expert-required" data-cause="named-assets"
-                                [assets]="assets" testidPrefix="transfer-funding-expert-required"
-                                actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+      <!-- The line directly above the button: at most one notice or reason.
+           A coin the action spends is named by its own data; only while
+           nothing is spent does the expert-required warning name the
+           coin the SDK refuses. -->
+      @if (spentNotice(); as coin) {
+        <app-funding-notice data-testid="transfer-asset-notice" [coin]="coin" testidPrefix="transfer-asset-notice"
+                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+      } @else {
+        @switch (expertCause()) {
+          @case ('named-assets') {
+            @if (expertAssets(); as assets) {
+              <app-funding-notice data-testid="transfer-funding-expert-required" data-cause="named-assets"
+                                  [coin]="{ bucket: 'assets', assets }" testidPrefix="transfer-funding-expert-required"
+                                  actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+            }
+          }
+          @case ('unnamed-assets') {
+            <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unnamed-assets">
+              <span data-testid="transfer-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
+            </p>
+          }
+          @case ('unknown-content') {
+            <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unknown-content">
+              <span data-testid="transfer-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
+            </p>
           }
         }
-        @case ('unnamed-assets') {
-          <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unnamed-assets">
-            <span data-testid="transfer-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
-          </p>
-        }
-        @case ('unknown-content') {
-          <p class="c21-reason" data-testid="transfer-funding-expert-required" data-cause="unknown-content">
-            <span data-testid="transfer-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
-          </p>
-        }
-      }
-      @if (noticeAssets(); as assets) {
-        <app-funding-notice data-testid="transfer-asset-notice" [assets]="assets" testidPrefix="transfer-asset-notice"
-                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       }
       @if (droppedSelection(); as dropped) {
         <p class="c21-reason" role="status" data-testid="transfer-dropped-selection" [attr.data-reason]="dropped.reason">
