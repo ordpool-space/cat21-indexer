@@ -106,10 +106,12 @@ test.afterAll(async () => {
 /** The rows of the open coin list, and each ordinals-address coin absent from it. */
 async function expectOnlyPaymentCoins(page: Page, list: string, clean: string, ordinalsCoins: string[]): Promise<void> {
   const coins = await openCoinList(page, list);
-  await expect(coins.getByTestId(`utxo-row-${clean}`)).toHaveCount(1);
+  // The list has rendered its rows: a count of 0 read before that proves nothing.
+  await expect(coins.locator('[data-testid^="utxo-row-"]').first()).toBeVisible();
   for (const outpoint of ordinalsCoins) {
     await expect(coins.getByTestId(`utxo-row-${outpoint}`), `ordinals-address coin ${outpoint} is offered on ${list}`).toHaveCount(0);
   }
+  await expect(coins.getByTestId(`utxo-row-${clean}`)).toHaveCount(1);
   await expect(coins.locator('[data-testid^="utxo-row-"]'), `${list} offers only the payment address's coin`).toHaveCount(1);
 }
 
