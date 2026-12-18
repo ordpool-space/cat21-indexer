@@ -25,6 +25,7 @@ on:
     paths:
       - 'frontend/e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/funding-palindrome-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -38,6 +39,7 @@ on:
     paths:
       - 'frontend/e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/funding-palindrome-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -66,7 +68,7 @@ env:
 
 jobs:
   funding-guard:
-    name: Regtest funding-safety guard (${{ matrix.wallet }}, real ord, no mock)
+    name: Regtest funding-safety guard (${{ matrix.lane }}, ${{ matrix.wallet }}, real ord, no mock)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -75,12 +77,20 @@ jobs:
         include:
           # The xverse lane builds with rare palindrome sats counted (SDK consumer
           # note 7: at least one lane per consumer runs 'on'); the others keep 'off'.
-          - wallet: xverse
+          - lane: inscription
+            wallet: xverse
             spec: e2e/regtest/funding-guard-inscription-regtest.e2e.spec.ts
             palindromes: 'on'
-          - wallet: unisat
+          - lane: one-address
+            wallet: unisat
             spec: e2e/regtest/funding-guard-one-address-unisat-regtest.e2e.spec.ts
             palindromes: 'off'
+          # Rare palindrome sats on a coin of their own (the SDK's seedPalindromeCoin),
+          # with the check on: the scan names the seeded sat on the card and in the notice.
+          - lane: palindrome
+            wallet: xverse
+            spec: e2e/regtest/funding-palindrome-regtest.e2e.spec.ts
+            palindromes: 'on'
     steps:
       - name: Checkout cat21-indexer
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -109,7 +119,7 @@ jobs:
       # holds one stack, so this is slot 0. Held by the runner's worker process
       # ($PPID of a step), which lives for the job.
       - name: Acquire the regtest stack slot
-        run: node frontend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs acquire --kind consumer --owner-pid "$PPID" --label "funding-guard-${{ matrix.wallet }}" --format github | tee -a "$GITHUB_ENV"
+        run: node frontend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs acquire --kind consumer --owner-pid "$PPID" --label "funding-guard-${{ matrix.lane }}" --format github | tee -a "$GITHUB_ENV"
 
       # ordpool-electrs, cat21-ord and cat21-wallet build from the shas this SDK
       # commit pins (e2e/build-pins.env), read from the installed package so they
@@ -257,7 +267,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: funding-guard-${{ matrix.wallet }}-playwright-${{ github.run_id }}
+          name: funding-guard-${{ matrix.lane }}-playwright-${{ github.run_id }}
           path: |
             frontend/test-results
             frontend/playwright-report-regtest
