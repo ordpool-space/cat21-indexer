@@ -31,8 +31,10 @@ import {
   UtxoContentScanner,
   WalletInfo,
   WalletService,
+  catOutputFixture,
   cleanOutputFixture,
   inscribedOutputFixture,
+  parseCatId,
   outpointKey,
   formatSats,
 } from 'ordpool-sdk';
@@ -176,7 +178,7 @@ async function mount(coins: TxnOutput[]) {
     await until(() => component.feeRate() === rate && component.resolvedFundingStatus() !== 'scanning', `rate ${rate}`);
   }
 
-  return { fixture, component, el, orch, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, checkedRow, openList };
+  return { fixture, component, el, orch, wallets, http, until, connect, pick, enterRate, typeRate, holdScans, gate, q, cta, spends, summarySource, checkedRow, openList };
 }
 
 describe('Transfer: a replaced pick is named (droppedSelection)', () => {
@@ -332,5 +334,74 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
     await m.until(() => m.q('transfer-funding-reconfirm') !== null, 'reconfirm banner shown');
     await m.until(() => m.spends(LARGE), 'resolves to the large coin after release');
+  });
+});
+
+/**
+ * SEAM TEST, load-bearing (HQ "A library's CI cannot find an integration defect,
+ * only a consumer can"): the SDK excludes the coin an action already spends from
+ * its funding candidates (`withoutActionInputs`, SDK 88fec0d); this pins that the
+ * page, on its production port wiring, never offers the cat being sent as the coin
+ * that pays the fee. A one-address wallet lists the cat among its spendable coins,
+ * and spending it as funding builds a transaction with the same outpoint twice.
+ */
+describe('Transfer: the cat being sent never pays its own fee (one-address wallet)', () => {
+  /** The cat being sent, as the wallet's UTXO list shows it: the same outpoint as CAT. */
+  const CAT_COIN = fundingCoin(CAT.value, 0xc7);
+  const catCovers = (m: Awaited<ReturnType<typeof mount>>) =>
+    m.component.fundingRecommendation().candidates.some((c) => outpointKey(c) === outpointKey(CAT_COIN));
+
+  async function mountWithCat(coins: TxnOutput[]) {
+    expect(outpointKey(CAT_COIN)).toBe(`${CAT.txid}:${CAT.vout}`);
+    const m = await mount(coins);
+    io!.setOutput(outpointKey(CAT_COIN), catOutputFixture(parseCatId(CAT.txid), CAT.catNumber));
+    return m;
+  }
+
+  it('beside a clean coin: the cat is no candidate and has no row, the clean coin pays', async () => {
+    const m = await mountWithCat([CAT_COIN, LARGE]);
+    await m.connect(oneAddressTestWallet(), LARGE);
+
+    expect(catCovers(m)).toBe(false);
+    m.openList();
+    expect(m.el.querySelector(`[data-testid="utxo-row-${CAT.txid}-0"]`)).toBeNull();
+    expect(m.el.querySelector(`[data-testid="utxo-row-${LARGE.txid}-0"]`)).not.toBeNull();
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
+  });
+
+  it('alone: nothing pays the fee, no coin is spent and the CTA is disabled', async () => {
+    const m = await mountWithCat([CAT_COIN]);
+    m.wallets.connectedWalletSubject.next(oneAddressTestWallet());
+    m.fixture.detectChanges();
+    m.http
+      .expectOne(`${environment.ordExplorer}/address/${TEST_PAYMENT_ADDRESS}`)
+      .flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.orch.setCatUtxo(CAT);
+    m.component.onRecipientChange(TEST_ORDINALS_ADDRESS);
+    // The empty recommendation before any simulation also reads 'insufficient';
+    // the verdict counts only once the SDK has simulated this transfer, which is
+    // when it fills `catUtxoContent` (`simulation` stays null without a plan).
+    await m.until(
+      () => m.orch.getSnapshot().catUtxoContent !== null && m.component.fundingRecommendation().status === 'insufficient',
+      'insufficient after a simulation',
+    );
+
+    expect(catCovers(m)).toBe(false);
+    expect(m.component.resolvedFundingUtxo()).toBeNull();
+    expect(m.q('cost-paid-from')).toBeNull();
+    expect(m.cta().disabled).toBe(true);
+  });
+
+  it('an explicit pick of the cat is dropped and named; the clean coin pays', async () => {
+    const m = await mountWithCat([CAT_COIN, LARGE]);
+    await m.connect(oneAddressTestWallet(), LARGE);
+
+    m.orch.setSelectedFundingUtxo(CAT_COIN);
+    await m.until(() => m.component.droppedSelection() !== null && m.spends(LARGE), 'pick of the cat dropped');
+
+    expect(m.component.droppedSelection()).toEqual({ txid: CAT.txid, vout: 0, reason: 'gone' });
+    expect(m.q('transfer-dropped-selection')).not.toBeNull();
+    expect(m.component.resolvedFundingUtxo()?.txid).toBe(LARGE.txid);
+    expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
   });
 });

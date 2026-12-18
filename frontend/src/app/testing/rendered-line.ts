@@ -7,7 +7,8 @@ export const textOf = (node: Element | null | undefined): string | null =>
 /**
  * One rendered asset or content line read off the DOM in the shape of the
  * SDK's `CoinCardContentLine`: text, the title and link of its first element,
- * and `parts` where the line renders an AssetPart. `parts.id` is the full
+ * and `parts` where the line renders an AssetPart (its `kind` read from the
+ * label's `data-kind`). `parts.id` is the full
  * value the page puts in the title of a line that shows a short id, and null
  * on a line without one. A line rendered without an AssetPart has no
  * `parts`, so comparing with the SDK's lines pins which lines the page sets
@@ -20,7 +21,8 @@ export function renderedLine(li: Element): CoinCardContentLine {
   const label = li.querySelector('[data-testid="asset-part-label"]');
   if (label) {
     const short = textOf(li.querySelector('[data-testid="asset-part-id"]'));
-    line.parts = { label: textOf(label) ?? '', id: short === null ? null : title, short };
+    const kind = label.getAttribute('data-kind') as NonNullable<CoinCardContentLine['parts']>['kind'];
+    line.parts = { kind, label: textOf(label) ?? '', id: short === null ? null : title, short };
   }
   return line;
 }
