@@ -5,8 +5,11 @@
  * Faked:
  *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
- * Proves: for an inscription, cat, rune and rare-sat dirty-only pool, the mint page renders
- *         mint-asset-notice naming the seeded asset id with the mint CTA enabled
+ * Proves: for a rune and a rare-sat dirty-only pool, the mint page renders mint-asset-notice naming the
+ *         seeded asset with the mint CTA enabled; for an inscription on the coin's first sat, the SDK's info
+ *         line names it (it stays the wallet's own under the new cat), no checkbox, no notice line for it, the
+ *         CTA enabled; for a cat on the coin's first sat, the SDK never picks the coin, and a deliberate pick
+ *         shows the SDK's refusal with no checkbox and a disabled CTA
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Locator, Page } from '@playwright/test';
@@ -170,6 +173,35 @@ test.afterAll(async () => {
  * — decreasing across cells so a prior cell's ~clean change never becomes a
  * smaller competing cover (the shared-wallet trap the transfer cells hit).
  */
+/**
+ * A cat on the funding coin's first sat: the new cat would go onto the sat of
+ * a cat, which the SDK refuses outright (no checkbox can lift it). The SDK's
+ * own pick never lands on that coin while another covers, and a deliberate
+ * pick shows the SDK's sentence, no box, and a disabled CTA. The coin card
+ * still names the cat.
+ */
+async function catOnLandingSatIsNotUsed(page: Page, dirty: { outpoint: string; txid: string; vout: number; assetId: string }): Promise<void> {
+  const catName = `Cat #${await seededCatNumber(dirty.assetId)}`;
+  await openCoinList(page, 'mint-expert');
+  const catRow = page.getByTestId(`utxo-row-${dirty.txid}-${dirty.vout}`);
+  await expect(catRow).toHaveAttribute('data-bucket', 'assets');
+  await expect(catRow.getByTestId('utxo-content-line').first()).toContainText(catName);
+  // The SDK's own pick: another coin (a prior cell's), never the cat coin.
+  const debug = page.getByTestId('mint-debug-funding');
+  await expect(debug).toHaveAttribute('data-recommended-outpoint', /^[0-9a-f]{64}:\d+$/);
+  await expect(debug, 'the SDK must not pick the coin whose first sat carries a cat').not.toHaveAttribute('data-recommended-outpoint', dirty.outpoint);
+  await shot(page, 'cat-not-picked');
+
+  // A deliberate pick: refused with the SDK's sentence, no box, CTA disabled.
+  await catRow.locator('input[type="radio"]').click();
+  await expect(page.getByTestId('mint-consent-reason')).toHaveText(
+    `The coin paying for this mint carries ${catName} on the sat the new cat goes onto, so it is not used.`,
+  );
+  await expect(page.getByTestId('mint-consent-box')).toHaveCount(0);
+  await expect(page.getByTestId('mint-btn')).toBeDisabled();
+  await shot(page, 'cat-picked-refused');
+}
+
 async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Promise<void> {
   const tag = `mint:asset-notice:${asset}`;
   const RATE = 5; // sat/vB; a small mint so the dirty coin comfortably covers it
@@ -195,6 +227,12 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   await manualInput.fill(String(RATE));
   await manualInput.press('Tab');
 
+  if (asset === 'cat') {
+    await catOnLandingSatIsNotUsed(page, dirty);
+    await page.close();
+    return;
+  }
+
   // Wait until the recommendation reflects THIS cell's freshly-seeded coin,
   // not a prior cell's already-scanned one. The four cells share one wallet, so
   // a larger earlier coin is the recommendation until the new (smaller) coin's
@@ -207,66 +245,68 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   ).toHaveAttribute('data-recommended-outpoint', dirty.outpoint);
 
   // ─── THE LOAD-BEARING ASSERTIONS ─────────────────────────────────
+  if (asset === 'inscription') {
+    // seedDirtyCoin puts the inscription on the coin's first sat, where the
+    // new cat goes; the cat goes to the wallet's own ordinals address, so the
+    // inscription stays the wallet's own. The SDK says so in an info line,
+    // word for word, with no checkbox, and no notice line names it again.
+    const info = page.getByTestId('mint-landing-info-line');
+    await expect(info).toHaveText(
+      `The new cat is minted on the sat of Inscription ${shortId(dirty.assetId)}. It is not lost: it stays yours and now also carries the new cat.`,
+    );
+    await expect(page.getByTestId('mint-consent-box')).toHaveCount(0);
+    await expect(page.getByTestId('mint-asset-notice-inscription')).toHaveCount(0);
+    await expect(page.getByTestId('mint-btn')).toBeEnabled();
+    await shot(page, 'inscription-info');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await info.scrollIntoViewIfNeeded();
+    await shot(page, 'inscription-info-390');
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
+
   // The notice renders (separate-address wallet, dirty-only pool -> asset-notice).
   const notice = page.getByTestId('mint-asset-notice');
-  await expect(
-    notice,
-    `asset-notice failed: no mint-asset-notice for the ${asset} case (topology mis-derived, or the pool did not classify dirty)`,
-  ).toBeVisible();
+  if (asset !== 'inscription') {
+    await expect(
+      notice,
+      `asset-notice failed: no mint-asset-notice for the ${asset} case (topology mis-derived, or the pool did not classify dirty)`,
+    ).toBeVisible();
 
-  // It NAMES the specific asset the FIXTURE seeded. The recommended coin IS the
-  // seed (asserted above), so its assets are the seed's. dirty.assetId is the
-  // seed's OWN value (inscription id / cat id / rune name / sat number), held here
-  // and asserted against the rendered text — never an id read back from the page.
-  // A cat is named by its number ("Cat #N", linked to /cat/N); N comes from the
-  // regtest cat21-ord for the seeded cat id, not from the page. An inscription id
-  // shows shortened, the full id in the link's title. A rare sat reads
-  // "<Rarity> sat from block <n>" (FORM-CONCEPT 86edf13); its number, the seed's
-  // identity, sits in the line's title.
-  const expectedName =
-    asset === 'cat'
-      ? `Cat #${await seededCatNumber(dirty.assetId)}`
-      : asset === 'inscription'
-        ? shortId(dirty.assetId)
-        : asset === 'rareSat'
-          ? 'sat from block'
-          : dirty.assetId;
-  await expect(
-    notice,
-    `asset-notice for ${asset} did not name the seeded asset ${expectedName} (${dirty.assetId})`,
-  ).toContainText(expectedName);
-  if (asset === 'inscription') {
-    await expect(notice.getByTestId('mint-asset-notice-inscription')).toHaveAttribute('title', dirty.assetId);
-  }
-  if (asset === 'rareSat') {
+    // It NAMES the specific asset the FIXTURE seeded. The recommended coin IS the
+    // seed (asserted above), so its assets are the seed's. dirty.assetId is the
+    // seed's OWN value (rune name / sat number), held here and asserted against
+    // the rendered text, never an id read back from the page. A rare sat reads
+    // "<Rarity> sat from block <n>" (FORM-CONCEPT 86edf13); its number, the seed's
+    // identity, sits in the line's title.
+    const expectedName = asset === 'rareSat' ? 'sat from block' : dirty.assetId;
     await expect(
-      notice.getByTestId('mint-asset-notice-raresat'),
-      `asset-notice for rareSat must carry the seeded sat ${dirty.assetId} in its title`,
-    ).toHaveAttribute('title', new RegExp(`sat\\s${dirty.assetId}\\s`));
-  }
-  if (asset === 'rune') {
-    // HQ FORM-CONCEPT 60f7a75: a rune line names the amount of that rune on
-    // exactly this coin, in the notice and on the card, the SDK's words.
-    // Premise from ord itself: the seeded coin holds the etching's premine,
-    // 100000 base units at divisibility 2 with symbol "@", which ord's Pile
-    // shows as "1000 @". The literal below is that reading.
-    const entry = (await getStockOrdOutput(dirty.outpoint)).runes?.[dirty.assetId];
-    expect(entry, `ord's /output for ${dirty.outpoint} must carry the seeded rune balance`).toEqual({ amount: 100000, divisibility: 2, symbol: '@' });
-    const runeLine = `Rune ${dirty.assetId} 1000\u00a0@`;
-    // textContent, not toHaveText: the SDK's no-break spaces are part of the
-    // line, and toHaveText collapses them.
-    const exactText = (l: Locator) => l.evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim());
-    expect(await exactText(notice.getByTestId('mint-asset-notice-rune')), 'the notice names the rune with its amount on this coin').toBe(runeLine);
-    await openCoinList(page, 'mint-expert');
-    const cardLines = page.getByTestId(`utxo-row-${dirty.txid}-${dirty.vout}`).getByTestId('utxo-content-line');
-    expect(await cardLines.evaluateAll((els) => els.map((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim())), 'the card names the rune with its amount on this coin')
-      .toContain(runeLine);
-  }
-  if (asset === 'cat') {
-    await expect(
-      notice.getByTestId('mint-asset-notice-cat'),
-      `asset-notice for cat: "${expectedName}" must link to its own page`,
-    ).toHaveAttribute('href', `/cat/${expectedName.slice('Cat #'.length)}`);
+      notice,
+      `asset-notice for ${asset} did not name the seeded asset ${expectedName} (${dirty.assetId})`,
+    ).toContainText(expectedName);
+    if (asset === 'rareSat') {
+      await expect(
+        notice.getByTestId('mint-asset-notice-raresat'),
+        `asset-notice for rareSat must carry the seeded sat ${dirty.assetId} in its title`,
+      ).toHaveAttribute('title', new RegExp(`sat\\s${dirty.assetId}\\s`));
+    }
+    if (asset === 'rune') {
+      // HQ FORM-CONCEPT 60f7a75: a rune line names the amount of that rune on
+      // exactly this coin, in the notice and on the card, the SDK's words.
+      // Premise from ord itself: the seeded coin holds the etching's premine,
+      // 100000 base units at divisibility 2 with symbol "@", which ord's Pile
+      // shows as "1000 @". The literal below is that reading.
+      const entry = (await getStockOrdOutput(dirty.outpoint)).runes?.[dirty.assetId];
+      expect(entry, `ord's /output for ${dirty.outpoint} must carry the seeded rune balance`).toEqual({ amount: 100000, divisibility: 2, symbol: '@' });
+      const runeLine = `Rune ${dirty.assetId} 1000\u00a0@`;
+      // textContent, not toHaveText: the SDK's no-break spaces are part of the
+      // line, and toHaveText collapses them.
+      const exactText = (l: Locator) => l.evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim());
+      expect(await exactText(notice.getByTestId('mint-asset-notice-rune')), 'the notice names the rune with its amount on this coin').toBe(runeLine);
+      await openCoinList(page, 'mint-expert');
+      const cardLines = page.getByTestId(`utxo-row-${dirty.txid}-${dirty.vout}`).getByTestId('utxo-content-line');
+      expect(await cardLines.evaluateAll((els) => els.map((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim())), 'the card names the rune with its amount on this coin')
+        .toContain(runeLine);
+    }
   }
 
   // Proceed is allowed: the CTA is ENABLED (this is the separate-address branch).
@@ -290,11 +330,10 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await expectSingleLine(source, `${asset}: the summary's source outpoint at 390 px`);
-  if (asset === 'inscription') {
-    await expectSingleLine(notice.getByTestId('mint-asset-notice-inscription').locator('.short-id'), 'the notice inscription id at 390 px');
+  if (asset !== 'inscription') {
+    await notice.scrollIntoViewIfNeeded();
+    await shot(page, `${asset}-notice-390`);
   }
-  await notice.scrollIntoViewIfNeeded();
-  await shot(page, `${asset}-notice-390`);
   if (desktop) await page.setViewportSize(desktop);
   console.log(`[${tag}] notice shown naming ${dirty.assetId}, CTA enabled`);
 
@@ -338,11 +377,11 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
 
 // dirtySats decreases 12k -> 9k -> 6k -> 3k so each cell's coin is the sole cover
 // and no prior ~clean change undercuts it (the shared-wallet sizing trap).
-test('mint asset-notice: an INSCRIPTION-only funding pool notices', async () => {
+test('mint asset-notice: an INSCRIPTION on the first sat of the only coin is told as information, not a notice', async () => {
   await runAssetNoticeCell('inscription', 12_000);
 });
 
-test('mint asset-notice: a CAT-only funding pool notices', async () => {
+test('mint asset-notice: a coin with a cat on its first sat is never picked, and a deliberate pick is refused', async () => {
   await runAssetNoticeCell('cat', 9_000);
 });
 

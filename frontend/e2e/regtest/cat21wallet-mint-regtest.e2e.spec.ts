@@ -508,7 +508,7 @@ test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on C
   // that doesn't match the shape into `badOutputCalls` and assert
   // it's empty at the end of the test.
   // The cat's number lookup for the mocked cat (see routeMockedCatInscription).
-  await routeMockedCatInscription(page);
+  await routeMockedCatInscription(page, small);
   const badOutputCalls: string[] = [];
   await page.route('**/output/*', async (route) => {
     const url = route.request().url();
