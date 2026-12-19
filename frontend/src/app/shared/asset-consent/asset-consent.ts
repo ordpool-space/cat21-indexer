@@ -26,7 +26,11 @@ import { AssetConsentRequest, ConsentStale } from 'ordpool-sdk';
   styles: `
     .asset-consent { display: flex; gap: 0.5rem; align-items: flex-start; cursor: pointer; }
     .asset-consent input { margin-top: 0.3rem; flex: 0 0 auto; }
-    .asset-consent-statement { display: block; }
+    /* A statement names a full inscription id or a full address, one unbroken
+       word longer than a phone screen: the column may shrink below it inside
+       the row, and the word breaks where it has to. */
+    .asset-consent-statements { min-width: 0; }
+    .asset-consent-statement { display: block; overflow-wrap: anywhere; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

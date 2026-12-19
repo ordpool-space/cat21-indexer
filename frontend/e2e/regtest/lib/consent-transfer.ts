@@ -9,6 +9,7 @@ import {
   waitForTxConfirmed,
 } from 'ordpool-sdk/e2e';
 
+import { expectFitsPhone } from './fits-phone';
 import { readSatUnit, SatUnit } from './sat-unit-fixtures';
 
 /**
@@ -48,7 +49,8 @@ export async function openTransferFromCatPage(page: Page, unit: SatUnit, recipie
 
 /**
  * The box for what leaves with the coin: shown unticked with exactly
- * `statements`, the button disabled until it is ticked, enabled after.
+ * `statements`, which wrap on a phone (a full inscription id and a full
+ * address), the button disabled until it is ticked, enabled after.
  */
 export async function tickConsent(page: Page, statements: string[]): Promise<void> {
   const box = page.getByTestId('transfer-consent-box');
@@ -56,6 +58,7 @@ export async function tickConsent(page: Page, statements: string[]): Promise<voi
   await expect(box).toBeVisible();
   await expect(box).not.toBeChecked();
   await expect(page.getByTestId('transfer-consent-statement')).toHaveText(statements);
+  await expectFitsPhone(page, page.getByTestId('transfer-consent-statement'), 'the box statement');
   await expect(cta).toBeDisabled();
   await box.check();
   await expect(cta).toBeEnabled();
