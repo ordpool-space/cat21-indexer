@@ -7,7 +7,9 @@ name: E2E (regtest mint asset-notice — cat21-wallet)
 # mint-asset-notice naming the seeded rune with the CTA enabled. An inscription
 # or a rare sat on the coin's first sat stays the wallet's own under the new cat:
 # one info line, no checkbox, CTA enabled. A cat on the coin's first sat is
-# never picked, and a deliberate pick is refused. The topology mutation
+# never picked, and a deliberate pick is refused. A rare sat away from the
+# first sat returns home on the change output (the notice names it), or goes to
+# the miner as fee (avoided; a deliberate pick asks for a box). The topology mutation
 # (throwaway branch: force isOneAddressWallet true) turns the rune cell red.
 #
 # The funding scan hits the real ords the lane's build wires in: stock ord

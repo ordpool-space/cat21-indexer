@@ -167,8 +167,9 @@ export class Mint {
   readonly assetConsentRequests = computed(() => this.snap().assetConsentRequests);
   readonly consentTicks = new AssetConsentTickList(this.assetConsentRequests, (c) => this.orch.setAssetConsents(c));
   /**
-   * The SDK's sentence for a funding coin it refuses for what sits on the
-   * sat the new cat goes onto (`actionInputRefusal`), shown neutral above the
+   * The SDK's sentence for a funding coin it refuses for what leaves the
+   * wallet with the mint, to the miner as fee or with the sat the new cat
+   * goes onto (`actionInputRefusal`), shown neutral above the
    * boxes. With requests the boxes lift it ("… Confirm it below to use this
    * coin."); without, another coin from the picker does ("… so it is not
    * used."). The coin list stays either way.

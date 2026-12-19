@@ -34,6 +34,14 @@ export async function rareSatsOnCoin(outpoint: string) {
  * 9"), or null when its first sat is common.
  */
 export async function landingRareInSentence(outpoint: string): Promise<string | null> {
-  const rare = (await rareSatsOnCoin(outpoint)).find((r) => r.offset === 0);
+  return rareInSentenceAt(outpoint, 0);
+}
+
+/**
+ * The rare sat at `offset` on `outpoint`, named as the SDK's sentences name
+ * it ("the uncommon sat from block 9"), or null when that sat is common.
+ */
+export async function rareInSentenceAt(outpoint: string, offset: number): Promise<string | null> {
+  const rare = (await rareSatsOnCoin(outpoint)).find((r) => r.offset === offset);
   return rare ? rareSatInSentence(rare) : null;
 }

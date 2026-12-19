@@ -9,7 +9,10 @@
  *         with the mint CTA enabled; for an inscription or a rare sat on the coin's first sat, the SDK's one
  *         info line names it (and the rare sat the coin opens on, read from the index), no checkbox, no
  *         notice, the CTA enabled; for a cat on the coin's first sat, the SDK never picks the coin, and a
- *         deliberate pick shows the SDK's refusal with no checkbox and a disabled CTA
+ *         deliberate pick shows the SDK's refusal with no checkbox and a disabled CTA; a rare sat away from
+ *         the first sat (seedRareSatCoin rareAt, stock ord at the exact satpoint) on the change output is
+ *         named by the notice, and one the fee takes is avoided, and a deliberate pick shows the SDK's
+ *         sentence, one unticked box with its statement, and a disabled CTA
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Locator, Page } from '@playwright/test';
@@ -20,6 +23,7 @@ import {
   onboardCat21Wallet,
   getStockOrdOutput,
   seedDirtyCoin,
+  seedRareSatCoin,
   DirtyCoinAsset,
   rpc,
   installContextErrorGuard,
@@ -32,7 +36,8 @@ import {
 } from 'ordpool-sdk/e2e';
 import { measuredTextContrast } from './lib/measured-text-contrast';
 import { openCoinList } from './lib/open-coin-list';
-import { landingRareInSentence } from './lib/landing-rare-sat';
+import { CAT21_POSTAGE_SATS } from 'ordpool-sdk/core';
+import { landingRareInSentence, rareInSentenceAt } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
 
@@ -380,8 +385,63 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   await page.close();
 }
 
-// dirtySats decreases 12k -> 9k -> 6k -> 3k so each cell's coin is the sole cover
-// and no prior ~clean change undercuts it (the shared-wallet sizing trap).
+/**
+ * A rare sat AWAY from the landing sat, read by the real stock ord at the
+ * exact satpoint (`seedRareSatCoin({ rareAt })`). Where it goes is the
+ * build's (first in, first out): on the change output's first sat
+ * (`CAT21_POSTAGE_SATS`, right after the new cat's output) it returns home,
+ * so the notice names it and nothing asks for a box; on the coin's last sat
+ * the fee takes it, so the SDK's own pick avoids the coin while another
+ * covers, and a deliberate pick shows the SDK's sentence and one unticked
+ * box, the button off.
+ */
+async function runRareSatAwayCell(place: 'change' | 'fee', valueSats: number): Promise<void> {
+  const tag = `mint:rare-sat-away:${place}`;
+  const page = await context.newPage();
+  const payment = await connectAndReadPayment(page);
+  const rareAt = place === 'change' ? CAT21_POSTAGE_SATS : valueSats - 1;
+  const seeded = await seedRareSatCoin({ address: payment, valueSats, rareAt });
+  const outpoint = `${seeded.txid}:${seeded.vout}`;
+  console.log(`[${tag}] coin ${outpoint} value=${seeded.value} sat=${seeded.sat} at offset ${rareAt}`);
+  const named = await rareInSentenceAt(outpoint, rareAt);
+  expect(named, `premise: the index names the seeded sat ${seeded.sat} at offset ${rareAt} of ${outpoint}`).not.toBeNull();
+
+  await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
+  const manualInput = page.getByTestId('fees-picker-manual-input');
+  await expect(manualInput).toBeVisible();
+  await manualInput.fill('5');
+  await manualInput.press('Tab');
+  const debug = page.getByTestId('mint-debug-funding');
+
+  if (place === 'change') {
+    await expect(debug, `the recommendation never settled on the seeded coin ${outpoint}`).toHaveAttribute('data-recommended-outpoint', outpoint);
+    const notice = page.getByTestId('mint-asset-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice.locator(`[data-testid="mint-asset-notice-raresat"][href="/sat/${seeded.sat}"]`), `the notice names the rare sat ${seeded.sat}`).toHaveCount(1);
+    await expect(page.getByTestId('mint-consent-box')).toHaveCount(0);
+    await expect(page.getByTestId('mint-btn')).toBeEnabled();
+    await shot(page, 'raresat-away-change');
+  } else {
+    // The SDK's own pick: another coin (a prior cell's), never this one.
+    await expect(debug).toHaveAttribute('data-recommended-outpoint', /^[0-9a-f]{64}:\d+$/);
+    await expect(debug, 'the SDK must not pick a coin whose rare sat the fee takes while another covers').not.toHaveAttribute('data-recommended-outpoint', outpoint);
+    await openCoinList(page, 'mint-expert');
+    await page.getByTestId(`utxo-row-${seeded.txid}-${seeded.vout}`).locator('input[type="radio"]').click();
+    const exactText = (l: Locator) => l.evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim());
+    await expect.poll(() => exactText(page.getByTestId('mint-consent-reason')), { message: 'the SDK\'s sentence above the box' })
+      .toBe(`The coin paying for this mint carries ${named}, which leaves your wallet with this transaction. Confirm it below to use this coin.`);
+    await expect(page.getByTestId('mint-consent-box')).toHaveCount(1);
+    expect(await exactText(page.getByTestId('mint-consent-statement'))).toBe(`I know that ${named} goes to the miner as fee and is lost.`);
+    await expect(page.getByTestId('mint-consent-box')).not.toBeChecked();
+    await expect(page.getByTestId('mint-btn')).toBeDisabled();
+    await shot(page, 'raresat-away-fee');
+  }
+  await page.close();
+}
+
+// dirtySats decreases 12k -> 9k -> 6k -> 3k -> 2.5k -> 2k so each cell's coin is
+// the sole best fit and no prior ~clean change undercuts it (the shared-wallet
+// sizing trap).
 test('mint asset-notice: an INSCRIPTION on the first sat of the only coin is told as information, not a notice', async () => {
   await runAssetNoticeCell('inscription', 12_000);
 });
@@ -396,4 +456,12 @@ test('mint asset-notice: a RUNE-only funding pool notices', async () => {
 
 test('mint asset-notice: a RARE SAT on the first sat of the only coin is told as information, not a notice', async () => {
   await runAssetNoticeCell('rareSat', 3_000);
+});
+
+test('mint asset-notice: a RARE SAT on the change output returns home, and the notice names it', async () => {
+  await runRareSatAwayCell('change', 2_500);
+});
+
+test('mint asset-notice: a RARE SAT the fee takes is avoided, and a deliberate pick asks for a box', async () => {
+  await runRareSatAwayCell('fee', 2_000);
 });

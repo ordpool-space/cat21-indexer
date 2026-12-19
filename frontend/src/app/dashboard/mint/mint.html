@@ -161,10 +161,11 @@
       </ul>
     }
 
-    <!-- What leaves with the sat the new cat goes onto: the SDK's sentence,
-         neutral, then one unticked box per request, above the button. A
-         refusal without requests shows only the sentence; another coin from
-         the picker lifts it. -->
+    <!-- What leaves the wallet with this mint (to the miner as fee, or with
+         the sat the new cat goes onto): the SDK's sentence, neutral, then one
+         unticked box per request, above the button. A refusal without
+         requests shows only the sentence; another coin from the picker lifts
+         it. -->
     @if (consentReason() !== null || assetConsentRequests().length > 0) {
       <div class="c21-notice" data-testid="mint-consents">
         @if (consentReason(); as reason) {

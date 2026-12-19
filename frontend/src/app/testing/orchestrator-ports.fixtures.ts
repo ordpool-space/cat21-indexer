@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import * as btc from '@scure/btc-signer';
 import { hex } from '@scure/base';
-import { CatUtxoContent, InscriptionId, Network, parseCatId, TxnOutput, UtxoAssetDetail, UtxoClassification } from 'ordpool-sdk';
+import { CAT21_POSTAGE_SATS, CatUtxoContent, InscriptionId, Network, parseCatId, TxnOutput, UtxoAssetDetail, UtxoClassification } from 'ordpool-sdk';
 
 /**
  * The IO ports the SDK orchestrators are constructed with (`getUtxos`, `scan`,
@@ -60,12 +60,13 @@ export function oneCatUtxo(outpoint: string, catNumber = 1): CatUtxoContent {
 }
 
 /**
- * What a coin whose verdict is `verdict` holds, everything on its last sat
- * (`value - 1`). The id is the verdict's as the spec wrote it (specs use
+ * What a coin whose verdict is `verdict` holds, everything on the first sat
+ * after the new cat's output (`CAT21_POSTAGE_SATS`): the change output's
+ * first sat, which returns home on a mint with change. The id is the verdict's as the spec wrote it (specs use
  * placeholders such as 'i'), so it is carried over unparsed.
  */
-function contentOfVerdict(outpoint: string, value: number, verdict: UtxoClassification): CatUtxoContent {
-  const satpoint = `${outpoint}:${value - 1}`;
+function contentOfVerdict(outpoint: string, verdict: UtxoClassification): CatUtxoContent {
+  const satpoint = `${outpoint}:${CAT21_POSTAGE_SATS}`;
   const assets = typeof verdict === 'string' ? undefined : verdict.assets;
   return {
     indexed: true,
@@ -104,7 +105,7 @@ export function fakePorts(coins: TxnOutput[] = []): FakePorts {
           if (v instanceof Error) throw v;
           const coin = current.find((u) => `${u.txid}:${u.vout}` === outpoint);
           if (!coin) throw new Error(`no such coin in the fake wallet: ${outpoint}`);
-          return contentOfVerdict(outpoint, coin.value, v);
+          return contentOfVerdict(outpoint, v);
         }
         if (catUtxo instanceof Error) throw catUtxo;
         return catUtxo ?? oneCatUtxo(outpoint);

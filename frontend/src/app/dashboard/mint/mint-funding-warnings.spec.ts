@@ -932,6 +932,52 @@ describe('Mint: an inscription on the sat the new cat goes onto, staying yours',
   });
 });
 
+/*
+ * An asset on the funding coin's last sat goes to the miner as fee: the fee
+ * is the tail of the inputs (first in, first out), past the new cat's output
+ * and the change. Leaving the wallet needs a box (HQ money-path rule, "warn
+ * only where something of value may be lost"), on a separate-address wallet
+ * too: the SDK's sentence above it, one unticked box with its statement, the
+ * button off until it is ticked, and the notice no longer naming what the box
+ * names.
+ */
+describe('Mint: an asset the build sends to the miner needs a box', () => {
+  async function tailAsset(assets: Parameters<typeof coinAnswers>[1], seed: number) {
+    const coin = fundingCoin(30_000, seed);
+    const m = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin, { ...assets, offset: coin.value - 1 }));
+    await m.connect(testWallet(), 'asset-notice');
+    await m.until(() => m.q('mint-consent-box') !== null, 'the box for the asset that goes to the miner');
+    return m;
+  }
+
+  it('an inscription: the SDK\'s sentence, its statement, the button off until the box is ticked', async () => {
+    const m = await tailAsset({ inscriptions: [INSCRIPTION_ID] }, 0xb1);
+    expect(textOf(m.q('mint-consent-reason'))).toBe(
+      'The coin paying for this mint carries Inscription eeeeeeee…eeeeeei0, which leaves your wallet with this transaction. Confirm it below to use this coin.',
+    );
+    expect(m.el.querySelectorAll('[data-testid="mint-consent-box"]')).toHaveLength(1);
+    expect(textOf(m.q('mint-consent-statement'))).toBe(`I know that Inscription ${INSCRIPTION_ID} goes to the miner as fee and is lost.`);
+    const box = m.q('mint-consent-box') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(m.cta().disabled).toBe(true);
+    expect(m.q('mint-asset-notice')).toBeNull();
+    box.click();
+    await m.until(() => !m.cta().disabled, 'the button enabled after the box is ticked');
+  });
+
+  it('a cat: named "Cat #2" in the sentence and the statement', async () => {
+    const CAT_ID = parseCatId('c'.repeat(64));
+    const m = await tailAsset({ cats: [{ catId: CAT_ID, number: 2 }] }, 0xb2);
+    expect(textOf(m.q('mint-consent-reason'))).toBe(
+      'The coin paying for this mint carries Cat #2, which leaves your wallet with this transaction. Confirm it below to use this coin.',
+    );
+    expect(textOf(m.q('mint-consent-statement'))).toBe('I know that Cat #2 goes to the miner as fee and is lost.');
+    expect(m.cta().disabled).toBe(true);
+    expect(m.q('mint-asset-notice')).toBeNull();
+  });
+});
+
 // Regtest block 9's first sat, an uncommon sat (5 000 000 000 sat subsidy per block).
 const BLOCK_9_FIRST_SAT = 45_000_000_000;
 

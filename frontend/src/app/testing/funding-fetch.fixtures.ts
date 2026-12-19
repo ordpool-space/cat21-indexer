@@ -1,6 +1,6 @@
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { Cat21SdkConfig, CatId, Network, TxnOutput, cat21OrdKeyOfCat } from 'ordpool-sdk';
+import { CAT21_POSTAGE_SATS, Cat21SdkConfig, CatId, Network, TxnOutput, cat21OrdKeyOfCat } from 'ordpool-sdk';
 import { CapturedCoinAnswers, OutputFixture, builtCoinAnswers, preciseFeesFixture, routesForCoinAnswers } from 'ordpool-sdk/testing';
 
 /**
@@ -179,9 +179,11 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
  * (`fundingCoin`), built by the SDK from captured answers
  * (`builtCoinAnswers`): the coin's own outpoint and value, its inscriptions
  * and cats each with an `/inscription` answer that places it on this coin.
- * Every asset sits at `offset`, by default the coin's LAST sat (`value - 1`),
- * away from the sat a new cat goes onto: most specs are about what a coin
- * carries; a spec about where the new cat lands passes `offset: 0`.
+ * Every asset sits at `offset`, by default the first sat after the new cat's
+ * output (`CAT21_POSTAGE_SATS`): the first sat of the change output, so on a
+ * mint with change it returns home and the notice names it. A spec about
+ * where the new cat lands passes `offset: 0`; one about an asset that goes to
+ * the miner passes the coin's last sat (`value - 1`), which the fee takes.
  * `firstSat` sets the coin's first sat (default the SDK's common
  * `BUILT_COIN_FIRST_SAT`); a block's first sat (regtest block 9: 45 000 000 000)
  * makes the landing sat an uncommon one. The one module that imports the
@@ -191,7 +193,7 @@ export function coinAnswers(
   coin: Pick<TxnOutput, 'txid' | 'vout' | 'value'>,
   assets: { inscriptions?: readonly string[]; cats?: ReadonlyArray<{ catId: CatId; number: number }>; offset?: number; firstSat?: number } = {},
 ): CapturedCoinAnswers {
-  const offset = assets.offset ?? coin.value - 1;
+  const offset = assets.offset ?? CAT21_POSTAGE_SATS;
   return builtCoinAnswers({
     outpoint: `${coin.txid}:${coin.vout}`,
     value: coin.value,
