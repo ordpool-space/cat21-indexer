@@ -11,8 +11,8 @@
  *         page route on /api/v1/fees/precise -> preciseFeesFixture with an invented spread
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
  *         Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
- * Proves: mint round-trip through Xverse with nLockTime=21; a cat-flagged coin shows the asset
- *         warning and can still be spent; fee tiers drive the manual input; manual fee overrides land
+ * Proves: mint round-trip through Xverse with nLockTime=21; a cat-flagged coin whose cat the fee takes asks
+ *         for a box and is spent once it is ticked; fee tiers drive the manual input; manual fee overrides land
  *         on-chain; sign cancel and broadcast failure surface as errors
  */
 /* eslint-disable no-console */
@@ -43,6 +43,7 @@ import {
 
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { openCoinList } from './lib/open-coin-list';
+import { confirmAssetToMiner } from './lib/confirm-fee-box';
 import { CAPTURED_CLEAN_OUTPUT_BODY } from './lib/captured-clean-output';
 import { preciseFeesFixture } from 'ordpool-sdk/testing';
 
@@ -487,18 +488,18 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
   await expect(overrideBtn).toBeVisible();
   await expect(overrideBtn).not.toBeChecked();
 
-  // Clicking it should select the row and surface the top-level
-  // `data-testid="asset-found-warning"` summary alert.
+  // Clicking it selects the row. The mocked cat sits on the coin's last sat,
+  // which the fee takes: the SDK asks for a box naming the cat before the
+  // mint, and the button stays off until it is ticked.
   await overrideBtn.click();
-  const warning = page.getByTestId('asset-found-warning');
-  await expect(warning).toBeVisible();
-  await shot(page, 'as-04-warning-after-select');
+  await confirmAssetToMiner(page, `Cat #${MOCKED_CAT.catInscription.number}`);
+  await shot(page, 'as-04-box-after-select');
 
-  // ─── "Use anyway" → full mint round-trip — the cat is burned ──
-  // The override is informational, not a hard-block — the user
-  // owns their funds. Completing the mint here proves:
-  //   1. The override click actually selected the warned UTXO.
-  //   2. The Mint button stays enabled past the warning.
+  // ─── Box ticked → full mint round-trip — the cat is burned ──
+  // The user owns their funds and has confirmed what goes to the miner.
+  // Completing the mint here proves:
+  //   1. The override click actually selected the coin the box names.
+  //   2. The Mint button comes on once the box is ticked.
   //   3. The PSBT broadcast uses the cat-bearing outpoint as input
   //      (verified by the on-chain `vin` lookup) — i.e. "I know
   //      what I'm doing, mint anyway" actually reaches the chain

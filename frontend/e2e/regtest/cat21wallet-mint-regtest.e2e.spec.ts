@@ -12,7 +12,7 @@
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
  * Proves: mint round-trip with nLockTime=21 and sequence 0xfffffffd; "Use anyway" spends a cat-flagged
- *         coin; manual fee overrides land on-chain; sign cancel and broadcast failure surface as errors;
+ *         coin once the box for the cat the fee takes is ticked; manual fee overrides land on-chain; sign cancel and broadcast failure surface as errors;
  *         /cat/N, trade and transfer deep links; bid, transfer, picker-transfer and bid-orderbook
  *         round-trips move the cat on-chain
  */
@@ -55,6 +55,7 @@ import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress, preciseFeesFixture } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
 import { openCoinList } from './lib/open-coin-list';
+import { confirmAssetToMiner } from './lib/confirm-fee-box';
 import { CAPTURED_CLEAN_OUTPUT_BODY } from './lib/captured-clean-output';
 
 // Fixed buyer-ordinals key for the bid's session token: this taproot address
@@ -544,6 +545,9 @@ test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on C
   const overrideBtn = assetRow.locator('.utxo-pick-override');
   await expect(overrideBtn).toBeVisible();
   await overrideBtn.click();
+  // The mocked cat sits on the coin's last sat, which the fee takes: the
+  // SDK asks for a box naming the cat, the button off until it is ticked.
+  await confirmAssetToMiner(page, `Cat #${MOCKED_CAT.catInscription.number}`);
 
   const mintBtn = page.getByTestId('mint-btn');
   await expect(mintBtn).toBeEnabled();
