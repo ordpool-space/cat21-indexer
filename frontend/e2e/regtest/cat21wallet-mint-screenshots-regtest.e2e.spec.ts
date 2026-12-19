@@ -141,8 +141,11 @@ test('capture cat21.space mint funding-state screenshots', async () => {
   console.log(`[screenshots] payment=${payment}`);
 
   // ── CASE 2: NOTICE — dirty-only pool on a separate-address wallet ──
-  const dirty = await seedDirtyCoin({ asset: 'inscription', address: payment, valueSats: 12_000 });
-  console.log(`[screenshots] notice: dirty inscription ${dirty.outpoint} assetId=${dirty.assetId}`);
+  // A rune: it leaves the coin with the mint, so the SDK notices it. What sits
+  // on the coin's first sat (an inscription, a rare sat) stays the wallet's own
+  // under the new cat and is an info line instead (mint-assetnotice lane).
+  const dirty = await seedDirtyCoin({ asset: 'rune', address: payment, valueSats: 12_000 });
+  console.log(`[screenshots] notice: dirty rune ${dirty.outpoint} assetId=${dirty.assetId}`);
   await reloadMint(page); // orchestrator re-fetches so the seeded coin is a candidate
   await setFee(page, 5);
   const notice = page.getByTestId('mint-asset-notice');

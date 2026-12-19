@@ -666,17 +666,21 @@ test('one-address wallet (Unisat): mint, transfer and place-bid blocked, picker 
   }
 });
 
-test('asset-notice (cat21-wallet, only inscribed coins cover): mint, transfer and place-bid', async () => {
+test('only inscribed coins cover (cat21-wallet): the mint informs, transfer and place-bid notice', async () => {
   if (!ownCat) throw new Error('ownCat was not seeded');
+  // Mint: the inscription sits on the inscribed coin's first sat, where the
+  // new cat goes, and stays the wallet's own under it, so the SDK tells it in
+  // an info line, not a notice (the wording is pinned in the mint-assetnotice
+  // and funding-guard lanes).
   const mint = await openMint();
-  const mintNotice = mint.getByTestId('mint-asset-notice');
-  await expect(mintNotice).toBeVisible();
+  const mintInfo = mint.getByTestId('mint-landing-info');
+  await expect(mintInfo).toBeVisible();
   await expect(mint.getByTestId('mint-btn')).toBeEnabled();
   // Visible without opening anything, and above the button it concerns.
-  const noticeBox = await mintNotice.boundingBox();
+  const infoBox = await mintInfo.boundingBox();
   const buttonBox = await mint.getByTestId('mint-btn').boundingBox();
-  expect(noticeBox && buttonBox && noticeBox.y + noticeBox.height <= buttonBox.y, 'the asset notice sits above the mint button').toBe(true);
-  await capture(mint, 'mint-asset-notice', { focus: mintNotice, full: true });
+  expect(infoBox && buttonBox && infoBox.y + infoBox.height <= buttonBox.y, 'the landing info sits above the mint button').toBe(true);
+  await capture(mint, 'mint-landing-info', { focus: mintInfo, full: true });
   await mint.close();
 
   const transfer = await openTransfer(ownCat);

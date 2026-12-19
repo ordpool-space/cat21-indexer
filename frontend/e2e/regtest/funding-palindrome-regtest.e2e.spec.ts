@@ -4,9 +4,11 @@
  *         ordpool-electrs, cat21-ord, ord-stock, cat21-indexer backend, Xverse 2.3.2 (.crx, seeded user-data-dir)
  * Faked:  /api/v1/fees/precise -> fees-electrs-stub (static DEFAULT_FEES); every other /api/* path is proxied to the
  *         real electrs. Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
- * Proves: a regtest coin that holds a few-digit palindrome sat (the SDK's seedPalindromeCoin, its own coin, not the
- *         clean fixture) is named by the real scan: the picker card and the notice above the mint button each carry
- *         the SDK's rare-sat line for that sat, linked to /sat/<n>, before any click and before the button
+ * Proves: a regtest coin that holds a few-digit palindrome sat on its first sat (the SDK's seedPalindromeCoin, its
+ *         own coin, not the clean fixture) is named by the real scan: the picker card carries the SDK's rare-sat line
+ *         for that sat, linked to /sat/<n>; the SDK's info line names it (it stays the wallet's own under the new
+ *         cat); and the notice above the mint button names every rare sat further into the coin, read from the
+ *         index, and not the seeded one, before any click and before the button
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext } from '@playwright/test';
@@ -23,6 +25,7 @@ import {
   seedPalindromeCoin,
   unlockXverse,
 } from 'ordpool-sdk/e2e';
+import { landingRareInSentence, rareSatsOnCoin } from './lib/landing-rare-sat';
 import { openCoinList } from './lib/open-coin-list';
 
 /**
@@ -97,7 +100,7 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test('a seeded palindrome sat is named on the card and in the notice above the mint button, linked to its sat page', async () => {
+test('a seeded palindrome sat is named on the card and in the info line; the notice above the mint button names the rare sats further into the coin', async () => {
   const primer = await unlockXverse(context, extensionId);
   await primer.close();
 
@@ -133,10 +136,33 @@ test('a seeded palindrome sat is named on the card and in the notice above the m
   const cardLines = row.locator(`[data-testid="utxo-content-line"]:has(a[href="${satHref}"])`);
   await expect(cardLines.filter({ hasText: fewDigit })).toHaveCount(1);
 
+  // What the index finds on the coin, read through the SDK's scan: the seeded
+  // sat on the coin's first sat (where the new cat goes) and the other rare
+  // sats further into the coin.
+  const rares = await rareSatsOnCoin(`${seeded.txid}:${seeded.vout}`);
+  const landing = rares.filter((r) => r.offset === 0);
+  expect(landing.map((r) => r.sat), `premise: the seeded sat ${seeded.sat} is the coin's first sat`).toContain(String(seeded.sat));
+  const away = [...new Set(rares.filter((r) => r.offset > 0).map((r) => r.sat))];
+  expect(away.length, 'premise: the coin holds rare sats away from its first sat').toBeGreaterThan(0);
+
+  // The seeded sat stays the wallet's own under the new cat: one info line,
+  // the SDK's words, and no notice line for it.
+  const info = page.getByTestId('mint-landing-info-line');
+  await expect(info).toHaveCount(1);
+  const landingRare = await landingRareInSentence(`${seeded.txid}:${seeded.vout}`);
+  await expect
+    .poll(() => info.first().evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim()))
+    .toBe(`The new cat is minted on ${landingRare}. The rare sat is not lost: it stays yours and now carries the new cat.`);
+  expect(landingRare, 'the info line names the seeded sat').toContain(String(seeded.sat));
+
+  // The rare sats further into the coin leave it with the mint: the notice
+  // names each of them, linked to its sat page, and not the seeded one.
   const notice = page.getByTestId('mint-asset-notice');
   await expect(notice).toBeVisible();
-  const noticeLines = notice.locator(`[data-testid="mint-asset-notice-raresat"][href="${satHref}"]`);
-  await expect(noticeLines.filter({ hasText: fewDigit })).toHaveCount(1);
+  for (const sat of away) {
+    await expect(notice.locator(`[data-testid="mint-asset-notice-raresat"][href="/sat/${sat}"]`).first(), `the notice names the rare sat ${sat}`).toBeVisible();
+  }
+  await expect(notice.locator(`[data-testid="mint-asset-notice-raresat"][href="${satHref}"]`)).toHaveCount(0);
 
   // Before the button, and the button follows the funding rule (separate payment address: proceed under the notice).
   const cta = page.getByTestId('mint-btn');

@@ -13,13 +13,11 @@ function rarePalindromes(): 'on' | 'off' {
 }
 
 /**
- * The rare sat `outpoint` opens on (offset 0, where a new cat or inscription
- * goes), named as the SDK's sentences name it ("the uncommon sat from block
- * 9"), or null when its first sat is common. Read from the index through the
- * SDK's own scan, the way the SDK's regtest lanes read it (`landingRareOf` in
- * its `funding-reinscription.spec.ts`), never from the page under test.
+ * Every rare sat on `outpoint` with its offset, read from the index through
+ * the SDK's own scan, the way the SDK's regtest lanes read it (`landingRareOf`
+ * in its `funding-reinscription.spec.ts`), never from the page under test.
  */
-export async function landingRareInSentence(outpoint: string): Promise<string | null> {
+export async function rareSatsOnCoin(outpoint: string) {
   const urls = regtestServiceUrls();
   const c = await classifyOutpoint(outpoint, {
     ordApiUrl: urls.ordStock,
@@ -27,7 +25,15 @@ export async function landingRareInSentence(outpoint: string): Promise<string | 
     contentScan: { network: Network.Regtest, rarePalindromes: rarePalindromes() },
   });
   if (!c.indexed || !c.rarityChecked) throw new Error(`the index has not checked ${outpoint} yet`);
-  if (c.clean) return null;
-  const rare = assetDetailOfClassification(c).rareSats.find((r) => r.offset === 0);
+  return c.clean ? [] : assetDetailOfClassification(c).rareSats;
+}
+
+/**
+ * The rare sat `outpoint` opens on (offset 0, where a new cat or inscription
+ * goes), named as the SDK's sentences name it ("the uncommon sat from block
+ * 9"), or null when its first sat is common.
+ */
+export async function landingRareInSentence(outpoint: string): Promise<string | null> {
+  const rare = (await rareSatsOnCoin(outpoint)).find((r) => r.offset === 0);
   return rare ? rareSatInSentence(rare) : null;
 }
