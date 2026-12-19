@@ -29,7 +29,9 @@ ord.ordpool.space
 ord.cat21.space
 # cat21-wallet (lanes with cat21-wallet): its inherited Leather backend for
 # UTXOs and transactions by descriptor (LEATHER_VENDOR_HOSTS,
-# installLeatherOfflineRoutes).
+# installLeatherOfflineRoutes). It leaves this list once cat21-wallet reads
+# them from our own backend (HQ rule: no closed-source backend behind our
+# products); from then on a lane that still tries it fails.
 staging.api.leather.io
 
 # Xverse (lanes with Xverse): the extension's own backends, analytics and the
