@@ -27,21 +27,7 @@ import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import {
-  LEDGER_LABELS,
-  BidTargetCat,
-  Cat21CreateBidOrchestrator,
-  Cat21Service,
-  Network,
-  TxnOutput,
-  UtxoContentScanner,
-  WalletInfo,
-  WalletService,
-  cleanOutputFixture,
-  inscribedOutputFixture,
-  outpointKey,
-  formatSatAmount,
-} from 'ordpool-sdk';
+import { LEDGER_LABELS, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, outpointKey, formatSatAmount } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
@@ -51,6 +37,7 @@ import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { TEST_PAYMENT_ADDRESS, fundingCoin, oneAddressTestWallet, testWallet } from '../../../testing/test-wallet.fixtures';
 import { shortId } from '../../../testing/short-id';
+import { cleanOutputFixture, inscribedOutputFixture } from 'ordpool-sdk/testing';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** The seller's cat on a real P2TR output whose key is not the test wallet's. */

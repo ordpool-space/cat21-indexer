@@ -5,11 +5,11 @@
  * Faked:
  *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
- * Proves: for a rune and a rare-sat dirty-only pool, the mint page renders mint-asset-notice naming the
- *         seeded asset with the mint CTA enabled; for an inscription on the coin's first sat, the SDK's info
- *         line names it (it stays the wallet's own under the new cat), no checkbox, no notice line for it, the
- *         CTA enabled; for a cat on the coin's first sat, the SDK never picks the coin, and a deliberate pick
- *         shows the SDK's refusal with no checkbox and a disabled CTA
+ * Proves: for a rune dirty-only pool, the mint page renders mint-asset-notice naming the seeded rune
+ *         with the mint CTA enabled; for an inscription or a rare sat on the coin's first sat, the SDK's one
+ *         info line names it (and the rare sat the coin opens on, read from the index), no checkbox, no
+ *         notice, the CTA enabled; for a cat on the coin's first sat, the SDK never picks the coin, and a
+ *         deliberate pick shows the SDK's refusal with no checkbox and a disabled CTA
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Locator, Page } from '@playwright/test';
@@ -32,6 +32,7 @@ import {
 } from 'ordpool-sdk/e2e';
 import { measuredTextContrast } from './lib/measured-text-contrast';
 import { openCoinList } from './lib/open-coin-list';
+import { landingRareInSentence } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
 
@@ -46,7 +47,9 @@ import { expectSingleLine } from './lib/single-line';
  *
  * Each cell seeds ONLY a dirty coin carrying a real <asset> at the payment
  * address (no clean coin), sized to cover a small mint and below the 50k
- * auto-scan floor so it classifies without a manual scan. The page then must:
+ * auto-scan floor so it classifies without a manual scan. What sits on the
+ * coin's first sat stays the wallet's own under the new cat, so the inscription
+ * and rare-sat cells see an info line, not a notice. For a rune the page must:
  *   - render `mint-asset-notice`, naming the SPECIFIC asset by the id the
  *     fixture seeded (positive-equality on `dirty.assetId`, NEVER an id read back
  *     out of the recommendation and compared to itself), and
@@ -67,7 +70,7 @@ import { expectSingleLine } from './lib/single-line';
  * one-address (neutralise isOneAddressWallet / resolveFundingTopology so it reads
  * every wallet as one-address). The status becomes expert-required, the notice
  * never renders and the CTA is disabled, so the notice-visible + CTA-enabled
- * assertions go RED in all four cells. That red is the proof the notice path is
+ * assertions go RED in the rune cell. That red is the proof the notice path is
  * load-bearing on the topology derivation, not decoration.
  *
  * Needs: real cat21-wallet binary + full regtest stack.
@@ -245,68 +248,70 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   ).toHaveAttribute('data-recommended-outpoint', dirty.outpoint);
 
   // ─── THE LOAD-BEARING ASSERTIONS ─────────────────────────────────
-  if (asset === 'inscription') {
-    // seedDirtyCoin puts the inscription on the coin's first sat, where the
-    // new cat goes; the cat goes to the wallet's own ordinals address, so the
-    // inscription stays the wallet's own. The SDK says so in an info line,
-    // word for word, with no checkbox, and no notice line names it again.
-    const info = page.getByTestId('mint-landing-info-line');
-    await expect(info).toHaveText(
-      `The new cat is minted on the sat of Inscription ${shortId(dirty.assetId)}. It is not lost: it stays yours and now also carries the new cat.`,
-    );
+  // The rare sat the coin opens on, if any, as the index reports it: it is on
+  // the sat the new cat goes onto, so the SDK names it in the info line.
+  const landingRare = await landingRareInSentence(dirty.outpoint);
+  console.log(`[${tag}] landing rare sat: ${landingRare ?? 'none'}`);
+  // textContent, not toHaveText: the SDK's no-break spaces ("block 9") are
+  // part of the line, and toHaveText collapses them.
+  const exactText = (l: Locator) => l.evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim());
+  const infoLines = page.getByTestId('mint-landing-info-line');
+  if (asset === 'inscription' || asset === 'rareSat') {
+    // seedDirtyCoin puts the inscription or the rare sat on the coin's first
+    // sat, where the new cat goes; the cat goes to the wallet's own ordinals
+    // address, so what sits there stays the wallet's own. The SDK says so in
+    // one info line, word for word, with no checkbox, and no notice names it
+    // again.
+    const expected =
+      asset === 'rareSat'
+        ? `The new cat is minted on ${landingRare}. The rare sat is not lost: it stays yours and now carries the new cat.`
+        : landingRare
+          ? `The new cat is minted on the sat of Inscription ${shortId(dirty.assetId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`
+          : `The new cat is minted on the sat of Inscription ${shortId(dirty.assetId)}. It is not lost: it stays yours and now also carries the new cat.`;
+    if (asset === 'rareSat') expect(landingRare, `seedDirtyCoin('rareSat') must put the rare sat on the first sat of ${dirty.outpoint}`).not.toBeNull();
+    await expect(infoLines).toHaveCount(1);
+    await expect.poll(() => exactText(infoLines.first()), { message: `the ${asset} info line` }).toBe(expected);
     await expect(page.getByTestId('mint-consent-box')).toHaveCount(0);
-    await expect(page.getByTestId('mint-asset-notice-inscription')).toHaveCount(0);
+    await expect(page.getByTestId('mint-asset-notice')).toHaveCount(0);
     await expect(page.getByTestId('mint-btn')).toBeEnabled();
-    await shot(page, 'inscription-info');
+    await shot(page, `${asset}-info`);
     await page.setViewportSize({ width: 390, height: 844 });
-    await info.scrollIntoViewIfNeeded();
-    await shot(page, 'inscription-info-390');
+    await infoLines.first().scrollIntoViewIfNeeded();
+    await shot(page, `${asset}-info-390`);
     await page.setViewportSize({ width: 1280, height: 900 });
   }
 
   // The notice renders (separate-address wallet, dirty-only pool -> asset-notice).
   const notice = page.getByTestId('mint-asset-notice');
-  if (asset !== 'inscription') {
+  if (asset === 'rune') {
     await expect(
       notice,
       `asset-notice failed: no mint-asset-notice for the ${asset} case (topology mis-derived, or the pool did not classify dirty)`,
     ).toBeVisible();
 
-    // It NAMES the specific asset the FIXTURE seeded. The recommended coin IS the
-    // seed (asserted above), so its assets are the seed's. dirty.assetId is the
-    // seed's OWN value (rune name / sat number), held here and asserted against
-    // the rendered text, never an id read back from the page. A rare sat reads
-    // "<Rarity> sat from block <n>" (FORM-CONCEPT 86edf13); its number, the seed's
-    // identity, sits in the line's title.
-    const expectedName = asset === 'rareSat' ? 'sat from block' : dirty.assetId;
-    await expect(
-      notice,
-      `asset-notice for ${asset} did not name the seeded asset ${expectedName} (${dirty.assetId})`,
-    ).toContainText(expectedName);
-    if (asset === 'rareSat') {
-      await expect(
-        notice.getByTestId('mint-asset-notice-raresat'),
-        `asset-notice for rareSat must carry the seeded sat ${dirty.assetId} in its title`,
-      ).toHaveAttribute('title', new RegExp(`sat\\s${dirty.assetId}\\s`));
-    }
-    if (asset === 'rune') {
-      // HQ FORM-CONCEPT 60f7a75: a rune line names the amount of that rune on
-      // exactly this coin, in the notice and on the card, the SDK's words.
-      // Premise from ord itself: the seeded coin holds the etching's premine,
-      // 100000 base units at divisibility 2 with symbol "@", which ord's Pile
-      // shows as "1000 @". The literal below is that reading.
-      const entry = (await getStockOrdOutput(dirty.outpoint)).runes?.[dirty.assetId];
-      expect(entry, `ord's /output for ${dirty.outpoint} must carry the seeded rune balance`).toEqual({ amount: 100000, divisibility: 2, symbol: '@' });
-      const runeLine = `Rune ${dirty.assetId} 1000\u00a0@`;
-      // textContent, not toHaveText: the SDK's no-break spaces are part of the
-      // line, and toHaveText collapses them.
-      const exactText = (l: Locator) => l.evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim());
-      expect(await exactText(notice.getByTestId('mint-asset-notice-rune')), 'the notice names the rune with its amount on this coin').toBe(runeLine);
-      await openCoinList(page, 'mint-expert');
-      const cardLines = page.getByTestId(`utxo-row-${dirty.txid}-${dirty.vout}`).getByTestId('utxo-content-line');
-      expect(await cardLines.evaluateAll((els) => els.map((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim())), 'the card names the rune with its amount on this coin')
-        .toContain(runeLine);
-    }
+    // It NAMES the rune the FIXTURE seeded, with its amount on exactly this
+    // coin, in the notice and on the card, the SDK's words (HQ FORM-CONCEPT
+    // 60f7a75). The recommended coin IS the seed (asserted above). Premise from
+    // ord itself: the seeded coin holds the etching's premine, 100000 base
+    // units at divisibility 2 with symbol "@", which ord's Pile shows as
+    // "1000 @". The literal below is that reading.
+    const entry = (await getStockOrdOutput(dirty.outpoint)).runes?.[dirty.assetId];
+    expect(entry, `ord's /output for ${dirty.outpoint} must carry the seeded rune balance`).toEqual({ amount: 100000, divisibility: 2, symbol: '@' });
+    const runeLine = `Rune ${dirty.assetId} 1000\u00a0@`;
+    expect(await exactText(notice.getByTestId('mint-asset-notice-rune')), 'the notice names the rune with its amount on this coin').toBe(runeLine);
+    await openCoinList(page, 'mint-expert');
+    const cardLines = page.getByTestId(`utxo-row-${dirty.txid}-${dirty.vout}`).getByTestId('utxo-content-line');
+    expect(await cardLines.evaluateAll((els) => els.map((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim())), 'the card names the rune with its amount on this coin')
+      .toContain(runeLine);
+  }
+
+  if (asset === 'rareSat') {
+    // The card still names the rare sat, and its title carries the seeded
+    // sat's number: the info line above names the same sat.
+    await openCoinList(page, 'mint-expert');
+    const rareLine = page.getByTestId(`utxo-row-${dirty.txid}-${dirty.vout}`).getByTestId('utxo-content-line').filter({ hasText: 'sat from block' });
+    await expect(rareLine.locator(':scope > *').first(), `the card's rare sat line must carry the seeded sat ${dirty.assetId} in its title`)
+      .toHaveAttribute('title', new RegExp(`sat\\s${dirty.assetId}\\s`));
   }
 
   // Proceed is allowed: the CTA is ENABLED (this is the separate-address branch).
@@ -318,7 +323,7 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
 
   // Screenshot with the notice and the enabled CTA both in frame — the maintainer
   // review point: enabled is not permission to bury the notice below the fold.
-  await shot(page, `${asset}-notice`);
+  if (asset === 'rune') await shot(page, `${asset}-notice`);
 
   // The summary names the coin the mint spends, shortened, the full outpoint in
   // its title; on a phone the shortened ids stay on one line.
@@ -330,7 +335,7 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await expectSingleLine(source, `${asset}: the summary's source outpoint at 390 px`);
-  if (asset !== 'inscription') {
+  if (asset === 'rune') {
     await notice.scrollIntoViewIfNeeded();
     await shot(page, `${asset}-notice-390`);
   }
@@ -389,6 +394,6 @@ test('mint asset-notice: a RUNE-only funding pool notices', async () => {
   await runAssetNoticeCell('rune', 6_000);
 });
 
-test('mint asset-notice: a RARE-SAT-only funding pool notices', async () => {
+test('mint asset-notice: a RARE SAT on the first sat of the only coin is told as information, not a notice', async () => {
   await runAssetNoticeCell('rareSat', 3_000);
 });

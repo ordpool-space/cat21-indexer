@@ -28,6 +28,7 @@ import {
   approveXverseConnect,
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
+import { landingRareInSentence } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { openCoinList } from './lib/open-coin-list';
 
@@ -195,10 +196,21 @@ test('funding-safety guard: an inscription on the first sat of the only coin sta
   ).toHaveCount(1);
 
   // ─── 6. THE PROOF before the click: the info line names it ───────
-  // The SDK's landingInfo, word for word: the inscription by its short id.
-  await expect(page.getByTestId('mint-landing-info-line')).toHaveText(
-    `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}. It is not lost: it stays yours and now also carries the new cat.`,
-  );
+  // The SDK's landingInfo, word for word: the inscription by its short id, and
+  // the rare sat the coin opens on when there is one, as the index reports it.
+  const landingRare = await landingRareInSentence(inscribedOutpoint);
+  console.log(`[guard] landing rare sat: ${landingRare ?? 'none'}`);
+  const infoLines = page.getByTestId('mint-landing-info-line');
+  await expect(infoLines).toHaveCount(1);
+  // textContent, not toHaveText: the SDK's no-break space ("block 9") is part
+  // of the line, and toHaveText collapses it.
+  await expect
+    .poll(() => infoLines.first().evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim()))
+    .toBe(
+      landingRare
+        ? `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`
+        : `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}. It is not lost: it stays yours and now also carries the new cat.`,
+    );
   // Information, not a warning: no checkbox, and no notice line names it again.
   await expect(page.getByTestId('mint-consent-box')).toHaveCount(0);
   await expect(page.getByTestId('mint-asset-notice-inscription')).toHaveCount(0);

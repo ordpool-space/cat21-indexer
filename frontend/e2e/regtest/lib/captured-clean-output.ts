@@ -1,4 +1,4 @@
-import { cleanOutputFixture } from 'ordpool-sdk/core';
+import { cleanOutputFixture } from 'ordpool-sdk/testing';
 
 /**
  * The SDK's captured regtest coin that carries nothing (`cleanOutputFixture`:

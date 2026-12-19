@@ -31,22 +31,7 @@ import { provideRouter } from '@angular/router';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import {
-  BidTargetCat,
-  Cat21CreateBidOrchestrator,
-  Cat21Service,
-  ContentScanPort,
-  Network,
-  TxnOutput,
-  UtxoContentScanner,
-  WalletInfo,
-  WalletService,
-  cleanOutputFixture,
-  inscribedOutputFixture,
-  isFundingBlockedError,
-  notIndexedOutputFixture,
-  outpointKey,
-} from 'ordpool-sdk';
+import { BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, isFundingBlockedError, outpointKey } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
@@ -62,6 +47,7 @@ import {
   testWallet,
 } from '../../../testing/test-wallet.fixtures';
 import { expectShortId, expectInscriptionLine } from '../../../testing/short-id';
+import { cleanOutputFixture, inscribedOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** The seller's cat on a real P2TR output whose key is not the test wallet's. */

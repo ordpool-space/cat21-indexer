@@ -21,19 +21,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import {
-  Cat21MintOrchestrator,
-  Cat21Service,
-  Network,
-  TxnOutput,
-  UtxoContentScanner,
-  WalletInfo,
-  WalletService,
-  cleanOutputFixture,
-  inscribedOutputFixture,
-  outpointKey,
-  formatSatAmount,
-} from 'ordpool-sdk';
+import { Cat21MintOrchestrator, Cat21Service, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, outpointKey, formatSatAmount } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
@@ -42,6 +30,7 @@ import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, install
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import { TEST_PAYMENT_ADDRESS, fundingCoin, oneAddressTestWallet, testWallet } from '../../testing/test-wallet.fixtures';
 import { shortId } from '../../testing/short-id';
+import { cleanOutputFixture, inscribedOutputFixture } from 'ordpool-sdk/testing';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** Covers the mint at the seeded 2 sat/vB, not at 50. */

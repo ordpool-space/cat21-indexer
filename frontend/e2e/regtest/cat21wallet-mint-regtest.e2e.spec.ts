@@ -47,12 +47,12 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 
-import { Network, preciseFeesFixture } from 'ordpool-sdk/core';
+import { Network } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { routeRealCatUtxo } from './lib/real-cat-utxo';
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
-import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
+import { signTestBip322Message, testTaprootAddress, preciseFeesFixture } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
 import { openCoinList } from './lib/open-coin-list';
 import { CAPTURED_CLEAN_OUTPUT_BODY } from './lib/captured-clean-output';
@@ -659,7 +659,6 @@ test('broadcast failure surfaces as an error on CAT-21 wallet (not a fake succes
   await expect(page.getByTestId('mint-success')).toHaveCount(0);
 });
 
-
 // ============================================================
 // Cat-detail flow: Sell / Buy / Send buttons + Sell modal +
 // ask banner + place-bid / transfer deep-link prefills.
@@ -827,7 +826,6 @@ test('/dashboard/transfer?catNumber=X: page loads and the connected-wallet headi
   await shot(page, 'detail-05-transfer-prefill-loaded');
   await page.close();
 });
-
 
 // ============================================================
 // Full CAT-21 bid round-trip: mint → sell → buyer builds+signs
@@ -1062,7 +1060,6 @@ test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on
   await page.close();
 });
 
-
 // ============================================================
 // Full CAT-21 transfer round-trip: mint a fresh cat → transfer
 // to a new address via /dashboard/transfer → verify on-chain.
@@ -1226,7 +1223,6 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   await page.close();
 });
 
-
 // ============================================================
 // PICKER-driven transfer round-trip: the ord-driven holdings
 // picker, proven against the REAL cat21-ord index.
@@ -1341,7 +1337,6 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
 
   await page.close();
 });
-
 
 // ============================================================
 // Full BID ORDERBOOK round-trip (X.7):

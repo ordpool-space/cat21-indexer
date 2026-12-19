@@ -41,10 +41,10 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 
-import { preciseFeesFixture } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { openCoinList } from './lib/open-coin-list';
 import { CAPTURED_CLEAN_OUTPUT_BODY } from './lib/captured-clean-output';
+import { preciseFeesFixture } from 'ordpool-sdk/testing';
 
 // Clean `/output` body (indexed, carries nothing): the SDK's captured ord and
 // cat21-ord answers for one clean regtest coin (lib/captured-clean-output; the
@@ -339,7 +339,6 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
     onScreenshot: (p) => shot(p, '06-sign-approval'),
   });
 
-
   // ─── 7. Wait for success card + extract broadcast txid ────────
   const successCard = page.getByTestId('mint-success');
   await expect(successCard).toBeVisible();
@@ -464,7 +463,6 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
   await navigateViaHeaderToMint(page);
   await shot(page, 'as-01-page-loaded');
 
-
   // Open the coin list: it is already open when pickerOpenByDefault() holds,
   // otherwise "Change" in the cost line opens it.
   await openCoinList(page, 'mint-expert');
@@ -565,7 +563,6 @@ test('fee picker: tier clicks update the manual input + active state', async () 
   const page = await context.newPage();
   await navigateViaHeaderToMint(page);
   await shot(page, 'fp-01-loaded');
-
 
   // Wait for the picker to come out of its disabled-while-loading state.
   const buttons = page.locator('[data-testid^="fees-picker-tier-"]');
@@ -751,7 +748,6 @@ async function mintAtRateAndVerify(opts: {
     onScreenshot: (p) => shot(p, `mr-${opts.scenarioLabel}-04-sign-popup`),
   });
 
-
   // ─── Wait for success card + broadcast txid ──────────────────
   const successCard = page.getByTestId('mint-success');
   await expect(successCard).toBeVisible();
@@ -888,7 +884,6 @@ test('broadcast failure surfaces as an error, not a fake success', async () => {
     context,
     knownPages: knownBeforeBcast,
   });
-
 
   const errorAlert = page.getByTestId('mint-error');
   await expect(errorAlert).toBeVisible();

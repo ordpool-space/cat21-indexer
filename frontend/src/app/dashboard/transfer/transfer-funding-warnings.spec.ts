@@ -32,28 +32,9 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import {
-  COST_LINE_LABELS,
-  Cat21Service,
-  CatUtxoContent,
-  Cat21TransferOrchestrator,
-  ContentScanPort,
-  LEDGER_LABELS,
-  estimateTransferBeforeConnect,
-  formatSatAmount,
-  Network,
-  TxnOutput,
-  UtxoContentScanner,
-  WalletInfo,
-  WalletService,
-  cleanOutputFixture,
-  inscribedOutputFixture,
-  isFundingBlockedError,
-  notIndexedOutputFixture,
-  outpointKey,
-} from 'ordpool-sdk';
+import { COST_LINE_LABELS, Cat21Service, CatUtxoContent, Cat21TransferOrchestrator, ContentScanPort, LEDGER_LABELS, estimateTransferBeforeConnect, formatSatAmount, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, isFundingBlockedError, outpointKey } from 'ordpool-sdk';
 
-import { TEST_BID_STRANGER_ADDRESS } from 'ordpool-sdk/testing';
+import { TEST_BID_STRANGER_ADDRESS, cleanOutputFixture, inscribedOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
 import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';

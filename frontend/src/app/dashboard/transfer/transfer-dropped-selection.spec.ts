@@ -23,21 +23,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import {
-  Cat21Service,
-  Cat21TransferOrchestrator,
-  Network,
-  TxnOutput,
-  UtxoContentScanner,
-  WalletInfo,
-  WalletService,
-  catOutputFixture,
-  cleanOutputFixture,
-  inscribedOutputFixture,
-  parseCatId,
-  outpointKey,
-  formatSats,
-} from 'ordpool-sdk';
+import { Cat21Service, Cat21TransferOrchestrator, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, parseCatId, outpointKey, formatSats } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
@@ -54,6 +40,7 @@ import {
   testWallet,
 } from '../../testing/test-wallet.fixtures';
 import { shortId } from '../../testing/short-id';
+import { catOutputFixture, cleanOutputFixture, inscribedOutputFixture } from 'ordpool-sdk/testing';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** Covers the transfer fee at the seeded 2 sat/vB, not at 50. */

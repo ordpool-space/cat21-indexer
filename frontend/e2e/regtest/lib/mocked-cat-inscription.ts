@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { cat21OrdCatAnswerFixture, cat21OrdKeyOfCat, catOutputFixture, parseCatId } from 'ordpool-sdk/core';
+import { cat21OrdKeyOfCat, parseCatId } from 'ordpool-sdk/core';
+import { cat21OrdCatAnswerFixture, catOutputFixture } from 'ordpool-sdk/testing';
 
 /** The cat id (a mint txid) the mint specs put on their mocked `/output` answer. */
 export const MOCKED_CAT_ID = parseCatId('b'.repeat(64));

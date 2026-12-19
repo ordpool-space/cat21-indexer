@@ -84,6 +84,9 @@ mkdir -p "$LANE"
 # Every wallet browser (the Xverse onboarding and the specs) writes Chrome's net
 # log here through launchWalletContext; check-net-log.mjs reads it at the end.
 export ORDPOOL_E2E_NET_LOG_DIR="$LANE/net-log"
+# The specs scan a coin as the build does (lib/landing-rare-sat.ts): the same
+# palindrome switch that is patched into content-scan.ts below.
+export E2E_RARE_PALINDROMES="$PALINDROMES"
 
 url() { echo "http://localhost:$1"; }
 FEES_STUB_URL="$(url "$E2E_FEES_STUB_PORT")"

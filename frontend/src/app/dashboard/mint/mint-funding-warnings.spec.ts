@@ -27,24 +27,7 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import {
-  LEDGER_LABELS,
-  Cat21MintOrchestrator,
-  Cat21Service,
-  ContentScanPort,
-  Network,
-  TxnOutput,
-  UtxoContentScanner,
-  WalletInfo,
-  WalletService,
-  cat21OrdKeyOfCat,
-  cleanOutputFixture,
-  isFundingBlockedError,
-  notIndexedOutputFixture,
-  outpointKey,
-  parseCatId,
-  shortenIdentifier,
-} from 'ordpool-sdk';
+import { LEDGER_LABELS, Cat21MintOrchestrator, Cat21Service, ContentScanPort, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, cat21OrdKeyOfCat, isFundingBlockedError, outpointKey, parseCatId, shortenIdentifier } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
@@ -59,6 +42,8 @@ import {
   testWallet,
 } from '../../testing/test-wallet.fixtures';
 import { shortId, expectShortId, expectInscriptionLine } from '../../testing/short-id';
+import { textOf } from '../../testing/rendered-line';
+import { cleanOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 
@@ -943,6 +928,39 @@ describe('Mint: an inscription on the sat the new cat goes onto, staying yours',
     expect(info?.closest('.c21-notice, .c21-error')).toBeNull();
     expect(m.q('mint-consent-box')).toBeNull();
     expect(m.q('mint-consents')).toBeNull();
+    expect(m.q('mint-asset-notice')).toBeNull();
+  });
+});
+
+// Regtest block 9's first sat, an uncommon sat (5 000 000 000 sat subsidy per block).
+const BLOCK_9_FIRST_SAT = 45_000_000_000;
+
+describe('Mint: a rare sat on the sat the new cat goes onto, staying yours', () => {
+  async function landingLines(assets: Parameters<typeof coinAnswers>[1]) {
+    const coin = fundingCoin(30_000, 0xa2);
+    const m = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin, assets));
+    await m.connect(testWallet(), 'asset-notice');
+    await m.until(() => m.q('mint-landing-info') !== null && !m.cta().disabled, 'the info line beside an enabled button');
+    // textOf keeps the SDK's no-break space in "block 9".
+    return { m, lines: [...m.el.querySelectorAll('[data-testid="mint-landing-info-line"]')].map((l) => textOf(l)) };
+  }
+
+  it('alone: one info line names the rare sat, no checkbox, and no notice names it again', async () => {
+    const { m, lines } = await landingLines({ firstSat: BLOCK_9_FIRST_SAT });
+    expect(lines).toEqual([
+      'The new cat is minted on the uncommon sat from block 9. The rare sat is not lost: it stays yours and now carries the new cat.',
+    ]);
+    expect(m.q('mint-consent-box')).toBeNull();
+    expect(m.q('mint-asset-notice')).toBeNull();
+  });
+
+  it('under an inscription: one info line names both, and no notice names either again', async () => {
+    const { m, lines } = await landingLines({ inscriptions: [INSCRIPTION_ID], offset: 0, firstSat: BLOCK_9_FIRST_SAT });
+    expect(lines).toEqual([
+      'The new cat is minted on the sat of Inscription eeeeeeee…eeeeeei0, which is also the uncommon sat from block 9. Neither is lost: both stay yours, and the sat now also carries the new cat.',
+    ]);
+    expect(m.q('mint-consent-box')).toBeNull();
     expect(m.q('mint-asset-notice')).toBeNull();
   });
 });

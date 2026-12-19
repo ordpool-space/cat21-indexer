@@ -103,7 +103,7 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
   it('a coin carrying an inscription away from the cat\'s sat: the refusal names it, above a disabled button', async () => {
     const { cta, q } = await seller(async (o) => inscriptionOnAnotherSat(o));
     const refusal = q('accept-bid-error');
-    expect(refusal?.textContent?.trim()).toBe(`inscription ${INSCRIPTION} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
+    expect(refusal?.textContent?.trim()).toBe(`Inscription cccccccc…cccccci0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
     expect(cta().disabled).toBe(true);
     expect(cta().textContent?.trim()).toBe("Can't accept this coin");
     expect(before(refusal, cta())).toBe(true);

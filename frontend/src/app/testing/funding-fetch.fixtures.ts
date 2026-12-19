@@ -1,17 +1,7 @@
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import {
-  CapturedCoinAnswers,
-  Cat21SdkConfig,
-  CatId,
-  Network,
-  OutputFixture,
-  TxnOutput,
-  builtCoinAnswers,
-  cat21OrdKeyOfCat,
-  preciseFeesFixture,
-  routesForCoinAnswers,
-} from 'ordpool-sdk';
+import { Cat21SdkConfig, CatId, Network, TxnOutput, cat21OrdKeyOfCat } from 'ordpool-sdk';
+import { CapturedCoinAnswers, OutputFixture, builtCoinAnswers, preciseFeesFixture, routesForCoinAnswers } from 'ordpool-sdk/testing';
 
 /**
  * The network boundary of the SDK's `Cat21Service` and `UtxoContentScanner`,
@@ -191,12 +181,15 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
  * and cats each with an `/inscription` answer that places it on this coin.
  * Every asset sits at `offset`, by default the coin's LAST sat (`value - 1`),
  * away from the sat a new cat goes onto: most specs are about what a coin
- * carries; a spec about where the new cat lands passes `offset: 0`. The one
- * module that imports the SDK's test fixtures for whole coins.
+ * carries; a spec about where the new cat lands passes `offset: 0`.
+ * `firstSat` sets the coin's first sat (default the SDK's common
+ * `BUILT_COIN_FIRST_SAT`); a block's first sat (regtest block 9: 45 000 000 000)
+ * makes the landing sat an uncommon one. The one module that imports the
+ * SDK's test fixtures for whole coins.
  */
 export function coinAnswers(
   coin: Pick<TxnOutput, 'txid' | 'vout' | 'value'>,
-  assets: { inscriptions?: readonly string[]; cats?: ReadonlyArray<{ catId: CatId; number: number }>; offset?: number } = {},
+  assets: { inscriptions?: readonly string[]; cats?: ReadonlyArray<{ catId: CatId; number: number }>; offset?: number; firstSat?: number } = {},
 ): CapturedCoinAnswers {
   const offset = assets.offset ?? coin.value - 1;
   return builtCoinAnswers({
@@ -204,5 +197,6 @@ export function coinAnswers(
     value: coin.value,
     inscriptions: (assets.inscriptions ?? []).map((id) => ({ id, offset })),
     cats: (assets.cats ?? []).map((c) => ({ key: cat21OrdKeyOfCat(c.catId), number: c.number, offset })),
+    ...(assets.firstSat === undefined ? {} : { firstSat: assets.firstSat }),
   });
 }

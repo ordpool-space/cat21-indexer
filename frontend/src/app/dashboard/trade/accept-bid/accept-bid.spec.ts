@@ -348,7 +348,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
     await settle();
 
     expect(component.canAccept()).toBe(false);
-    expect(component.errorLine()).toContain(`inscription ${'c'.repeat(64)}i0`);
+    expect(component.errorLine()).toContain('Inscription cccccccc…cccccci0');
   });
 
   it('an item away from offset 0 is refused before the click as offset-not-zero, with the sentence that names it', async () => {
@@ -360,7 +360,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
     expect(component.state()).toBe('parsed');
     // The list stays, but not as "this sat": the coin carries something on another one.
     expect(component.satAssetsLead()).toBe('On this coin:');
-    expect(component.errorLine()).toBe(`inscription ${'c'.repeat(64)}i0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
+    expect(component.errorLine()).toBe(`Inscription cccccccc…cccccci0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
   });
 
   it('names every item on the coin once: a lockTime-21 reveal is named in both lists, as a cat and as an inscription', async () => {
