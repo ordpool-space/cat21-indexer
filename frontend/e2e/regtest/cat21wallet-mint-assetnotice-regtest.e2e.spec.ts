@@ -36,7 +36,7 @@ import {
 } from 'ordpool-sdk/e2e';
 import { measuredTextContrast } from './lib/measured-text-contrast';
 import { openCoinList } from './lib/open-coin-list';
-import { CAT21_POSTAGE_SATS } from 'ordpool-sdk/core';
+import { CAT21_POSTAGE_SATS, keepNumbersOnOneLine } from 'ordpool-sdk/core';
 import { landingRareInSentence, rareInSentenceAt } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
@@ -431,7 +431,7 @@ async function runRareSatAwayCell(place: 'change' | 'fee', valueSats: number): P
     await expect.poll(() => exactText(page.getByTestId('mint-consent-reason')), { message: 'the SDK\'s sentence above the box' })
       .toBe(`The coin paying for this mint carries ${named}, which leaves your wallet with this transaction. Confirm it below to use this coin.`);
     await expect(page.getByTestId('mint-consent-box')).toHaveCount(1);
-    expect(await exactText(page.getByTestId('mint-consent-statement'))).toBe(`I know that ${named} goes to the miner as fee and is lost.`);
+    expect(await exactText(page.getByTestId('mint-consent-statement'))).toBe(keepNumbersOnOneLine(`I know that ${named} goes to the miner as fee and is lost.`));
     await expect(page.getByTestId('mint-consent-box')).not.toBeChecked();
     await expect(page.getByTestId('mint-btn')).toBeDisabled();
     await shot(page, 'raresat-away-fee');

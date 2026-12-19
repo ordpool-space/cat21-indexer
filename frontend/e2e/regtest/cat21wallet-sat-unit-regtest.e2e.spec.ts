@@ -51,7 +51,7 @@ import {
   waitForOrdSync,
   waitForTxConfirmed,
 } from 'ordpool-sdk/e2e';
-import { buildCat21BidPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
+import { buildCat21BidPsbt, keepNumbersOnOneLine, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
 
 import { readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-fixtures';
 import { shortId } from './lib/short-id';
@@ -437,7 +437,7 @@ test('row 1: from the cat page, a cat coin with an inscription on another sat go
   const page = await context.newPage();
   await page.setViewportSize(DESKTOP);
   await openTransferFromCatPage(page, unit, recipient);
-  await tickConsent(page, [`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient (${recipient}).`]);
+  await tickConsent(page, [keepNumbersOnOneLine(`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient (${recipient}).`)]);
   await shot(page, 'row1-ticked');
 
   const knownBefore = new Set(context.pages());

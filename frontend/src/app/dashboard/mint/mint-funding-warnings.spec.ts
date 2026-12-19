@@ -27,7 +27,7 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import { LEDGER_LABELS, Cat21MintOrchestrator, Cat21Service, ContentScanPort, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, cat21OrdKeyOfCat, isFundingBlockedError, outpointKey, parseCatId, shortenIdentifier } from 'ordpool-sdk';
+import { LEDGER_LABELS, Cat21MintOrchestrator, Cat21Service, ContentScanPort, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, cat21OrdKeyOfCat, isFundingBlockedError, keepNumbersOnOneLine, outpointKey, parseCatId, shortenIdentifier } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
@@ -957,7 +957,7 @@ describe('Mint: an asset the build sends to the miner needs a box', () => {
       'The coin paying for this mint carries Inscription eeeeeeee…eeeeeei0, which leaves your wallet with this transaction. Confirm it below to use this coin.',
     );
     expect(m.el.querySelectorAll('[data-testid="mint-consent-box"]')).toHaveLength(1);
-    expect(textOf(m.q('mint-consent-statement'))).toBe(`I know that Inscription ${INSCRIPTION_ID} goes to the miner as fee and is lost.`);
+    expect(textOf(m.q('mint-consent-statement'))).toBe(keepNumbersOnOneLine(`I know that Inscription ${INSCRIPTION_ID} goes to the miner as fee and is lost.`));
     const box = m.q('mint-consent-box') as HTMLInputElement;
     expect(box.checked).toBe(false);
     expect(m.cta().disabled).toBe(true);
@@ -972,7 +972,7 @@ describe('Mint: an asset the build sends to the miner needs a box', () => {
     expect(textOf(m.q('mint-consent-reason'))).toBe(
       'The coin paying for this mint carries Cat #2, which leaves your wallet with this transaction. Confirm it below to use this coin.',
     );
-    expect(textOf(m.q('mint-consent-statement'))).toBe('I know that Cat #2 goes to the miner as fee and is lost.');
+    expect(textOf(m.q('mint-consent-statement'))).toBe(keepNumbersOnOneLine('I know that Cat #2 goes to the miner as fee and is lost.'));
     expect(m.cta().disabled).toBe(true);
     expect(m.q('mint-asset-notice')).toBeNull();
   });

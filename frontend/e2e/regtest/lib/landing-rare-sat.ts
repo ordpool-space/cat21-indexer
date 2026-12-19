@@ -1,4 +1,4 @@
-import { assetDetailOfClassification, classifyOutpoint, Network, rareSatInSentence } from 'ordpool-sdk/core';
+import { assetDetailOfClassification, classifyOutpoint, Network, rareSatGroupInSentence } from 'ordpool-sdk/core';
 import { regtestServiceUrls } from 'ordpool-sdk/e2e';
 
 /**
@@ -38,10 +38,12 @@ export async function landingRareInSentence(outpoint: string): Promise<string | 
 }
 
 /**
- * The rare sat at `offset` on `outpoint`, named as the SDK's sentences name
- * it ("the uncommon sat from block 9"), or null when that sat is common.
+ * The rare sat at `offset` on `outpoint`, named once with every kind the scan
+ * lists for it, as the SDK's sentences name it ("the uncommon sat from block
+ * 9", "the rare sat 5000110005 (Paliblock palindrome, 3D palindrome)"), or
+ * null when that sat is common.
  */
 export async function rareInSentenceAt(outpoint: string, offset: number): Promise<string | null> {
-  const rare = (await rareSatsOnCoin(outpoint)).find((r) => r.offset === offset);
-  return rare ? rareSatInSentence(rare) : null;
+  const entries = (await rareSatsOnCoin(outpoint)).filter((r) => r.offset === offset);
+  return entries.length > 0 ? rareSatGroupInSentence(entries) : null;
 }
