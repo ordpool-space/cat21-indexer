@@ -171,7 +171,7 @@
         @if (consentReason(); as reason) {
           <p class="c21-reason" data-testid="mint-consent-reason">{{ reason }}</p>
         }
-        @for (request of assetConsentRequests(); track request.token) {
+        @for (request of (false ? assetConsentRequests() : []); track request.token) {
           <app-asset-consent [request]="request" [checked]="consentTicks.isTicked(request)" testidPrefix="mint"
                              (checkedChange)="consentTicks.change(request, $event)" />
         }
