@@ -1,0 +1,59 @@
+# Hosts a browser in an e2e lane may TRY to reach. Read by the SDK's
+# check-net-log.mjs (--allow, called at the end of scripts/e2e-lane.sh): a run
+# fails on any host tried that is not listed here, whether the request left
+# the machine, failed in the browser, or a Playwright route fulfilled or
+# aborted it. Listed means "tried and caught", never "reached": a request
+# that leaves the machine fails the run on its own.
+#
+# Loopback and the hosts the launch lets through count as listed and are not
+# repeated here. Our own frontend build tries none of these: e2e-lane.sh
+# points it at the local stack and stops the build if a production URL
+# survives in app.config.ts or environment.prod.ts.
+#
+# A new host comes only through a range to the security session, with a line
+# saying who tries it and why.
+
+# Chrome itself, in every lane: form autofill lookups (/v1/pages,
+# /v1/forms:vote), blocked in the browser.
+content-autofill.googleapis.com
+# Chrome itself, in the Unisat one-address lane: extension store metadata
+# (/v2/items/-/storeMetadata:batchGet).
+chromewebstore.googleapis.com
+
+# cat21-wallet (lanes with cat21-wallet): the extension's built-in hosts, our
+# own production services. ord.cat21.space is answered from the regtest
+# cat21-ord by installCat21WalletOrdRoutes; api.ordpool.space (https and wss)
+# and ord.ordpool.space are blocked in the browser.
+api.ordpool.space
+ord.ordpool.space
+ord.cat21.space
+# cat21-wallet (lanes with cat21-wallet): its inherited Leather backend for
+# UTXOs and transactions by descriptor (LEATHER_VENDOR_HOSTS,
+# installLeatherOfflineRoutes).
+staging.api.leather.io
+
+# Xverse (lanes with Xverse): the extension's own backends, analytics and the
+# Stacks, Spark and sBTC services it calls (xverse-offline-routes.ts lists
+# them).
+api-3.xverse.app
+api-signet.xverse.app
+api-testnet4.xverse.app
+btc-1.xverse.app
+btc-testnet4.xverse.app
+api-js.mixpanel.com
+api.hiro.so
+api.mainnet.hiro.so
+api.testnet.hiro.so
+0.spark.lightspark.com
+2.spark.flashnet.xyz
+spark-operator.breez.technology
+beta.sbtc-mempool.tech
+
+# Unisat (lanes with Unisat): the extension's wallet API (UNISAT_WALLET_API,
+# installUnisatOfflineRoutes), and the phishing lists it fetches
+# (raw.githubusercontent.com: MetaMask/eth-phishing-detect and
+# unisat-wallet/phishing-detect; cdn.jsdelivr.net: MetaMask/eth-phishing-detect).
+wallet-api.unisat.io
+wallet-api.unisat.space
+raw.githubusercontent.com
+cdn.jsdelivr.net

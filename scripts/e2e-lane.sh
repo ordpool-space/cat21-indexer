@@ -261,5 +261,7 @@ wait_http "indexer backend" "$APP_BACKEND_URL/api/health" 'application/json' 60 
 status=0
 ( cd "$FRONTEND" && run_headed \
     ./node_modules/.bin/playwright test "${SPECS[@]}" --config=playwright.regtest.config.ts ) || status=$?
-node "$SDK_PKG/scripts/check-net-log.mjs" "$ORDPOOL_E2E_NET_LOG_DIR" || { [ "$status" -ne 0 ] || status=1; }
+# Fails on traffic that left the machine and on any host tried that is not in
+# the versioned list (routed and blocked requests included).
+node "$SDK_PKG/scripts/check-net-log.mjs" "$ORDPOOL_E2E_NET_LOG_DIR" --allow "$ROOT/scripts/net-log-allowed-hosts.txt" || { [ "$status" -ne 0 ] || status=1; }
 exit "$status"
