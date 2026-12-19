@@ -131,7 +131,7 @@ test('row 1: a cat coin with an inscription on another sat goes to a foreign add
 
   const page = await context.newPage();
   await openTransferFromCatPage(page, unit, recipient);
-  await tickConsent(page, [`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient.`]);
+  await tickConsent(page, [`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient (${recipient}).`]);
   await page.screenshot({ path: path.resolve(RESULTS_DIR, 'consent-transfer-row1-ticked.png'), fullPage: true });
 
   const txid = await signAndBroadcast(page, 'row1');

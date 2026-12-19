@@ -63,7 +63,7 @@
           [utxos]="pickerUtxos()"
           [selected]="resolvedFundingUtxo()"
           [feeByOutpoint]="feeByOutpoint()"
-          [recommendation]="fundingRecommendation()"
+          [recommendation]="pickerRecommendation()"
           [minScanValueSat]="fundingRequirementSats()"
           [feeRate]="feeRate()"
           [rescan]="rescanCoin"
@@ -99,7 +99,7 @@
 
     @if (droppedSelection(); as dropped) {
       <p class="c21-reason" role="status" data-testid="mint-dropped-selection" [attr.data-reason]="dropped.reason">
-        <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
+        <app-dropped-selection-notice [dropped]="dropped" />
       </p>
     }
 
@@ -149,6 +149,32 @@
           Your wallet keeps assets and payments on one address, and a coin this small can carry one. Check that it is plain bitcoin before minting.
         </p>
       }
+    }
+
+    <!-- Where the new cat lands when what is there stays yours: the SDK's
+         information lines, no checkbox, never in the warning style. -->
+    @if (landingInfo().length > 0) {
+      <ul class="c21-hint mint-landing-info" data-testid="mint-landing-info">
+        @for (line of landingInfo(); track $index) {
+          <li data-testid="mint-landing-info-line">{{ line }}</li>
+        }
+      </ul>
+    }
+
+    <!-- What leaves with the sat the new cat goes onto: the SDK's sentence,
+         neutral, then one unticked box per request, above the button. A
+         refusal without requests shows only the sentence; another coin from
+         the picker lifts it. -->
+    @if (consentReason() !== null || assetConsentRequests().length > 0) {
+      <div class="c21-notice" data-testid="mint-consents">
+        @if (consentReason(); as reason) {
+          <p class="c21-reason" data-testid="mint-consent-reason">{{ reason }}</p>
+        }
+        @for (request of assetConsentRequests(); track request.token) {
+          <app-asset-consent [request]="request" [checked]="consentTicks.isTicked(request)" testidPrefix="mint"
+                             (checkedChange)="consentTicks.change(request, $event)" />
+        }
+      </div>
     }
 
     @if (mintError(); as err) {

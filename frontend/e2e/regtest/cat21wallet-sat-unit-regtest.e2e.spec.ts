@@ -436,7 +436,7 @@ test('row 1: from the cat page, a cat coin with an inscription on another sat go
   const page = await context.newPage();
   await page.setViewportSize(DESKTOP);
   await openTransferFromCatPage(page, unit, recipient);
-  await tickConsent(page, [`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient.`]);
+  await tickConsent(page, [`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient (${recipient}).`]);
   await shot(page, 'row1-ticked');
 
   const knownBefore = new Set(context.pages());

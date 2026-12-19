@@ -41,7 +41,7 @@ import { rxResourceFixed } from '../../shared/rx-resource-fixed';
 import { CatSatAssets } from '../../shared/cat-sat-assets/cat-sat-assets';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow, transactionRows } from '../../shared/cost-line/cost-line';
-import { AssetConsent, AssetConsentTicks } from '../../shared/asset-consent/asset-consent';
+import { AssetConsent, CatCoinConsent } from '../../shared/asset-consent/asset-consent';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { OrdAddressNotice } from '../../shared/ord-address-notice/ord-address-notice';
@@ -139,13 +139,9 @@ export class Transfer {
   /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
   readonly userMessage = computed(() => this.snap().userMessage);
 
-  /**
-   * The SDK's request to confirm, by name, what leaves with the action
-   * (`AssetConsentRequest`), or null. The page shows its statements beside one
-   * checkbox above the button; `consent` hands each tick to the orchestrator.
-   */
-  readonly assetConsentRequest = computed(() => this.snap().assetConsentRequest);
-  readonly consent = new AssetConsentTicks(this.assetConsentRequest, (consents) => this.orch.setAssetConsents(consents));
+  /** The cat coin's confirmation (`CatCoinConsent`): request, out-of-date sentence, the box. */
+  readonly consent = new CatCoinConsent(this.snap, (consents) => this.orch.setAssetConsents(consents));
+  readonly assetConsentRequest = this.consent.request;
   readonly successTxId = computed(() => this.snap().successTxId);
   readonly feeRate = computed(() => this.snap().feeRate);
 

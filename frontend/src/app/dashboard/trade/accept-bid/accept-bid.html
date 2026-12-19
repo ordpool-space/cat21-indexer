@@ -169,6 +169,9 @@
       @if (errorLine(); as err) {
         <p class="c21-error" role="alert" data-testid="accept-bid-error">{{ err }}</p>
       }
+      @if (consent.stale(); as stale) {
+        <p class="c21-reason" data-testid="accept-bid-consent-stale">{{ stale }}</p>
+      }
       @if (assetConsentRequest(); as request) {
         <app-asset-consent class="c21-notice" [request]="request" [checked]="consent.checked()" testidPrefix="accept-bid"
                            (checkedChange)="consent.change($event)" />

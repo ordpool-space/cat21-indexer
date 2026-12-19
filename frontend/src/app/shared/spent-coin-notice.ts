@@ -13,8 +13,18 @@ import { AnnotatedFundingUtxo, FundingNoticePick } from 'ordpool-sdk';
  * a deliberate pick on expert-required, where the recommended coin is a
  * different one. A coin whose content is unscanned or failed is named too:
  * fail closed, an unknown coin is not a clean coin.
+ *
+ * The SDK's `landingCovered` rides along unchanged: what the coin's landing
+ * sat carries that stays the wallet's own is told by the info line
+ * (`landingInfo`), and `fundingNoticeView` leaves it out of the notice, so no
+ * asset is named in both.
  */
-export function spentCoinNotice(coin: AnnotatedFundingUtxo | null | undefined): FundingNoticePick | null {
+export function spentCoinNotice(coin: (AnnotatedFundingUtxo & Pick<FundingNoticePick, 'landingCovered'>) | null | undefined): FundingNoticePick | null {
   if (!coin || coin.bucket === 'clean') return null;
-  return coin.assets ? { bucket: coin.bucket, assets: coin.assets } : { bucket: coin.bucket };
+  const { bucket, assets, landingCovered } = coin;
+  return {
+    bucket,
+    ...(assets ? { assets } : {}),
+    ...(landingCovered ? { landingCovered } : {}),
+  };
 }

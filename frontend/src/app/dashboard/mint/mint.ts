@@ -15,6 +15,7 @@ import {
   SimulateTransactionResult,
   TxnOutput,
   FundingNoticePick,
+  fundingNoticeView,
   UtxoAssetDetail,
   UtxoContent,
   UtxoContentScanner,
@@ -38,6 +39,7 @@ import { rescanFundingCoin } from '../../shared/rescan-funding-coin';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { spentCoinNotice } from '../../shared/spent-coin-notice';
 import { handleFundingExecuteError } from '../../shared/funding-execute-errors';
+import { AssetConsent, AssetConsentTickList } from '../../shared/asset-consent/asset-consent';
 import { DroppedSelectionNotice } from '../../shared/dropped-selection-notice/dropped-selection-notice';
 import { FundingAssetList } from '../../shared/funding-asset-list/funding-asset-list';
 import { FeesPicker } from '../../shared/fees-picker/fees-picker';
@@ -63,7 +65,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
+  imports: [RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -157,6 +159,28 @@ export class Mint {
   readonly selectedUtxo = computed(() => this.snap().selectedUtxo);
 
   /**
+   * What already sits on the sat the new cat goes onto and leaves the wallet
+   * with it: one checkbox per request, labelled with the SDK's statements,
+   * never ticked before the person ticks it (HQ money-path rule, "a WARNING
+   * with an unticked checkbox").
+   */
+  readonly assetConsentRequests = computed(() => this.snap().assetConsentRequests);
+  readonly consentTicks = new AssetConsentTickList(this.assetConsentRequests, (c) => this.orch.setAssetConsents(c));
+  /**
+   * The SDK's sentence for a funding coin it refuses for what sits on the
+   * sat the new cat goes onto (`actionInputRefusal`), shown neutral above the
+   * boxes. With requests the boxes lift it ("… Confirm it below to use this
+   * coin."); without, another coin from the picker does ("… so it is not
+   * used."). The coin list stays either way.
+   */
+  readonly consentReason = computed(() => this.snap().actionInputRefusal?.userMessage ?? null);
+  /**
+   * Where the new cat lands when what is there stays the wallet's own, in the
+   * SDK's words: information, never a warning, never a gate.
+   */
+  readonly landingInfo = computed(() => this.snap().landingInfo);
+
+  /**
    * The coin the mint spends: the person's pick while it still covers, the
    * SDK's recommendation on `auto` and `asset-notice` otherwise, null when the
    * SDK spends nothing. Read from the snapshot, never matched up locally, so the
@@ -186,6 +210,17 @@ export class Mint {
    * the SDK so ordpool + cat21.space + the wallet can't drift.
    */
   protected readonly fundingRecommendation = computed(() => this.snap().fundingRecommendation);
+
+  /**
+   * The recommendation the picker marks a coin from. When the SDK refuses the
+   * recommended coin outright for what sits on its first sat
+   * (`recommendedUsable` false), no coin is marked "Recommended" or
+   * "Best fit": the picker gets the recommendation without its coin.
+   */
+  protected readonly pickerRecommendation = computed(() => {
+    const rec = this.fundingRecommendation();
+    return this.snap().recommendedUsable ? rec : { ...rec, recommended: null };
+  });
 
   /** True when no content-clean coin covers the mint and the SDK blocks, so
    *  the picker must surface for a deliberate override. */
@@ -252,11 +287,14 @@ export class Mint {
    * The spent coin the notice above the button names, in the SDK's words
    * (`fundingNoticeView`): one whose scan found assets, named or not, or whose
    * scan failed. A coin not scanned yet, or still scanning, gets the page's
-   * own line with its "Check it" action instead.
+   * own line with its "Check it" action instead. No notice when the SDK has
+   * nothing to name beyond what the info line already tells (`landingInfo`:
+   * the landing sat's assets stay the wallet's own).
    */
   readonly spentNoticeCoin = computed<FundingNoticePick | null>(() => {
     const coin = this.spentNotice();
-    return coin?.bucket === 'assets' || coin?.bucket === 'failed' ? coin : null;
+    if (coin?.bucket !== 'assets' && coin?.bucket !== 'failed') return null;
+    return fundingNoticeView(coin) === null ? null : coin;
   });
 
   /** What the asset-notice names: the spent coin's assets, while the SDK itself chose an asset coin (`asset-notice`). */
@@ -327,6 +365,8 @@ export class Mint {
     if (this.feeRate() === null || this.state() !== 'ready') return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
     if (!this.snap().previewUpToDate) return false;
+    // What leaves with the new cat's sat goes only once the person confirmed it.
+    if (!this.snap().assetConsentGiven) return false;
     const status = this.resolvedFundingStatus();
     return !!this.resolvedFundingUtxo() && (status === 'ready' || status === 'asset-notice');
   });

@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import * as btc from '@scure/btc-signer';
 import { hex } from '@scure/base';
-import { CatUtxoContent, Network, parseCatId, TxnOutput, UtxoAssetDetail, UtxoClassification } from 'ordpool-sdk';
+import { CatUtxoContent, InscriptionId, Network, parseCatId, TxnOutput, UtxoAssetDetail, UtxoClassification } from 'ordpool-sdk';
 
 /**
  * The IO ports the SDK orchestrators are constructed with (`getUtxos`, `scan`,
@@ -25,13 +25,22 @@ export interface FakePorts {
   setCatUtxo(content: CatUtxoContent | Error): void;
   /** Hold every `getUtxos` call until `release` (a slow electrs), or make it fail. */
   holdUtxos(): { release(): void; fail(err: Error): void };
+  /**
+   * Answer the content read of a FUNDING coin (the mint's landing check reads
+   * the coin the new cat goes onto) from the same verdict `setVerdict` set,
+   * so the two reads of one coin agree: what the verdict names sits on the
+   * coin's LAST sat, away from the sat the new cat goes onto; a clean coin
+   * carries nothing; a failed scan fails the read too. For a spec about what
+   * the coin carries, not about where on it: the landing sat has its own specs.
+   */
+  answerFundingReadsFromVerdicts(): void;
 }
 
 /** An asset-bearing verdict naming one inscription, as ord + cat21-ord report it. */
 export function assetsVerdict(detail: Partial<UtxoAssetDetail> = {}): UtxoClassification {
   return {
     verdict: 'has-assets',
-    assets: { inscriptionIds: [], runeNames: [], catIds: [], rareSat: null, rareSats: [], incomplete: false, ...detail },
+    assets: { inscriptionIds: [], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], incomplete: false, runeBalances: null, ...detail },
   };
 }
 
@@ -50,9 +59,29 @@ export function oneCatUtxo(outpoint: string, catNumber = 1): CatUtxoContent {
   };
 }
 
+/**
+ * What a coin whose verdict is `verdict` holds, everything on its last sat
+ * (`value - 1`). The id is the verdict's as the spec wrote it (specs use
+ * placeholders such as 'i'), so it is carried over unparsed.
+ */
+function contentOfVerdict(outpoint: string, value: number, verdict: UtxoClassification): CatUtxoContent {
+  const satpoint = `${outpoint}:${value - 1}`;
+  const assets = typeof verdict === 'string' ? undefined : verdict.assets;
+  return {
+    indexed: true,
+    assets: [
+      ...(assets?.catIds ?? []).map((catId) => ({ kind: 'cat' as const, catId: parseCatId(catId), number: null, satpoint, sat: null })),
+      ...(assets?.inscriptionIds ?? []).map((id) => ({ kind: 'inscription' as const, inscriptionId: id as InscriptionId, number: null, satpoint, sat: null })),
+    ],
+    runeNames: [...(assets?.runeNames ?? [])],
+    runeBalances: null,
+  };
+}
+
 export function fakePorts(coins: TxnOutput[] = []): FakePorts {
   let current = coins;
   let catUtxo: CatUtxoContent | Error | null = null;
+  let fundingFromVerdicts = false;
   const verdicts = new Map<string, UtxoClassification | Error>();
   let gate: Promise<void> | null = null;
 
@@ -70,6 +99,13 @@ export function fakePorts(coins: TxnOutput[] = []): FakePorts {
     },
     catUtxoContent: {
       inspectCatUtxo: jest.fn(async (outpoint: string) => {
+        if (fundingFromVerdicts) {
+          const v = verdicts.get(outpoint) ?? 'clean';
+          if (v instanceof Error) throw v;
+          const coin = current.find((u) => `${u.txid}:${u.vout}` === outpoint);
+          if (!coin) throw new Error(`no such coin in the fake wallet: ${outpoint}`);
+          return contentOfVerdict(outpoint, coin.value, v);
+        }
         if (catUtxo instanceof Error) throw catUtxo;
         return catUtxo ?? oneCatUtxo(outpoint);
       }),
@@ -86,6 +122,9 @@ export function fakePorts(coins: TxnOutput[] = []): FakePorts {
     },
     setCatUtxo(content) {
       catUtxo = content;
+    },
+    answerFundingReadsFromVerdicts() {
+      fundingFromVerdicts = true;
     },
     holdUtxos() {
       let release!: () => void;

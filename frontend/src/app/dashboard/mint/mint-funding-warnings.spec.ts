@@ -4,7 +4,7 @@
  *         SingleAddressNote, WalletConnect); the SDK Cat21MintOrchestrator on the production port wiring
  *         (cat21OrchestratorPorts, 'derive'), the SDK Cat21Service and UtxoContentScanner, recommendFunding
  * Faked:  fetch (testing/funding-fetch.fixtures): electrs' UTXO list (fundingCoin rows built on electrsConfirmedUtxoFixture, ordpool-sdk/testing), the fee tiers
- *         (preciseFeesFixture, ordpool-sdk) and ord + cat21-ord /output (inscribedOutputFixture,
+ *         (preciseFeesFixture, ordpool-sdk) and ord + cat21-ord /output and /inscription (coinAnswers over the SDK's builtCoinAnswers,
  *         notIndexedOutputFixture, cleanOutputFixture, ordpool-sdk)
  *         unnamed-assets only: the orchestrator's scan port answers a bare 'has-assets' (ContentScanPort shape),
  *         the answer a cat-only port gives
@@ -38,9 +38,7 @@ import {
   WalletInfo,
   WalletService,
   cat21OrdKeyOfCat,
-  catOutputFixture,
   cleanOutputFixture,
-  inscribedOutputFixture,
   isFundingBlockedError,
   notIndexedOutputFixture,
   outpointKey,
@@ -51,7 +49,7 @@ import {
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Mint } from './mint';
-import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch } from '../../testing/funding-fetch.fixtures';
+import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, coinAnswers, installFundingFetch } from '../../testing/funding-fetch.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
   TEST_PAYMENT_ADDRESS,
@@ -135,7 +133,8 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
       if (done()) return;
       await new Promise((r) => setTimeout(r, 0));
     }
-    throw new Error(`never reached: ${what} (status ${fixture.componentInstance.debugFunding().status})`);
+    const s = orch.getSnapshot();
+    throw new Error(`never reached: ${what} (status ${fixture.componentInstance.debugFunding().status}, state ${s.state}, SDK: ${s.userMessage ?? "none"} | ${s.errorMessage ?? "none"})`);
   }
 
   /** Connect `w` and wait for the SDK's verdict at the seeded fee rate. */
@@ -161,15 +160,36 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
   const cta = () => q('mint-btn') as HTMLButtonElement;
   const star = () => (openList(), el).querySelector('[data-testid="utxo-recommended"]');
 
-  return { fixture, el, orch, until, connect, q, cta, star, openList };
+  /**
+   * The checkbox the SDK asks for before it spends a picked coin it could not
+   * fully check (`funding-sat-unconfirmed`): the SDK's sentence above it, one
+   * unticked box with the SDK's statement, the button off until it is ticked.
+   * Ticks it, the way a person does, and returns the statement.
+   */
+  async function confirmPickedCoin(): Promise<string | null> {
+    await until(() => q('mint-consent-box') !== null, 'the checkbox for the picked coin');
+    expect(text(q('mint-consent-reason'))).toMatch(/Confirm it below to use this coin\.$/);
+    const box = q('mint-consent-box') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(cta().disabled).toBe(true);
+    const statement = text(q('mint-consent-statement'));
+    box.click();
+    fixture.detectChanges();
+    return statement;
+  }
+
+  return { fixture, el, orch, until, connect, q, cta, star, openList, confirmPickedCoin };
 }
+
+/** The SDK's statement for a picked coin whose content could not be checked. */
+const UNCHECKED_COIN_STATEMENT = 'I know that the contents of this coin could not be checked, and whatever is on it goes to the miner as fee, where it is lost.';
 
 describe('Mint: the expert-required warning names its cause', () => {
 
   it('named-assets (one-address wallet, inscribed coin): the warning lists the inscription, linked', async () => {
     const coin = fundingCoin(30_000, 0x61);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await m.connect(oneAddressTestWallet(), 'expert-required');
 
     const warning = m.q('mint-funding-expert-required');
@@ -191,7 +211,7 @@ describe('Mint: the expert-required warning names its cause', () => {
   it('named-assets: the mint CTA is disabled', async () => {
     const coin = fundingCoin(30_000, 0x62);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await m.connect(oneAddressTestWallet(), 'expert-required');
     expect(m.cta().disabled).toBe(true);
   });
@@ -199,7 +219,7 @@ describe('Mint: the expert-required warning names its cause', () => {
   it('named-assets: the picker lists the coin and marks none as recommended', async () => {
     const coin = fundingCoin(30_000, 0x63);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await m.connect(oneAddressTestWallet(), 'expert-required');
     expect(m.q(`utxo-row-${coin.txid}-${coin.vout}`)).not.toBeNull();
     expect(m.star()).toBeNull();
@@ -211,7 +231,7 @@ describe('Mint: the expert-required warning names its cause', () => {
   it('unnamed-assets (separate-address wallet, bare has-assets verdict): its own warning, never a notice', async () => {
     const coin = fundingCoin(30_000, 0x64);
     const m = await mount({ coins: [coin], scan: 'bare-has-assets' });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await m.connect(testWallet(), 'expert-required');
 
     expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
@@ -227,7 +247,7 @@ describe('Mint: the expert-required warning names its cause', () => {
   it('unnamed-assets: the mint CTA is disabled and no coin carries the star', async () => {
     const coin = fundingCoin(30_000, 0x65);
     const m = await mount({ coins: [coin], scan: 'bare-has-assets' });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await m.connect(testWallet(), 'expert-required');
     expect(m.cta().disabled).toBe(true);
     expect(m.star()).toBeNull();
@@ -282,7 +302,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
   it('names the inscription on the coin', async () => {
     const coin = fundingCoin(30_000, 0x69);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null, 'notice rendered');
     expectInscriptionLine(m.q('mint-asset-notice-inscription'), INSCRIPTION_ID);
@@ -292,7 +312,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
   it('keeps the mint CTA enabled and marks the asset coin "Best fit", never "Recommended"', async () => {
     const coin = fundingCoin(30_000, 0x6a);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => !m.cta().disabled, 'CTA enabled');
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
@@ -315,7 +335,7 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
   it('the ledger rows and "Paid from" carry the SDK\'s LEDGER_LABELS', async () => {
     const coin = fundingCoin(30_000, 0x6b);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('cost-ledger') !== null, 'ledger rendered');
     const ledger = m.q('cost-ledger');
@@ -337,8 +357,8 @@ describe('Mint: the asset notice (separate-address wallet, named assets) stays a
     const recommended = fundingCoin(30_000, 0x70);
     const picked = fundingCoin(60_000, 0x71);
     const m = await mount({ coins: [recommended, picked] });
-    io!.setOutput(outpointKey(recommended), inscribedOutputFixture(INSCRIPTION_A));
-    io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
+    io!.setCoinAnswers(coinAnswers(recommended, { inscriptions: [INSCRIPTION_A] }));
+    io!.setCoinAnswers(coinAnswers(picked, { inscriptions: [INSCRIPTION_B] }));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null, 'notice rendered');
     expectInscriptionLine(m.q('mint-asset-notice-inscription'), INSCRIPTION_A);
@@ -371,7 +391,7 @@ describe('Mint: deliberately picking an asset coin while a clean coin covers (au
     const bigAsset = fundingCoin(2_000_000, 0x75);   // > 50k, carries an inscription
     const m = await mount({ coins: [clean, bigAsset] });
     io!.setOutput(outpointKey(clean), cleanOutputFixture());
-    io!.setOutput(outpointKey(bigAsset), inscribedOutputFixture(INSCRIPTION));
+    io!.setCoinAnswers(coinAnswers(bigAsset, { inscriptions: [INSCRIPTION] }));
     await m.connect(testWallet(), 'auto'); // a clean coin covers -> auto-pick, no notice
 
     // The big asset coin is force-scanned by the recommendation and shows as an
@@ -408,6 +428,7 @@ describe('Mint: deliberately picking an asset coin while a clean coin covers (au
 
     m.openList();
     (m.el.querySelector(`input.utxo-pick[data-testid$="-${unknown.txid}"]`) as HTMLInputElement).click();
+    expect(await m.confirmPickedCoin()).toBe(UNCHECKED_COIN_STATEMENT);
     await m.until(
       () => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === unknown.txid
         && m.fixture.componentInstance.resolvedFundingStatus() !== 'scanning',
@@ -431,8 +452,8 @@ describe('Mint: on expert-required, a deliberate pick is the coin the notice nam
     const recommended = fundingCoin(30_000, 0x7a);
     const picked = fundingCoin(60_000, 0x7b);
     const m = await mount({ coins: [recommended, picked] });
-    io!.setOutput(outpointKey(recommended), inscribedOutputFixture(INSCRIPTION_A));
-    io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_B));
+    io!.setCoinAnswers(coinAnswers(recommended, { inscriptions: [INSCRIPTION_A] }));
+    io!.setCoinAnswers(coinAnswers(picked, { inscriptions: [INSCRIPTION_B] }));
     await m.connect(oneAddressTestWallet(), 'expert-required');
     expectInscriptionLine(m.q('mint-funding-expert-required-inscription'), INSCRIPTION_A);
 
@@ -455,7 +476,7 @@ describe('Mint: a blocked mint renders the facts the FundingBlockedError carries
   it('named-assets: a mint that reaches the orchestrator is refused with the cause and coin the warning shows; nothing is signed', async () => {
     const coin = fundingCoin(30_000, 0x6b);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     provider = installFakeCat21Provider();
     await m.connect(oneAddressTestWallet(), 'expert-required');
     const mintSpy = jest.spyOn(m.orch, 'mint');
@@ -495,7 +516,7 @@ describe('Mint: every funding warning stands before the button', () => {
   it('expert-required, named assets (one-address wallet)', async () => {
     const coin = fundingCoin(60_000, 0xe1);
     const t = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await t.connect(oneAddressTestWallet(), 'expert-required');
     expect(before(t.q('mint-funding-expert-required'), t.cta())).toBe(true);
   });
@@ -503,7 +524,7 @@ describe('Mint: every funding warning stands before the button', () => {
   it('expert-required, unnamed assets (bare has-assets verdict)', async () => {
     const coin = fundingCoin(60_000, 0xe2);
     const t = await mount({ coins: [coin], scan: 'bare-has-assets' });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await t.connect(testWallet(), 'expert-required');
     expect(t.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
     expect(before(t.q('mint-funding-expert-required'), t.cta())).toBe(true);
@@ -521,7 +542,7 @@ describe('Mint: every funding warning stands before the button', () => {
   it('asset-notice (separate-address wallet, named assets)', async () => {
     const coin = fundingCoin(60_000, 0xe4);
     const t = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await t.connect(testWallet(), 'asset-notice');
     await t.until(() => t.q('mint-asset-notice') !== null, 'notice rendered');
     expect(before(t.q('mint-asset-notice'), t.cta())).toBe(true);
@@ -532,7 +553,7 @@ describe('Mint: every funding warning stands before the button', () => {
     const picked = fundingCoin(60_000, 0xe6);
     const t = await mount({ coins: [clean, picked] });
     io!.setOutput(outpointKey(clean), cleanOutputFixture());
-    io!.setOutput(outpointKey(picked), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(picked, { inscriptions: [INSCRIPTION_ID] }));
     await t.connect(testWallet(), 'auto');
     t.openList();
     (t.el.querySelector(`input.utxo-pick[data-testid$="-${picked.txid}"]`) as HTMLInputElement).click();
@@ -551,9 +572,11 @@ describe('Mint: what a coin that is not plain bitcoin says, before the button', 
   const before = (a: Element | null, b: Element | null): boolean =>
     !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   type Mounted = Awaited<ReturnType<typeof mount>>;
-  async function pick(t: Mounted, c: TxnOutput): Promise<void> {
+  /** Pick `c`; for a coin the SDK could not fully check, tick its box (`statement`) first. */
+  async function pick(t: Mounted, c: TxnOutput, statement: string | null = null): Promise<void> {
     t.openList();
     (t.el.querySelector(`input.utxo-pick[data-testid$="-${c.txid}"]`) as HTMLInputElement).click();
+    if (statement !== null) expect(await t.confirmPickedCoin()).toBe(statement);
     await t.until(() => t.q('asset-found-warning') !== null && !t.cta().disabled, 'notice for the picked coin, button enabled');
   }
   const heading = (t: Mounted) => text(t.q('asset-found-warning-heading'));
@@ -586,7 +609,7 @@ describe('Mint: what a coin that is not plain bitcoin says, before the button', 
     io!.setOutput(outpointKey(clean), cleanOutputFixture());
     io!.setOutput(outpointKey(failed), notIndexedOutputFixture());
     await t.connect(testWallet(), 'auto');
-    await pick(t, failed);
+    await pick(t, failed, UNCHECKED_COIN_STATEMENT);
     expect(heading(t)).toBe('This payment uses a coin whose contents could not be checked');
     expect(t.cta().disabled).toBe(false);
     expect(before(t.q('asset-found-warning'), t.cta())).toBe(true);
@@ -599,7 +622,7 @@ describe('Mint: what a coin that is not plain bitcoin says, before the button', 
     io!.setOutput(outpointKey(clean), cleanOutputFixture());
     io!.setOutput(outpointKey(failed), notIndexedOutputFixture());
     await t.connect(testWallet(), 'auto');
-    await pick(t, failed);
+    await pick(t, failed, UNCHECKED_COIN_STATEMENT);
     const retry = t.q('mint-spent-coin-retry') as HTMLButtonElement | null;
     expect(retry?.textContent?.trim()).toBe('Try again');
     expect(t.q('asset-found-warning')?.contains(retry)).toBe(true);
@@ -615,7 +638,7 @@ describe('Mint: what a coin that is not plain bitcoin says, before the button', 
   it('1: a picked coin with assets the scan could not name: "could not be named", the button enabled, the notice before it', async () => {
     const coin = fundingCoin(60_000, 0xf3);
     const t = await mount({ coins: [coin], scan: 'bare-has-assets' });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     await t.connect(testWallet(), 'expert-required');
     await pick(t, coin);
     expect(heading(t)).toBe('This payment uses a coin with assets that could not be named');
@@ -637,10 +660,13 @@ describe('Mint: what a coin that is not plain bitcoin says, before the button', 
   it('6: a full ord that cannot answer for runes: the inscription it names, "Other content on this coin could not be checked", "could not be checked", before the button', async () => {
     const coin = fundingCoin(60_000, 0xf5);
     const t = await mount({ coins: [coin] });
-    const inscribed = inscribedOutputFixture(INSCRIPTION_ID);
-    io!.setOutput(outpointKey(coin), { ...inscribed, ord: { ...inscribed.ord, runes: null } } as typeof inscribed);
+    const inscribed = coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] });
+    io!.setCoinAnswers({ ...inscribed, ord: { ...inscribed.ord, runes: null } });
     await t.connect(testWallet(), 'expert-required');
-    await pick(t, coin);
+    // The scan names the inscription but ord cannot say on which sat it
+    // sits (no runes map, so the read is incomplete): the SDK's
+    // funding-sat-position-unknown statement.
+    await pick(t, coin, `I know that this coin carries Inscription ${INSCRIPTION_ID}, but not on which of its sats, so the new cat may go onto it, and it goes to the miner as fee, where it is lost.`);
     expect(heading(t)).toBe('This payment uses a coin whose contents could not be checked');
     expectInscriptionLine(t.q('asset-found-warning-inscription'), INSCRIPTION_ID);
     expect(text(t.q('asset-found-warning-incomplete'))).toBe('Other content on this coin could not be checked');
@@ -653,7 +679,7 @@ describe('Mint: the asset notice proceeds to a mint with the noticed coin', () =
   it('a separate-address wallet whose only cover carries a named inscription mints after the notice, spending that coin', async () => {
     const coin = fundingCoin(30_000, 0x6c);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
     provider = installFakeCat21Provider();
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice') !== null && !m.cta().disabled, 'notice beside an enabled CTA');
@@ -682,7 +708,7 @@ describe('Mint: the asset notice proceeds to a mint with the noticed coin', () =
  * scan carries `cats`; only this proves the page renders them.
  */
 describe('Mint: cats on a funding coin are named by number', () => {
-  /** A cat id (its mint txid); `catOutputFixture(CAT_ID, n)` serves its cat21-ord `/inscription` with number n. */
+  /** A cat id (its mint txid); `coinAnswers(coin, { cats: [{ catId: CAT_ID, number: n }] })` serves its cat21-ord `/inscription` with number n. */
   const CAT_ID = parseCatId('1b93'.padEnd(64, 'c'));
 
   /** The `Cat #N` links under `root` with the given testid. */
@@ -701,7 +727,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
   it('the asset notice and the picker row name the cat as "Cat #2", linked to /cat/2', async () => {
     const coin = fundingCoin(30_000, 0x80);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), catOutputFixture(CAT_ID, 2));
+    io!.setCoinAnswers(coinAnswers(coin, { cats: [{ catId: CAT_ID, number: 2 }] }));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
     expect(catLinks(m.el, 'mint-asset-notice-cat')).toEqual([{ label: 'Cat #2', href: '/cat/2' }]);
@@ -712,7 +738,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
   it('the expert-required warning (one-address wallet) names the cat as "Cat #2"', async () => {
     const coin = fundingCoin(30_000, 0x81);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), catOutputFixture(CAT_ID, 2));
+    io!.setCoinAnswers(coinAnswers(coin, { cats: [{ catId: CAT_ID, number: 2 }] }));
     await m.connect(oneAddressTestWallet(), 'expert-required');
     await m.until(() => m.q('mint-funding-expert-required-cat') !== null, 'warning cat rendered');
     expect(catLinks(m.el, 'mint-funding-expert-required-cat')).toEqual([{ label: 'Cat #2', href: '/cat/2' }]);
@@ -724,7 +750,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
     const catCoin = fundingCoin(60_000, 0x83);
     const m = await mount({ coins: [clean, catCoin] });
     io!.setOutput(outpointKey(clean), cleanOutputFixture());
-    io!.setOutput(outpointKey(catCoin), catOutputFixture(CAT_ID, 2));
+    io!.setCoinAnswers(coinAnswers(catCoin, { cats: [{ catId: CAT_ID, number: 2 }] }));
     await m.connect(testWallet(), 'auto');
     const row = m.q(`utxo-row-${catCoin.txid}-${catCoin.vout}`);
     await m.until(() => row?.getAttribute('data-bucket') === 'assets', 'cat coin scanned to assets');
@@ -739,7 +765,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
   it('the Genesis Cat (number 0) is named "Cat #0", linked to /cat/0, not the fallback', async () => {
     const coin = fundingCoin(30_000, 0x85);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), catOutputFixture(CAT_ID, 0));
+    io!.setCoinAnswers(coinAnswers(coin, { cats: [{ catId: CAT_ID, number: 0 }] }));
     await m.connect(testWallet(), 'asset-notice');
     await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
     expect(catLinks(m.el, 'mint-asset-notice-cat')).toEqual([{ label: 'Cat #0', href: '/cat/0' }]);
@@ -747,24 +773,32 @@ describe('Mint: cats on a funding coin are named by number', () => {
     expect(cardCatLinks(row)).toEqual([{ label: 'Cat #0', href: '/cat/0' }]);
   });
 
-  it('a cat whose number cat21-ord cannot give falls back to the sat page, on the notice and the picker', async () => {
+  // cat21-ord gives a cat's number and its satpoint in the same answer: when
+  // that answer is missing, the SDK cannot place the cat on the coin and does
+  // not spend it (a refusal without a checkbox), so no notice names the cat.
+  // The coin card still names it, by its sat.
+  it('a cat whose number cat21-ord cannot give: the coin is not used, the SDK says why, and the picker names the cat by its sat page', async () => {
     const coin = fundingCoin(30_000, 0x84);
     const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), catOutputFixture(CAT_ID));
+    io!.setCoinAnswers(coinAnswers(coin, { cats: [{ catId: CAT_ID, number: 155 }] }));
     io!.setInscription(cat21OrdKeyOfCat(CAT_ID), 'not-found');
     await m.connect(testWallet(), 'asset-notice');
-    await m.until(() => m.q('mint-asset-notice-cat') !== null, 'notice cat rendered');
-    const [notice] = catLinks(m.el, 'mint-asset-notice-cat');
-    // Notice and card read the SDK's line: the count, never the cat's id,
-    // linked to its sat page on this site.
-    expect(notice.label).toBe('A cat, number unknown');
-    expect(notice.href).toMatch(/^\/sat\/\d+$/);
+    await m.until(() => m.q('mint-consent-reason') !== null, 'the refusal sentence');
+    expect(text(m.q('mint-consent-reason'))).toBe(
+      'The coin paying for this mint carries a cat whose number is not known, and it has no position on the coin, so it is not used.',
+    );
+    expect(m.q('mint-consent-box')).toBeNull();
+    expect(m.q('mint-asset-notice-cat')).toBeNull();
+    expect(m.cta().disabled).toBe(true);
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
     const cardSatLinks = Array.from(row?.querySelectorAll('[data-testid="utxo-content-line"] a') ?? [])
       .map((a) => ({ label: text(a), href: a.getAttribute('href') }))
       .filter((l) => l.href?.startsWith('/sat/') ?? false);
-    expect(cardSatLinks).toEqual([{ label: 'A cat, number unknown', href: notice.href }]);
+    expect(cardSatLinks).toEqual([{ label: 'A cat, number unknown', href: expect.stringMatching(/^\/sat\/\d+$/) }]);
     expect(row?.textContent ?? '').not.toContain(shortenIdentifier(CAT_ID));
+    // recommendedUsable is false: the coin the SDK will not use is never marked.
+    expect(row?.querySelector('[data-testid="utxo-best-fit"]')).toBeNull();
+    expect(row?.querySelector('[data-testid="utxo-recommended"]')).toBeNull();
   });
 });
 
@@ -792,14 +826,15 @@ describe('Mint: a retry scan on a pinned coin reaches the recommendation', () =>
     // The person pins the coin whose scan failed.
     m.openList();
     (m.el.querySelector(`input[data-testid="utxo-pick-${flaky.txid}"]`) as HTMLButtonElement).click();
+    expect(await m.confirmPickedCoin()).toBe(UNCHECKED_COIN_STATEMENT);
     await m.until(() => m.fixture.componentInstance.resolvedFundingUtxo()?.txid === flaky.txid, 'flaky coin pinned');
 
     // ord catches up: the coin carries an inscription. The picker's Retry scan.
-    io!.setOutput(outpointKey(flaky), inscribedOutputFixture(INSCRIPTION));
+    io!.setCoinAnswers(coinAnswers(flaky, { inscriptions: [INSCRIPTION] }));
     (m.q(`utxo-scan-${flaky.txid}`) as HTMLButtonElement).click();
     await m.until(() => m.fixture.componentInstance.droppedSelection()?.reason === 'contents-changed', 'pin dropped as contents-changed');
 
-    expect(text(m.q('mint-dropped-selection'))).toContain('now carries assets that were not shown when you picked it');
+    expect(text(m.q('mint-dropped-selection'))).toBe('What the coin you picked carries has changed since you picked it, so your pick was set aside. Pick it again to pay with it as it is now.');
     expect(m.fixture.componentInstance.resolvedFundingUtxo()?.txid).toBe(clean.txid);
 
     // The click is refused, not silently moved to another coin: the SDK asks
@@ -886,5 +921,33 @@ describe('Mint: change too small to send back is the leftover to the miners', ()
       [LEDGER_LABELS.networkFee, false], [LEDGER_LABELS.leftoverToMiners, true], [LEDGER_LABELS.newAsset('cat'), false]]);
     expect(rows?.[1].sats).toBe(absorbed);
     expect(rows?.filter((r) => !r.sub && !r.back).reduce((a, r) => a + r.sats, 0)).toBe(m.fixture.componentInstance.mintCost()?.totalSats);
+  });
+});
+
+/*
+ * Where the new cat lands (HQ money-path rule, "inform everywhere else"): an
+ * inscription on the sat the new cat goes onto stays the wallet's own when
+ * the cat is minted to its own ordinals address. The SDK says so in an info
+ * line (`landingInfo`): no checkbox, not in the warning style, the button
+ * enabled, and the funding notice does not name the same inscription again.
+ */
+describe('Mint: an inscription on the sat the new cat goes onto, staying yours', () => {
+  it('shows the SDK\'s info line, no checkbox, the button enabled, and no second notice naming it', async () => {
+    const coin = fundingCoin(30_000, 0xa1);
+    const m = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID], offset: 0 }));
+    await m.connect(testWallet(), 'asset-notice');
+    await m.until(() => m.q('mint-landing-info') !== null && !m.cta().disabled, 'the info line beside an enabled button');
+
+    const lines = [...m.el.querySelectorAll('[data-testid="mint-landing-info-line"]')].map((l) => text(l));
+    expect(lines).toEqual([
+      'The new cat is minted on the sat of Inscription eeeeeeee…eeeeeei0. It is not lost: it stays yours and now also carries the new cat.',
+    ]);
+    const info = m.q('mint-landing-info');
+    expect(info?.classList.contains('c21-hint')).toBe(true);
+    expect(info?.closest('.c21-notice, .c21-error')).toBeNull();
+    expect(m.q('mint-consent-box')).toBeNull();
+    expect(m.q('mint-consents')).toBeNull();
+    expect(m.q('mint-asset-notice')).toBeNull();
   });
 });

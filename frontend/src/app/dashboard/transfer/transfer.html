@@ -187,7 +187,7 @@
       }
       @if (droppedSelection(); as dropped) {
         <p class="c21-reason" role="status" data-testid="transfer-dropped-selection" [attr.data-reason]="dropped.reason">
-          <app-dropped-selection-notice [dropped]="dropped" [feeRate]="feeRate()" />
+          <app-dropped-selection-notice [dropped]="dropped" />
         </p>
       }
       @if (fundingReconfirm(); as reason) {
@@ -206,6 +206,9 @@
 
       @if (userMessage(); as err) {
         <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
+      }
+      @if (consent.stale(); as stale) {
+        <p class="c21-reason" data-testid="transfer-consent-stale">{{ stale }}</p>
       }
       @if (assetConsentRequest(); as request) {
         <app-asset-consent class="c21-notice" [request]="request" [checked]="consent.checked()" testidPrefix="transfer"

@@ -19,7 +19,7 @@ import {
   WalletService,
 } from 'ordpool-sdk';
 
-import { AssetConsent, AssetConsentTicks } from '../../../shared/asset-consent/asset-consent';
+import { AssetConsent, CatCoinConsent } from '../../../shared/asset-consent/asset-consent';
 import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
 import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork } from '../../../shared/sdk-tokens';
@@ -125,13 +125,9 @@ export class AcceptBid implements OnInit {
     this.snap().acceptRefusal ? 'On this coin:' : 'You sell everything on this sat:',
   );
 
-  /**
-   * The SDK's request to confirm, by name, what leaves with the action
-   * (`AssetConsentRequest`), or null. The page shows its statements beside one
-   * checkbox above the button; `consent` hands each tick to the orchestrator.
-   */
-  readonly assetConsentRequest = computed(() => this.snap().assetConsentRequest);
-  readonly consent = new AssetConsentTicks(this.assetConsentRequest, (consents) => this.orch.setAssetConsents(consents));
+  /** The cat coin's confirmation (`CatCoinConsent`): request, out-of-date sentence, the box. */
+  readonly consent = new CatCoinConsent(this.snap, (consents) => this.orch.setAssetConsents(consents));
+  readonly assetConsentRequest = this.consent.request;
 
   /**
    * The SDK refuses the seller's coin and no confirmation can lift it: ord's

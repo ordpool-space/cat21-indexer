@@ -228,8 +228,7 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
     const notice = m.q('transfer-dropped-selection');
     expect(notice?.getAttribute('data-reason')).toBe('below-requirement');
     expect(text(notice)).toBe(
-      `The coin you picked, ${shortId(SMALL.txid)}:0, no longer covers this transaction at 50 sat/vB. ` +
-        'Lower the fee rate, or pick another coin below.',
+      'The coin you picked no longer covers this action at this fee rate, so it was replaced.',
     );
     expect(m.summarySource()).toBe(`${shortId(LARGE.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${LARGE.txid}-0`);
@@ -249,7 +248,7 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
     const notice = m.q('transfer-dropped-selection');
     expect(notice?.getAttribute('data-reason')).toBe('gone');
-    expect(text(notice)).toBe(`The coin you picked, ${shortId(LARGE.txid)}:0, is no longer available. Pick another coin below.`);
+    expect(text(notice)).toBe('The coin you picked is no longer in the wallet, so it was replaced.');
     expect(m.summarySource()).toBe(`${shortId(SMALL.txid)}:0`);
     expect(m.checkedRow()).toBe(`utxo-row-${SMALL.txid}-0`);
     expect(m.cta().disabled).toBe(false);

@@ -1,11 +1,16 @@
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 import {
+  CapturedCoinAnswers,
   Cat21SdkConfig,
+  CatId,
   Network,
   OutputFixture,
   TxnOutput,
+  builtCoinAnswers,
+  cat21OrdKeyOfCat,
   preciseFeesFixture,
+  routesForCoinAnswers,
 } from 'ordpool-sdk';
 
 /**
@@ -58,6 +63,17 @@ export interface FundingFetch {
    * shows the cat without a number).
    */
   setInscription(id: string, answer: unknown): void;
+  /**
+   * Answer each URL of `table` with its body, ahead of every other answer
+   * here: the SDK's `routesForCoinAnswers` table for a whole coin (both
+   * `/output`s and every `/inscription` the coin read makes).
+   */
+  setRoutes(table: Record<string, unknown>): void;
+  /**
+   * Serve a whole coin's answers (`coinAnswers`): both `/output`s and every
+   * `/inscription` the SDK's coin read makes, under this fake's base URLs.
+   */
+  setCoinAnswers(answers: CapturedCoinAnswers): void;
   /** Every URL fetched, in order. */
   readonly calls: string[];
   /** URLs nothing here answers. */
@@ -87,12 +103,18 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   const utxos = new Map<string, TxnOutput[]>();
   const outputs = new Map<string, OutputFixture>();
   const inscriptions = new Map<string, unknown>();
+  const routes = new Map<string, unknown>();
   const calls: string[] = [];
   const unexpected: string[] = [];
   const broadcasts: string[] = [];
   let refusal: string | null = null;
 
   function answer(url: string): unknown {
+    // An explicit setInscription answer wins over a coin's route table, so a
+    // spec can make one cat number lookup fail on an otherwise built coin.
+    const catKey = url.startsWith(`${config.cat21OrdApiUrl}/inscription/`) ? url.slice(`${config.cat21OrdApiUrl}/inscription/`.length) : null;
+    if (catKey !== null && inscriptions.has(catKey)) return inscriptions.get(catKey);
+    if (routes.has(url)) return routes.get(url);
     if (url === `${config.mempoolApiUrl}/api/v1/fees/precise`) {
       return preciseFeesFixture();
     }
@@ -144,6 +166,12 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
       if (fixture.catInscription) inscriptions.set(fixture.catInscription.id, fixture.catInscription);
     },
     setInscription: (id, answer) => inscriptions.set(id, answer),
+    setRoutes: (table) => {
+      for (const [url, body] of Object.entries(table)) routes.set(url, body);
+    },
+    setCoinAnswers: (answers) => {
+      for (const [url, body] of Object.entries(routesForCoinAnswers(answers, config))) routes.set(url, body);
+    },
     calls,
     unexpected,
     broadcasts,
@@ -154,4 +182,27 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
       g.fetch = original;
     },
   };
+}
+
+/**
+ * The answers stock ord and cat21-ord give for one funding coin of a spec
+ * (`fundingCoin`), built by the SDK from captured answers
+ * (`builtCoinAnswers`): the coin's own outpoint and value, its inscriptions
+ * and cats each with an `/inscription` answer that places it on this coin.
+ * Every asset sits at `offset`, by default the coin's LAST sat (`value - 1`),
+ * away from the sat a new cat goes onto: most specs are about what a coin
+ * carries; a spec about where the new cat lands passes `offset: 0`. The one
+ * module that imports the SDK's test fixtures for whole coins.
+ */
+export function coinAnswers(
+  coin: Pick<TxnOutput, 'txid' | 'vout' | 'value'>,
+  assets: { inscriptions?: readonly string[]; cats?: ReadonlyArray<{ catId: CatId; number: number }>; offset?: number } = {},
+): CapturedCoinAnswers {
+  const offset = assets.offset ?? coin.value - 1;
+  return builtCoinAnswers({
+    outpoint: `${coin.txid}:${coin.vout}`,
+    value: coin.value,
+    inscriptions: (assets.inscriptions ?? []).map((id) => ({ id, offset })),
+    cats: (assets.cats ?? []).map((c) => ({ key: cat21OrdKeyOfCat(c.catId), number: c.number, offset })),
+  });
 }

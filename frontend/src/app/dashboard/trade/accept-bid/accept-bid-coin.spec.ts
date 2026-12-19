@@ -185,5 +185,16 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
     expect(second).not.toBe(first);
     expect(box(q)?.checked).toBe(false);
     expect(cta().disabled).toBe(true);
+    // The SDK says the confirmation is out of date (consentStale), in its words, above the box.
+    expect(q('accept-bid-consent-stale')?.textContent?.trim()).toBe(
+      'What goes along with this transaction changed after you confirmed it. Read the list below again and confirm what goes along.',
+    );
+    expect(before(q('accept-bid-consent-stale'), q('accept-bid-consent'))).toBe(true);
+  });
+
+  it('a first request, never confirmed, shows no out-of-date sentence', async () => {
+    const { q } = await seller(async (o) => withRunes('1')(o));
+    expect(q('accept-bid-consent')).not.toBeNull();
+    expect(q('accept-bid-consent-stale')).toBeNull();
   });
 });

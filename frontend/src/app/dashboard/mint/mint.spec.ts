@@ -130,6 +130,9 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
 
   async function configure(): Promise<void> {
     ports = fakePorts();
+    // The landing check reads each funding coin; it answers from the verdict
+    // the spec sets, so both reads of a coin agree.
+    ports.answerFundingReadsFromVerdicts();
     orch = new Cat21MintOrchestrator(ports);
     const subscribeSpy = jest.spyOn(orch, 'subscribe');
     scanner = new ScannerStub();
@@ -201,6 +204,24 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
   /** A DELIBERATE user pick via the real `selectUtxo` path; only `.utxo` is read. */
   async function userPick(u: TxnOutput): Promise<void> {
     component.selectUtxo({ utxo: u, simulation: simulation(), scan: { kind: 'scanned-clean' }, bucket: 'clean' });
+    await settle();
+  }
+
+  /**
+   * Tick the checkbox the SDK asks for before it spends a picked coin whose
+   * content could not be checked (`funding-sat-unconfirmed`): the box is
+   * there, unticked, with the SDK's statement, and ticking it lifts the
+   * refusal.
+   */
+  async function tickUncheckedCoinBox(): Promise<void> {
+    // This spec renders a slim template, so the box is ticked through the
+    // page's own tick list, as the real template's checkbox does.
+    const [request] = component.assetConsentRequests();
+    expect(request?.statements).toEqual([
+      'I know that the contents of this coin could not be checked, and whatever is on it goes to the miner as fee, where it is lost.',
+    ]);
+    expect(component.consentTicks.isTicked(request)).toBe(false);
+    component.consentTicks.change(request, true);
     await settle();
   }
 
@@ -417,7 +438,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       await ready([{ u: c, scan: assetsScan(c) }], testWallet());
       expect(component.assetNotice()).toBe(true);
       expect(selected()!.txid).toBe(c.txid);
-      expect(component.noticeAssets()).toEqual({ inscriptionIds: ['i'], runeNames: [], catIds: [], rareSat: null, rareSats: [], incomplete: false });
+      expect(component.noticeAssets()).toEqual({ inscriptionIds: ['i'], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], incomplete: false, runeBalances: null });
       expect(component.fundingExpertRequired()).toBe(false);
       expect(component.canMint()).toBe(true);
     });
@@ -553,6 +574,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
         : { kind } as UtxoScanState;
       await ready([{ u, scan }]);
       if (kind !== 'scanned-clean') await userPick(u);
+      if (kind === 'scan-failed') await tickUncheckedCoinBox();
       expect(component.selectedRow()!.bucket).toBe(bucket);
     });
 
@@ -946,6 +968,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       const u = coin(50_000);
       await ready([{ u, scan: { kind: 'scan-failed', message: 'oops' } }], oneAddressTestWallet());
       await userPick(u);
+      await tickUncheckedCoinBox();
       expect(component.selectedRow()!.bucket).toBe('failed');
       expect(component.pickerOpenByDefault()).toBe(true);
     });

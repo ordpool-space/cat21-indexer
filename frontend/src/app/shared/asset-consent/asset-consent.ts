@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { AssetConsentRequest } from 'ordpool-sdk';
+import { ChangeDetectionStrategy, Component, Signal, computed, input, output, signal } from '@angular/core';
+import { AssetConsentRequest, ConsentStale } from 'ordpool-sdk';
 
 /**
  * The confirmation for an SDK `AssetConsentRequest`: one checkbox, its label
@@ -44,32 +44,103 @@ export class AssetConsent {
 }
 
 /**
- * The page side of one checkbox: which request token the person ticked, and
- * the hand-off of each tick to the orchestrator. A request with another token
- * reads unticked, so a changed request starts over; nothing is ticked before
- * the person ticks it (no stored state is read).
+ * The page side of the checkboxes for a list of requests (mint: one per asset
+ * on the sat the new cat goes onto): which request tokens the person ticked,
+ * and the hand-off to the orchestrator. Only ticks whose token is among the
+ * requests shown now count, so a changed request starts over; nothing is
+ * ticked before the person ticks it (no stored state is read).
+ */
+export class AssetConsentTickList {
+  private readonly tickedTokens = signal<ReadonlySet<string>>(new Set());
+
+  constructor(
+    /** The requests shown now. */
+    private readonly requests: () => readonly AssetConsentRequest[],
+    /** The orchestrator's `setAssetConsents`. */
+    private readonly apply: (consents: { token: string }[]) => void,
+  ) {}
+
+  /** True while the person's tick belongs to `request`. */
+  isTicked(request: AssetConsentRequest): boolean {
+    return this.tickedTokens().has(request.token);
+  }
+
+  /** A tick confirms exactly that request; untick withdraws it. The orchestrator gets every shown request still ticked. */
+  change(request: AssetConsentRequest, checked: boolean): void {
+    const shown = new Set(this.requests().map((r) => r.token));
+    if (!shown.has(request.token)) return;
+    const next = new Set([...this.tickedTokens()].filter((t) => shown.has(t)));
+    if (checked) next.add(request.token);
+    else next.delete(request.token);
+    this.tickedTokens.set(next);
+    this.apply([...next].map((token) => ({ token })));
+  }
+}
+
+/**
+ * The page side of one checkbox (transfer, accept: one request at a time),
+ * the single-request form of `AssetConsentTickList`.
  */
 export class AssetConsentTicks {
-  private readonly tickedToken = signal<string | null>(null);
+  private readonly list: AssetConsentTickList;
 
   /** True while the person's tick belongs to the request shown now. */
   readonly checked = computed(() => {
     const request = this.request();
-    return request !== null && this.tickedToken() === request.token;
+    return request !== null && this.list.isTicked(request);
   });
 
   constructor(
     /** The orchestrator snapshot's `assetConsentRequest`. */
     private readonly request: () => AssetConsentRequest | null,
     /** The orchestrator's `setAssetConsents`. */
-    private readonly apply: (consents: { token: string }[]) => void,
-  ) {}
+    apply: (consents: { token: string }[]) => void,
+  ) {
+    this.list = new AssetConsentTickList(() => {
+      const r = this.request();
+      return r ? [r] : [];
+    }, apply);
+  }
 
   /** A tick confirms exactly the shown request; untick withdraws it. */
   change(checked: boolean): void {
     const request = this.request();
-    if (!request) return;
-    this.tickedToken.set(checked ? request.token : null);
-    this.apply(checked ? [{ token: request.token }] : []);
+    if (request) this.list.change(request, checked);
+  }
+}
+
+/**
+ * The cat coin's confirmation on transfer and accept-bid, read off the
+ * orchestrator snapshot: `request`, the SDK's request to confirm by name what
+ * leaves with the action (`AssetConsentRequest`), or null, shown as its
+ * statements beside one checkbox above the button; `stale`, the SDK's
+ * sentence when a confirmation was given for a request that has changed since
+ * (`consentStale`), shown neutral above the checkbox, never a page-side text
+ * or a guessed cause; `checked` and `change`, the box, each tick handed to
+ * the orchestrator.
+ */
+export class CatCoinConsent {
+  readonly request: Signal<AssetConsentRequest | null>;
+  readonly stale: Signal<string | null>;
+  private readonly ticks: AssetConsentTicks;
+
+  constructor(
+    snap: Signal<{ assetConsentRequest: AssetConsentRequest | null; consentStale: ConsentStale | null }>,
+    /** The orchestrator's `setAssetConsents`. */
+    apply: (consents: { token: string }[]) => void,
+  ) {
+    this.request = computed(() => snap().assetConsentRequest);
+    this.stale = computed(() => snap().consentStale?.userMessage ?? null);
+    this.ticks = new AssetConsentTicks(this.request, apply);
+  }
+
+  /** True while the person's tick belongs to the request shown now. */
+  get checked(): Signal<boolean> {
+    return this.ticks.checked;
+  }
+
+  /** A tick confirms exactly the shown request; untick withdraws it. */
+  change(checked: boolean): void {
+    this.ticks.change(checked);
   }
 }
