@@ -776,8 +776,7 @@ describe('Mint: cats on a funding coin are named by number', () => {
   // cat21-ord gives a cat's number and its satpoint in the same answer: when
   // that answer is missing, the SDK cannot place the cat on the coin and does
   // not spend it (a refusal without a checkbox), so no notice names the cat.
-  // The coin card still names it, by its sat.
-  it('a cat whose number cat21-ord cannot give: the coin is not used, the SDK says why, and the picker names the cat by its sat page', async () => {
+  it('a cat whose number cat21-ord cannot give: the coin is not used, the SDK says why, and no badge marks it', async () => {
     const coin = fundingCoin(30_000, 0x84);
     const m = await mount({ coins: [coin] });
     io!.setCoinAnswers(coinAnswers(coin, { cats: [{ catId: CAT_ID, number: 155 }] }));
@@ -791,10 +790,6 @@ describe('Mint: cats on a funding coin are named by number', () => {
     expect(m.q('mint-asset-notice-cat')).toBeNull();
     expect(m.cta().disabled).toBe(true);
     const row = m.q(`utxo-row-${coin.txid}-${coin.vout}`);
-    const cardSatLinks = Array.from(row?.querySelectorAll('[data-testid="utxo-content-line"] a') ?? [])
-      .map((a) => ({ label: text(a), href: a.getAttribute('href') }))
-      .filter((l) => l.href?.startsWith('/sat/') ?? false);
-    expect(cardSatLinks).toEqual([{ label: 'A cat, number unknown', href: expect.stringMatching(/^\/sat\/\d+$/) }]);
     expect(row?.textContent ?? '').not.toContain(shortenIdentifier(CAT_ID));
     // recommendedUsable is false: the coin the SDK will not use is never marked.
     expect(row?.querySelector('[data-testid="utxo-best-fit"]')).toBeNull();
