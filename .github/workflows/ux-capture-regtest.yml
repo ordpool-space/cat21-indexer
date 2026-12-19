@@ -4,7 +4,8 @@ name: UX capture (regtest — cat21-wallet + Unisat)
 # real regtest stack, at 1280x900 and 390x844, named <screen>-<state>-<width>.png
 # so two runs compare file by file (before and after a UI change). cat21-wallet
 # (separate payment address) drives the no-funds, asset-notice, clean, error and
-# success states; Unisat (one address) drives the one-address block. The spec
+# success states; Unisat (one address) drives the one-address states (the
+# mint's information line, the transfer and place-bid blocks). The spec
 # asserts each state by its test-id and fails when it cannot reach one; it
 # checks nothing about design. All images land in one artifact.
 

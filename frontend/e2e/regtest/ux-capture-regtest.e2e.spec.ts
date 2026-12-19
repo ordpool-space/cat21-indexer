@@ -61,8 +61,9 @@ import { measureCodeSizes } from './lib/code-size';
  * The order follows what the chain allows. One payment address serves both
  * wallets: cat21-wallet and Unisat derive their payment address from the same
  * test mnemonic. So the lane takes the no-funds states first, then seeds only
- * inscribed coins (Unisat's one-address block, then cat21-wallet's
- * asset-notice on the same dirty-only pool), then funds a clean coin for the
+ * inscribed coins (Unisat's one-address states: the mint's information line,
+ * the transfer and place-bid blocks; then cat21-wallet's asset-notice on the
+ * same dirty-only pool), then funds a clean coin for the
  * happy path, the refused broadcasts and the successes. The tests share that
  * chain state, so they run serially.
  */
@@ -85,9 +86,9 @@ const CAT_VALUE_SATS = 546;
 const BID_PRICE_SATS = 1_000;
 
 /**
- * The inscribed coins of the dirty-only phase, largest first: Unisat's mint,
- * transfer and place-bid blocks each name the coin seeded for them, because
- * best-fit takes the smallest covering coin.
+ * The inscribed coins of the dirty-only phase, largest first, each inscription
+ * on its coin's first sat: Unisat's transfer and place-bid blocks each name the
+ * coin seeded for them, because best-fit takes the smallest covering coin.
  */
 const DIRTY_MINT_SATS = 20_000;
 const DIRTY_TRANSFER_SATS = 12_000;
@@ -580,6 +581,8 @@ test('too little balance: mint, transfer and place-bid', async () => {
   const mint = await openMint();
   await expect(mint.getByTestId('mint-no-utxos')).toBeVisible();
   await expect(mint.getByTestId('mint-btn')).toBeDisabled();
+  disabledMintButton = await mintButtonLook(mint);
+  expect(disabledMintButton.contrast, `disabled mint button contrast ${disabledMintButton.contrast.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
   await capture(mint, 'mint-insufficient-funds', { focus: mint.getByTestId('mint-no-utxos') });
   await mint.close();
 
@@ -594,7 +597,7 @@ test('too little balance: mint, transfer and place-bid', async () => {
   await bid.close();
 });
 
-test('one-address wallet (Unisat): mint, transfer and place-bid blocked, picker open', async () => {
+test('one-address wallet (Unisat): the mint informs, transfer and place-bid blocked, picker open', async () => {
   if (!foreignCat) throw new Error('foreignCat was not seeded');
   const workingDir = path.resolve(CAPTURE_DIR, `../unisat-user-data-dir-${process.pid}-${Date.now()}`);
   fs.mkdirSync(workingDir, { recursive: true });
@@ -618,8 +621,19 @@ test('one-address wallet (Unisat): mint, transfer and place-bid blocked, picker 
       await seedDirtyCoin({ asset: 'inscription', address, valueSats });
     }
 
+    // Mint: each coin's inscription sits on its first sat, where the new cat
+    // goes, and stays in output 0 at the wallet's own address, so the mint is
+    // used with the SDK's information line (wording pinned in the funding-guard
+    // one-address lane), no block.
+    await openWithUnisat(unisat, page, `${FRONTEND_URL}${MINT_PATH}`);
+    await setFeeRate(page);
+    const mintInfo = page.getByTestId('mint-landing-info');
+    await expect(mintInfo).toBeVisible();
+    await expect(page.getByTestId('mint-btn')).toBeEnabled();
+    await expect(page.getByTestId('mint-funding-expert-required')).toHaveCount(0);
+    await capture(page, 'mint-one-address-landing-info', { focus: mintInfo, full: true });
+
     const cells: { screen: string; url: string; prepare?: (p: Page) => Promise<void>; cta: string; section: string }[] = [
-      { screen: 'mint', url: `${FRONTEND_URL}${MINT_PATH}`, cta: 'mint-btn', section: 'body' },
       {
         screen: 'transfer',
         url: `${FRONTEND_URL}${TRANSFER_PATH}?catTxid=${unisatCat.txid}&catVout=${unisatCat.vout}`,
@@ -652,10 +666,6 @@ test('one-address wallet (Unisat): mint, transfer and place-bid blocked, picker 
       await expect(warning).toBeVisible();
       await expect(warning).toHaveAttribute('data-cause', 'named-assets');
       await expect(page.getByTestId(cell.cta)).toBeDisabled();
-      if (cell.screen === 'mint') {
-        disabledMintButton = await mintButtonLook(page);
-        expect(disabledMintButton.contrast, `disabled mint button contrast ${disabledMintButton.contrast.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
-      }
       await capture(page, `${cell.screen}-expert-required`, { focus: warning, full: true });
       const list = page.locator(cell.section).getByTestId('utxo-picker-list');
       await expect(list).toBeVisible();
@@ -707,7 +717,7 @@ test('clean coin: connected, picker open and summary on mint, transfer and place
   await expect(mint.getByTestId('mint-btn')).toBeEnabled();
   const enabledMintButton = await mintButtonLook(mint);
   expect(enabledMintButton.contrast, `enabled mint button contrast ${enabledMintButton.contrast.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
-  expect(disabledMintButton, 'the disabled mint button was measured in the one-address cell').not.toBeNull();
+  expect(disabledMintButton, 'the disabled mint button was measured in the too-little-balance cell').not.toBeNull();
   expect(enabledMintButton.background, 'enabled and disabled mint buttons differ by fill').not.toBe(disabledMintButton?.background);
   console.log(`[ux-capture] mint button: enabled ${enabledMintButton.contrast.toFixed(2)}:1 on ${enabledMintButton.background}, disabled ${disabledMintButton?.contrast.toFixed(2)}:1 on ${disabledMintButton?.background}`);
   await capture(mint, 'mint-connected-clean', { align: 'form' });

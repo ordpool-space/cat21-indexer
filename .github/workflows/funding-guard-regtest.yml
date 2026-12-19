@@ -4,8 +4,10 @@ name: E2E (regtest funding-safety guard)
 # against REAL ords (no /output mock), once per address topology:
 #   - xverse (separate payment address): the coin is refused, and the notice
 #     names the inscription;
-#   - unisat (one address for everything): the mint CTA is disabled, the
-#     warning names the inscription, the picker lists the coin. Separate from e2e-regtest-mint.yml because
+#   - unisat (one address for everything): an inscription away from the
+#     landing sat disables the mint CTA, the warning names the inscription,
+#     the picker lists the coin; an inscription on the landing sat is used
+#     with the information line only. Separate from e2e-regtest-mint.yml because
 # it needs a different config: the scanner's ordApiUrl points at the STOCK ord
 # (real inscriptions field) and cat21OrdApiUrl at cat21-ord (cats),
 # whereas the mint spec points both at the fees stub and mocks /output. Keeping

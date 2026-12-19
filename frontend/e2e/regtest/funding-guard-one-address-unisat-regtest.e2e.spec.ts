@@ -5,9 +5,11 @@
  * Faked:  /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
  *         Unisat's wallet API -> installUnisatOfflineRoutes (ordpool-sdk/e2e, captured)
- * Proves: on a one-address wallet whose only covering coins carry inscriptions, the mint, transfer and
+ * Proves: on a one-address wallet whose covering coins carry inscriptions, the mint, transfer and
  *         place-bid CTAs are disabled, each warning names the inscription id before any click, and each
- *         open picker lists that coin flagged as assets
+ *         open picker lists that coin flagged as assets; a mint coin whose only inscription sits on the
+ *         landing sat (it stays in output 0 at the wallet's own address) is used, with the information
+ *         line and no warning, no notice and no box
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
@@ -26,6 +28,7 @@ import {
   seedInscribedCoin,
   seedListedCat,
 } from 'ordpool-sdk/e2e';
+import { landingRareInSentence } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
@@ -35,18 +38,26 @@ import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
  * (mint, transfer, place-bid).
  *
  * Unisat keeps one address for payments and ordinals
- * (`walletInfo.paymentAddress === walletInfo.ordinalsAddress`). When the only
- * coin that covers the mint carries an inscription, the SDK returns
- * `expert-required` with cause `named-assets`, and each page must:
+ * (`walletInfo.paymentAddress === walletInfo.ordinalsAddress`). When the
+ * covering coin carries an inscription that does not stay on the sat the new
+ * cat goes onto, the SDK returns `expert-required` with cause `named-assets`,
+ * and each page must:
  *   - keep its CTA DISABLED (the gate),
  *   - show `<page>-funding-expert-required` naming the inscription id, without
  *     a click (the justification), and
  *   - keep the picker reachable with that coin listed (the way out).
  *
- * The three tests share one wallet and run in order. Each seeds a SMALLER
+ * One mint coin is not blocked: its only inscription sits on the landing sat,
+ * so it stays in output 0 under the new cat at the wallet's own address
+ * (HQ CLAUDE.md, funding table). The mint is enabled with the SDK's
+ * information line, and nothing warns.
+ *
+ * The four tests share one wallet and run in order. Each seeds a SMALLER
  * inscribed coin than the test before it, so best-fit (the smallest covering
  * coin) lands on the coin that test seeded, and no test completes a
- * transaction, so no clean change coin ever appears on the address.
+ * transaction, so no clean change coin ever appears on the address. The
+ * blocked mint runs before the landing mint: once the landing coin is on the
+ * address, the SDK prefers it for a mint over any coin it would block.
  *
  * The gate and its justification are two separate assertions: a test that pins
  * only the disabled button stays green while the warning beside it disappears.
@@ -86,6 +97,16 @@ const FEE_RATE = 5;
  * the ONLY coin on the address, so there is no clean alternative.
  */
 const INSCRIBED_COIN_SATS = 20_000;
+
+/**
+ * Where the blocked mint coin's inscription sits: past the 546-sat cat output,
+ * so it is not on the landing sat. Not 546, the value of the coin the SDK
+ * helper inscribes before moving it.
+ */
+const INSCRIPTION_AWAY_AT = 5_000;
+
+/** The landing mint's coin: covers the mint, smaller than the blocked mint's, larger than transfer's. */
+const LANDING_INSCRIBED_SATS = 16_000;
 
 /** Transfer's inscribed coin: covers the transfer fee, smaller than the mint's. */
 const TRANSFER_INSCRIBED_SATS = 12_000;
@@ -223,7 +244,7 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test('one-address wallet: an inscription-only pool disables the mint and names the inscription (unisat, real ord)', async () => {
+test('one-address wallet: an inscription away from the landing sat disables the mint and names the inscription (unisat, real ord)', async () => {
   // ─── 1. Connect Unisat on the mint page ──────────────────────────
   const page = await context.newPage();
   await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
@@ -232,11 +253,13 @@ test('one-address wallet: an inscription-only pool disables the mint and names t
   console.log(`[one-address] payment=${paymentAddress}`);
   walletAddress = paymentAddress;
 
-  // ─── 2. The only coin on the address carries a real inscription ──
-  const inscribed = await seedInscribedCoin({ address: paymentAddress, valueSats: INSCRIBED_COIN_SATS });
+  // ─── 2. The only coin on the address carries a real inscription, ──
+  //        away from the sat the new cat goes onto
+  const inscribed = await seedInscribedCoin({ address: paymentAddress, valueSats: INSCRIBED_COIN_SATS, inscriptionAt: INSCRIPTION_AWAY_AT });
   const inscribedOutpoint = `${inscribed.txid}:${inscribed.vout}`;
-  console.log(`[one-address] inscribed coin ${inscribedOutpoint} value=${inscribed.value} id=${inscribed.inscriptionId}`);
+  console.log(`[one-address] inscribed coin ${inscribedOutpoint} value=${inscribed.value} id=${inscribed.inscriptionId} at ${inscribed.satpoint}`);
   expect(inscribed.value).toBe(INSCRIBED_COIN_SATS);
+  expect(inscribed.satpoint).toBe(`${inscribedOutpoint}:${INSCRIPTION_AWAY_AT}`);
 
   // ─── 3. Reload so the page fetches the new coin and scans it ─────
   await openWithUnisat(context, page, `${FRONTEND_URL}${MINT_PATH}`);
@@ -260,8 +283,52 @@ test('one-address wallet: an inscription-only pool disables the mint and names t
   await page.close();
 });
 
+test('one-address wallet: an inscription that stays on the landing sat is used for the mint, with the information line only (unisat, real ord)', async () => {
+  expect(walletAddress, 'the blocked mint test reads the wallet address first').toMatch(/^bcrt1/);
+
+  // The inscription on the coin's first sat: the new cat goes onto it, and it
+  // stays in output 0 at the wallet's own address.
+  const inscribed = await seedInscribedCoin({ address: walletAddress, valueSats: LANDING_INSCRIBED_SATS });
+  const inscribedOutpoint = `${inscribed.txid}:${inscribed.vout}`;
+  console.log(`[one-address:landing] inscribed coin ${inscribedOutpoint} value=${inscribed.value} id=${inscribed.inscriptionId}`);
+  expect(inscribed.satpoint).toBe(`${inscribedOutpoint}:0`);
+
+  const page = await context.newPage();
+  await openWithUnisat(context, page, `${FRONTEND_URL}${MINT_PATH}`);
+  await setFeeRate(page);
+
+  // The SDK's verdict: one address, and the landing coin is spent.
+  const debug = page.getByTestId('mint-debug-funding');
+  await expect(debug).toHaveAttribute('data-pay-eq-ord', 'true');
+  await expect(debug).toHaveAttribute('data-recommended-outpoint', inscribedOutpoint);
+  await expect(debug).toHaveAttribute('data-status', 'asset-notice');
+
+  // The gate: open.
+  await expect(page.getByTestId('mint-btn')).toBeEnabled();
+
+  // The justification: the SDK's information line names the inscription.
+  const landingRare = await landingRareInSentence(inscribedOutpoint);
+  const info = page.getByTestId('mint-landing-info-line');
+  await expect(info).toHaveCount(1);
+  await expect
+    .poll(() => info.first().evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim()))
+    .toBe(
+      landingRare
+        ? `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`
+        : `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}. It is not lost: it stays yours and now also carries the new cat.`,
+    );
+
+  // Information, not a warning: no block, no notice, no box.
+  await expect(page.getByTestId('mint-funding-expert-required')).toHaveCount(0);
+  await expect(page.getByTestId('mint-asset-notice')).toHaveCount(0);
+  await expect(page.getByTestId('mint-consent-box')).toHaveCount(0);
+  await info.first().scrollIntoViewIfNeeded();
+  await shot(page, 'mint-landing-01-info', false);
+  await page.close();
+});
+
 test('one-address wallet: an inscription-only pool disables the transfer and names the inscription (unisat, real ord)', async () => {
-  expect(walletAddress, 'the mint test reads the wallet address first').toMatch(/^bcrt1/);
+  expect(walletAddress, 'the blocked mint test reads the wallet address first').toMatch(/^bcrt1/);
 
   // The cat to send sits on the same address as the payments.
   const cat = await seedListedCat({ ordinalsAddress: walletAddress, valueSats: CAT_VALUE_SATS });
@@ -292,7 +359,7 @@ test('one-address wallet: an inscription-only pool disables the transfer and nam
 });
 
 test('one-address wallet: an inscription-only pool disables the bid and names the inscription (unisat, real ord)', async () => {
-  expect(walletAddress, 'the mint test reads the wallet address first').toMatch(/^bcrt1/);
+  expect(walletAddress, 'the blocked mint test reads the wallet address first').toMatch(/^bcrt1/);
 
   const inscribed = await seedDirtyCoin({ asset: 'inscription', address: walletAddress, valueSats: BID_INSCRIBED_SATS });
   // The cat on bid belongs to someone else.
