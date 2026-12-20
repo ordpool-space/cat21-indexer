@@ -28,6 +28,7 @@ import {
   launchWalletContext,
   installLeatherOfflineRoutes,
   installCat21WalletOrdRoutes,
+  installCat21WalletApiRoutes,
   closeCat21WalletPage,
   regtestServiceUrls,
   regtestWallet,
@@ -136,6 +137,7 @@ test.beforeAll(async () => {
   // cat21-ord reads go to the regtest cat21-ord.
   await installLeatherOfflineRoutes(context);
   await installCat21WalletOrdRoutes(context);
+  await installCat21WalletApiRoutes(context, { backendUrl: regtestServiceUrls().feesStub });
   browserErrorGuard = installContextErrorGuard(context);
 
   let [worker] = context.serviceWorkers();

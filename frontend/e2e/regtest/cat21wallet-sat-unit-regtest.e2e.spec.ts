@@ -37,6 +37,7 @@ import {
   fundCommonSats,
   getTx,
   installCat21WalletOrdRoutes,
+  installCat21WalletApiRoutes,
   installContextErrorGuard,
   installLeatherOfflineRoutes,
   launchWalletContext,
@@ -237,6 +238,7 @@ test.beforeAll(async () => {
   context = await launchWalletContext({ wallet: 'cat21wallet', extensionPath: EXT_PATH });
   await installLeatherOfflineRoutes(context);
   await installCat21WalletOrdRoutes(context);
+  await installCat21WalletApiRoutes(context, { backendUrl: regtestServiceUrls().feesStub });
   browserErrorGuard = installContextErrorGuard(context);
 
   let [worker] = context.serviceWorkers();

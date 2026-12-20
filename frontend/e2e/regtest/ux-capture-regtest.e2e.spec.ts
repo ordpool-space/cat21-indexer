@@ -23,6 +23,7 @@ import {
   closeCat21WalletPage,
   fundCommonSats,
   installCat21WalletOrdRoutes,
+  installCat21WalletApiRoutes,
   installLeatherOfflineRoutes,
   installUnisatOfflineRoutes,
   launchWalletContext,
@@ -488,6 +489,7 @@ test.beforeAll(async () => {
   context = await launchWalletContext({ wallet: 'cat21wallet', extensionPath: CAT21WALLET_EXT_PATH });
   await installLeatherOfflineRoutes(context);
   await installCat21WalletOrdRoutes(context);
+  await installCat21WalletApiRoutes(context, { backendUrl: regtestServiceUrls().feesStub });
   let [worker] = context.serviceWorkers();
   if (!worker) worker = await context.waitForEvent('serviceworker');
   const primer = await context.newPage();

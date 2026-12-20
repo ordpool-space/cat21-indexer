@@ -42,6 +42,7 @@ import {
   launchWalletContext,
   installLeatherOfflineRoutes,
   installCat21WalletOrdRoutes,
+  installCat21WalletApiRoutes,
   closeCat21WalletPage,
   regtestServiceUrls,
   regtestWallet,
@@ -281,6 +282,7 @@ test.beforeAll(async () => {
   // cat21-ord reads go to the regtest cat21-ord.
   await installLeatherOfflineRoutes(context);
   await installCat21WalletOrdRoutes(context);
+  await installCat21WalletApiRoutes(context, { backendUrl: regtestServiceUrls().feesStub });
 
   // Default every BROWSER-side ord `/output/<outpoint>` scan to a clean body.
   // The SDK's safe-auto funding recommendation force-scans the funding UTXO
