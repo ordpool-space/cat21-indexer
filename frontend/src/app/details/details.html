@@ -150,7 +150,7 @@
                   {{ formatSatAmount(bid.bidSats) }}
                 </td>
                 <td data-testid="cat-bids-row-buyer" class="cat-bids-buyer-cell">
-                  <code [title]="bid.buyerOrdinalsAddress" class="short-id">{{ bid.buyerOrdinalsAddress | shortenString }}</code>
+                  <app-address-link [address]="bid.buyerOrdinalsAddress" />
                 </td>
                 <td data-testid="cat-bids-row-created">
                   <time [attr.datetime]="bid.createdAt">

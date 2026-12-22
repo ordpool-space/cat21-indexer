@@ -33,7 +33,7 @@
              missing wallet never shows as a disabled control. -->
         @if (urlCatOutpoint(); as fromUrl) {
           <p class="c21-reason" data-testid="accept-bid-cat-from-url-unchecked">
-            The cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>, from the buyer's link.
+            The cat at <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />, from the buyer's link.
           </p>
         } @else {
           <p class="c21-reason" data-testid="accept-bid-cat-picker-empty">Your cats show here once a wallet is connected.</p>
@@ -43,7 +43,7 @@
              this wallet holds, so no pick is needed; the list below still
              overrides it. -->
         <p class="c21-reason" data-testid="accept-bid-cat-from-url">
-          Cat&nbsp;#{{ held.catNumber }}, at <code [title]="held.txid + ':' + held.vout" class="short-id">{{ held.txid | shortenString }}:{{ held.vout }}</code>, from the buyer's link.
+          Cat&nbsp;#{{ held.catNumber }}, at <app-outpoint-link [txid]="held.txid" [vout]="held.vout" />, from the buyer's link.
         </p>
       } @else if (urlCatOutpoint(); as fromUrl) {
         <!-- The link named an outpoint this wallet does not hold. A buyer
@@ -51,7 +51,7 @@
              (audit A14); the seller picks a real holding below. -->
         @if (!holdingsResource.isLoading()) {
           <p class="c21-reason" role="alert" data-testid="accept-bid-cat-url-not-held">
-            The buyer's link points at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>, which is not a cat in this wallet. Pick one of yours below.
+            The buyer's link points at <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />, which is not a cat in this wallet. Pick one of yours below.
           </p>
         }
       }
@@ -79,7 +79,7 @@
         </select>
         @if (selectedHolding(); as h) {
           <p class="c21-hint" data-testid="accept-bid-cat-detail">
-            Cat&nbsp;#{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
+            Cat&nbsp;#{{ h.catNumber }} is at <app-outpoint-link [txid]="h.txid" [vout]="h.vout" />
           </p>
         }
       }

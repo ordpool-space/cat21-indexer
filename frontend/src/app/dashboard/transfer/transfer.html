@@ -41,7 +41,7 @@
              missing wallet never shows as a disabled control. -->
         @if (urlCatOutpoint(); as fromUrl) {
           <p class="c21-reason" data-testid="transfer-cat-from-url-unchecked">
-            The cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
+            The cat at <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />
           </p>
         } @else {
           <p class="c21-reason" data-testid="transfer-cat-picker-empty">Your cats show here once a wallet is connected.</p>
@@ -59,23 +59,23 @@
              button silently disabled. -->
         @if (urlCatHolding(); as held) {
           <p class="c21-reason" data-testid="transfer-cat-from-url">
-            @if (fromUrl.catNumber !== null) { Cat&nbsp;#{{ held.catNumber }}, at } @else { Your cat at } <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
+            @if (fromUrl.catNumber !== null) { Cat&nbsp;#{{ held.catNumber }}, at } @else { Your cat at } <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />
           </p>
           @if (urlCatUnchecked()) {
             <p class="c21-reason" role="status" data-testid="transfer-cat-url-unchecked">We could not check this coin just now.</p>
           }
         } @else if (urlCatOwnedResource.isLoading()) {
           <p class="c21-reason" data-testid="transfer-cat-url-loading">
-            Looking up <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>&hellip;
+            Looking up <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />&hellip;
           </p>
         } @else if (urlCatSpent()) {
           <p class="c21-reason">
-            <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
+            <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />
           </p>
           <p class="c21-error" role="alert" data-testid="transfer-cat-url-spent">{{ spentSentence }}</p>
         } @else {
           <p class="c21-error" data-testid="transfer-cat-url-notfound">
-            Your wallet does not hold the cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>.
+            Your wallet does not hold the cat at <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />.
           </p>
         }
       } @else if (myHoldings().length === 0) {
@@ -95,7 +95,7 @@
         </select>
         @if (selectedHolding(); as h) {
           <p class="c21-hint" data-testid="transfer-cat-detail">
-            Cat&nbsp;#{{ h.catNumber }} is at <code [title]="h.txid + ':' + h.vout" class="short-id">{{ h.txid | shortenString }}:{{ h.vout }}</code>
+            Cat&nbsp;#{{ h.catNumber }} is at <app-outpoint-link [txid]="h.txid" [vout]="h.vout" />
           </p>
         }
       }

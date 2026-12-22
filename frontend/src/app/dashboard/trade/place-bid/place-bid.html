@@ -105,7 +105,7 @@
       </div>
       @if (lookupState() === 'ready' && resolvedSellerAddress(); as sellerAddr) {
         <p class="c21-reason" data-testid="place-bid-resolved">
-          ✓ Found. Its owner is <code class="short-id" [title]="sellerAddr">{{ sellerAddr | shortenString }}</code>; the seller's payment address is a different one.
+          ✓ Found. Its owner is <app-address-link [address]="sellerAddr" />; the seller's payment address is a different one.
         </p>
       } @else if (lookupState() === 'error' && lookupError(); as err) {
         <p class="c21-error" data-testid="place-bid-lookup-error">{{ err }}</p>
@@ -226,7 +226,7 @@
       @if (resolvedSellerAddress(); as resolved) {
         @if (bidCost() && resolved !== sellerPaymentAddress()) {
           <p class="c21-reason" data-testid="place-bid-address-override-warning">
-            ⚠ The payment goes to an address other than the cat's owner (<code class="short-id" [title]="resolved">{{ resolved | shortenString }}</code>). Check it is the seller's.
+            ⚠ The payment goes to an address other than the cat's owner (<app-address-link [address]="resolved" />). Check it is the seller's.
           </p>
         }
       }

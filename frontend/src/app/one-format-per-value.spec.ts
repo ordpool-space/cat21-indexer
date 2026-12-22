@@ -84,6 +84,48 @@ describe('counts, rates, dates and ids have one form', () => {
   });
 });
 
+/**
+ * Shortened ids a finger cannot open: each element printing one needs the full
+ * value in its title and must be, or stand in, a link, or have a copy button
+ * beside it (the wallet menu).
+ */
+function withoutFullValue(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html.replace(/@(if|else|for|switch|case|empty|default)\b[^{]*\{|\{\{[^{}]*\|\s*shortenString[^{}]*\}\}/g, (hit) => (hit.startsWith('{{') ? 'SHORTENED' : ' ')), 'text/html');
+  return [...doc.querySelectorAll('*')]
+    .filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && /SHORTENED|\{\{ shortAddress\(/.test(n.textContent ?? '')))
+    .filter((el) => !el.hasAttribute('[title]') || !(el.closest('a') || el.parentElement?.querySelector('.copy-btn')))
+    .map((el) => el.outerHTML);
+}
+
+/** The template of a file: an html file whole, a component's inline template. */
+function templateOf(file: string): string {
+  const source = readFileSync(file, 'utf8');
+  return file.endsWith('.html') ? source : (/template: `([^`]*)`/.exec(source)?.[1] ?? '');
+}
+
+describe('a shortened id gives its full value to a mouse and to a finger', () => {
+  it('on every page', () => {
+    expect(siteFiles(APP_DIR).flatMap((file) => withoutFullValue(templateOf(file)).map((hit) => `${relative(APP_DIR, file)}: ${hit}`))).toEqual([]);
+  });
+
+  it.each([
+    ['<code [title]="id">{{ id | shortenString }}</code>'],
+    ['<a [href]="x">{{ id | shortenString }}</a>'],
+    ['@if (id) { <code>{{ id | shortenString }}</code> }'],
+    ['<code [title]="a">{{ shortAddress(a) }}</code>'],
+  ])('finds %s', (html) => {
+    expect(withoutFullValue(html)).toHaveLength(1);
+  });
+
+  it.each([
+    ['<a [href]="x" [title]="id">{{ id | shortenString }}</a>'],
+    ['<a [href]="x"><code [title]="id">{{ id | shortenString }}</code></a>'],
+    ['<div><code [title]="a">{{ shortAddress(a) }}</code><button class="copy-btn">copy</button></div>'],
+  ])('lets %s through', (html) => {
+    expect(withoutFullValue(html)).toEqual([]);
+  });
+});
+
 describe('bitcoin amounts come from the SDK', () => {
   it('no file of the site formats an amount by hand', () => {
     const found = siteFiles(APP_DIR).flatMap((file) => byHand(readFileSync(file, 'utf8')).map((hit) => `${relative(APP_DIR, file)}: ${hit}`));

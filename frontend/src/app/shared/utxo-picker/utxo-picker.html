@@ -30,7 +30,7 @@
       @if (card.view.feeLine; as feeLine) {
         <p class="coin-line coin-muted" data-testid="utxo-fee">{{ feeLine }}</p>
       }
-      <p class="coin-line coin-muted" data-testid="utxo-outpoint"><span class="short-id" [title]="card.view.outpointTitle">{{ card.view.outpointLine }}</span></p>
+      <p class="coin-line coin-muted" data-testid="utxo-outpoint"><app-outpoint-link [txid]="card.utxo.txid" [vout]="card.utxo.vout" /></p>
 
       @if (card.view.contentLines.length > 0) {
         <ul class="coin-content" [class.coin-assets]="card.bucket === 'assets'" data-testid="utxo-content">

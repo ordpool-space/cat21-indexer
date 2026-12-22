@@ -36,7 +36,7 @@
             <span class="cost-paid-from-line">
               <span class="cost-paid-from-label">{{ labels.paidFrom }}</span>
               <span class="cost-paid-from-coin">
-                <code class="short-id" data-testid="cost-paid-from" [title]="coin.txid + ':' + coin.vout">{{ coin.txid | shortenString }}:{{ coin.vout }}</code>
+                <app-outpoint-link [txid]="coin.txid" [vout]="coin.vout" testid="cost-paid-from" />
                 <button type="button" class="c21-link" (click)="change.emit()" data-testid="cost-change-coin">{{ costLabels.changeCoin }}</button>
               </span>
             </span>

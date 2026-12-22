@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { CandidateFeeRow, COST_LINE_LABELS, formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS, outpointKey } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
-import { ShortenString } from '../shorten-string';
+import { OutpointLink } from '../short-id-link';
 
 /** One line of the breakdown under "Details". */
 export interface CostRow {
@@ -68,7 +68,7 @@ export function transactionRows(
   selector: 'app-cost-line',
   templateUrl: './cost-line.html',
   styleUrl: './cost-line.scss',
-  imports: [ShortenString],
+  imports: [OutpointLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CostLine {

@@ -21,6 +21,7 @@ import {
 import { AssetLine } from '../asset-line/asset-line';
 import { cat21CoinLink } from '../coin-links';
 import { RuneEtchingService } from '../rune-etching.service';
+import { OutpointLink } from '../short-id-link';
 
 /** One coin of the list: the wallet's UTXO, its scan, and the card the SDK writes for it. */
 export interface UtxoPickerCard {
@@ -48,7 +49,7 @@ export interface UtxoPickerCard {
   selector: 'app-utxo-picker',
   templateUrl: './utxo-picker.html',
   styleUrl: './utxo-picker.scss',
-  imports: [AssetLine],
+  imports: [OutpointLink, AssetLine],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UtxoPicker {

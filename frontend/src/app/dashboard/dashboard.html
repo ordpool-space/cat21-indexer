@@ -2,7 +2,7 @@
 
 @if (wallet(); as connectedWallet) {
   <p class="mb-4">
-    <small>Connected as <code>{{ shortAddress() }}</code></small>
+    <small>Connected as <app-address-link [address]="connectedWallet.ordinalsAddress" /></small>
   </p>
 
   <div class="card-grid" data-testid="dashboard-cards">

@@ -46,7 +46,6 @@ import { UtxoPicker } from '../../../shared/utxo-picker/utxo-picker';
 import { rescanFundingCoin } from '../../../shared/rescan-funding-coin';
 import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice/wallet-capability-notice';
 import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
-import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow, transactionRows } from '../../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
 import { InsufficientFundsMessage } from '../../../shared/insufficient-funds/insufficient-funds';
@@ -56,6 +55,7 @@ import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts'
 import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-left-open';
 import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
+import { AddressLink } from '../../../shared/short-id-link';
 
 interface PlaceBidDraft {
   catNumberInput: string;
@@ -68,7 +68,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-place-bid',
   templateUrl: './place-bid.html',
-  imports: [NgTemplateOutlet, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
+  imports: [AddressLink, NgTemplateOutlet, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, CostLine, FundingNotice, InsufficientFundsMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceBid {

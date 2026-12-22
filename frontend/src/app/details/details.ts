@@ -35,13 +35,13 @@ import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
 import { PriceService } from '../shared/price.service';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
-import { ShortenString } from '../shared/shorten-string';
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
 import { SentenceCounts } from '../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../shared/wallet-waiting-notice/wallet-ask';
 import { OpenPublish } from '../shared/wallet-waiting-notice/open-publish';
 import { RequestLeftOpen } from '../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../shared/wallet-waiting-notice/wallet-waiting-notice';
+import { AddressLink } from '../shared/short-id-link';
 
 /**
  * Per-cat action button state.
@@ -106,7 +106,7 @@ async function checkCatCoin(target: { txid: string; vout: number }, scanner: Utx
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [SentenceCounts, WalletWaitingNotice, RequestLeftOpen, DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString, WalletConnect],
+  imports: [AddressLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, DatePipe, RouterLink, Cat21Viewer, CatSatAssets, WalletConnect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',

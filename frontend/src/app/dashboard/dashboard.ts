@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { WalletService, shortenIdentifier } from 'ordpool-sdk';
+import { WalletService } from 'ordpool-sdk';
 
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
+import { AddressLink } from '../shared/short-id-link';
 
 interface DashboardCard {
   title: string;
@@ -31,18 +32,13 @@ interface DashboardCard {
   selector: 'app-dashboard',
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
-  imports: [RouterLink, WalletConnect],
+  imports: [AddressLink, RouterLink, WalletConnect],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Dashboard {
   private walletService = inject(WalletService);
 
   readonly wallet = toSignal(this.walletService.connectedWallet$, { initialValue: null });
-
-  readonly shortAddress = computed(() => {
-    const addr = this.wallet()?.ordinalsAddress ?? '';
-    return shortenIdentifier(addr);
-  });
 
   readonly cards: readonly DashboardCard[] = [
     {
