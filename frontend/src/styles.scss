@@ -627,11 +627,6 @@ a.btn {
   word-break: break-all;
 }
 
-// Bootstrap's alert box as the ground of an asset list (AssetLine).
-.alert {
-  --asset-list-ground: var(--bs-alert-bg);
-}
-
 // The one funding notice: amber, directly above the button.
 .c21-notice {
   background: var(--c21-attention-bg);

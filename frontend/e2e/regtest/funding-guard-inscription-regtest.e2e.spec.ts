@@ -31,6 +31,7 @@ import {
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
 import { NAMED_ONE_BY_ONE_MAX, keepNumbersOnOneLine } from 'ordpool-sdk/core';
+import { listGrounds } from './lib/list-ground';
 import { expectFitsPhone } from './lib/fits-phone';
 import { landingRareInSentence, rareSatsOnCoin } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
@@ -218,6 +219,16 @@ test('funding-safety guard: an inscription on the first sat of the only coin sta
   await listBox.locator('a').last().scrollIntoViewIfNeeded();
   await expect(listBox.locator('a').last()).toBeInViewport();
   await expectFitsPhone(page, counted, 'the opened list');
+  // A list fades into the ground it lies on: in the warning, in the coin's
+  // card, and on every other ground of the site.
+  const card = page.getByTestId('utxo-picker-list').getByTestId('asset-line-count').first();
+  await card.click();
+  const lists = [
+    ...(await listGrounds(listBox, ['', 'c21-notice', 'alert.alert-info', 'alert.alert-danger', 'modal.wallet-connect-modal modal-content'])),
+    ...(await listGrounds(page.getByTestId('utxo-picker-list').getByTestId('asset-line-items').first(), [])),
+  ];
+  expect(lists.filter((l) => l.fades !== l.behind), 'a list whose ends fade into a colour that is not its ground').toEqual([]);
+  expect(new Set(lists.map((l) => l.behind)).size, 'premise: the lists lie on different grounds').toBeGreaterThan(4);
 
   // ─── 3b. Seed the inscribed coin the mint can spend ──────────────
   const inscribed = await seedInscribedCoin({ address: paymentAddress, valueSats: INSCRIBED_COIN_SATS });
