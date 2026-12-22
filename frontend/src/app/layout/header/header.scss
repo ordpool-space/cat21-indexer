@@ -197,7 +197,10 @@
 // burger sit on ONE row (Connect stays out of the burger, so the top row must
 // hold all three).
 @media (max-width: 560px) {
-  .header-nav { column-gap: 0.6rem; }
+  // Tight gaps, so the 44 px cat, the wordmark, Connect and the burger share
+  // one row at 390 px.
+  .header-nav { column-gap: 6px; }
+  .brand { gap: 4px; }
   .brand-word { font-size: 1.1rem; }
   .header-actions { gap: 0.4rem; }
 }

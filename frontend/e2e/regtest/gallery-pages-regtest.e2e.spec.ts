@@ -187,6 +187,26 @@ test.describe('Address page', () => {
     });
   }
 
+  test('logo, Connect and burger share one row on a 390 px phone', async () => {
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FRONTEND_URL}/about`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('wallet-connect-btn')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const [brand, connect, burger] = await Promise.all(['brand-home', 'wallet-connect-btn', 'nav-toggle'].map(async (id) => {
+      const box = await page.getByTestId(id).boundingBox();
+      if (!box) throw new Error(`${id} has no box`);
+      return box;
+    }));
+    const middle = brand.y + brand.height / 2;
+    for (const box of [connect, burger]) {
+      expect(box.y).toBeLessThan(middle);
+      expect(box.y + box.height).toBeGreaterThan(middle);
+    }
+    expect(connect.x).toBeGreaterThanOrEqual(brand.x + brand.width);
+    await page.close();
+  });
+
   test('opens the cat detail page from a thumbnail', async () => {
     const { owner, cat } = galleryCat;
     const page = await context.newPage();
