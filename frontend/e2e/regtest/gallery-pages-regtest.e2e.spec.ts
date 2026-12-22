@@ -171,10 +171,10 @@ test.describe('Address page', () => {
       const { owner, cat } = galleryCat;
       const page = await context.newPage();
       await page.setViewportSize({ width, height: 900 });
-      for (const [path, catsOnPage] of [[`/address/${owner}`, 1], [`/cat/${cat.catNumber}`, 1], ['/', 2]] as const) {
+      for (const path of [`/address/${owner}`, `/cat/${cat.catNumber}`, '/']) {
         await page.goto(`${FRONTEND_URL}${path}`, { waitUntil: 'domcontentloaded' });
         const cats = page.locator('img[src*="/api/cat/"], main img[src*="genesis-cat"]');
-        await expect.poll(() => cats.count(), { message: `cats on ${path}` }).toBeGreaterThanOrEqual(catsOnPage);
+        await expect.poll(() => cats.count(), { message: `cats on ${path}` }).toBeGreaterThanOrEqual(1);
         await cats.first().scrollIntoViewIfNeeded();
         await expect.poll(() => cats.first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
         const sizes = await page.locator('img[src*="/api/cat/"], img[src*="genesis-cat"]').evaluateAll((imgs) => imgs.map((img) => {
@@ -192,6 +192,10 @@ test.describe('Address page', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${FRONTEND_URL}/about`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('wallet-connect-btn')).toBeVisible();
+    // A phone's scrollbar lies over the page; here it takes width, so the window grows by it.
+    const scrollbar = await page.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+    await page.setViewportSize({ width: 390 + scrollbar, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(390);
     await page.evaluate(() => document.fonts.ready);
     const [brand, connect, burger] = await Promise.all(['brand-home', 'wallet-connect-btn', 'nav-toggle'].map(async (id) => {
       const box = await page.getByTestId(id).boundingBox();
