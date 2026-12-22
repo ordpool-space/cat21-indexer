@@ -206,7 +206,14 @@ test('funding-safety guard: an inscription on the first sat of the only coin sta
     async () => new Set(await counted.locator('a').evaluateAll((links) => links.map((a) => (a.getAttribute('href') ?? '').replace('/sat/', '')))),
     { message: 'the opened list links every rare sat the index finds on the coin' },
   ).toEqual(rareOnCrowded);
+  // The list is longer than its box: it scrolls to its last entry, and its
+  // scrollbar takes up room of its own, so it shows that it goes on.
+  const listBox = counted.getByTestId('asset-line-items');
+  expect(await listBox.evaluate((el) => ({ cut: el.scrollHeight > el.clientHeight, bar: (el as HTMLElement).offsetWidth - el.clientWidth > 0 })))
+    .toEqual({ cut: true, bar: true });
   await shot(page, '00-many-assets');
+  await listBox.locator('a').last().scrollIntoViewIfNeeded();
+  await expect(listBox.locator('a').last()).toBeInViewport();
   await expectFitsPhone(page, counted, 'the opened list');
 
   // ─── 3b. Seed the inscribed coin the mint can spend ──────────────

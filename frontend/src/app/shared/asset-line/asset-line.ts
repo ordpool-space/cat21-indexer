@@ -35,7 +35,11 @@ import { AssetPart } from '../asset-part/asset-part';
   styles: `
     a { color: inherit; text-decoration: underline; }
     summary { cursor: pointer; }
-    /* A long list scrolls in its own box, so the button below stays near. */
+    /* A long list scrolls in its own box, so the button below stays near.
+       That it goes on must show without scrolling: the scrollbar is always
+       drawn (a styled one never hides, as the overlay bars of macOS and phones
+       do), and a shadow lies on an edge that cuts entries off, covered by the
+       cover gradients once that end is reached. */
     .asset-line-items {
       list-style: none;
       margin: 0.25rem 0 0;
@@ -45,7 +49,16 @@ import { AssetPart } from '../asset-part/asset-part';
       gap: 0.15rem;
       max-height: 16rem;
       overflow-y: auto;
+      --cover: var(--asset-list-ground, var(--c21-surface));
+      background:
+        linear-gradient(var(--cover) 30%, transparent) top / 100% 2rem no-repeat local,
+        linear-gradient(transparent, var(--cover) 70%) bottom / 100% 2rem no-repeat local,
+        linear-gradient(rgb(40 40 40 / 35%), transparent) top / 100% 0.6rem no-repeat scroll,
+        linear-gradient(transparent, rgb(40 40 40 / 35%)) bottom / 100% 0.6rem no-repeat scroll;
     }
+    .asset-line-items::-webkit-scrollbar { width: 0.6rem; }
+    .asset-line-items::-webkit-scrollbar-track { background: rgb(40 40 40 / 15%); }
+    .asset-line-items::-webkit-scrollbar-thumb { background: var(--c21-ink); }
     .asset-line-items > li { overflow-wrap: anywhere; }
   `,
   imports: [AssetPart],

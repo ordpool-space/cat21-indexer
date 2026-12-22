@@ -625,6 +625,8 @@ a.btn {
 // The one funding notice: amber, directly above the button.
 .c21-notice {
   background: var(--c21-attention-bg);
+  // The ground a scrolling asset list in the box fades into (AssetLine).
+  --asset-list-ground: var(--c21-attention-bg);
   color: var(--c21-ink);
   border: 2px solid var(--c21-ink);
   padding: 0.75rem 0.9rem;
