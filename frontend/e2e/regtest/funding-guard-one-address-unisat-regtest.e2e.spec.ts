@@ -28,6 +28,7 @@ import {
   seedInscribedCoin,
   seedListedCat,
 } from 'ordpool-sdk/e2e';
+import { expectAbove } from './lib/above';
 import { landingRareInSentence } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
@@ -167,13 +168,7 @@ async function assertOneAddressBlock(
     `${opts.prefix}: the warning must name the seeded inscription ${opts.inscriptionId}, shortened`,
   ).toHaveText(`Inscription ${shortId(opts.inscriptionId)}`);
   await expect(inscription).toHaveAttribute('title', opts.inscriptionId);
-  const warningBox = await warning.boundingBox();
-  const ctaBox = await cta.boundingBox();
-  expect(warningBox, `${opts.prefix}: warning has no layout box`).not.toBeNull();
-  expect(ctaBox, `${opts.prefix}: CTA has no layout box`).not.toBeNull();
-  if (warningBox && ctaBox) {
-    expect(warningBox.y, `${opts.prefix}: the warning must sit above the CTA`).toBeLessThan(ctaBox.y);
-  }
+  await expectAbove(page, warning, cta, `${opts.prefix}: the warning must sit above the CTA`);
   await warning.scrollIntoViewIfNeeded();
   await shot(page, `${opts.prefix}-01-warning-viewport`, false);
   await shot(page, `${opts.prefix}-02-warning-fullpage`, true);

@@ -44,6 +44,7 @@ import {
   getStockOrdOutput,
   getUtxos,
 } from 'ordpool-sdk/e2e';
+import { expectAbove, expectSameLine } from './lib/above';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
 import { AlignmentReport, measureDialogAlignment, measureFormAlignment, measurePaidFrom } from './lib/form-alignment';
@@ -459,9 +460,7 @@ async function openCostDetails(page: Page, section: Locator): Promise<void> {
   await expect(section.locator('.cost-rows')).toBeVisible();
   const paidFrom = section.getByTestId('cost-paid-from');
   if ((await paidFrom.count()) > 0) {
-    const coin = await paidFrom.boundingBox();
-    const change = await section.getByTestId('cost-change-coin').boundingBox();
-    expect(coin && change && Math.abs(coin.y + coin.height / 2 - (change.y + change.height / 2)) < 2, '"Change" sits on the "Paid from" line').toBe(true);
+    await expectSameLine(page, paidFrom, section.getByTestId('cost-change-coin'), '"Change" sits on the "Paid from" line');
   }
 }
 
@@ -689,9 +688,7 @@ test('only inscribed coins cover (cat21-wallet): the mint informs, transfer and 
   await expect(mintInfo).toBeVisible();
   await expect(mint.getByTestId('mint-btn')).toBeEnabled();
   // Visible without opening anything, and above the button it concerns.
-  const infoBox = await mintInfo.boundingBox();
-  const buttonBox = await mint.getByTestId('mint-btn').boundingBox();
-  expect(infoBox && buttonBox && infoBox.y + infoBox.height <= buttonBox.y, 'the landing info sits above the mint button').toBe(true);
+  await expectAbove(mint, mintInfo, mint.getByTestId('mint-btn'), 'the landing info sits above the mint button');
   await capture(mint, 'mint-landing-info', { focus: mintInfo, full: true });
   await mint.close();
 
