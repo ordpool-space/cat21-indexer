@@ -98,6 +98,7 @@ export const CAT21_WALLET_USER_REJECTION = {
 export function installFakeCat21Provider() {
   const requests: FakeSignRequest[] = [];
   let rejection: unknown = null;
+  let held: Promise<void> | null = null;
   const win = window as unknown as { Cat21Provider?: unknown };
   const previous = win.Cat21Provider;
 
@@ -112,6 +113,7 @@ export function installFakeCat21Provider() {
         rejection = null;
         throw err;
       }
+      if (held !== null) await held;
       if (method !== 'signPsbt') throw new Error(`fake Cat21Provider: unsupported method ${method}`);
       const tx = btc.Transaction.fromPSBT(hex.decode(p.hex), { allowUnknownInputs: true, allowUnknownOutputs: true });
       for (const i of indexes) {
@@ -131,6 +133,12 @@ export function installFakeCat21Provider() {
     requests,
     rejectWith(err: unknown): void {
       rejection = err;
+    },
+    /** The next requests stay open in the wallet; the returned function lets it sign them. */
+    hold(): () => void {
+      let sign: () => void = () => undefined;
+      held = new Promise((resolve) => { sign = resolve; });
+      return () => { held = null; sign(); };
     },
     restore(): void {
       win.Cat21Provider = previous;

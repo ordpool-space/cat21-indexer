@@ -52,6 +52,8 @@ import { InsufficientFundsMessage } from '../../../shared/insufficient-funds/ins
 import { refusedCoin } from '../../../shared/refused-coin';
 import { CoinListRequest } from '../../../shared/coin-list-request';
 import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts';
+import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-left-open';
+import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 interface PlaceBidDraft {
@@ -65,7 +67,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-place-bid',
   templateUrl: './place-bid.html',
-  imports: [SentenceCounts, WalletWaitingNotice, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
+  imports: [SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceBid {
@@ -197,6 +199,28 @@ export class PlaceBid {
   readonly state = computed(() => this.snap().state);
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.state() === 'creating' || this.bidPublishState() === 'posting');
+
+  private readonly openPublish = inject(OpenPublish);
+
+  /** The SDK's sentence while the wallet that was asked, for the bid or for its post, is gone and has not answered. */
+  readonly requestLeftOpen = computed(() => this.snap().requestLeftOpen ?? this.openPublish.requestLeftOpen());
+
+  /**
+   * The end of such a request, for the views that do not show the error line
+   * above the button. A switched wallet takes the finished bid off the page,
+   * and with it the line that says why it was not posted.
+   */
+  readonly walletLeft = computed(() => {
+    const post = this.bidPublishError();
+    if (post?.code === 'wallet-left-unpublished' && this.state() !== 'success') return post.detail;
+    return (!this.connectedWallet() || this.walletBlocksBid()) && this.snap().failureCode === 'wallet-left-unpublished'
+      ? this.snap().userMessage
+      : null;
+  });
+
+  abandonSignature(): void {
+    if (!this.orch.abandonSignature()) this.openPublish.abandon();
+  }
   /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
   readonly userMessage = computed(() => this.snap().userMessage);
 

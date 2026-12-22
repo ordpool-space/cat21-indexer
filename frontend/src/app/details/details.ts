@@ -39,6 +39,8 @@ import { ShortenString } from '../shared/shorten-string';
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
 import { SentenceCounts } from '../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../shared/wallet-waiting-notice/wallet-ask';
+import { OpenPublish } from '../shared/wallet-waiting-notice/open-publish';
+import { RequestLeftOpen } from '../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 /**
@@ -104,7 +106,7 @@ async function checkCatCoin(target: { txid: string; vout: number }, scanner: Utx
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [SentenceCounts, WalletWaitingNotice, DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString, WalletConnect],
+  imports: [SentenceCounts, WalletWaitingNotice, RequestLeftOpen, DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString, WalletConnect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',
@@ -481,6 +483,7 @@ export class Details {
   private sellModalTemplate = viewChild.required<TemplateRef<unknown>>('sellModal');
   private modalRef: NgbModalRef | undefined;
   protected readonly walletAsk = inject(WalletAsk);
+  protected readonly openPublish = inject(OpenPublish);
 
   /** Ask price the seller is entering in the modal (raw string input). */
   readonly askInput = signal<string>('');
@@ -553,7 +556,16 @@ export class Details {
 
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.orderbookState() === 'signing');
-  readonly orderbookError = signal<CreateAskError | null>(null);
+  /** Belongs to the cat on the page: the next cat starts without it. */
+  readonly orderbookError = linkedSignal<number, CreateAskError | null>({ source: this.catNumber, computation: () => null });
+  /**
+   * The end of a listing whose wallet left before it signed. The sell dialog
+   * closes with that wallet, so the page says it.
+   */
+  readonly walletLeft = computed(() => {
+    const error = this.orderbookError();
+    return error?.code === 'wallet-left-unpublished' && this.sellButtonState() !== 'enabled' ? error.detail : null;
+  });
   /** The assets behind every count in the shown error, listed beside it; empty for an error of our own. */
   readonly orderbookErrorCounts = linkedSignal<CreateAskError | null, readonly SentenceCount[]>({ source: this.orderbookError, computation: () => [] });
 

@@ -56,6 +56,7 @@ import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
+import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 interface ViableUtxoRow {
@@ -68,7 +69,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [SentenceCounts, WalletWaitingNotice, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
+  imports: [SentenceCounts, WalletWaitingNotice, RequestLeftOpen, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -159,6 +160,18 @@ export class Mint {
 
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.state() === 'minting');
+
+  /** The SDK's sentence while the wallet that was asked is gone and has not answered. */
+  readonly requestLeftOpen = computed(() => this.snap().requestLeftOpen);
+
+  /** The end of such a request, for the views that do not show the error line above the button. */
+  readonly walletLeft = computed(() =>
+    !this.connectedWallet() && this.snap().failureCode === 'wallet-left' ? this.snap().userMessage : null,
+  );
+
+  abandonSignature(): void {
+    this.orch.abandonSignature();
+  }
   readonly errorMessage = computed(() => this.snap().errorMessage);
   readonly successTxId = computed(() => this.snap().successTxId);
   readonly feeRate = computed(() => this.snap().feeRate);

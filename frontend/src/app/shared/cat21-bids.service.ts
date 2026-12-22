@@ -6,7 +6,7 @@ import { WalletService } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
 import { Cat21SessionService } from './cat21-session.service';
-import { WalletAsk } from './wallet-waiting-notice/wallet-ask';
+import { OpenPublish } from './wallet-waiting-notice/open-publish';
 import { mapCat21HttpError } from './map-cat21-http-error';
 
 /**
@@ -56,6 +56,7 @@ export type BidErrorCode =
   | 'cats-bundle-drift'
   | 'persist-race'
   | 'wallet-not-connected'
+  | 'wallet-left-unpublished'
   | 'network-error';
 
 export interface BidError {
@@ -96,7 +97,7 @@ export class Cat21BidsService {
   private http = inject(HttpClient);
   private walletService = inject(WalletService);
   private session = inject(Cat21SessionService);
-  private walletAsk = inject(WalletAsk);
+  private openPublish = inject(OpenPublish);
 
   private readonly baseUrl = `${environment.api}/api/v1/bids`;
 
@@ -136,13 +137,9 @@ export class Cat21BidsService {
       sellerPaymentAddress: args.sellerPaymentAddress,
       psbtBase64: args.psbtBase64,
     };
-    return this.session.headersFor(args.buyerOrdinalsAddress).pipe(
-      switchMap((headers) =>
-        this.walletAsk.whileSending(this.http
-          .post<PersistedCat21Bid>(this.baseUrl, body, { headers: new HttpHeaders(headers) })
-          .pipe(catchError((err) => throwError(() => this.mapHttpError(err, args.buyerOrdinalsAddress))))),
-      ),
-    );
+    return this.openPublish.run(wallet, this.session.headersFor(args.buyerOrdinalsAddress), (headers) => this.http
+      .post<PersistedCat21Bid>(this.baseUrl, body, { headers: new HttpHeaders(headers) })
+      .pipe(catchError((err) => throwError(() => this.mapHttpError(err, args.buyerOrdinalsAddress)))));
   }
 
   /**

@@ -521,6 +521,7 @@ describe('AcceptBid: wallet-driven picker/payment wiring', () => {
       type: w.type,
       ordinalsAddress: w.ordinalsAddress,
       ordinalsPublicKey: w.ordinalsPublicKey,
+      paymentAddress: w.paymentAddress,
     });
   });
 

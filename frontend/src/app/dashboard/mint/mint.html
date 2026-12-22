@@ -26,7 +26,9 @@
     </section>
   }
 
-  @if (!connectedWallet()) {
+  <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="walletLeft()" (abandon)="abandonSignature()" />
+  <!-- A mint already on its way when the wallet left still ends in its success view. -->
+  @if (!connectedWallet() && state() !== 'success') {
     <!-- Before a wallet is connected the cost line quotes the SDK's estimate,
          marked as one, and the button slot holds "Connect a wallet". -->
     @if (preConnectCost(); as cost) {
@@ -173,7 +175,7 @@
       <app-sentence-counts [counts]="userMessageCounts()" data-testid="mint-error-counts" />
     }
 
-    <app-wallet-waiting-notice [asking]="askingWallet()" />
+    <app-wallet-waiting-notice [asking]="askingWallet() && !requestLeftOpen()" />
     <button
       type="button"
       class="c21-btn"

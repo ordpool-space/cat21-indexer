@@ -185,6 +185,9 @@ const postArgs = (over: Partial<PostBidArgs> = {}): PostBidArgs => ({
   ...over,
 });
 
+/** Signing and posting run as promises: lets everything already settled go through. */
+const turn = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 describe('Cat21BidsService.postBid', () => {
 
   it.each([
@@ -202,9 +205,11 @@ describe('Cat21BidsService.postBid', () => {
     expect(ask.sending()).toBe(false);
     signed.next({});
     signed.complete();
+    await turn();
     const post = httpMock.expectOne((r) => r.method === 'POST');
     expect(ask.sending()).toBe(true);
     answer(post);
+    await turn();
     expect(ask.sending()).toBe(false);
   });
 
@@ -225,6 +230,7 @@ describe('Cat21BidsService.postBid', () => {
     let result: PersistedCat21Bid | null = null;
     service.postBid(postArgs()).subscribe({ next: (r) => { result = r; } });
 
+    await turn();
     const req = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/v1/bids'));
     expect(req.request.body).toMatchObject({
       network: 'mainnet',
@@ -254,6 +260,7 @@ describe('Cat21BidsService.postBid', () => {
       createdAt: '2026-07-22T10:00:00Z',
     };
     req.flush(persisted);
+    await turn();
     httpMock.verify();
     expect(result).toEqual(persisted);
   });
@@ -267,11 +274,13 @@ describe('Cat21BidsService.postBid', () => {
       next: () => {},
       error: (e: BidError) => { caught = e as never; },
     });
+    await turn();
     const req = httpMock.expectOne((r) => r.method === 'POST');
     req.flush(
       { code: 'psbt-price-mismatch', detail: 'PSBT output 1 amount ≠ bidSats + postage' },
       { status: 400, statusText: 'Bad Request' },
     );
+    await turn();
     httpMock.verify();
     expect(caught?.code).toBe('psbt-price-mismatch');
     expect(caught?.detail).toContain('PSBT output 1');
@@ -286,11 +295,13 @@ describe('Cat21BidsService.postBid', () => {
       next: () => {},
       error: (e: BidError) => { caught = e as never; },
     });
+    await turn();
     const req = httpMock.expectOne((r) => r.method === 'POST');
     req.flush(
       { code: 'cats-bundle-drift', detail: 'signed for [42], live [42, 99]' },
       { status: 400, statusText: 'Bad Request' },
     );
+    await turn();
     httpMock.verify();
     expect(caught?.code).toBe('cats-bundle-drift');
   });
@@ -304,11 +315,13 @@ describe('Cat21BidsService.postBid', () => {
       next: () => {},
       error: (e: BidError) => { caught = e as never; },
     });
+    await turn();
     const req = httpMock.expectOne((r) => r.method === 'POST');
     req.flush(
       { code: 'bid-below-orderbook-floor', detail: 'floor is 1000 sats' },
       { status: 400, statusText: 'Bad Request' },
     );
+    await turn();
     httpMock.verify();
     expect(caught?.code).toBe('bid-below-orderbook-floor');
   });
@@ -322,8 +335,10 @@ describe('Cat21BidsService.postBid', () => {
       next: () => {},
       error: (e: BidError) => { caught = e as never; },
     });
+    await turn();
     const req = httpMock.expectOne((r) => r.method === 'POST');
     req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown' });
+    await turn();
     httpMock.verify();
     expect(caught?.code).toBe('network-error');
   });

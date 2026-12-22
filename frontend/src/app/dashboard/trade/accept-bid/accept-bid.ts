@@ -35,12 +35,13 @@ import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 import { OrdAddressNotice } from '../../../shared/ord-address-notice/ord-address-notice';
 import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../../../shared/wallet-waiting-notice/wallet-ask';
+import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 @Component({
   selector: 'app-accept-bid',
   templateUrl: './accept-bid.html',
-  imports: [SentenceCounts, WalletWaitingNotice, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
+  imports: [SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptBid implements OnInit {
@@ -106,6 +107,18 @@ export class AcceptBid implements OnInit {
 
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.state() === 'accepting');
+
+  /** The SDK's sentence while the wallet that was asked is gone and has not answered. */
+  readonly requestLeftOpen = computed(() => this.snap().requestLeftOpen);
+
+  /** The end of such a request, for the views that do not show the error line above the button. */
+  readonly walletLeft = computed(() =>
+    (!this.connectedWallet() || this.walletBlocksAccept()) && this.snap().failureCode === 'wallet-left' ? this.snap().userMessage : null,
+  );
+
+  abandonSignature(): void {
+    this.orch.abandonSignature();
+  }
   readonly errorMessage = computed(() => this.snap().errorMessage);
   readonly successTxId = computed(() => this.snap().successTxId);
   /** The parsed/validated bid preview (renamed `preview` in the snapshot). */
@@ -308,12 +321,13 @@ export class AcceptBid implements OnInit {
 
     // Push the connected wallet (seller identity) into the orchestrator. Accept
     // signs input 0 with the seller's ORDINALS key, so its wallet context is
-    // {type, ordinalsAddress, ordinalsPublicKey} (no payment address). setWallet
+    // {type, ordinalsAddress, ordinalsPublicKey}; the payment address shows
+    // the SDK a switch of only that address during the signature. setWallet
     // is synchronous here + dedupes internally.
     effect(() => {
       const w = this.connectedWallet();
       this.orch.setWallet(
-        w ? { type: w.type, ordinalsAddress: w.ordinalsAddress, ordinalsPublicKey: w.ordinalsPublicKey } : null,
+        w ? { type: w.type, ordinalsAddress: w.ordinalsAddress, ordinalsPublicKey: w.ordinalsPublicKey, paymentAddress: w.paymentAddress } : null,
       );
     });
 

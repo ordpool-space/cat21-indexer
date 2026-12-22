@@ -47,6 +47,7 @@ import { CoinListRequest } from '../../shared/coin-list-request';
 import { OrdAddressNotice } from '../../shared/ord-address-notice/ord-address-notice';
 import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
+import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
@@ -54,7 +55,7 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [SentenceCounts, WalletWaitingNotice, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
+  imports: [SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -148,6 +149,18 @@ export class Transfer {
 
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.state() === 'transferring');
+
+  /** The SDK's sentence while the wallet that was asked is gone and has not answered. */
+  readonly requestLeftOpen = computed(() => this.snap().requestLeftOpen);
+
+  /** The end of such a request, for the views that do not show the error line above the button. */
+  readonly walletLeft = computed(() =>
+    !this.connectedWallet() && this.snap().failureCode === 'wallet-left' ? this.snap().userMessage : null,
+  );
+
+  abandonSignature(): void {
+    this.orch.abandonSignature();
+  }
   /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
   readonly userMessage = computed(() => this.snap().userMessage);
 

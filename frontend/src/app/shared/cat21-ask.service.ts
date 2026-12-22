@@ -9,7 +9,7 @@ import {
 
 import { environment } from '../../environments/environment';
 import { Cat21SessionService } from './cat21-session.service';
-import { WalletAsk } from './wallet-waiting-notice/wallet-ask';
+import { OpenPublish } from './wallet-waiting-notice/open-publish';
 import { mapCat21HttpError } from './map-cat21-http-error';
 
 /**
@@ -43,6 +43,7 @@ export type CreateAskErrorCode =
   | 'wallet-signature-failed'
   | 'wallet-swapped-mid-sign'
   | 'wallet-not-connected'
+  | 'wallet-left-unpublished'
   | 'network-error'
   // Client-side: the SDK refuses the cat coin (another cat or an inscription
   // on another sat, runes, unknown content), so an accept could never settle.
@@ -102,7 +103,7 @@ export class Cat21AskService {
   private http = inject(HttpClient);
   private walletService = inject(WalletService);
   private session = inject(Cat21SessionService);
-  private walletAsk = inject(WalletAsk);
+  private openPublish = inject(OpenPublish);
 
   private readonly baseUrl = `${environment.api}/api/v1/asks`;
 
@@ -126,7 +127,7 @@ export class Cat21AskService {
       ordinalsAddress: wallet.ordinalsAddress,
     };
 
-    return this.session.headersFor(wallet.ordinalsAddress).pipe(
+    const headers$ = this.session.headersFor(wallet.ordinalsAddress).pipe(
       catchError((err) => {
         const detail = err instanceof Error ? err.message : String(err);
         return throwError(() => ({
@@ -134,12 +135,10 @@ export class Cat21AskService {
           detail: `Session sign failed: ${detail}`,
         }));
       }),
-      switchMap((headers) =>
-        this.walletAsk.whileSending(this.http
-          .post<PersistedCat21Ask>(this.baseUrl, dto, { headers: new HttpHeaders(headers) })
-          .pipe(catchError((err) => throwError(() => this.mapHttpError(err, wallet.ordinalsAddress))))),
-      ),
     );
+    return this.openPublish.run(wallet, headers$, (headers) => this.http
+      .post<PersistedCat21Ask>(this.baseUrl, dto, { headers: new HttpHeaders(headers) })
+      .pipe(catchError((err) => throwError(() => this.mapHttpError(err, wallet.ordinalsAddress)))));
   }
 
   /**

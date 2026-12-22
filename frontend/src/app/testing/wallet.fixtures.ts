@@ -37,7 +37,8 @@ export function makeWallet(over: Partial<WalletInfo> = {}): WalletInfo {
  */
 export class WalletServiceStub {
   readonly connectedWalletSubject = new BehaviorSubject<WalletInfo | null>(null);
-  readonly connectedWallet$ = this.connectedWalletSubject.asObservable();
+  /** The subject itself, as in the SDK: `getValue()` answers who is connected now. */
+  readonly connectedWallet$ = this.connectedWalletSubject;
   readonly wallets$ = new BehaviorSubject({ installedWallets: [], notInstalledWallets: [] }).asObservable();
   readonly networkMismatch$ = new BehaviorSubject(false).asObservable();
   readonly expectedNetworkGroup = signal<'mainnet' | 'testnet' | 'regtest'>('mainnet');

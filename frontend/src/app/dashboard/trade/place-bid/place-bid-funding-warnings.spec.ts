@@ -31,12 +31,16 @@ import { provideRouter } from '@angular/router';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, isFundingBlockedError, outpointKey } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
 import { PlaceBid } from './place-bid';
-import { ASKED_TEXT, expectWaitingBefore, silentWallet } from '../../../testing/silent-wallet';
+import { of, Subject } from 'rxjs';
+import { Cat21BidsService, PersistedCat21Bid } from '../../../shared/cat21-bids.service';
+import { OrdApiService } from '../../../shared/ord-api.service';
+import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
+import { ASKED_TEXT, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts } from '../../../testing/counted-assets';
@@ -700,5 +704,82 @@ describe('PlaceBid: a wallet that does not answer', () => {
     m.component.bidPublishState.set('success');
     m.fixture.detectChanges();
     expect(again().disabled).toBe(false);
+  });
+});
+
+/** Another account of the same wallet: only the address the cats sit on differs. */
+const OTHER_ACCOUNT = testWallet({ ordinalsAddress: TEST_PAYMENT_ADDRESS });
+/** Alby signs neither side of a bid, so the page shows its notice instead of the form. */
+const ALBY = testWallet({ type: KnownOrdinalWalletType.alby });
+
+describe('PlaceBid: the wallet leaves while it is asked to sign', () => {
+  it.each([
+    ['disconnected, then "Stop waiting"', null, 'stop', REQUEST_LEFT_OPEN.disconnected],
+    ['disconnected, then a late signature', null, 'late signature', REQUEST_LEFT_OPEN.disconnected],
+    ['switched to another account, then "Stop waiting"', OTHER_ACCOUNT, 'stop', REQUEST_LEFT_OPEN.switched],
+    ['switched to a wallet that cannot do this, then "Stop waiting"', ALBY, 'stop', REQUEST_LEFT_OPEN.otherWallet],
+  ] as const)('%s', async (_what, now, end, open) => {
+    const coin = fundingCoin(200_000, 0xd9);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    const sign = provider.hold();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    m.cta().click();
+    await m.until(() => provider!.requests.length === 1, 'the wallet asked');
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
+      m.fixture.detectChanges();
+    };
+    await expectWalletLeft({
+      el: m.el, settle, sign, errorId: 'place-bid-error',
+      changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
+      askingWallet: () => m.component.askingWallet(),
+    }, now, end, { open, ended: WALLET_LEFT_UNPUBLISHED });
+    expect(m.orch.getSnapshot().bid).toBeNull();
+  });
+});
+
+describe('PlaceBid: the wallet leaves while the post of the finished bid asks it', () => {
+  it.each([
+    ['disconnected', null, REQUEST_LEFT_OPEN.disconnected],
+    ['switched to another account', OTHER_ACCOUNT, REQUEST_LEFT_OPEN.switched],
+  ])('%s: the notice stands, "Stop waiting" ends it, and the page says once that nothing was published', async (_how, now, open) => {
+    const coin = fundingCoin(200_000, 0xd9);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    // The session signature the post asks for.
+    const signed = new Subject<string>();
+    const posted = jest.fn();
+    jest.spyOn(TestBed.inject(OrdApiService), 'getCatsAtOutput').mockReturnValue(of([TARGET.catNumber]));
+    jest.spyOn(TestBed.inject(Cat21BidsService), 'postBid').mockImplementation(() => TestBed.inject(OpenPublish)
+      .run(testWallet(), signed, () => { posted(); return of({} as PersistedCat21Bid); }));
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
+      m.fixture.detectChanges();
+    };
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    m.cta().click();
+    await m.until(() => m.q('place-bid-post-orderbook-cta') !== null, 'the finished bid');
+    (m.q('place-bid-post-orderbook-cta') as HTMLButtonElement).click();
+    await settle();
+    expect(m.q('wallet-asked')?.textContent?.trim()).toBe(ASKED_TEXT);
+
+    m.wallets.connectedWalletSubject.next(now);
+    await settle();
+    expect(m.el.querySelectorAll('[data-testid="request-left-open"]')).toHaveLength(1);
+    expect(m.q('request-left-open')?.querySelector('p')?.textContent).toBe(open);
+    expect(m.q('wallet-asked')).toBeNull();
+    (m.q('request-left-open-stop') as HTMLButtonElement).click();
+    await settle();
+    expect(m.component.askingWallet()).toBe(false);
+    expect(m.q('request-left-open')).toBeNull();
+    expect(m.el.textContent!.split(WALLET_LEFT_UNPUBLISHED)).toHaveLength(2);
+    signed.next('late');
+    await settle();
+    expect(posted).not.toHaveBeenCalled();
   });
 });

@@ -84,6 +84,9 @@ const publishArgs = () => ({
   catVout: 0,
 });
 
+/** Signing and posting run as promises: lets everything already settled go through. */
+const turn = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 describe('Cat21AskService.publishAsk', () => {
 
   it.each([
@@ -101,9 +104,11 @@ describe('Cat21AskService.publishAsk', () => {
     expect(ask.sending()).toBe(false);
     signed.next({});
     signed.complete();
+    await turn();
     const post = httpMock.expectOne((r) => r.method === 'POST');
     expect(ask.sending()).toBe(true);
     answer(post);
+    await turn();
     expect(ask.sending()).toBe(false);
   });
 
@@ -131,6 +136,7 @@ describe('Cat21AskService.publishAsk', () => {
     } as PersistedCat21Ask;
     let result: PersistedCat21Ask | null = null;
     service.publishAsk(publishArgs()).subscribe({ next: (r) => { result = r; } });
+    await turn();
     const req = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/v1/asks'));
     expect(sessionService.headersFor).toHaveBeenCalledWith(WALLET_ORDINALS);
     expect(req.request.headers.get('X-Cat21-Session-Address')).toBe(WALLET_ORDINALS);
@@ -143,6 +149,7 @@ describe('Cat21AskService.publishAsk', () => {
       payTo: WALLET_PAYMENT,
     });
     req.flush(persisted);
+    await turn();
     expect(result).toEqual(persisted);
     httpMock.verify();
   });
@@ -155,8 +162,10 @@ describe('Cat21AskService.publishAsk', () => {
       next: () => {},
       error: (e: CreateAskError) => { caught = e; },
     });
+    await turn();
     const req = httpMock.expectOne((r) => r.method === 'POST');
     req.flush({ code: 'cats-bundle-drift', detail: 'cats moved' }, { status: 400, statusText: 'Bad Request' });
+    await turn();
     httpMock.verify();
     expect((caught as CreateAskError | null)?.code).toBe('cats-bundle-drift');
     expect((caught as CreateAskError | null)?.detail).toBe('cats moved');
@@ -170,8 +179,10 @@ describe('Cat21AskService.publishAsk', () => {
       next: () => {},
       error: (e: CreateAskError) => { caught = e; },
     });
+    await turn();
     const req = httpMock.expectOne((r) => r.method === 'POST');
     req.flush({ code: 'session-expired', detail: 'ISO past' }, { status: 401, statusText: 'Unauthorized' });
+    await turn();
     httpMock.verify();
     expect((caught as CreateAskError | null)?.code).toBe('session-expired');
     expect(sessionService.clearFor).toHaveBeenCalledWith(WALLET_ORDINALS);

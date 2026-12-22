@@ -186,6 +186,9 @@
         This link is out of date: the cat has moved since the seller made it. Ask them for a new one.
       </p>
     }
+    @if (walletLeft(); as sentence) {
+      <p class="c21-error cat-detail-line" role="alert" data-testid="wallet-left">{{ sentence }}</p>
+    }
     <!-- Action row. Without a wallet nothing here is disabled: the Connect
          button takes the row's place, as on every form, and the line above it
          names what a wallet unlocks. With a wallet only the actions that apply
@@ -314,8 +317,10 @@
         </div>
       }
 
-      @if (walletCanSignMessage()) {
-        <app-wallet-waiting-notice [asking]="askingWallet()" />
+      <!-- A wallet that left during its request is not connected any more; its request still is what the dialog shows. -->
+      @if (walletCanSignMessage() || askingWallet()) {
+        <app-request-left-open [leftOpen]="openPublish.requestLeftOpen()" [ended]="null" (abandon)="openPublish.abandon()" />
+        <app-wallet-waiting-notice [asking]="askingWallet() && !openPublish.requestLeftOpen()" />
         <!-- Listing signs a BIP-322 ownership message; nothing goes on-chain. -->
         <button
           type="button"

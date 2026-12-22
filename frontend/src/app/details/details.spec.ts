@@ -14,7 +14,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
 
-import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, normalizeInscriptionId, parseCatId, UtxoContentScanner, WalletInfo, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
+import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
 
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
@@ -24,6 +24,7 @@ import { PriceService } from '../shared/price.service';
 import { cat21Config } from '../shared/sdk-tokens';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
+import { OpenPublish } from '../shared/wallet-waiting-notice/open-publish';
 import { ASKED_TEXT, expectWaitingBefore, silentWallet } from '../testing/silent-wallet';
 import { oneCatUtxo } from '../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts } from '../testing/counted-assets';
@@ -929,6 +930,38 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     expect(document.body.querySelector('.modal-body')).not.toBeNull();
     component.closeSellModal();
     await settle();
+  });
+
+  it('the Sell modal: the wallet leaves while it is asked, the notice stands, and "Stop waiting" ends it with nothing published', async () => {
+    const { fixture, component, askService, walletService } = await owner(async (o) => oneCatUtxo(o, 42), true);
+    const signed = new Subject<string>();
+    const posted = jest.fn();
+    askService.publishAsk.mockImplementation((() => TestBed.inject(OpenPublish)
+      .run(walletService.connectedWallet$.getValue()!, signed, () => { posted(); return of({}); })) as never);
+    const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
+    const render = async () => { fixture.detectChanges(); await settle(); fixture.detectChanges(); };
+    component.openSellModal();
+    await render();
+    component.onAskInputChange('21000');
+    component.onListClick();
+    await render();
+    expect(q('wallet-asked')?.textContent?.trim()).toBe(ASKED_TEXT);
+    expect(q('request-left-open')).toBeNull();
+
+    walletService.connectedWalletSubject.next(null);
+    await render();
+    expect(q('request-left-open')?.querySelector('p')?.textContent).toBe(REQUEST_LEFT_OPEN.disconnected);
+    expect(q('wallet-asked')).toBeNull();
+    (q('request-left-open-stop') as HTMLButtonElement).click();
+    await settle();
+    expect(component.askingWallet()).toBe(false);
+    expect(component.orderbookError()).toEqual({ code: 'wallet-left-unpublished', detail: WALLET_LEFT_UNPUBLISHED });
+    signed.next('late');
+    await render();
+    expect(posted).not.toHaveBeenCalled();
+    // The dialog belongs to the owner's wallet; what happened is told on the page.
+    expect(document.body.querySelector('.modal-body')).toBeNull();
+    expect(q('wallet-left')?.textContent).toBe(WALLET_LEFT_UNPUBLISHED);
   });
 });
 

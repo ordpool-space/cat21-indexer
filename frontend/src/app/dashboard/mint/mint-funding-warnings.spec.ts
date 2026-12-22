@@ -27,12 +27,12 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import { LEDGER_LABELS, Cat21MintOrchestrator, Cat21Service, ContentScanPort, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, cat21OrdKeyOfCat, isFundingBlockedError, keepNumbersOnOneLine, outpointKey, parseCatId, shortenIdentifier } from 'ordpool-sdk';
+import { Cat21MintOrchestrator, cat21OrdKeyOfCat, Cat21Service, ContentScanPort, isFundingBlockedError, keepNumbersOnOneLine, LEDGER_LABELS, Network, outpointKey, parseCatId, REQUEST_LEFT_OPEN, shortenIdentifier, TxnOutput, UtxoContentScanner, WALLET_LEFT, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Mint } from './mint';
-import { ASKED_TEXT, expectWaitingBefore, silentWallet } from '../../testing/silent-wallet';
+import { ASKED_TEXT, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, coinAnswers, installFundingFetch } from '../../testing/funding-fetch.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
@@ -1159,5 +1159,71 @@ describe('Mint: a wallet that does not answer', () => {
     m.fixture.detectChanges();
     expect(m.fixture.componentInstance.askingWallet()).toBe(true);
     expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent?.trim()).toBe(ASKED_TEXT);
+  });
+});
+
+/** Another account of the same wallet: only the address the cats sit on differs. */
+const OTHER_ACCOUNT = testWallet({ ordinalsAddress: TEST_PAYMENT_ADDRESS });
+
+describe('Mint: the wallet leaves while it is asked to sign', () => {
+  it.each([
+    ['disconnected, then "Stop waiting"', null, 'stop', REQUEST_LEFT_OPEN.disconnected],
+    ['disconnected, then a late signature', null, 'late signature', REQUEST_LEFT_OPEN.disconnected],
+    ['switched to another account, then "Stop waiting"', OTHER_ACCOUNT, 'stop', REQUEST_LEFT_OPEN.switched],
+  ] as const)('%s', async (_what, now, end, open) => {
+    const coin = fundingCoin(200_000, 0xd9);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    const sign = provider.hold();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    m.cta().click();
+    await m.until(() => provider!.requests.length === 1, 'the wallet asked');
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
+      m.fixture.detectChanges();
+    };
+    await expectWalletLeft({
+      el: m.el, settle, sign, errorId: 'mint-error',
+      changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
+      askingWallet: () => m.fixture.componentInstance.askingWallet(),
+    }, now, end, { open, ended: WALLET_LEFT });
+    expect(io!.broadcasts).toEqual([]);
+  });
+});
+
+describe('Mint: the wallet disconnects while the signed mint is on its way', () => {
+  it('nothing can be given up any more, and the page ends in the success view with the transaction', async () => {
+    const coin = fundingCoin(200_000, 0xd9);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    // The node takes its time to answer the broadcast.
+    const answered = globalThis.fetch;
+    let answer: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => { answer = resolve; });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await answered(input, init);
+      if (init?.method === 'POST') await slow;
+      return response;
+    }) as typeof fetch;
+    try {
+      m.cta().click();
+      await m.until(() => io!.broadcasts.length === 1, 'the broadcast');
+      m.wallets.connectedWalletSubject.next(null);
+      m.fixture.detectChanges();
+      expect(m.fixture.componentInstance.askingWallet()).toBe(true);
+      expect(m.q('request-left-open')).toBeNull();
+      answer();
+      await m.until(() => m.q('mint-success') !== null, 'the success view');
+    } finally {
+      globalThis.fetch = answered;
+    }
+    const tx = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[0]!), { allowUnknownOutputs: true });
+    expect(m.q('mint-success')?.querySelector(`a[href*="${tx.id}"]`)).not.toBeNull();
+    expect(m.q('wallet-left')).toBeNull();
   });
 });

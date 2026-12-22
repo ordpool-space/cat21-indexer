@@ -32,7 +32,7 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import { COST_LINE_LABELS, Cat21Service, CatUtxoContent, Cat21TransferOrchestrator, ContentScanPort, LEDGER_LABELS, estimateTransferBeforeConnect, formatSatAmount, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, isFundingBlockedError, normalizeInscriptionId, outpointKey } from 'ordpool-sdk';
+import { Cat21Service, Cat21TransferOrchestrator, CatUtxoContent, ContentScanPort, COST_LINE_LABELS, estimateTransferBeforeConnect, formatSatAmount, isFundingBlockedError, LEDGER_LABELS, Network, normalizeInscriptionId, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { OUTSPEND_ANSWERS, TEST_BID_STRANGER_ADDRESS, cleanOutputFixture, inscribedOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
@@ -40,7 +40,7 @@ import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
-import { ASKED_TEXT, expectWaitingBefore, silentWallet } from '../../testing/silent-wallet';
+import { ASKED_TEXT, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
@@ -1005,5 +1005,36 @@ describe('Transfer: a wallet that does not answer', () => {
     m.fixture.detectChanges();
     expect(m.component.askingWallet()).toBe(true);
     expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent?.trim()).toBe(ASKED_TEXT);
+  });
+});
+
+/** Another account of the same wallet: only the address the cats sit on differs. */
+const OTHER_ACCOUNT = testWallet({ ordinalsAddress: TEST_PAYMENT_ADDRESS });
+
+describe('Transfer: the wallet leaves while it is asked to sign', () => {
+  it.each([
+    ['disconnected, then "Stop waiting"', null, 'stop', REQUEST_LEFT_OPEN.disconnected],
+    ['disconnected, then a late signature', null, 'late signature', REQUEST_LEFT_OPEN.disconnected],
+    ['switched to another account, then "Stop waiting"', OTHER_ACCOUNT, 'stop', REQUEST_LEFT_OPEN.switched],
+  ] as const)('%s', async (_what, now, end, open) => {
+    const coin = fundingCoin(200_000, 0xd9);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    const sign = provider.hold();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    m.cta().click();
+    await m.until(() => provider!.requests.length === 1, 'the wallet asked');
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
+      m.fixture.detectChanges();
+    };
+    await expectWalletLeft({
+      el: m.el, settle, sign, errorId: 'transfer-error',
+      changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
+      askingWallet: () => m.component.askingWallet(),
+    }, now, end, { open, ended: WALLET_LEFT });
+    expect(io!.broadcasts).toEqual([]);
   });
 });

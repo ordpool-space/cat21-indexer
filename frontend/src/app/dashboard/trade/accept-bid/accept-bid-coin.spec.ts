@@ -20,13 +20,13 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { BroadcastOutcome, Cat21AcceptBidOrchestrator, CatUtxoContent, Network, formatSatAmount, normalizeInscriptionId, parseCatId, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, BroadcastOutcome, Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, WALLET_LEFT, WalletService } from 'ordpool-sdk';
 import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
 import { cat21Config } from '../../../shared/sdk-tokens';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
-import { ASKED_TEXT, expectWaitingBefore, silentWallet } from '../../../testing/silent-wallet';
+import { ASKED_TEXT, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
@@ -86,7 +86,7 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
   const el: HTMLElement = fixture.nativeElement;
   const cta = () => el.querySelector('button[data-testid="accept-bid-sign-cta"]') as HTMLButtonElement;
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`);
-  return { el, cta, q, fixture, component: fixture.componentInstance, orchestrator, settle, bid, broadcast };
+  return { el, cta, q, fixture, component: fixture.componentInstance, orchestrator, settle, bid, broadcast, wallets };
 }
 
 /** True when `a` comes before `b` in the document. */
@@ -291,5 +291,35 @@ describe('AcceptBid: a wallet that does not answer', () => {
     m.fixture.detectChanges();
     expect(m.component.askingWallet()).toBe(true);
     expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent?.trim()).toBe(ASKED_TEXT);
+  });
+});
+
+/** Another account of the same wallet: only the address the cats sit on differs. */
+const OTHER_ACCOUNT = testWallet({ ordinalsAddress: TEST_PAYMENT_ADDRESS });
+/** Alby signs neither side of a bid, so the page shows its notice instead of the form. */
+const ALBY = testWallet({ type: KnownOrdinalWalletType.alby });
+
+describe('AcceptBid: the wallet leaves while it is asked to sign', () => {
+  let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
+  afterEach(() => { provider?.restore(); provider = null; });
+
+  it.each([
+    ['disconnected, then "Stop waiting"', null, 'stop', REQUEST_LEFT_OPEN.disconnected],
+    ['disconnected, then a late signature', null, 'late signature', REQUEST_LEFT_OPEN.disconnected],
+    ['switched to another account, then "Stop waiting"', OTHER_ACCOUNT, 'stop', REQUEST_LEFT_OPEN.switched],
+    ['switched to a wallet that cannot do this, then "Stop waiting"', ALBY, 'stop', REQUEST_LEFT_OPEN.otherWallet],
+  ] as const)('%s', async (_what, now, end, open) => {
+    provider = installFakeCat21Provider();
+    const sign = provider.hold();
+    const m = await seller(async (o) => oneCatUtxo(o));
+    m.cta().click();
+    await m.settle();
+    expect(provider.requests).toHaveLength(1);
+    await expectWalletLeft({
+      el: m.el, settle: m.settle, sign, errorId: 'accept-bid-error',
+      changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
+      askingWallet: () => m.component.askingWallet(),
+    }, now, end, { open, ended: WALLET_LEFT });
+    expect(m.broadcast).not.toHaveBeenCalled();
   });
 });

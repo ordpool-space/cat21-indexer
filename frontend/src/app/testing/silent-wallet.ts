@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { KnownOrdinalWalletType, Network, WALLET_WAITING_AFTER_MS, WalletService } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, Network, WALLET_WAITING_AFTER_MS, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { makeWallet } from './wallet.fixtures';
 
@@ -46,4 +46,43 @@ export function expectWaitingBefore(root: ParentNode, button: Element | null): v
   expect(shown.map((e) => e.textContent)).toEqual([SILENT_WALLET_TEXT]);
   expect(button).not.toBeNull();
   expect(shown[0].compareDocumentPosition(button!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+}
+
+/** What `expectWalletLeft` needs of a page with the real orchestrator and the fake cat21-wallet. */
+export interface AskedPage {
+  el: ParentNode;
+  /** Lets the wallet and the orchestrator go on until nothing is left to do. */
+  settle: () => Promise<void>;
+  changeWallet: (wallet: WalletInfo | null) => void;
+  /** Lets the wallet sign the open request after all. */
+  sign: () => void;
+  askingWallet: () => boolean;
+  /** The page's own error line above the button. */
+  errorId: string;
+}
+
+const text = (el: ParentNode, id: string) => el.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? null;
+
+/**
+ * The page asked a wallet, and the wallet is gone (`now`): the SDK's sentence
+ * stands with the button that gives up, and the line that only the wallet can
+ * cancel is gone. Then the request ends, by the button or by a late signature,
+ * and the page says once that nothing went out.
+ */
+export async function expectWalletLeft(
+  page: AskedPage, now: WalletInfo | null, end: 'stop' | 'late signature', sentences: { open: string; ended: string },
+): Promise<void> {
+  expect(text(page.el, 'wallet-asked')).toBe(ASKED_TEXT);
+  expect(text(page.el, 'request-left-open')).toBeNull();
+  page.changeWallet(now);
+  await page.settle();
+  expect(page.askingWallet()).toBe(true);
+  expect(page.el.querySelector('[data-testid="request-left-open"] p')?.textContent).toBe(sentences.open);
+  expect(text(page.el, 'wallet-asked')).toBeNull();
+  if (end === 'stop') (page.el.querySelector('[data-testid="request-left-open-stop"]') as HTMLButtonElement).click();
+  else page.sign();
+  await page.settle();
+  expect(page.askingWallet()).toBe(false);
+  expect(text(page.el, 'request-left-open')).toBeNull();
+  expect([text(page.el, 'wallet-left'), text(page.el, page.errorId)].filter((t) => t !== null)).toEqual([sentences.ended]);
 }
