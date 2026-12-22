@@ -14,7 +14,7 @@
 
 @if (statusResource.value(); as status) {
   <p class="mb-2">
-    {{ status.totalCats | number }} cats minted so far.<br>
+    {{ status.totalCats | count }} cats minted so far.<br>
     <a routerLink="/search">Search by trait →</a>
   </p>
   <p class="mb-4">

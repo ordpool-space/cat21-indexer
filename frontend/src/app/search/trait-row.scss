@@ -20,6 +20,18 @@
   gap: 0.3rem;
 }
 
+// On a phone the label stands above its options: beside it, the widest option
+// ("whitepaper" with its count) runs past the right edge.
+@media (max-width: 575.98px) {
+  .trait-row {
+    flex-direction: column;
+  }
+
+  .trait-row-label {
+    flex-basis: auto;
+  }
+}
+
 // Each option is a real button styled to match the rest of the pixelated
 // UI. Inactive: white outline on the orange background. Active: white
 // fill, orange text, like the selected category tab and pager.

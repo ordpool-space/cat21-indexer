@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, numberAttribute, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,6 +9,7 @@ import { CatDto, CatSearchResultDto } from '../shared/cat21-api';
 import { CategoryTabs } from '../shared/category-tabs/category-tabs';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
 import { TraitRow } from './trait-row';
+import { Count } from '../shared/format-pipes';
 
 // Tuple is [URL value, display label]. URL values are exactly what the
 // parser emits (Title Case for design traits; lowercase for gender,
@@ -67,7 +67,7 @@ const ITEMS_PER_PAGE = 48;
   selector: 'app-search',
   templateUrl: './search.html',
   styleUrl: './search.scss',
-  imports: [RouterLink, CatGallery, CategoryTabs, TraitRow, DecimalPipe],
+  imports: [RouterLink, CatGallery, CategoryTabs, TraitRow, Count],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Search {

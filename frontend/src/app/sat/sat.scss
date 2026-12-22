@@ -19,7 +19,21 @@
   white-space: nowrap;
 }
 
-// A sat number has up to 16 digits plus separators, wider than a phone at the
+// On a phone the value stands under its label: an id never wraps, and beside
+// the label column it runs past the right edge.
+@media (max-width: 575.98px) {
+  [data-testid='sat-metadata'] td {
+    display: block;
+    padding: 0;
+  }
+
+  [data-testid='sat-metadata'] tr {
+    display: block;
+    margin-bottom: 0.75rem;
+  }
+}
+
+// A sat number has up to 16 digits, wider than a phone at the
 // heading size, so the heading scales with the viewport there (4.5vw fits 19
 // pixel-font glyphs in 390 px) and still wraps rather than widening the page.
 [data-testid='sat-heading'] {

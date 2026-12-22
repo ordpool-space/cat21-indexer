@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -18,6 +17,7 @@ import { CatGallery } from '../cat-gallery/cat-gallery';
 import { ApiService, CatDto, CatSearchResultDto } from '../shared/cat21-api';
 import { CategoryTabs } from '../shared/category-tabs/category-tabs';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
+import { Count } from '../shared/format-pipes';
 
 const DEFAULT_CATEGORY = 'sub1k';
 const CATEGORY_TABS: readonly string[] = Object.values(CatDto.CategoryEnum)
@@ -42,7 +42,7 @@ const CATEGORY_MIN: Record<string, number> = {
   selector: 'app-start',
   templateUrl: './start.html',
   styleUrl: './start.scss',
-  imports: [RouterLink, NgbPagination, NgbPaginationEllipsis, NgbPaginationFirst, NgbPaginationLast, NgbPaginationPrevious, NgbPaginationNext, CatGallery, CategoryTabs, DecimalPipe],
+  imports: [RouterLink, NgbPagination, NgbPaginationEllipsis, NgbPaginationFirst, NgbPaginationLast, NgbPaginationPrevious, NgbPaginationNext, CatGallery, CategoryTabs, Count],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigatePrev()',

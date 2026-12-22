@@ -271,7 +271,7 @@ describe('Orderbook: the ask table', () => {
     expect(byTestId('orderbook-row')?.querySelector('img.ob-thumb')?.getAttribute('src')).toMatch(/\/api\/cat\/1385\/image\.svg$/);
     expect(byTestId('orderbook-row-price')?.querySelector('.ob-sats')?.textContent?.trim()).toBe(`12${NBSP}582${NBSP}sat`);
     expect(byTestId('orderbook-row-usd')?.textContent?.trim()).toBe('$12.58');
-    expect(byTestId('orderbook-row-signed-at')?.textContent?.trim()).toBe('Jul 18, 2026');
+    expect(byTestId('orderbook-row-signed-at')?.textContent?.trim()).toBe('2026-07-18');
     expect(byTestId('orderbook-row-buy')?.getAttribute('aria-label')).toBe(`Buy cat #1385 for 12${NBSP}582${NBSP}sat`);
     httpMock.verify();
   });

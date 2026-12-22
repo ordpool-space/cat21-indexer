@@ -13,6 +13,7 @@ import {
   WalletService,
   WatchOnlyScriptType,
   walletPickerView,
+  shortenIdentifier,
 } from 'ordpool-sdk';
 
 import { PendingCats } from '../pending-cats/pending-cats';
@@ -122,10 +123,10 @@ export class WalletConnect {
   private connectTemplate = viewChild.required<TemplateRef<unknown>>('connectModal');
   private modalRef: NgbModalRef | undefined;
 
-  /** First 8 + last 6 chars of the connected ordinals address (the wallet's ordinals-receiving address; usually Taproot). */
+  /** The short form of the connected ordinals address (the wallet's ordinals-receiving address; usually Taproot). */
   shortAddress(addr: string | undefined | null): string {
     if (!addr) return '';
-    return addr.length > 16 ? `${addr.slice(0, 8)}…${addr.slice(-6)}` : addr;
+    return shortenIdentifier(addr);
   }
 
   open(): void {

@@ -49,10 +49,10 @@
                   sub1M: cat 500 000 to cat 999 999 (500 000 cats in total)
                 </ng-template>
               }
-              @if (cat.rarityRank !== null && cat.rarityCategoryTotal) {
+              @if (cat.rarityRank !== null && cat.rarityRank !== undefined && cat.rarityCategoryTotal) {
                 <tr>
                   <td><span class="has-tip" tabindex="0" [ngbTooltip]="rarityTooltip">Rarity</span></td>
-                  <td>rank {{ cat.rarityRank | number }} of {{ cat.rarityCategoryTotal | number }}</td>
+                  <td>rank {{ cat.rarityRank | count }} of {{ cat.rarityCategoryTotal | count }}</td>
                 </tr>
                 <ng-template #rarityTooltip>
                   OpenRarity score, computed per category.<br><br>
@@ -125,7 +125,7 @@
               </tr>
               <tr>
                 <td><span class="has-tip" tabindex="0" ngbTooltip="Higher fee rates unlock rarer colour buckets. That's the only trait fees influence. Every other trait is deterministic from SHA256(txid || blockId).">Fee Rate</span></td>
-                <td>{{ cat.feeRate | number: '1.1-1' }} sat/vB</td>
+                <td>{{ cat.feeRate | feeRate }}</td>
               </tr>
               <tr>
                 <td><span class="has-tip" tabindex="0" ngbTooltip="The block height where this cat was minted.">Block</span></td>

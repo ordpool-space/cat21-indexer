@@ -235,7 +235,7 @@ test.describe('Block page', () => {
     const page = await context.newPage();
     await page.goto(`${FRONTEND_URL}/block/${blockHeight}`, { waitUntil: 'domcontentloaded' });
 
-    await expect(page.getByTestId('block-heading')).toHaveText(`Block ${blockHeight.toLocaleString('en-US')}`);
+    await expect(page.getByTestId('block-heading')).toHaveText(`Block ${blockHeight}`);
     await expect(page.getByTestId('gallery-grid')).toBeVisible();
     await expect(page.getByTestId(`gallery-link-cat-${cat.catNumber}`)).toBeVisible();
     await shot(page, 'block');
@@ -267,10 +267,10 @@ test.describe('Sat page', () => {
     const page = await context.newPage();
     await page.goto(`${FRONTEND_URL}/sat/${sat}`, { waitUntil: 'domcontentloaded' });
 
-    await expect(page.getByTestId('sat-heading')).toHaveText(`Sat ${sat.toLocaleString('en-US')}`);
+    await expect(page.getByTestId('sat-heading')).toHaveText(`Sat ${sat}`);
     await expect(page.getByTestId('sat-metadata')).toBeVisible();
     await expect(page.getByTestId('sat-name')).toHaveText(ordSat.name);
-    await expect(page.getByTestId('sat-block-link')).toHaveText(ordSat.block.toLocaleString('en-US'));
+    await expect(page.getByTestId('sat-block-link')).toHaveText(String(ordSat.block));
     await shot(page, 'sat');
     await page.close();
   });
@@ -282,7 +282,7 @@ test.describe('Sat page', () => {
     await page.goto(`${FRONTEND_URL}/sat/${sat}`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('sat-block-link').click();
     await expect(page).toHaveURL(new RegExp(`/block/${ordSat.block}$`));
-    await expect(page.getByTestId('block-heading')).toHaveText(`Block ${ordSat.block.toLocaleString('en-US')}`);
+    await expect(page.getByTestId('block-heading')).toHaveText(`Block ${ordSat.block}`);
     await page.close();
   });
 });
@@ -294,7 +294,7 @@ test.describe('Cross-links from the cat detail page', () => {
     await page.goto(`${FRONTEND_URL}/cat/${cat.catNumber}`, { waitUntil: 'domcontentloaded' });
     await page.locator('a[href^="/block/"]').first().click();
     await expect(page).toHaveURL(new RegExp(`/block/${blockHeight}$`));
-    await expect(page.getByTestId('block-heading')).toHaveText(`Block ${blockHeight.toLocaleString('en-US')}`);
+    await expect(page.getByTestId('block-heading')).toHaveText(`Block ${blockHeight}`);
     await page.close();
   });
 
@@ -304,7 +304,7 @@ test.describe('Cross-links from the cat detail page', () => {
     await page.goto(`${FRONTEND_URL}/cat/${cat.catNumber}`, { waitUntil: 'domcontentloaded' });
     await page.locator('a[href^="/sat/"]').first().click();
     await expect(page).toHaveURL(new RegExp(`/sat/${sat}$`));
-    await expect(page.getByTestId('sat-heading')).toHaveText(`Sat ${sat.toLocaleString('en-US')}`);
+    await expect(page.getByTestId('sat-heading')).toHaveText(`Sat ${sat}`);
     await page.close();
   });
 });

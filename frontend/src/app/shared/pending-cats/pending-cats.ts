@@ -1,8 +1,10 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of, switchMap } from 'rxjs';
 import { Cat21Service, PendingMint } from 'ordpool-sdk';
+import { FeeRate } from '../format-pipes';
+import { ShortenString } from '../shorten-string';
 
 /**
  * Lists CAT-21 mints currently sitting in the mempool addressed to
@@ -19,7 +21,7 @@ import { Cat21Service, PendingMint } from 'ordpool-sdk';
   selector: 'app-pending-cats',
   templateUrl: './pending-cats.html',
   styleUrl: './pending-cats.scss',
-  imports: [DatePipe, DecimalPipe],
+  imports: [DatePipe, FeeRate, ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PendingCats {
@@ -46,12 +48,4 @@ export class PendingCats {
     ),
     { initialValue: [] as PendingMint[] },
   );
-
-  /**
-   * Short txid for display: first 4 + … + last 4.
-   */
-  shortTxid(txid: string): string {
-    if (!txid || txid.length < 12) return txid;
-    return `${txid.slice(0, 4)}…${txid.slice(-4)}`;
-  }
 }

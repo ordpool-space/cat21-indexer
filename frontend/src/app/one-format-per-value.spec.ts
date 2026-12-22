@@ -3,7 +3,8 @@
  * Real:   every template and code file under src/app
  * Proves: a bitcoin amount is written by the SDK's formatters
  *         (`formatSatAmount`, `formatSatsWithUsd`, `formatBitcoinAmount`),
- *         never by hand, so it reads the same on every page of the family
+ *         never by hand, and counts, fee rates, dates and shortened ids have
+ *         one form each, so they read the same on every page of the family
  */
 import { describe, it, expect } from '@jest/globals';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -14,10 +15,13 @@ const APP_DIR = join(process.cwd(), 'src', 'app');
 /** Generated from the backend's Swagger. */
 const GENERATED_CLIENT = join(APP_DIR, 'shared', 'cat21-api');
 
+/** Helpers of the specs, never shipped. */
+const SPEC_HELPERS = join(APP_DIR, 'testing');
+
 function siteFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (path === GENERATED_CLIENT) return [];
+    if (path === GENERATED_CLIENT || path === SPEC_HELPERS) return [];
     if (statSync(path).isDirectory()) return siteFiles(path);
     return /\.(ts|html)$/.test(name) && !name.endsWith('.spec.ts') ? [path] : [];
   });
@@ -36,6 +40,49 @@ function byHand(source: string): string[] {
   const piped = (source.match(SATS_THROUGH_THE_PIPE) ?? []).filter((hit) => !/\{\{\s*sat\(\)/.test(hit));
   return [...units, ...piped, ...(source.match(LOCALE_NUMBER) ?? [])];
 }
+
+/** Angular's number pipe: a count goes through `count`, a rate through `feeRate`, a block height or sat number stands as it is. */
+const NUMBER_PIPE = /\{\{[^{}]*\|\s*number\b/g;
+/** The two date forms: the day, and the day with the time in the reader's zone. */
+const DATE_FORMS = ["'yyyy-MM-dd'", "'yyyy-MM-dd HH:mm'"];
+const DATE_PIPE = /\|\s*date\b(?:\s*:\s*('[^']*'))?/g;
+/** An id cut by hand instead of by `shortenIdentifier`. */
+const CUT_BY_HAND = /\.(?:slice|substring|substr)\([^)]*\)\s*\}{1,2}\s*(?:…|\.\.\.|&hellip;)/g;
+
+function otherForms(source: string): string[] {
+  const dates = [...source.matchAll(DATE_PIPE)].filter(([, form]) => !DATE_FORMS.includes(form)).map(([all]) => all);
+  return [...(source.match(NUMBER_PIPE) ?? []), ...dates, ...(source.match(CUT_BY_HAND) ?? [])];
+}
+
+describe('counts, rates, dates and ids have one form', () => {
+  it('no file of the site writes another one', () => {
+    const found = siteFiles(APP_DIR).flatMap((file) => otherForms(readFileSync(file, 'utf8')).map((hit) => `${relative(APP_DIR, file)}: ${hit}`));
+    expect(found).toEqual([]);
+  });
+
+  it.each([
+    ['{{ total() | number }} cats'],
+    ["{{ rate | number: '1.1-1' }} sat/vB"],
+    ["{{ at | date: 'medium' }}"],
+    ['{{ at | date }}'],
+    ["{{ at | date:'HH:mm' }}"],
+    ['`${addr.slice(0, 8)}…${addr.slice(-6)}`'],
+    ['{{ id.slice(0, 12) }}…'],
+  ])('finds %s', (source) => {
+    expect(otherForms(source)).not.toEqual([]);
+  });
+
+  it.each([
+    ['{{ total() | count }} cats'],
+    ['{{ rate | feeRate }}'],
+    ["{{ at | date: 'yyyy-MM-dd' }}"],
+    ["{{ at | date: 'yyyy-MM-dd HH:mm' }}"],
+    ['{{ txid | shortenString }}'],
+    ['Block {{ blockHeight() }}'],
+  ])('lets %s through', (source) => {
+    expect(otherForms(source)).toEqual([]);
+  });
+});
 
 describe('bitcoin amounts come from the SDK', () => {
   it('no file of the site formats an amount by hand', () => {

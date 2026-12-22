@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -10,7 +9,7 @@ import { rxResourceFixed } from '../shared/rx-resource-fixed';
 @Component({
   selector: 'app-block',
   templateUrl: './block.html',
-  imports: [RouterLink, CatGallery, DecimalPipe],
+  imports: [RouterLink, CatGallery],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigatePrev()',

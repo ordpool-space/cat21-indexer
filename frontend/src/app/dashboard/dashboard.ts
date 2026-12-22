@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { WalletService } from 'ordpool-sdk';
+import { WalletService, shortenIdentifier } from 'ordpool-sdk';
 
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
 
@@ -41,7 +41,7 @@ export class Dashboard {
 
   readonly shortAddress = computed(() => {
     const addr = this.wallet()?.ordinalsAddress ?? '';
-    return addr.length > 16 ? `${addr.slice(0, 8)}…${addr.slice(-6)}` : addr;
+    return shortenIdentifier(addr);
   });
 
   readonly cards: readonly DashboardCard[] = [

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { Count } from '../shared/format-pipes';
 
 export interface TraitOption {
   /** URL value (what goes into the filter / query string). */
@@ -22,7 +22,7 @@ export interface TraitOption {
   selector: 'app-trait-row',
   templateUrl: './trait-row.html',
   styleUrl: './trait-row.scss',
-  imports: [DecimalPipe],
+  imports: [Count],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TraitRow {

@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -13,7 +12,7 @@ import { ShortenString } from '../shared/shorten-string';
   selector: 'app-sat',
   templateUrl: './sat.html',
   styleUrl: './sat.scss',
-  imports: [RouterLink, CatGallery, DecimalPipe, ShortenString, SafeResourceUrlPipe],
+  imports: [RouterLink, CatGallery, ShortenString, SafeResourceUrlPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Sat {

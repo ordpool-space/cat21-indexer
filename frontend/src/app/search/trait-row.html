@@ -9,7 +9,7 @@
         [class.trait-on]="isSelected(opt.value)"
         [attr.aria-pressed]="isSelected(opt.value)"
         (click)="onTraitClick(opt.value)"
-      >{{ opt.label }} <span class="trait-count">({{ opt.count | number }})</span></button>
+      >{{ opt.label }} <span class="trait-count">({{ opt.count | count }})</span></button>
     }
   </div>
 </div>

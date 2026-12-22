@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe, NgOptimizedImage } from '@angular/common';
+import { DatePipe, NgOptimizedImage } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgbTooltip, NgbTooltipConfig } from '@ng-bootstrap/ng-bootstrap';
@@ -10,6 +10,7 @@ import { CatDto } from '../shared/cat21-api';
 import { CapitalizeFirst } from './capitalize-first';
 import { ColorList } from './color-list';
 import { ShortenString } from '../shared/shorten-string';
+import { Count, FeeRate } from '../shared/format-pipes';
 
 @Component({
   selector: 'app-cat21-viewer',
@@ -22,7 +23,8 @@ import { ShortenString } from '../shared/shorten-string';
     ShortenString,
     CapitalizeFirst,
     ColorList,
-    DecimalPipe,
+    Count,
+    FeeRate,
     DatePipe
   ],
   providers: [catImageLoader],

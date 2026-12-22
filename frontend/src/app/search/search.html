@@ -63,10 +63,10 @@
       <span role="alert"><strong>Backend unavailable</strong></span>
     } @else if (total() === 0 && hasAnyFilter()) {
       <strong>0 cats</strong>. Try fewer filters
-    } @else if (categoryTotal() !== null && categoryTotal()! > total()) {
-      <strong>{{ total() | number }}</strong> of <strong>{{ categoryTotal() | number }}</strong> cats
+    } @else if ((categoryTotal() ?? 0) > total()) {
+      <strong>{{ total() | count }}</strong> of <strong>{{ categoryTotal() ?? 0 | count }}</strong> cats
     } @else {
-      <strong>{{ total() | number }}</strong> cat{{ total() === 1 ? '' : 's' }}
+      <strong>{{ total() | count }}</strong> cat{{ total() === 1 ? '' : 's' }}
     }
   </span>
 </div>
@@ -93,7 +93,7 @@
       >« prev</a>
     }
     <span class="d-block text-center fw-bold pt-2">
-      page {{ currentPage() | number }} of {{ totalPages() | number }}
+      page {{ currentPage() | count }} of {{ totalPages() | count }}
     </span>
     @if (currentPage() < totalPages()) {
       <a

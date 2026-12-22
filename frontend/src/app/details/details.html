@@ -154,7 +154,7 @@
                 </td>
                 <td data-testid="cat-bids-row-created">
                   <time [attr.datetime]="bid.createdAt">
-                    {{ bid.createdAt | date: 'medium' }}
+                    {{ bid.createdAt | date: 'yyyy-MM-dd HH:mm' }}
                   </time>
                 </td>
                 @if (isOwner()) {
