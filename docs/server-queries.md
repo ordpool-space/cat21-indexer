@@ -10,7 +10,7 @@ Production reads rbitcoin's Esplora, regtest runs electrs. They differ for an un
 
 | Query | rbitcoin (production) | electrs (regtest) |
 |---|---|---|
-| `GET /tx/<unknown>/outspend/<n>` | 404 `Transaction not found` | 200 `{"spent":false}`, by the comment in `electrs-client.service.ts` |
+| `GET /tx/<unknown>/outspend/<n>` | 404 `Transaction not found` | 200 `{"spent":false}` |
 | `GET /tx/<known>/outspend/<vout out of range>` | 200 `{"spent":false}` | not read |
 | `GET /tx/<unknown>/status` | 200 `{"confirmed":false}` | not read |
 
@@ -28,7 +28,7 @@ A regtest test against electrs alone does not prove how our code reads rbitcoin.
 | cat21-ord `GET /inscription/<key>` | `OrdApiService.getCat` | 200 | 404 `null` | 404 `null` | known: transfer, bid lanes; unknown, invalid: open |
 | cat21-ord `GET /output/<outpoint>` | `OrdApiService.getOutput`, `getCatsAtOutput` | 200 | 404 text | 400 text | known: bid lanes; unknown, invalid: open |
 | Esplora `GET /tx/<txid>` | `CatUtxoLookupService.fetchEsploraTx` | 200 | 404 text | 404, empty body | known: transfer, bid lanes; unknown, invalid: open |
-| ordpool backend `GET /api/v1/prices` | `PriceService` | 200 | does not apply | does not apply | open: the lanes read prices from a stub, not from the ordpool backend |
+| ordpool backend `GET /api/v1/prices` | `PriceService` | 200 | does not apply | does not apply | stub only: regtest has no price source |
 | own backend `GET /api/status` | start, details | 200 | does not apply | does not apply | known: gallery lane |
 | own backend `GET /api/cat/<n>` | details, `CatUtxoLookupService` | 200 | 404 JSON | 400 JSON | known: cat page lanes; unknown, invalid: open |
 | own backend `GET /api/cat/<n>/image.webp`, `image.svg` | gallery, viewer, orderbook | 200 | 404 JSON | not read | known: gallery lane; unknown, invalid: open |
@@ -38,10 +38,10 @@ A regtest test against electrs alone does not prove how our code reads rbitcoin.
 | own backend `GET /api/v1/asks/<per>/<page>` | orderbook | 200 | not read | not read | known: orderbook lane; others open |
 | own backend `GET /api/v1/asks/cat/<n>` | `Cat21AskService.getAskForCat` | 200 | 200 `null` | 400 JSON | known: orderbook lane; unknown, invalid: open |
 | own backend `POST /api/v1/asks`, `DELETE /api/v1/asks/cat/<n>` | `Cat21AskService` | not read | not read | not read | known `POST`: orderbook lane; others open |
-| own backend `GET /api/v1/bids/outpoint/<txid>/<vout>` | `Cat21BidsService` | 200 | 200 `[]` | 200 `[]` | known, cat without bids: orderbook lane; invalid: open |
+| own backend `GET /api/v1/bids/outpoint/<txid>/<vout>` | `Cat21BidsService` | 200 | 200 `[]` | 400 JSON | known, cat without bids: orderbook lane; invalid: `bids.controller.http.spec.ts` (unit), regtest open |
 | own backend `POST /api/v1/bids`, `DELETE /api/v1/bids/...` | `Cat21BidsService` | not read | not read | not read | known `POST`: orderbook lane; others open |
 
-The SDK sends the rest on the frontend's behalf, and its own list covers them: `/api/v1/fees/precise`, `/api/address/<a>/utxo`, `/api/address/<a>/txs/mempool`, `/api/tx/<txid>/hex`, `/api/tx/<txid>/outspend/<n>`, `POST /api/tx`, `/output` on both ords, cat21-ord `/inscription`, ord `/rune/<name>`.
+The SDK sends the rest on the frontend's behalf, and its own list covers them: `/api/v1/fees/precise`, `/api/address/<a>/utxo`, `/api/address/<a>/txs/mempool`, `/api/tx/<txid>/hex`, `/api/tx/<txid>/outspend/<n>`, `POST /api/tx`, `/output` on both ords, cat21-ord `/inscription`, ord `/rune/<name>`. Fees are stub only on regtest.
 
 ## Backend
 
@@ -60,9 +60,9 @@ The SDK sends the rest on the frontend's behalf, and its own list covers them: `
 | Query | Fixture | Real server | Agrees |
 |---|---|---|---|
 | `outspend`, unspent coin | 200 `OUTSPEND_ANSWERS.unspent` | 200 `{"spent":false}` | yes |
-| `outspend`, unknown transaction | 200, unspent | rbitcoin 404, electrs 200 | no, for production |
-| `address/<a>/utxo`, address nobody set | 200 `[]` | not read for a valid unused address; 400 text for an invalid one | no, for an invalid address |
+| `outspend`, unknown transaction | 404 | rbitcoin 404, electrs 200 | yes, with production |
+| `address/<a>/utxo`, address nobody set | 200 `[]`, invalid address 400 text | 200 `[]`, invalid address 400 text | yes |
 | `output`, unknown | 404 text | 404 text | yes, the wording differs |
 | cat21-ord `inscription`, unknown | 404 text | 404 `null` as JSON | status yes, body no |
 | `POST /api/tx`, refused | 400 text | 400 text | yes |
-| `fees/precise` | `preciseFeesFixture` | 200, five numbers | shape not compared |
+| `fees/precise` | `preciseFeesFixture`, a recorded answer of the ordpool backend | 200, the same five fields | yes |

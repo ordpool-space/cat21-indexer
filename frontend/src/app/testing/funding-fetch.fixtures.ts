@@ -97,6 +97,16 @@ function reply(status: number, body: unknown): Response {
   } as unknown as Response;
 }
 
+/** Whether `text` is a mainnet address; Esplora refuses anything else with 400. */
+function isAddress(text: string): boolean {
+  try {
+    btc.Address().decode(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG): FundingFetch {
   const utxos = new Map<string, TxnOutput[]>();
   const outputs = new Map<string, OutputFixture>();
@@ -108,20 +118,25 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   const broadcasts: string[] = [];
   let refusal: string | null = null;
 
+  /** Whether a spec set up a coin of this transaction. rbitcoin, the production Esplora, answers the outspend of any other one with 404. */
+  const knowsTx = (txid: string): boolean =>
+    [...utxos.values()].some((list) => list.some((u) => u.txid === txid))
+    || [...outputs.keys(), ...outspends.keys(), ...routes.keys()].some((key) => key.includes(txid));
+
   function answer(url: string): unknown {
     // An explicit setInscription answer wins over a coin's route table, so a
     // spec can make one cat number lookup fail on an otherwise built coin.
     const catKey = url.startsWith(`${config.cat21OrdApiUrl}/inscription/`) ? url.slice(`${config.cat21OrdApiUrl}/inscription/`.length) : null;
     if (catKey !== null && inscriptions.has(catKey)) return inscriptions.get(catKey);
     const outspend = url.startsWith(`${config.mempoolApiUrl}/api/tx/`) ? url.match(/\/api\/tx\/([0-9a-f]{64})\/outspend\/(\d+)$/) : null;
-    if (outspend) return outspends.get(`${outspend[1]}:${outspend[2]}`) ?? OUTSPEND_ANSWERS.unspent;
+    if (outspend) return outspends.get(`${outspend[1]}:${outspend[2]}`) ?? (knowsTx(outspend[1]) ? OUTSPEND_ANSWERS.unspent : 'not-found');
     if (routes.has(url)) return routes.get(url);
     if (url === `${config.mempoolApiUrl}/api/v1/fees/precise`) {
       return preciseFeesFixture();
     }
     const utxoMatch = url.match(/\/api\/address\/([^/]+)\/utxo$/);
     if (utxoMatch && url.startsWith(config.mempoolApiUrl)) {
-      return utxos.get(utxoMatch[1]) ?? [];
+      return utxos.get(utxoMatch[1]) ?? (isAddress(utxoMatch[1]) ? [] : 'invalid-address');
     }
     const ordPrefix = `${config.ordApiUrl}/output/`;
     if (url.startsWith(ordPrefix)) {
@@ -152,6 +167,9 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     const body = answer(url);
     if (body === 'not-found') {
       return reply(404, `not found: ${url}`);
+    }
+    if (body === 'invalid-address') {
+      return reply(400, 'Invalid Bitcoin address');
     }
     if (body === undefined) {
       unexpected.push(url);
