@@ -12,8 +12,9 @@ import { Subject } from 'rxjs';
 
 import { makeWallet, WalletServiceStub } from '../../testing/wallet.fixtures';
 import { OpenPublish } from './open-publish';
+import { WalletAsk } from './wallet-ask';
 
-/** Signing and posting run as promises: lets everything already settled go through. */
+/** Lets everything already settled go through. */
 const turn = () => new Promise<void>((resolve) => setTimeout(resolve));
 
 const LEFT = { code: 'wallet-left-unpublished', detail: WALLET_LEFT_UNPUBLISHED };
@@ -29,9 +30,9 @@ async function asked() {
   const answer = new Subject<string>();
   const post = jest.fn((_: string) => answer);
   const outcome: { value?: string; error?: unknown } = {};
-  publish.run(wallet, signed, post).subscribe({ next: (value) => { outcome.value = value; }, error: (error: unknown) => { outcome.error = error; } });
+  const page = publish.run(wallet, signed, post).subscribe({ next: (value) => { outcome.value = value; }, error: (error: unknown) => { outcome.error = error; } });
   await turn();
-  return { publish, wallets: wallets.connectedWalletSubject, wallet, signed, answer, post, outcome };
+  return { publish, wallets: wallets.connectedWalletSubject, wallet, signed, answer, post, outcome, page };
 }
 
 describe('OpenPublish', () => {
@@ -113,5 +114,28 @@ describe('OpenPublish', () => {
     t.answer.next('row');
     await turn();
     expect(t.outcome).toEqual({ value: 'row' });
+  });
+
+  it('the page is gone before the wallet signed: the signature is not read any more and posts nothing', async () => {
+    const t = await asked();
+    t.page.unsubscribe();
+    expect(t.signed.observed).toBe(false);
+    t.signed.next('late');
+    await turn();
+    expect(t.post).toHaveBeenCalledTimes(0);
+  });
+
+  it('the page is gone while the post is on its way: the post runs to its answer and counts as sending until then', async () => {
+    const t = await asked();
+    const walletAsk = TestBed.inject(WalletAsk);
+    t.signed.next('signature');
+    await turn();
+    t.page.unsubscribe();
+    expect(t.answer.observed).toBe(true);
+    expect(walletAsk.sending()).toBe(true);
+    t.answer.next('row');
+    await turn();
+    expect(t.answer.observed).toBe(false);
+    expect(walletAsk.sending()).toBe(false);
   });
 });

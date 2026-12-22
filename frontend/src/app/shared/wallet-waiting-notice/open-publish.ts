@@ -1,6 +1,6 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { OpenSignature, WalletLeftError, WalletService } from 'ordpool-sdk';
-import { catchError, defer, finalize, firstValueFrom, from, Observable, Subject, takeUntil, throwError } from 'rxjs';
+import { catchError, finalize, Observable, switchMap, take, throwError } from 'rxjs';
 
 import { WalletAsk } from './wallet-ask';
 
@@ -26,21 +26,19 @@ export class OpenPublish {
   /** The SDK's sentence while the asked wallet is gone and has not answered; null otherwise. */
   readonly requestLeftOpen = signal<string | null>(null);
 
-  /** A request that was given up; its signature is not read any more, so none is kept either. */
-  private readonly abandoned = new Subject<void>();
-
   constructor() {
     this.walletService.connectedWallet$.subscribe(() => this.followWallet());
   }
 
   /** `sign` asks the wallet; `post` runs with its answer, and only while `wallet` is still the connected one. */
-  run<H, T>(wallet: Parameters<OpenSignature['run']>[0], sign: Observable<H>, post: (signed: H) => Observable<T>): Observable<T> {
-    // Promises inside: `OpenSignature.run` takes an async function.
-    return defer(() => from(this.signature.run(wallet, async (beforeSending) => {
-      const signed = await firstValueFrom(sign.pipe(takeUntil(this.abandoned)));
-      beforeSending();
-      return firstValueFrom(this.walletAsk.whileSending(post(signed)));
-    }))).pipe(
+  run<H, T>(wallet: Parameters<OpenSignature['run$']>[0], sign: Observable<H>, post: (signed: H) => Observable<T>): Observable<T> {
+    return this.signature.run$(wallet, (beforeSending) => sign.pipe(
+      take(1),
+      switchMap((signed) => {
+        beforeSending();
+        return this.walletAsk.whileSending(post(signed));
+      }),
+    )).pipe(
       catchError((err: unknown) => throwError(() => (err instanceof WalletLeftError
         ? { code: 'wallet-left-unpublished', detail: err.message } satisfies WalletLeftFailure
         : err))),
@@ -50,9 +48,7 @@ export class OpenPublish {
 
   /** Gives up a request whose wallet is gone; false when there is nothing to give up. */
   abandon(): boolean {
-    const abandoned = this.signature.abandon();
-    if (abandoned) this.abandoned.next();
-    return abandoned;
+    return this.signature.abandon();
   }
 
   private followWallet(): void {
