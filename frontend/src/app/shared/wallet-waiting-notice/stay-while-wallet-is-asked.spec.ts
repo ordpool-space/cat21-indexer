@@ -9,6 +9,7 @@ import { PlaceBid } from '../../dashboard/trade/place-bid/place-bid';
 import { Mint } from '../../dashboard/mint/mint';
 import { Transfer } from '../../dashboard/transfer/transfer';
 import { Details } from '../../details/details';
+import { WalletAsk } from './wallet-ask';
 import { stayWhileWalletIsAsked } from './stay-while-wallet-is-asked';
 
 const asking = signal(false);
@@ -30,6 +31,7 @@ describe('stayWhileWalletIsAsked', () => {
     asking.set(true);
     await harness.navigateByUrl('/elsewhere').catch(() => undefined);
     expect(shown()).toBe('signing page');
+    expect(TestBed.inject(WalletAsk).leaveAttempts()).toBe(1);
     asking.set(false);
     await harness.navigateByUrl('/elsewhere');
     expect(shown()).toBe('elsewhere');

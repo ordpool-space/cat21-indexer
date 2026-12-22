@@ -6,6 +6,7 @@ import { WalletService } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
 import { Cat21SessionService } from './cat21-session.service';
+import { WalletAsk } from './wallet-waiting-notice/wallet-ask';
 import { mapCat21HttpError } from './map-cat21-http-error';
 
 /**
@@ -95,6 +96,7 @@ export class Cat21BidsService {
   private http = inject(HttpClient);
   private walletService = inject(WalletService);
   private session = inject(Cat21SessionService);
+  private walletAsk = inject(WalletAsk);
 
   private readonly baseUrl = `${environment.api}/api/v1/bids`;
 
@@ -136,9 +138,9 @@ export class Cat21BidsService {
     };
     return this.session.headersFor(args.buyerOrdinalsAddress).pipe(
       switchMap((headers) =>
-        this.http
+        this.walletAsk.whileSending(this.http
           .post<PersistedCat21Bid>(this.baseUrl, body, { headers: new HttpHeaders(headers) })
-          .pipe(catchError((err) => throwError(() => this.mapHttpError(err, args.buyerOrdinalsAddress)))),
+          .pipe(catchError((err) => throwError(() => this.mapHttpError(err, args.buyerOrdinalsAddress))))),
       ),
     );
   }

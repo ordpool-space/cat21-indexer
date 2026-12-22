@@ -324,7 +324,7 @@
           [disabled]="!canList()"
           (click)="onListClick()">
           @if (orderbookState() === 'signing') {
-            Waiting for your wallet…
+            {{ walletAsk.sending() ? 'Sending…' : 'Waiting for your wallet…' }}
           } @else if (askSatsInput(); as sats) {
             List for {{ formatSatAmount(sats) }}
           } @else {

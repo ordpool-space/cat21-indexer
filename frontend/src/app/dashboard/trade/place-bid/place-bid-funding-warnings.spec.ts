@@ -681,7 +681,7 @@ describe('PlaceBid: a wallet that does not answer', () => {
     m.component['snap'].update((snap) => ({ ...snap, state: 'creating' }));
     m.fixture.detectChanges();
     expect(m.component.askingWallet()).toBe(true);
-    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent).toBe(ASKED_TEXT);
+    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent?.trim()).toBe(ASKED_TEXT);
   });
 
   it('posting the finished bid: both sentences stand before the post button, and "Place another bid" is off until the answer', async () => {
@@ -694,7 +694,7 @@ describe('PlaceBid: a wallet that does not answer', () => {
     const wallet = silentWallet();
     m.fixture.detectChanges();
     expect(again().disabled).toBe(true);
-    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent).toBe(ASKED_TEXT);
+    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent?.trim()).toBe(ASKED_TEXT);
     expectWaitingBefore(m.el, m.el.querySelector('[data-testid="place-bid-post-orderbook-cta"]'));
     await wallet.answer();
     m.component.bidPublishState.set('success');

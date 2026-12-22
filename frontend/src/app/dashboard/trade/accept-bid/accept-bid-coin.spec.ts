@@ -290,6 +290,6 @@ describe('AcceptBid: a wallet that does not answer', () => {
     m.component['snap'].update((snap) => ({ ...snap, state: 'accepting' }));
     m.fixture.detectChanges();
     expect(m.component.askingWallet()).toBe(true);
-    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent).toBe(ASKED_TEXT);
+    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent?.trim()).toBe(ASKED_TEXT);
   });
 });

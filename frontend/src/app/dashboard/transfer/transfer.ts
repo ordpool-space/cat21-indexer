@@ -45,6 +45,7 @@ import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { OrdAddressNotice } from '../../shared/ord-address-notice/ord-address-notice';
 import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
+import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
@@ -82,7 +83,7 @@ export class Transfer {
       // The orchestrator resolves the topology from the wallet context it holds.
       // Share the injected scanner (the DI singleton the picker reads) so the
       // recommendation's any-size force-scan lands in the states$ the picker renders.
-      cat21OrchestratorPorts(this.cat21, this.config, this.network, 'derive', this.scanner),
+      inject(WalletAsk).markSending(cat21OrchestratorPorts(this.cat21, this.config, this.network, 'derive', this.scanner)),
     );
   /** Scan / retry one funding coin and re-read through the orchestrator (`rescanFundingCoin`). */
   readonly rescanCoin = (outpoint: string): void => {
@@ -141,6 +142,9 @@ export class Transfer {
   /** Connected wallet from WalletService (pushed into the orchestrator via setWallet). */
   readonly connectedWallet = toSignal(this.walletService.connectedWallet$, { initialValue: null });
   readonly state = computed(() => this.snap().state);
+  /** Whether an open request has reached the sending phase; the button and the notice name it. */
+  protected readonly walletAsk = inject(WalletAsk);
+
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.state() === 'transferring');
   /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */

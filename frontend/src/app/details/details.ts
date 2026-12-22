@@ -38,6 +38,7 @@ import { rxResourceFixed } from '../shared/rx-resource-fixed';
 import { ShortenString } from '../shared/shorten-string';
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
 import { SentenceCounts } from '../shared/sentence-counts/sentence-counts';
+import { WalletAsk } from '../shared/wallet-waiting-notice/wallet-ask';
 import { WalletWaitingNotice } from '../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 /**
@@ -479,6 +480,7 @@ export class Details {
 
   private sellModalTemplate = viewChild.required<TemplateRef<unknown>>('sellModal');
   private modalRef: NgbModalRef | undefined;
+  protected readonly walletAsk = inject(WalletAsk);
 
   /** Ask price the seller is entering in the modal (raw string input). */
   readonly askInput = signal<string>('');
@@ -617,7 +619,11 @@ export class Details {
       ariaLabelledBy: 'sell-ask-title',
       centered: true,
       // X, Escape and the backdrop: closing the dialog would not cancel the request.
-      beforeDismiss: () => !this.askingWallet(),
+      beforeDismiss: () => {
+        if (!this.askingWallet()) return true;
+        this.walletAsk.leaveAttempts.update((n) => n + 1);
+        return false;
+      },
     });
   }
 

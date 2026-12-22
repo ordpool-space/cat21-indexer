@@ -9,6 +9,7 @@ import {
 
 import { environment } from '../../environments/environment';
 import { Cat21SessionService } from './cat21-session.service';
+import { WalletAsk } from './wallet-waiting-notice/wallet-ask';
 import { mapCat21HttpError } from './map-cat21-http-error';
 
 /**
@@ -101,6 +102,7 @@ export class Cat21AskService {
   private http = inject(HttpClient);
   private walletService = inject(WalletService);
   private session = inject(Cat21SessionService);
+  private walletAsk = inject(WalletAsk);
 
   private readonly baseUrl = `${environment.api}/api/v1/asks`;
 
@@ -133,9 +135,9 @@ export class Cat21AskService {
         }));
       }),
       switchMap((headers) =>
-        this.http
+        this.walletAsk.whileSending(this.http
           .post<PersistedCat21Ask>(this.baseUrl, dto, { headers: new HttpHeaders(headers) })
-          .pipe(catchError((err) => throwError(() => this.mapHttpError(err, wallet.ordinalsAddress)))),
+          .pipe(catchError((err) => throwError(() => this.mapHttpError(err, wallet.ordinalsAddress))))),
       ),
     );
   }

@@ -1158,6 +1158,6 @@ describe('Mint: a wallet that does not answer', () => {
     m.fixture.componentInstance['snap'].update((snap) => ({ ...snap, state: 'minting' }));
     m.fixture.detectChanges();
     expect(m.fixture.componentInstance.askingWallet()).toBe(true);
-    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent).toBe(ASKED_TEXT);
+    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent?.trim()).toBe(ASKED_TEXT);
   });
 });

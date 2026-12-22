@@ -917,7 +917,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
 
     // Closing would not cancel the request, so neither X nor Escape does it.
     const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
-    expect(q('wallet-asked')?.textContent).toBe(ASKED_TEXT);
+    expect(q('wallet-asked')?.textContent?.trim()).toBe(ASKED_TEXT);
     expect((document.body.querySelector('.btn-close') as HTMLButtonElement).disabled).toBe(true);
     component['modalRef']!.dismiss();
     await settle();

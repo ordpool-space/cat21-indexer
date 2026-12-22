@@ -34,6 +34,7 @@ import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 import { OrdAddressNotice } from '../../../shared/ord-address-notice/ord-address-notice';
 import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts';
+import { WalletAsk } from '../../../shared/wallet-waiting-notice/wallet-ask';
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 @Component({
@@ -66,11 +67,11 @@ export class AcceptBid implements OnInit {
     ?? ((): Cat21AcceptBidOrchestrator => {
       const cat21 = inject(Cat21Service);
       const network = inject(bitcoinNetwork);
-      return new Cat21AcceptBidOrchestrator({
+      return new Cat21AcceptBidOrchestrator(inject(WalletAsk).markSending({
         broadcast: (hex) => firstValueFrom(cat21.postTransaction(hex)).then((txid) => ({ txid, channel: 'mempool' as const })),
         network,
         catUtxoContent: inject(UtxoContentScanner),
-      });
+      }));
     })();
 
   private snap = signal<AcceptBidSnapshot>(this.orch.getSnapshot());
@@ -100,6 +101,9 @@ export class AcceptBid implements OnInit {
   });
 
   readonly state = computed(() => this.snap().state);
+  /** Whether an open request has reached the sending phase; the button and the notice name it. */
+  protected readonly walletAsk = inject(WalletAsk);
+
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.state() === 'accepting');
   readonly errorMessage = computed(() => this.snap().errorMessage);

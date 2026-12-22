@@ -55,6 +55,7 @@ import { InsufficientFundsMessage } from '../../shared/insufficient-funds/insuff
 import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
+import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 interface ViableUtxoRow {
@@ -100,7 +101,7 @@ export class Mint {
       // (setWallet), so this page never computes it.
       // Pass the injected scanner (the DI singleton the picker + summary read) so
       // the recommendation's any-size force-scan lands in the states$ they render.
-      cat21OrchestratorPorts(inject(Cat21Service), this.config, inject(bitcoinNetwork), 'derive', this.scanner),
+      inject(WalletAsk).markSending(cat21OrchestratorPorts(inject(Cat21Service), this.config, inject(bitcoinNetwork), 'derive', this.scanner)),
     );
 
   /** Reactive mirror of the orchestrator's snapshot; bound once in the constructor. */
@@ -153,6 +154,9 @@ export class Mint {
      it is marked here, not extracted. */
   readonly connectedWallet = toSignal(this.walletService.connectedWallet$, { initialValue: null });
   readonly state = computed(() => this.snap().state);
+  /** Whether an open request has reached the sending phase; the button and the notice name it. */
+  protected readonly walletAsk = inject(WalletAsk);
+
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.state() === 'minting');
   readonly errorMessage = computed(() => this.snap().errorMessage);

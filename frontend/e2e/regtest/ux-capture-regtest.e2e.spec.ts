@@ -363,15 +363,22 @@ async function settleChain(): Promise<void> {
   await waitForOrdStockSync(tip);
 }
 
-/** Refuse the next POST /api/tx on `page` with a 400, as a node rejecting the transaction would. */
 /** The SDK's `describeTxFailure` sentences the error lines show. */
 const FEE_REFUSAL_SENTENCE =
   'The fee rate is below what Bitcoin nodes accept right now. Nothing was sent. Raise the fee rate and try again.';
 const WALLET_DECLINED_SENTENCE = 'The signature was declined in the wallet. Nothing was sent.';
 
-async function refuseBroadcast(page: Page): Promise<void> {
+/**
+ * Refuse every POST /api/tx on `page` with a 400, as a node rejecting the
+ * transaction would. The node answers when the returned function is called, so
+ * a spec can look at the page while the transaction is being sent.
+ */
+async function refuseBroadcast(page: Page): Promise<() => void> {
+  let nodeAnswers: () => void = () => undefined;
+  const answer = new Promise<void>((resolve) => { nodeAnswers = resolve; });
   await page.route('**/api/tx', async (route) => {
     if (route.request().method() === 'POST') {
+      await answer;
       await route.fulfill({
         status: 400,
         contentType: 'text/plain',
@@ -384,6 +391,19 @@ async function refuseBroadcast(page: Page): Promise<void> {
     }
     await route.continue();
   });
+  return nodeAnswers;
+}
+
+/** Signed, and the node has not answered: the page offers no cancel and still holds, saying so when a link is clicked. */
+async function expectHeldWhileSending(page: Page, cta: Locator): Promise<void> {
+  const at = page.url();
+  const line = page.getByTestId('wallet-asked');
+  await expect(line).toHaveText('Signed. Sending now, please wait.');
+  await expect(cta).toHaveText('Sending…');
+  await page.getByTestId('brand-home').click();
+  await expect(line).toHaveAttribute('role', 'alert');
+  await expect(line).toBeInViewport({ ratio: 1 });
+  expect(page.url()).toBe(at);
 }
 
 /** Click `cta` and sign in cat21-wallet; the wallet's own popup is photographed as `<name>-wallet.png`. */
@@ -402,8 +422,8 @@ async function signWithCat21Wallet(page: Page, cta: Locator, name?: string): Pro
   });
 }
 
-/** Click `cta` and deny the cat21-wallet sign popup. */
-async function denyWithCat21Wallet(page: Page, cta: Locator): Promise<void> {
+/** Click `cta` and deny the cat21-wallet sign popup; `whileAsked` runs on the page while the popup is open. */
+async function denyWithCat21Wallet(page: Page, cta: Locator, whileAsked?: () => Promise<void>): Promise<void> {
   const knownBeforeSign = new Set(context.pages());
   await cta.click();
   const deny = (p: Page) => p.getByRole('button', { name: /^(deny|cancel|reject)$/i }).first();
@@ -412,6 +432,7 @@ async function denyWithCat21Wallet(page: Page, cta: Locator): Promise<void> {
     knownPages: knownBeforeSign,
     isApproval: approvalGate({ url: /^chrome-extension:\/\//, control: deny }),
   });
+  await whileAsked?.();
   await clickApprovalAndRequireClose(deny(popup), popup, { label: 'Cat21 Wallet sign popup (deny)' });
 }
 
@@ -760,7 +781,23 @@ test('mint: sign denied, broadcast refused, success', async () => {
   const denied = await openMint();
   const deniedCta = denied.getByTestId('mint-btn');
   await expect(deniedCta).toBeEnabled();
-  await denyWithCat21Wallet(denied, deniedCta);
+  const asked = denied.getByTestId('wallet-asked');
+  await denyWithCat21Wallet(denied, deniedCta, async () => {
+    // A phone, scrolled to the top, where the sentence beside the button is out of sight.
+    const full = denied.viewportSize();
+    await denied.setViewportSize({ width: 390, height: 844 });
+    await denied.evaluate(() => window.scrollTo(0, 0));
+    await expect(asked).not.toBeInViewport();
+    await denied.getByTestId('brand-home').click();
+    // The link leads nowhere while the wallet is asked, and the page says why, in view and announced.
+    await expect(asked).toBeInViewport({ ratio: 1 });
+    await expect(asked).toHaveAttribute('role', 'alert');
+    await expect(asked).toHaveText('Waiting for your wallet. To cancel, reject the request in your wallet.');
+    expect(new URL(denied.url()).pathname).toBe(MINT_PATH);
+    await capture(denied, 'mint-leave-while-asked', { focus: asked });
+    if (full) await denied.setViewportSize(full);
+  });
+  await expect(asked).toHaveCount(0);
   await expect(denied.getByTestId('mint-error')).toBeVisible();
   // The wallet's own words, not a stringified object.
   await expect(denied.getByTestId('mint-error')).toHaveText(WALLET_DECLINED_SENTENCE);
@@ -768,12 +805,14 @@ test('mint: sign denied, broadcast refused, success', async () => {
   await denied.close();
 
   const refused = await context.newPage();
-  await refuseBroadcast(refused);
+  const nodeAnswers = await refuseBroadcast(refused);
   await refused.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
   await setFeeRate(refused);
   const refusedCta = refused.getByTestId('mint-btn');
   await expect(refusedCta).toBeEnabled();
   await signWithCat21Wallet(refused, refusedCta);
+  await expectHeldWhileSending(refused, refusedCta);
+  nodeAnswers();
   await expect(refused.getByTestId('mint-error')).toHaveText(FEE_REFUSAL_SENTENCE);
   await capture(refused, 'mint-error-broadcast', { focus: refused.getByTestId('mint-error') });
   await refused.close();
@@ -791,7 +830,7 @@ test('mint: sign denied, broadcast refused, success', async () => {
 test('transfer: broadcast refused, success', async () => {
   if (!ownCat) throw new Error('ownCat was not seeded');
   const refused = await context.newPage();
-  await refuseBroadcast(refused);
+  const nodeAnswers = await refuseBroadcast(refused);
   const url = new URL(`${FRONTEND_URL}${TRANSFER_PATH}`);
   url.searchParams.set('catTxid', ownCat.txid);
   url.searchParams.set('catVout', String(ownCat.vout));
@@ -801,6 +840,8 @@ test('transfer: broadcast refused, success', async () => {
   const refusedCta = refused.getByTestId('transfer-cta');
   await expect(refusedCta).toBeEnabled();
   await signWithCat21Wallet(refused, refusedCta);
+  await expectHeldWhileSending(refused, refusedCta);
+  nodeAnswers();
   await expect(refused.getByTestId('transfer-error')).toHaveText(FEE_REFUSAL_SENTENCE);
   await capture(refused, 'transfer-error-broadcast', { focus: refused.getByTestId('transfer-error') });
   await refused.close();
@@ -912,7 +953,7 @@ test('accept: invalid bid, loaded, summary, broadcast refused, success', async (
   url.searchParams.set('catVout', String(acceptCat.vout));
 
   const refused = await context.newPage();
-  await refuseBroadcast(refused);
+  const nodeAnswers = await refuseBroadcast(refused);
   await refused.goto(url.toString(), { waitUntil: 'domcontentloaded' });
   await expect(refused.getByTestId('accept-bid-cat-from-url')).toBeVisible();
   const refusedCta = refused.getByTestId('accept-bid-sign-cta');
@@ -922,6 +963,8 @@ test('accept: invalid bid, loaded, summary, broadcast refused, success', async (
   await openCostDetails(refused, refused.getByTestId('accept-bid-summary-section'));
   await capture(refused, 'accept-details-open', { focus: refused.getByTestId('accept-bid-summary-section'), align: 'form' });
   await signWithCat21Wallet(refused, refusedCta);
+  await expectHeldWhileSending(refused, refusedCta);
+  nodeAnswers();
   await expect(refused.getByTestId('accept-bid-error')).toHaveText(FEE_REFUSAL_SENTENCE);
   await capture(refused, 'accept-error-broadcast', { focus: refused.getByTestId('accept-bid-error') });
   await refused.close();
