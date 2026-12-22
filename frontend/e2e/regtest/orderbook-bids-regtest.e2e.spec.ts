@@ -310,6 +310,23 @@ test('orderbook: an ask published from the Sell modal is a row, and Buy opens pl
   await expect(row.getByTestId('orderbook-row-price')).toHaveText(/^21\s000\ssat\s*\$\d+\.\d{2}$/);
   await shot(book, '03-book-with-ask');
 
+  // At 320 px a price of 21 BTC, one unbreakable run, stays clear of Buy. The amount is written into the real row:
+  // what is under test is the layout, not the number.
+  const desktop = book.viewportSize();
+  await book.setViewportSize({ width: 320, height: 844 });
+  const geometry = await row.evaluate((tr) => {
+    const sats = tr.querySelector<HTMLElement>('.ob-sats');
+    const buy = tr.querySelector('[data-testid="orderbook-row-buy"]');
+    if (!sats || !buy) throw new Error('the row has no price or no Buy');
+    const shown = sats.textContent;
+    sats.textContent = '2\u00a0100\u00a0000\u00a0000\u00a0sat';
+    const s = sats.getBoundingClientRect(), b = buy.getBoundingClientRect(), r = tr.getBoundingClientRect();
+    sats.textContent = shown;
+    return { covered: s.right > b.left && s.bottom > b.top && s.top < b.bottom, insideRow: s.right <= r.right && b.right <= r.right };
+  });
+  expect(geometry).toEqual({ covered: false, insideRow: true });
+  if (desktop) await book.setViewportSize(desktop);
+
   await row.getByTestId('orderbook-row-buy').click();
   await expect(book).toHaveURL(/\/dashboard\/trade\/make\?/);
   const url = new URL(book.url());

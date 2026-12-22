@@ -125,8 +125,10 @@
     }
 
     tbody tr {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      // Price and Buy share a row while they fit; a longer price, one
+      // unbreakable run, takes the row and Buy goes below it.
+      display: flex;
+      flex-wrap: wrap;
       column-gap: 0.5rem;
       align-items: center;
       padding: 0.5rem;
@@ -145,20 +147,19 @@
     }
 
     .ob-cat {
-      grid-column: 1 / -1;
-      grid-row: 1;
+      flex: 0 0 100%;
     }
 
     .ob-price {
-      grid-column: 1;
-      grid-row: 2;
+      flex: 1 0 auto;
+      max-width: 100%;
       text-align: left;
       padding-top: 0.5rem;
     }
 
     .ob-action {
-      grid-column: 2;
-      grid-row: 2;
+      flex: 0 0 auto;
+      margin-left: auto;
       width: auto;
       padding-top: 0.5rem;
     }
