@@ -259,8 +259,8 @@ export class Transfer {
   protected readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.fundingExpertRequired() || !!this.droppedSelection() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
-  /** The muted line over the list on expert-required, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
-  readonly expertListLine = computed(() => expertRequiredListDetails(this.fundingRecommendation()));
+  /** The muted line over the list on expert-required while no coin is chosen, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
+  readonly expertListLine = computed(() => (this.resolvedFundingUtxo() ? null : expertRequiredListDetails(this.fundingRecommendation())));
 
   /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
   readonly transferCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
@@ -474,7 +474,7 @@ export class Transfer {
    * outpoint + display cat number; it is untrusted and only acted on once
    * {@link urlCatHolding} confirms the wallet holds that outpoint.
    */
-  readonly urlCatOutpoint = computed<{ txid: string; vout: number; catNumber: number } | null>(() => {
+  readonly urlCatOutpoint = computed<{ txid: string; vout: number; catNumber: number | null } | null>(() => {
     // Router's `withComponentInputBinding()` delivers the params via
     // input signals (catNumberParam, catTxidParam, catVoutParam). Feed
     // them to the SDK's `parseTransferQueryParams`, the canonical
@@ -485,11 +485,10 @@ export class Transfer {
       catVout: this.catVoutParam() ?? null,
     });
     if (!parsed.catOutpoint) return null;
-    // catNumber is display-only for the transfer picker fallback, an
-    // unknown / malformed value degrades to 0 (Cat21Holding.catNumber
-    // is not part of the tx signing surface).
+    // catNumber is display-only (not part of the tx signing surface). A link
+    // without a readable one stays null, and the page then names no number.
     return {
-      catNumber: parsed.catNumber ?? 0,
+      catNumber: parsed.catNumber,
       txid: parsed.catOutpoint.txid,
       vout: parsed.catOutpoint.vout,
     };
@@ -516,7 +515,8 @@ export class Transfer {
         ? this.lookup.getOwnedHoldingByOutpoint(
             params.outpoint.txid,
             params.outpoint.vout,
-            params.outpoint.catNumber,
+            // A holding needs a number; the page shows it only when the link carried one.
+            params.outpoint.catNumber ?? 0,
             params.ownerAddress,
           )
         : EMPTY,

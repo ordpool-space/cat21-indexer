@@ -329,8 +329,8 @@ export class PlaceBid {
   protected readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.buyerFundingExpertRequired() || !!this.droppedSelection() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
-  /** The muted line over the list on expert-required, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
-  readonly expertListLine = computed(() => expertRequiredListDetails(this.buyerFundingRecommendation()));
+  /** The muted line over the list on expert-required while no coin is chosen, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
+  readonly expertListLine = computed(() => (this.resolvedFundingUtxo() ? null : expertRequiredListDetails(this.buyerFundingRecommendation())));
 
   /**
    * The cost line: the buyer funds the price, the sats the cat sits on (they

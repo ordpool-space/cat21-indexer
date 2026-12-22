@@ -399,6 +399,8 @@ describe('PlaceBid: the asset notice (separate-address wallet, named assets) sta
     expectInscriptionLine(t.q('place-bid-asset-notice-inscription'), INSCRIPTION_B);
     expect(t.el.querySelectorAll('[data-testid$="-inscription"]').length).toBe(1);
     expect(t.q('place-bid-funding-expert-required')).toBeNull();
+    // The recommendation stays expert-required after the pick; the line asking for one does not.
+    expect(t.q('place-bid-expert-list-line')).toBeNull();
   });
 
   it('B: a clean coin covers, a deliberate pick of an asset coin: the notice names it above the button', async () => {

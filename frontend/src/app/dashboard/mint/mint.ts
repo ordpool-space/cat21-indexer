@@ -197,6 +197,15 @@ export class Mint {
   readonly resolvedFundingUtxo = computed(() => this.snap().resolvedFundingUtxo);
 
   /**
+   * The coin that is chosen: the one the mint spends, or the person's pick
+   * while its confirmation is still open (the SDK resolves no coin until every
+   * box is ticked). While it is set, nothing on the page asks for a choice.
+   */
+  readonly chosenCoin = computed(() =>
+    this.resolvedFundingUtxo()
+      ?? (this.assetConsentRequests().length > 0 && !this.droppedSelection() ? this.selectedUtxo() : null));
+
+  /**
    * The verdict that goes with `resolvedFundingUtxo`: `scanning` while a
    * recompute is in flight, `null` after a failed one. The CTA proceeds only on
    * `ready` and `asset-notice`.
@@ -415,8 +424,8 @@ export class Mint {
   protected readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.pickerOpenByDefault() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
-  /** The muted line over the list on expert-required, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
-  readonly expertListLine = computed(() => expertRequiredListDetails(this.fundingRecommendation()));
+  /** The muted line over the list on expert-required while no coin is chosen, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
+  readonly expertListLine = computed(() => (this.chosenCoin() ? null : expertRequiredListDetails(this.fundingRecommendation())));
 
   /**
    * The cost line (HQ FORM-CONCEPT.md "Cost line"): what leaves the payment

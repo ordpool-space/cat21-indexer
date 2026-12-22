@@ -49,16 +49,18 @@ import { AssetPart } from '../asset-part/asset-part';
       gap: 0.15rem;
       max-height: 16rem;
       overflow-y: auto;
-      --cover: var(--asset-list-ground, var(--c21-surface));
+      --cover: var(--asset-list-ground);
+      /* Shadow and scrollbar take the text's colour, so they show on a light and on a dark ground. */
+      --shade: color-mix(in srgb, currentColor 35%, transparent);
       background:
         linear-gradient(var(--cover) 30%, transparent) top / 100% 2rem no-repeat local,
         linear-gradient(transparent, var(--cover) 70%) bottom / 100% 2rem no-repeat local,
-        linear-gradient(rgb(40 40 40 / 35%), transparent) top / 100% 0.6rem no-repeat scroll,
-        linear-gradient(transparent, rgb(40 40 40 / 35%)) bottom / 100% 0.6rem no-repeat scroll;
+        linear-gradient(var(--shade), transparent) top / 100% 0.6rem no-repeat scroll,
+        linear-gradient(transparent, var(--shade)) bottom / 100% 0.6rem no-repeat scroll;
     }
     .asset-line-items::-webkit-scrollbar { width: 0.6rem; }
-    .asset-line-items::-webkit-scrollbar-track { background: rgb(40 40 40 / 15%); }
-    .asset-line-items::-webkit-scrollbar-thumb { background: var(--c21-ink); }
+    .asset-line-items::-webkit-scrollbar-track { background: color-mix(in srgb, currentColor 15%, transparent); }
+    .asset-line-items::-webkit-scrollbar-thumb { background: currentColor; }
     .asset-line-items > li { overflow-wrap: anywhere; }
   `,
   imports: [AssetPart],

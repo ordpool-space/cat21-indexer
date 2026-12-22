@@ -63,7 +63,7 @@
         }
         <app-utxo-picker
           [utxos]="pickerUtxos()"
-          [selected]="resolvedFundingUtxo()"
+          [selected]="chosenCoin()"
           [feeByOutpoint]="feeByOutpoint()"
           [recommendation]="pickerRecommendation()"
           [minScanValueSat]="fundingRequirementSats()"
@@ -74,9 +74,10 @@
     }
 
     <!-- The line directly above the button: at most one notice or reason.
-         Only while no coin is spent does the expert-required warning name
-         the coin the SDK refuses; a spent coin is named by its own data. -->
-    @if (!resolvedFundingUtxo()) {
+         Only while no coin is chosen does the expert-required warning name
+         the coin the SDK refuses; a spent coin is named by its own data, a
+         picked one that waits for its confirmation by the box below. -->
+    @if (!chosenCoin()) {
       @if (expertCoin(); as coin) {
         <app-funding-notice data-testid="mint-funding-expert-required" [attr.data-cause]="expertCause()"
                             [coin]="coin" status="expert-required" testidPrefix="mint-funding-expert-required"

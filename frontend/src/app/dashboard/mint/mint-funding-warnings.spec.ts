@@ -1072,6 +1072,10 @@ describe('Mint: what is counted is listed, at the sentence that counts it', () =
     expect(sorted(open('mint-consent-counts'))).toEqual([inscriptionIds(12)]);
     expect((m.q('mint-consent-box') as HTMLInputElement).checked).toBe(false);
     expect(m.cta().disabled).toBe(true);
+    // The coin is chosen and waits for the box: nothing asks for a choice any more, and its card stays marked.
+    expect(m.q('mint-funding-expert-required')).toBeNull();
+    expect(m.q('mint-expert-list-line')).toBeNull();
+    expect(m.el.querySelectorAll('.utxo-row-selected').length).toBe(1);
   });
 
   it('twelve inscriptions on the sat the new cat goes onto: picked by hand, then the information line has the list, no box, and the button is on', async () => {
@@ -1082,6 +1086,7 @@ describe('Mint: what is counted is listed, at the sentence that counts it', () =
     expect(textOf(m.q('mint-landing-info-line'))).toContain(lists[0].label);
     expect(m.q('mint-consent-box')).toBeNull();
     await m.until(() => !m.cta().disabled, 'the button is on');
+    expect(m.q('mint-expert-list-line')).toBeNull();
   });
 
   it('what stays yours is told while the box is still open, beside it and not inside it', async () => {

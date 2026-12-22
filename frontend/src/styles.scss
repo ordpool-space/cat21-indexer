@@ -54,6 +54,10 @@
   // says what is happening.
   --c21-disabled-on-orange: rgba(255, 255, 255, 0.6);
   --c21-disabled-opacity: 0.55;
+
+  // The ground a scrolling asset list lies on (AssetLine): the page's orange.
+  // Every other ground that holds such a list sets its own.
+  --asset-list-ground: #FF9900;
 }
 
 // Phones + small tablets: step the two largest sizes down so page titles and
@@ -335,6 +339,7 @@ a.btn {
 // clearly, and cap the popover height so it never exceeds the viewport.
 .wallet-connect-modal {
   --bs-modal-bg: #282828;
+  --asset-list-ground: #282828;
   --bs-modal-color: #fff;
   --bs-modal-border-color: #fff;
   --bs-modal-border-width: 2px;
@@ -620,6 +625,11 @@ a.btn {
 // on a phone.
 .c21-address {
   word-break: break-all;
+}
+
+// Bootstrap's alert box as the ground of an asset list (AssetLine).
+.alert {
+  --asset-list-ground: var(--bs-alert-bg);
 }
 
 // The one funding notice: amber, directly above the button.

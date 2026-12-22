@@ -59,7 +59,7 @@
              button silently disabled. -->
         @if (urlCatHolding(); as held) {
           <p class="c21-reason" data-testid="transfer-cat-from-url">
-            Cat&nbsp;#{{ held.catNumber }}, at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
+            @if (fromUrl.catNumber !== null) { Cat&nbsp;#{{ held.catNumber }}, at } @else { Your cat at } <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
           </p>
         } @else if (urlCatOwnedResource.isLoading()) {
           <p class="c21-reason" data-testid="transfer-cat-url-loading">

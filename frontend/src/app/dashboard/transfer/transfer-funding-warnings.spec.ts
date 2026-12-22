@@ -198,6 +198,7 @@ describe('Transfer: the expert-required warning names its cause', () => {
     await m.until(() => m.q('transfer-asset-notice') !== null && !m.cta().disabled, 'the picked coin, button on');
     expect(text(m.q('transfer-asset-notice-heading'))).toBe('This payment uses a coin that carries assets');
     expect(m.q('transfer-funding-expert-required')).toBeNull();
+    expect(m.q('transfer-expert-list-line')).toBeNull();
   });
 
   // The SDK's sentence with the amount and the address, nothing of our own beside it.
@@ -926,5 +927,35 @@ describe('Transfer: a failed holdings lookup is not an empty wallet', () => {
     expect(t.q('transfer-no-cats')).toBeNull();
     expect(t.q('transfer-cat-picker')).toBeNull();
     expect(t.q('transfer-holdings-error-retry') !== null).toBe(problem === 'busy');
+  });
+});
+
+describe('Transfer: the cat a link points at', () => {
+  async function openLink(catNumber?: string): Promise<string> {
+    const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
+    const wallet = testWallet();
+    if (catNumber !== undefined) m.fixture.componentRef.setInput('catNumber', catNumber);
+    m.fixture.componentRef.setInput('catTxid', CAT.txid);
+    m.fixture.componentRef.setInput('catVout', String(CAT.vout));
+    m.wallets.connectedWalletSubject.next(wallet);
+    m.fixture.detectChanges();
+    m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`)
+      .flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`))
+      .flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
+    await m.until(() => m.q('transfer-cat-from-url') !== null, 'the linked cat');
+    return text(m.q('transfer-cat-from-url')) ?? '';
+  }
+
+  it('names the number the link carries', async () => {
+    expect((await openLink('7')).replace(/\u00a0/g, ' ')).toMatch(/^Cat #7, at c7c7/);
+  });
+
+  it('without a number it names the coin only, never cat #0', async () => {
+    expect(await openLink()).toMatch(/^Your cat at c7c7/);
+  });
+
+  it('the Genesis Cat, number 0 in the link, keeps its number', async () => {
+    expect((await openLink('0')).replace(/\u00a0/g, ' ')).toMatch(/^Cat #0, at c7c7/);
   });
 });
