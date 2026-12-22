@@ -1,6 +1,10 @@
 import { ChangeDetectionStrategy, Component, Signal, computed, input, output, signal } from '@angular/core';
 import { AssetConsentRequest, ConsentStale } from 'ordpool-sdk';
 
+import { SentenceCounts } from '../sentence-counts/sentence-counts';
+
+let nextId = 0;
+
 /**
  * The confirmation for an SDK `AssetConsentRequest`: one checkbox, its label
  * the request's `statements`, word for word and one line each, as the SDK
@@ -8,33 +12,45 @@ import { AssetConsentRequest, ConsentStale } from 'ordpool-sdk';
  * the box is ticked and hands each change to the orchestrator
  * (`setAssetConsents`); the box is never ticked by default, and a request with
  * a new token starts unticked again because the page keys its state on the
- * token. The page places it above its button.
+ * token. The page places it above its button. A statement that counts has its
+ * list right under it, and the lists come before the checkbox in reading and
+ * tab order: nobody confirms the loss of things they cannot look up. They
+ * stand outside the statement's label, so opening one never ticks the box.
  */
 @Component({
   selector: 'app-asset-consent',
   template: `
-    <label class="asset-consent" [attr.data-testid]="testidPrefix() + '-consent'">
-      <input type="checkbox" [checked]="checked()" (change)="checkedChange.emit($any($event.target).checked)"
-             [attr.data-testid]="testidPrefix() + '-consent-box'" />
-      <span class="asset-consent-statements">
-        @for (statement of request().statements; track $index) {
-          <span class="asset-consent-statement" [attr.data-testid]="testidPrefix() + '-consent-statement'">{{ statement }}</span>
+    <div class="asset-consent" [attr.data-testid]="testidPrefix() + '-consent'">
+      <div class="asset-consent-statements">
+        @for (statement of request().statementDetails; track $index) {
+          <div>
+            <label class="asset-consent-statement" [attr.for]="boxId" [attr.data-testid]="testidPrefix() + '-consent-statement'">{{ statement.text }}</label>
+            <app-sentence-counts [counts]="statement.counts" [attr.data-testid]="testidPrefix() + '-consent-counts'" />
+          </div>
         }
-      </span>
-    </label>
+      </div>
+      <input type="checkbox" [id]="boxId" [checked]="checked()" (change)="checkedChange.emit($any($event.target).checked)"
+             [attr.data-testid]="testidPrefix() + '-consent-box'" />
+    </div>
   `,
   styles: `
-    .asset-consent { display: flex; gap: 0.5rem; align-items: flex-start; cursor: pointer; }
-    .asset-consent input { margin-top: 0.3rem; flex: 0 0 auto; }
+    .asset-consent { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.5rem; align-items: start; }
+    /* The box stands left of the first statement and after the statements and their lists in the document. */
+    .asset-consent input { grid-area: 1 / 1; margin-top: 0.3rem; cursor: pointer; }
+    .asset-consent-statements { grid-area: 1 / 2; display: grid; gap: 0.5rem; }
     /* A statement names a full inscription id or a full address, one unbroken
        word longer than a phone screen: the column may shrink below it inside
        the row, and the word breaks where it has to. */
     .asset-consent-statements { min-width: 0; }
-    .asset-consent-statement { display: block; overflow-wrap: anywhere; }
+    .asset-consent-statement { display: block; overflow-wrap: anywhere; cursor: pointer; }
   `,
+  imports: [SentenceCounts],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AssetConsent {
+  /** Ties every statement's label to the one checkbox. */
+  readonly boxId = `asset-consent-box-${nextId++}`;
+
   /** What the SDK asks the person to confirm. */
   readonly request = input.required<AssetConsentRequest>();
 

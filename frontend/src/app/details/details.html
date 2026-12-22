@@ -267,7 +267,10 @@
       @case ('refused') {
         <div class="alert alert-danger" role="alert" data-testid="sell-modal-coin-refused">
           @if (!catCoinSpent()) { <strong>This cat can't be listed.</strong> }
-          {{ catCoinRefusal() }}
+          @if (catCoinRefusal(); as refusal) {
+            {{ refusal.text }}
+            <app-sentence-counts [counts]="refusal.counts" data-testid="sell-modal-coin-refused-counts" />
+          }
         </div>
       }
       @case ('error') {
@@ -307,6 +310,7 @@
         <p class="c21-error" role="alert" data-testid="sell-modal-orderbook-error">
           <strong>Couldn't publish the ask.</strong>
           {{ orderbookError()?.detail || 'Unknown error. Please retry.' }}
+          <app-sentence-counts [counts]="orderbookErrorCounts()" data-testid="sell-modal-orderbook-error-counts" />
         </p>
       }
 

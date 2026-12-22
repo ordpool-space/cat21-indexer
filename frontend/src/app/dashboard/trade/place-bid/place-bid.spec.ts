@@ -31,6 +31,7 @@ import { OrdApiService } from '../../../shared/ord-api.service';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { ScannerStub } from '../../../testing/scanner.fixtures';
 import { assetsVerdict, fakePorts, FakePorts, oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { inscriptionIds } from '../../../testing/counted-assets';
 import {
   TEST_ORDINALS_ADDRESS,
   TEST_PAYMENT_ADDRESS,
@@ -602,6 +603,24 @@ describe('PlaceBid: the bid names the seller coin', () => {
     expect(component.catUtxoContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
     expect(component.satAssetsLead()).toBe('On this coin:');
     expect(component.canCreateBid()).toBe(false);
+  });
+
+  it('a refusal that counts twelve inscriptions hands the page their list', async () => {
+    const ports = fakePorts([fundingCoin(100_000, 0x63)]);
+    const outpoint = `${CAT_TXID}:0`;
+    ports.setCatUtxo({
+      ...oneCatUtxo(outpoint, 42),
+      assets: [...oneCatUtxo(outpoint, 42).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: `${outpoint}:100`, sat: null }))],
+    });
+    const { component, orchestrator, connect, until } = await mount({ ports });
+    await connect();
+    orchestrator.setTargetCat(target());
+    orchestrator.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
+    orchestrator.setPriceSats(PRICE);
+    orchestrator.setFeeRate(FEE_RATE);
+    await until(() => orchestrator.getSnapshot().failureCode === 'cat-utxo-refused', 'refused');
+    expect(component.userMessage()).toContain(component.userMessageCounts()[0]?.label);
+    expect(component.userMessageCounts().map((c) => c.items.map((i) => i.id))).toEqual([inscriptionIds(12)]);
   });
 
   // Seam to the SDK's spent-coin refusal (`outpoint-spent`): the page shows the

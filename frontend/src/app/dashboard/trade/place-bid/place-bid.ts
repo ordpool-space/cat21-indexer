@@ -51,6 +51,7 @@ import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
 import { InsufficientFundsMessage } from '../../../shared/insufficient-funds/insufficient-funds';
 import { refusedCoin } from '../../../shared/refused-coin';
 import { CoinListRequest } from '../../../shared/coin-list-request';
+import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts';
 
 interface PlaceBidDraft {
   catNumberInput: string;
@@ -63,7 +64,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-place-bid',
   templateUrl: './place-bid.html',
-  imports: [CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
+  imports: [SentenceCounts, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceBid {
@@ -250,6 +251,9 @@ export class PlaceBid {
 
   /** What the SDK tells when no coin pays: its sentence with the amount and the address, else null. */
   readonly insufficientFunds = computed(() => this.snap().insufficientFunds);
+
+  /** The assets behind every count in the SDK's `userMessage`, listed beside it. */
+  readonly userMessageCounts = computed(() => this.snap().userMessageCounts);
 
   readonly buyerFundingExpertRequired = computed(
     () => this.buyerFundingRecommendation().status === 'expert-required',

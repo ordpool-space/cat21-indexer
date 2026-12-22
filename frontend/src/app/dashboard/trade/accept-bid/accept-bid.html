@@ -167,7 +167,8 @@
       }
 
       @if (errorLine(); as err) {
-        <p class="c21-error" role="alert" data-testid="accept-bid-error">{{ err }}</p>
+        <p class="c21-error" role="alert" data-testid="accept-bid-error">{{ err.text }}</p>
+        <app-sentence-counts [counts]="err.counts" data-testid="accept-bid-error-counts" />
       }
       @if (consent.stale(); as stale) {
         <p class="c21-reason" data-testid="accept-bid-consent-stale">{{ stale }}</p>

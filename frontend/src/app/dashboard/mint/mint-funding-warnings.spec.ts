@@ -43,6 +43,7 @@ import {
 } from '../../testing/test-wallet.fixtures';
 import { shortId, expectShortId, expectInscriptionLine } from '../../testing/short-id';
 import { textOf } from '../../testing/rendered-line';
+import { inscriptionIds, openCounts } from '../../testing/counted-assets';
 import { OUTSPEND_ANSWERS, cleanOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
@@ -163,7 +164,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
     return statement;
   }
 
-  return { fixture, el, orch, until, connect, q, cta, star, openList, confirmPickedCoin };
+  return { fixture, el, orch, wallets, until, connect, q, cta, star, openList, confirmPickedCoin };
 }
 
 /** The SDK's statement for a picked coin whose content could not be checked. */
@@ -1037,6 +1038,42 @@ describe('Mint: a funding coin already spent in the mempool', () => {
     expect(m.cta().disabled).toBe(true);
     expect(io!.calls).toContain(`${FUNDING_TEST_CONFIG.mempoolApiUrl}/api/tx/${gone.txid}/outspend/${gone.vout}`);
     expect(io!.unexpected).toEqual([]);
+  });
+});
+
+describe('Mint: what is counted is listed, at the sentence that counts it', () => {
+  async function picked(offset: (value: number) => number, seed: number) {
+    const coin = fundingCoin(30_000, seed);
+    const m = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: inscriptionIds(12), offset: offset(coin.value) }));
+    m.wallets.connectedWalletSubject.next(testWallet());
+    const status = () => m.fixture.componentInstance.debugFunding().status;
+    await m.until(() => ['asset-notice', 'expert-required'].includes(status() ?? ''), 'the verdict');
+    // Whether the coin is offered or has to be picked is the SDK's rule, not this test's subject.
+    if (status() === 'expert-required') (m.q(`utxo-pick-override-${coin.txid}`) as HTMLInputElement).click();
+    return m;
+  }
+  const sorted = (lists: ReturnType<typeof openCounts>) => lists.map((l) => l.items.map((i) => i.title).sort());
+
+  it('twelve inscriptions for the miner: the sentence above the box and the box each have the list, the box unticked', async () => {
+    const m = await picked((value) => value - 1, 0xd4);
+    await m.until(() => m.q('mint-consent-box') !== null, 'the box');
+    const open = (id: string) => openCounts(m.q(id), () => m.fixture.detectChanges());
+    expect(textOf(m.q('mint-consent-reason'))).toContain('12\u00a0inscriptions');
+    expect(sorted(open('mint-consent-reason-counts'))).toEqual([inscriptionIds(12)]);
+    expect(textOf(m.q('mint-consent-statement'))).toContain('12\u00a0inscriptions');
+    expect(sorted(open('mint-consent-counts'))).toEqual([inscriptionIds(12)]);
+    expect((m.q('mint-consent-box') as HTMLInputElement).checked).toBe(false);
+    expect(m.cta().disabled).toBe(true);
+  });
+
+  it('twelve inscriptions on the sat the new cat goes onto: the information line has the list, no box', async () => {
+    const m = await picked(() => 0, 0xd5);
+    await m.until(() => m.q('mint-landing-info-line') !== null, 'the information line');
+    const lists = openCounts(m.q('mint-landing-info-counts'), () => m.fixture.detectChanges());
+    expect(sorted(lists)).toEqual([inscriptionIds(12)]);
+    expect(textOf(m.q('mint-landing-info-line'))).toContain(lists[0].label);
+    expect(m.q('mint-consent-box')).toBeNull();
   });
 });
 

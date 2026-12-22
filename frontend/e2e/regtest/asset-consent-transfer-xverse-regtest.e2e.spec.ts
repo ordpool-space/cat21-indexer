@@ -10,6 +10,8 @@
  *         their offsets, at the coin's old value. The same coin sent to the wallet's own ordinals address
  *         needs no box and stays whole there. A coin spent in the mempool since the page previewed it
  *         (sent from a second tab) is refused at the click with the SDK's sentence, before Xverse is asked.
+ *         Twelve inscriptions on the coin are one counted statement; its list, open before the box is ticked,
+ *         links every one of them.
  *
  * THE MUTATION CHECK (throwaway branch): row 1: the box starts ticked and the page confirms the request
  * by itself; row 1 goes red at `not.toBeChecked`. Row 2: the page hands the SDK the payment
@@ -37,7 +39,7 @@ import { keepNumbersOnOneLine } from 'ordpool-sdk/core';
 
 import { expectNoConsent, expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
 import { expectFitsPhone } from './lib/fits-phone';
-import { seedSatUnit } from './lib/sat-unit-fixtures';
+import { CROWDED_INSCRIPTIONS, seedSatUnit } from './lib/sat-unit-fixtures';
 
 const FRONTEND_URL = regtestServiceUrls().app;
 
@@ -194,5 +196,39 @@ test('row 3: a cat coin sent from another tab is refused as spent at the click, 
 
   await expectWholeCoinAt(txid, unit, wallet.ordinalsAddress);
   await stale.close();
+  await page.close();
+});
+
+test('row 4: twelve inscriptions beside the cat are one counted statement, and its list names every one before the box', async () => {
+  const unit = await seedSatUnit('crowded', wallet.ordinalsAddress);
+  console.log(`[row4] unit ${JSON.stringify(unit)}`);
+  const recipient = bitcoindAddress('bech32m');
+
+  const page = await context.newPage();
+  await openTransferFromCatPage(page, unit, recipient);
+  const box = page.getByTestId('transfer-consent-box');
+  await expect(box).not.toBeChecked();
+  const count = page.getByTestId('transfer-consent-counts').getByTestId('asset-line-count');
+  await expect(count).toHaveText(`${CROWDED_INSCRIPTIONS}\u00a0inscriptions`);
+  await count.click();
+  const listed = page.getByTestId('transfer-consent-counts').getByTestId('asset-line-item').locator('a');
+  await expect(listed).toHaveCount(CROWDED_INSCRIPTIONS);
+  // The full ids, as stock ord reports them on the coin, each linked to its inscription.
+  expect((await listed.evaluateAll((links) => links.map((a) => a.getAttribute('title') ?? ''))).sort()).toEqual([...unit.inscriptionIds].sort());
+  for (const id of unit.inscriptionIds) {
+    await expect(page.getByTestId('transfer-consent-counts').locator(`a[title="${id}"]`)).toHaveAttribute('href', new RegExp(`artifact=${id}$`));
+  }
+  await expect(box, 'opening the list ticks nothing').not.toBeChecked();
+  await expect(page.getByTestId('transfer-cta')).toBeDisabled();
+  await page.screenshot({ path: path.resolve(RESULTS_DIR, 'consent-transfer-row4-list.png'), fullPage: true });
+  await expectFitsPhone(page, page.getByTestId('transfer-consent'), 'the box with its open list');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('transfer-consent').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.resolve(RESULTS_DIR, 'consent-transfer-row4-list-390.png'), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await tickConsent(page, [keepNumbersOnOneLine(`I know that ${CROWDED_INSCRIPTIONS} inscriptions on this coin go to the recipient (${recipient}).`)]);
+  const txid = await signAndBroadcast(page, 'row4');
+  await expectWholeCoinAt(txid, unit, recipient);
   await page.close();
 });

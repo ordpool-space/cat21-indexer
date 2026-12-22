@@ -205,6 +205,7 @@
 
       @if (userMessage(); as err) {
         <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
+        <app-sentence-counts [counts]="userMessageCounts()" data-testid="transfer-error-counts" />
       }
       @if (consent.stale(); as stale) {
         <p class="c21-reason" data-testid="transfer-consent-stale">{{ stale }}</p>

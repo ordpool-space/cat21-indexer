@@ -254,6 +254,7 @@
 
       @if (userMessage(); as err) {
         <p class="c21-error" role="alert" data-testid="place-bid-error">{{ err }}</p>
+        <app-sentence-counts [counts]="userMessageCounts()" data-testid="place-bid-error-counts" />
       }
 
       <button

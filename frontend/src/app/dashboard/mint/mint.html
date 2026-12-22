@@ -39,6 +39,7 @@
     <p class="c21-reason" aria-live="polite" data-testid="mint-loading">Checking your coins…</p>
   } @else if (utxoError(); as err) {
     <p class="c21-error" role="alert">{{ err }}</p>
+    <app-sentence-counts [counts]="userMessageCounts()" />
   } @else if (state() !== 'success') {
     @if (selectedRow(); as sel) {
       @if (mintCost(); as cost) {
@@ -151,10 +152,10 @@
 
     <!-- Where the new cat lands when what is there stays yours: the SDK's
          information lines, no checkbox, never in the warning style. -->
-    @if (landingInfo().length > 0) {
+    @if (landingInfoDetails().length > 0) {
       <ul class="c21-hint mint-landing-info" data-testid="mint-landing-info">
-        @for (line of landingInfo(); track $index) {
-          <li data-testid="mint-landing-info-line">{{ line }}</li>
+        @for (line of landingInfoDetails(); track $index) {
+          <li><span data-testid="mint-landing-info-line">{{ line.text }}</span><app-sentence-counts [counts]="line.counts" data-testid="mint-landing-info-counts" /></li>
         }
       </ul>
     }
@@ -168,6 +169,7 @@
       <div class="c21-notice" data-testid="mint-consents">
         @if (consentReason(); as reason) {
           <p class="c21-reason" data-testid="mint-consent-reason">{{ reason }}</p>
+          <app-sentence-counts [counts]="consentReasonCounts()" data-testid="mint-consent-reason-counts" />
         }
         @for (request of assetConsentRequests(); track request.token) {
           <app-asset-consent [request]="request" [checked]="consentTicks.isTicked(request)" testidPrefix="mint"
@@ -178,6 +180,7 @@
 
     @if (mintError(); as err) {
       <p class="c21-error" role="alert" data-testid="mint-error">{{ err }}</p>
+      <app-sentence-counts [counts]="userMessageCounts()" data-testid="mint-error-counts" />
     }
 
     <button

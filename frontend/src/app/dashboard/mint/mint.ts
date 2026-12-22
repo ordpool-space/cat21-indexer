@@ -54,6 +54,7 @@ import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { InsufficientFundsMessage } from '../../shared/insufficient-funds/insufficient-funds';
 import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
+import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 
 interface ViableUtxoRow {
   utxo: TxnOutput;
@@ -65,7 +66,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
+  imports: [SentenceCounts, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -175,11 +176,17 @@ export class Mint {
    * used."). The coin list stays either way.
    */
   readonly consentReason = computed(() => this.snap().actionInputRefusal?.userMessage ?? null);
+
+  /** The assets behind every count in that sentence, listed beside it. */
+  readonly consentReasonCounts = computed(() => this.snap().actionInputRefusal?.userMessageCounts ?? []);
+
+  /** The assets behind every count in the SDK's `userMessage`, listed beside it. */
+  readonly userMessageCounts = computed(() => this.snap().userMessageCounts);
   /**
    * Where the new cat lands when what is there stays the wallet's own, in the
    * SDK's words: information, never a warning, never a gate.
    */
-  readonly landingInfo = computed(() => this.snap().landingInfo);
+  readonly landingInfoDetails = computed(() => this.snap().landingInfoDetails);
 
   /**
    * The coin the mint spends: the person's pick while it still covers, the

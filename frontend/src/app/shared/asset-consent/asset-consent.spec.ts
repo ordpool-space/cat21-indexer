@@ -1,0 +1,96 @@
+/**
+ * @test-kind unit
+ * Real:   AssetConsent, SentenceCounts, AssetLine; the SDK's assetConsentRequest, which writes the sentences and the
+ *         lists behind their counts; RuneEtchingService (asked for no rune here)
+ * Faked:  HttpClient -> HttpTestingController
+ * Proves: 12 inscriptions for the miner and 12 for the recipient are two statements, each with its own complete list
+ *         beside it, before the checkbox in the document; opening a list never ticks the box, a click on a statement
+ *         does; a list the scan cut short says so; a changed request shows its new list
+ */
+import { describe, it, expect, beforeEach } from '@jest/globals';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AssetConsentItem, AssetConsentRequest, AssetConsentRequestInput, Network, assetConsentRequest } from 'ordpool-sdk';
+
+import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
+import { textOf } from '../../testing/rendered-line';
+import { AssetConsent } from './asset-consent';
+
+const RECIPIENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
+const MINER = { kind: 'fee' as const, vout: null, address: null };
+const TO_RECIPIENT = { kind: 'recipient' as const, vout: 0, address: RECIPIENT };
+const items = (ids: string[], destination: AssetConsentItem['destination']): AssetConsentItem[] =>
+  ids.map((id) => ({ kind: 'inscription', text: `Inscription ${id}`, id, link: { kind: 'inscription', ref: id }, destination }));
+const request = (input: Partial<AssetConsentRequestInput>): AssetConsentRequest => assetConsentRequest({
+  network: Network.Mainnet, action: 'transfer', role: 'cat', outpoint: `${'a'.repeat(64)}:0`, reason: 'additional-inscriptions',
+  items: [], unchecked: null, moreRareSats: null, reinscription: null, ...input,
+});
+const TWO_DESTINATIONS = request({ items: [...items(inscriptionIds(12), MINER), ...items(inscriptionIds(12, 101), TO_RECIPIENT)] });
+
+describe('AssetConsent: a statement that counts shows what it counts', () => {
+  let fixture: ComponentFixture<AssetConsent>;
+  let el: HTMLElement;
+  let ticks: boolean[];
+  const q = (id: string) => [...el.querySelectorAll(`[data-testid="${id}"]`)];
+  const show = (r: AssetConsentRequest) => { fixture.componentRef.setInput('request', r); fixture.detectChanges(); };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    fixture = TestBed.createComponent(AssetConsent);
+    fixture.componentRef.setInput('checked', false);
+    fixture.componentRef.setInput('testidPrefix', 'x');
+    ticks = [];
+    fixture.componentInstance.checkedChange.subscribe((t) => ticks.push(t));
+    el = fixture.nativeElement;
+    document.body.append(el);
+    show(TWO_DESTINATIONS);
+  });
+
+  it('two destinations: two statements, each with its own list of twelve, none merged', () => {
+    expect(q('x-consent-statement').map(textOf)).toEqual(TWO_DESTINATIONS.statements);
+    expect(TWO_DESTINATIONS.statements).toHaveLength(2);
+    const lists = q('x-consent-counts').map((c) => openCounts(c, () => fixture.detectChanges()));
+    expect(lists).toEqual(TWO_DESTINATIONS.statementDetails.map((s) => shownCounts(s.counts)));
+    expect(lists.map((l) => l.map((c) => c.items.map((i) => i.title)))).toEqual([[inscriptionIds(12)], [inscriptionIds(12, 101)]]);
+  });
+
+  it('every list comes before the checkbox; opening one does not tick it, a click on a statement does', () => {
+    const [box] = q('x-consent-box') as HTMLInputElement[];
+    const summaries = [...el.querySelectorAll('summary')];
+    expect(summaries).toHaveLength(2);
+    for (const s of summaries) {
+      expect(s.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      s.click();
+    }
+    expect(ticks).toEqual([]);
+    expect(box.checked).toBe(false);
+    for (const label of q('x-consent-statement') as HTMLLabelElement[]) expect(label.control).toBe(box);
+    (q('x-consent-statement')[1] as HTMLLabelElement).click();
+    expect(ticks).toEqual([true]);
+  });
+
+  it('more rare sats than the scan lists: the list says that it is not all of them', () => {
+    const rare = Array.from({ length: 11 }, (_, i) => ({ kind: 'rare-sat' as const, id: String(5_000_000_000 * (i + 1)), name: `the uncommon sat from block ${i + 1}`, link: { kind: 'sat' as const, ref: String(5_000_000_000 * (i + 1)) } }));
+    const cut = request({ moreRareSats: { items: rare, destinations: [MINER] } });
+    show(cut);
+    const [list] = openCounts(el, () => fixture.detectChanges());
+    expect(list).toEqual(shownCounts(cut.statementDetails[0].counts)[0]);
+    expect(list.items).toHaveLength(11);
+    expect(list.incomplete).toBe('This coin carries more rare sats than listed here.');
+  });
+
+  it('a changed request shows the new list in place of the open one', () => {
+    openCounts(el, () => fixture.detectChanges());
+    const changed = request({ items: items(inscriptionIds(13, 201), TO_RECIPIENT) });
+    expect(changed.token).not.toBe(TWO_DESTINATIONS.token);
+    show(changed);
+    expect(openCounts(el, () => fixture.detectChanges()).map((l) => l.items.map((i) => i.title))).toEqual([inscriptionIds(13, 201)]);
+  });
+
+  it('a statement that names everything has no list', () => {
+    show(request({ items: items(inscriptionIds(2), MINER) }));
+    expect(q('x-consent-statement')).toHaveLength(2);
+    expect(q('sentence-count')).toHaveLength(0);
+  });
+});

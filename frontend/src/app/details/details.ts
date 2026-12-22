@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, TemplateRef, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, TemplateRef, viewChild, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
@@ -20,6 +20,8 @@ import {
   WalletCapability,
   WalletService,
   supportsCapability,
+  ToldSentence,
+  SentenceCount,
 } from 'ordpool-sdk';
 
 import { Cat21Viewer } from '../cat21-viewer/cat21-viewer';
@@ -35,6 +37,7 @@ import { PriceService } from '../shared/price.service';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
 import { ShortenString } from '../shared/shorten-string';
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
+import { SentenceCounts } from '../shared/sentence-counts/sentence-counts';
 
 /**
  * Per-cat action button state.
@@ -72,7 +75,7 @@ type ActionButtonState = 'enabled' | 'connect' | 'not-owner' | 'owns-it' | 'free
  */
 type CatCoinCheck =
   | { state: 'ok'; content: CatUtxoContent }
-  | { state: 'refused'; message: string; content: CatUtxoContent | null; spent: boolean };
+  | { state: 'refused'; message: ToldSentence; content: CatUtxoContent | null; spent: boolean };
 
 /**
  * Reads the cat coin through the SDK rule an accept applies
@@ -90,7 +93,7 @@ async function checkCatCoin(target: { txid: string; vout: number }, scanner: Utx
     if (refusal) throw new CatUtxoRefusedError(`${target.txid}:${target.vout}`, refusal);
     return { state: 'ok', content };
   } catch (err) {
-    if (err instanceof CatUtxoRefusedError) return { state: 'refused', message: err.userMessage, content: err.content, spent: err.code === 'outpoint-spent' };
+    if (err instanceof CatUtxoRefusedError) return { state: 'refused', message: { text: err.userMessage, counts: err.userMessageCounts }, content: err.content, spent: err.code === 'outpoint-spent' };
     throw err;
   }
 }
@@ -99,7 +102,7 @@ async function checkCatCoin(target: { txid: string; vout: number }, scanner: Utx
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString, WalletConnect],
+  imports: [SentenceCounts, DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString, WalletConnect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',
@@ -312,7 +315,7 @@ export class Details {
     return err instanceof Error ? err.message : String(err);
   });
 
-  readonly catCoinRefusal = computed<string | null>(() => {
+  readonly catCoinRefusal = computed<ToldSentence | null>(() => {
     const check = this.catCoinCheckResource.value();
     return check?.state === 'refused' ? check.message : null;
   });
@@ -545,6 +548,8 @@ export class Details {
    */
   readonly orderbookState = signal<'idle' | 'signing' | 'posting' | 'success' | 'error'>('idle');
   readonly orderbookError = signal<CreateAskError | null>(null);
+  /** The assets behind every count in the shown error, listed beside it; empty for an error of our own. */
+  readonly orderbookErrorCounts = linkedSignal<CreateAskError | null, readonly SentenceCount[]>({ source: this.orderbookError, computation: () => [] });
 
   /** The price the backend accepted, for the "Listed" line. */
   private readonly listedAskSats = signal<number | null>(null);
@@ -675,7 +680,8 @@ export class Details {
       (check) => {
         if (check.state === 'refused') {
           this.orderbookState.set('error');
-          this.orderbookError.set({ code: 'cat-coin-refused', detail: check.message });
+          this.orderbookError.set({ code: 'cat-coin-refused', detail: check.message.text });
+          this.orderbookErrorCounts.set(check.message.counts);
           return;
         }
         this.postAsk(target, askSats);

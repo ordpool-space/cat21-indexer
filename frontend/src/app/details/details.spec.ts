@@ -25,6 +25,7 @@ import { cat21Config } from '../shared/sdk-tokens';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
 import { oneCatUtxo } from '../testing/orchestrator-ports.fixtures';
+import { inscriptionIds, openCounts } from '../testing/counted-assets';
 import { makeWallet, WalletServiceStub } from '../testing/wallet.fixtures';
 
 // ---------------------------------------------------------------------------
@@ -742,13 +743,13 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     });
     const { component } = await owner(async (o) => offCoinStart(o));
     expect(component.catCoinState()).toBe('refused');
-    expect(component.catCoinRefusal()).toBe('Cat #42 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
+    expect(component.catCoinRefusal()?.text).toBe('Cat #42 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
   });
 
   it('a coin with a second cat on another sat is refused with the SDK sentence, before any click', async () => {
     const { component } = await owner(async (o) => twoCatsOnTwoSats(o));
     expect(component.catCoinState()).toBe('refused');
-    expect(component.catCoinRefusal()).toBe(REFUSAL);
+    expect(component.catCoinRefusal()?.text).toBe(REFUSAL);
     expect(component.catCoinContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
   });
 
@@ -796,6 +797,33 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     // Close it while the page still exists, so the modal's teardown finds its DOM.
     component.closeSellModal();
     await settle();
+  });
+
+  it('a refusal that counts twelve inscriptions lists them, in the dialog and beside a refused listing', async () => {
+    const crowded = (o: string): CatUtxoContent => ({
+      ...oneCatUtxo(o, 42),
+      assets: [...oneCatUtxo(o, 42).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: `${o}:100`, sat: null }))],
+    });
+    let full = true;
+    const { fixture, component } = await owner(async (o) => (full ? crowded(o) : oneCatUtxo(o, 42)), true);
+    component.openSellModal();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    const listed = (id: string) => openCounts(document.body.querySelector(`[data-testid="${id}"]`), () => fixture.detectChanges()).map((l) => l.items.map((i) => i.title));
+    expect(listed('sell-modal-coin-refused-counts')).toEqual([inscriptionIds(12)]);
+    component.closeSellModal();
+    await settle();
+    expect(component.orderbookErrorCounts()).toEqual([]);
+    full = false;
+    component.catCoinCheckResource.reload();
+    await settle();
+    component.onAskInputChange('21000');
+    full = true;
+    component.onListClick();
+    await settle();
+    expect(component.orderbookError()?.code).toBe('cat-coin-refused');
+    expect(component.orderbookErrorCounts().map((c) => c.items.map((i) => i.id))).toEqual([inscriptionIds(12)]);
   });
 
   it('the Sell modal on a spent coin shows the SDK\'s sentence alone, without the lead-in', async () => {

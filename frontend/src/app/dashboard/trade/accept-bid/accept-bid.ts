@@ -17,6 +17,7 @@ import {
   toPaymentAddress,
   UtxoContentScanner,
   WalletService,
+  ToldSentence,
 } from 'ordpool-sdk';
 
 import { AssetConsent, CatCoinConsent } from '../../../shared/asset-consent/asset-consent';
@@ -32,11 +33,12 @@ import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 import { OrdAddressNotice } from '../../../shared/ord-address-notice/ord-address-notice';
+import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts';
 
 @Component({
   selector: 'app-accept-bid',
   templateUrl: './accept-bid.html',
-  imports: [CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
+  imports: [SentenceCounts, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptBid implements OnInit {
@@ -111,10 +113,12 @@ export class AcceptBid implements OnInit {
    * names everything the read lists, so what it can report is a coin ord
    * would accept but we do not trade: an item away from offset 0.
    */
-  readonly acceptRefusalMessage = computed<string | null>(() => {
+  readonly acceptRefusalMessage = computed<ToldSentence | null>(() => {
     const refusal = this.snap().acceptRefusal;
     const cat = this.snap().expectedCatUtxo;
-    return refusal && cat ? new CatUtxoRefusedError(`${cat.txid}:${cat.vout}`, refusal).userMessage : null;
+    if (!refusal || !cat) return null;
+    const { userMessage, userMessageCounts } = new CatUtxoRefusedError(`${cat.txid}:${cat.vout}`, refusal);
+    return { text: userMessage, counts: userMessageCounts };
   });
 
   /**
@@ -280,9 +284,11 @@ export class AcceptBid implements OnInit {
    * the rejection box (`humanRejection`, which carries the SDK's detail), so
    * the line stays empty then and the person reads the reason once.
    */
-  readonly errorLine = computed<string | null>(() =>
-    this.state() === 'invalid' && this.humanRejection() !== null ? null : this.snap().userMessage ?? this.acceptRefusalMessage(),
-  );
+  readonly errorLine = computed<ToldSentence | null>(() => {
+    if (this.state() === 'invalid' && this.humanRejection() !== null) return null;
+    const { userMessage, userMessageCounts } = this.snap();
+    return userMessage !== null ? { text: userMessage, counts: userMessageCounts } : this.acceptRefusalMessage();
+  });
 
   // ---------- Lifecycle ----------
 

@@ -44,13 +44,14 @@ import { InsufficientFundsMessage } from '../../shared/insufficient-funds/insuff
 import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { OrdAddressNotice } from '../../shared/ord-address-notice/ord-address-notice';
+import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
+  imports: [SentenceCounts, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -141,6 +142,9 @@ export class Transfer {
   readonly state = computed(() => this.snap().state);
   /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
   readonly userMessage = computed(() => this.snap().userMessage);
+
+  /** The assets behind every count in the SDK's `userMessage`, listed beside it. */
+  readonly userMessageCounts = computed(() => this.snap().userMessageCounts);
 
   /** The cat coin's confirmation (`CatCoinConsent`): request, out-of-date sentence, the box. */
   readonly consent = new CatCoinConsent(this.snap, (consents) => this.orch.setAssetConsents(consents));

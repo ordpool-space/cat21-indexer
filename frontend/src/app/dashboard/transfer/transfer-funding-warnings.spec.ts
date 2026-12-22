@@ -42,6 +42,7 @@ import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
+import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
   TEST_ORDINALS_ADDRESS,
@@ -133,7 +134,8 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
       if (done()) return;
       await new Promise((r) => setTimeout(r, 0));
     }
-    throw new Error(`never reached: ${what} (status ${component.fundingRecommendation().status})`);
+    const s = orch.getSnapshot();
+    throw new Error(`never reached: ${what} (status ${component.fundingRecommendation().status}, state ${s.state}, SDK: ${s.userMessage ?? 'none'} | ${s.errorMessage ?? 'none'})`);
   }
 
   /** Connect `w`, answer its holdings, pick the cat and a recipient, and wait for the SDK's verdict. */
@@ -639,6 +641,10 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
     runeNames: ['UNCOMMON•GOODS'],
     runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },
   });
+  const withInscriptions = (satpoint: (outpoint: string) => string | null) => (outpoint: string): CatUtxoContent => ({
+    ...oneCatUtxo(outpoint),
+    assets: [...oneCatUtxo(outpoint).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: satpoint(outpoint), sat: null }))],
+  });
   type Mounted = Awaited<ReturnType<typeof mount>>;
   async function toStranger(t: Mounted): Promise<void> {
     t.wallets.connectedWalletSubject.next(testWallet());
@@ -662,6 +668,34 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
     expect(box(t)?.checked).toBe(false);
     expect(t.cta().disabled).toBe(true);
     expect(before(t.q('transfer-consent'), t.cta())).toBe(true);
+  });
+
+  it('twelve inscriptions to a stranger: one statement counts them, its list names each before the box', async () => {
+    const coin = fundingCoin(200_000, 0xdb);
+    const t = await mount({ coins: [coin], catCoin: withInscriptions((o) => `${o}:100`) });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await toStranger(t);
+    expect(statements(t)).toHaveLength(1);
+    expect(statements(t)[0]).toContain('12\u00a0inscriptions');
+    const lists = openCounts(t.q('transfer-consent'), () => t.fixture.detectChanges());
+    expect(lists).toEqual(shownCounts(t.orch.getSnapshot().assetConsentRequest?.statementDetails[0].counts ?? []));
+    expect(lists[0].items.map((i) => i.title)).toEqual(inscriptionIds(12));
+    expect(box(t)?.checked).toBe(false);
+  });
+
+  it('a refusal no box lifts, with twelve inscriptions the index cannot place: listed beside the sentence', async () => {
+    const coin = fundingCoin(200_000, 0xc8);
+    const t = await mount({ coins: [coin], catCoin: withInscriptions(() => null) });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    t.wallets.connectedWalletSubject.next(testWallet());
+    t.fixture.detectChanges();
+    t.http.expectOne(`${environment.ordExplorer}/address/${TEST_ORDINALS_ADDRESS}`).flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    t.orch.setCatUtxo(CAT);
+    t.component.onRecipientChange(TEST_BID_STRANGER_ADDRESS);
+    await t.until(() => t.orch.getSnapshot().failureCode === 'cat-utxo-refused', 'the refusal');
+    const [list] = openCounts(t.q('transfer-error-counts'), () => t.fixture.detectChanges());
+    expect(list.items.map((i) => i.title)).toEqual(inscriptionIds(12));
+    expect(box(t)).toBeNull();
   });
 
   it('a tick frees the button and the transfer reaches the wallet; untick locks it again', async () => {

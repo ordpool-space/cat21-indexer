@@ -38,6 +38,7 @@ import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports
 import { PlaceBid } from './place-bid';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { inscriptionIds, openCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import {
   TEST_PAYMENT_ADDRESS,
@@ -85,7 +86,7 @@ afterEach(() => {
   provider = null;
 });
 
-async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on' }) {
+async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on'; catCoin?: typeof oneCatUtxo }) {
   io = installFundingFetch();
   // With palindromes 'on' the scan counts rare palindrome sats (SDK consumer note 7);
   // the captured regtest coin of cleanOutputFixture holds one, sat 664999999466.
@@ -106,7 +107,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
     scan: ports[opts.scan ?? 'scanner'],
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
-    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint) },
+    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (opts.catCoin ?? oneCatUtxo)(outpoint) },
   });
   const wallets = new WalletServiceStub();
 
@@ -167,8 +168,32 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
   const cta = () => el.querySelector('button[data-testid="place-bid-cta"]') as HTMLButtonElement;
   const star = () => (openList(), el).querySelector('[data-testid="utxo-recommended"]');
 
-  return { fixture, component, el, orch, until, connect, q, cta, star, openList };
+  return { fixture, component, el, orch, wallets, until, connect, q, cta, star, openList };
 }
+
+describe('PlaceBid: a refusal that counts lists what it counts', () => {
+  it('twelve inscriptions on another sat of the cat coin: each is listed under the sentence, the button off', async () => {
+    const coin = fundingCoin(60_000, 0xd6);
+    const t = await mount({
+      coins: [coin],
+      catCoin: (o) => ({
+        ...oneCatUtxo(o),
+        assets: [...oneCatUtxo(o).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: `${o}:100`, sat: null }))],
+      }),
+    });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    t.wallets.connectedWalletSubject.next(testWallet());
+    await t.until(() => t.component.state() === 'ready', 'wallet ready');
+    t.orch.setTargetCat(TARGET);
+    t.orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
+    t.orch.setPriceSats(PRICE);
+    await t.until(() => t.q('place-bid-error') !== null, 'the refusal');
+    const [list] = openCounts(t.q('place-bid-error-counts'), () => t.fixture.detectChanges());
+    expect(t.q('place-bid-error')?.textContent).toContain(list.label);
+    expect(list.items.map((i) => i.title)).toEqual(inscriptionIds(12));
+    expect(t.cta().disabled).toBe(true);
+  });
+});
 
 describe('PlaceBid: the expert-required warning names its cause', () => {
 

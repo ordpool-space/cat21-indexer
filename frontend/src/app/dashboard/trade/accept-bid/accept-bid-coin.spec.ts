@@ -27,6 +27,7 @@ import { cat21Config } from '../../../shared/sdk-tokens';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, installFakeCat21Provider, testWallet } from '../../../testing/test-wallet.fixtures';
 
@@ -108,6 +109,17 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
     expect(cta().disabled).toBe(true);
     expect(cta().textContent?.trim()).toBe("Can't accept this coin");
     expect(before(refusal, cta())).toBe(true);
+  });
+
+  it('a refusal that counts twelve inscriptions lists each of them beside the sentence', async () => {
+    const { fixture, q, orchestrator } = await seller(async (o) => ({
+      ...oneCatUtxo(o),
+      assets: [...oneCatUtxo(o).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: `${o}:100`, sat: 1_000_100 }))],
+    }));
+    expect(orchestrator.getSnapshot().acceptRefusal).not.toBeNull();
+    const [list] = openCounts(q('accept-bid-error-counts'), () => fixture.detectChanges());
+    expect(q('accept-bid-error')?.textContent).toContain(list.label);
+    expect(list.items.map((i) => i.title)).toEqual(inscriptionIds(12));
   });
 
   it('a coin whose content cannot be read: the page says so, above a disabled button', async () => {
@@ -227,6 +239,32 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
       'What goes along with this transaction changed after you confirmed it. Read the list below again and confirm what goes along.',
     );
     expect(before(q('accept-bid-consent-stale'), q('accept-bid-consent'))).toBe(true);
+  });
+
+  it('a changed request with twelve runes: the box is empty again and stands under the new list', async () => {
+    const twelve = (from: number) => (outpoint: string): CatUtxoContent => {
+      const names = Array.from({ length: 12 }, (_, i) => `RUNE•NUMBER•${String.fromCharCode(65 + from + i)}`);
+      return { ...withRunes('1')(outpoint), runeNames: names, runeBalances: Object.fromEntries(names.map((n) => [n, { amount: '1', divisibility: 0, symbol: '⧉' }])) };
+    };
+    let reads = 0;
+    const { fixture, q, settle, component, orchestrator, bid } = await seller(async (o) => twelve(reads++ === 0 ? 0 : 12)(o));
+    const shown = () => openCounts(q('accept-bid-consent'), () => fixture.detectChanges());
+    const told = () => shownCounts(orchestrator.getSnapshot().assetConsentRequest?.statementDetails.flatMap((s) => s.counts) ?? []);
+    const first = shown();
+    expect(first).toEqual(told());
+    expect(first[0].items).toHaveLength(12);
+    box(q)?.click();
+    await settle();
+    component.onPasteChange('');
+    await settle();
+    component.onPasteChange(bid);
+    await settle();
+    expect(q('accept-bid-consent-stale')).not.toBeNull();
+    expect(box(q)?.checked).toBe(false);
+    const second = shown();
+    expect(second).toEqual(told());
+    expect(second[0].items).toHaveLength(12);
+    expect(second[0].items.map((i) => i.text)).not.toEqual(first[0].items.map((i) => i.text));
   });
 
   it('a first request, never confirmed, shows no out-of-date sentence', async () => {
