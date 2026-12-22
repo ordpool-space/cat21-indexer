@@ -932,12 +932,12 @@ describe('Transfer: a failed holdings lookup is not an empty wallet', () => {
 });
 
 describe('Transfer: the cat a link points at', () => {
-  async function openLink(catNumber?: string, spentBy?: Record<string, unknown>): Promise<string> {
+  async function openLink(catNumber?: string, spentBy?: Record<string, unknown>, unreadable = false): Promise<string> {
     const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
-    if (spentBy) {
-      io?.setCoinAnswers(coinAnswers(CAT, { offset: 0 }));
-      io?.setOutspend(`${CAT.txid}:${CAT.vout}`, spentBy);
-    }
+    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0 }));
+    if (spentBy) io?.setOutspend(`${CAT.txid}:${CAT.vout}`, spentBy);
+    // How rbitcoin answers the outspend of a transaction it does not hold.
+    if (unreadable) io?.setOutspend(`${CAT.txid}:${CAT.vout}`, 'not-found');
     const wallet = testWallet();
     if (catNumber !== undefined) m.fixture.componentRef.setInput('catNumber', catNumber);
     m.fixture.componentRef.setInput('catTxid', CAT.txid);
@@ -955,6 +955,7 @@ describe('Transfer: the cat a link points at', () => {
       return text(m.q('transfer-cat-url-spent')) ?? '';
     }
     await m.until(() => m.q('transfer-cat-from-url') !== null, 'the linked cat');
+    expect(text(m.q('transfer-cat-url-unchecked'))).toBe(unreadable ? 'We could not check this coin just now.' : null);
     return text(m.q('transfer-cat-from-url')) ?? '';
   }
 
@@ -968,6 +969,10 @@ describe('Transfer: the cat a link points at', () => {
 
   it('the Genesis Cat, number 0 in the link, keeps its number', async () => {
     expect((await openLink('0')).replace(/\u00a0/g, ' ')).toMatch(/^Cat #0, at c7c7/);
+  });
+
+  it('a coin that cannot be read is still named, and said to be unchecked', async () => {
+    expect((await openLink('7', undefined, true)).replace(/\u00a0/g, ' ')).toMatch(/^Cat #7, at c7c7/);
   });
 
   it.each([['the mempool', OUTSPEND_ANSWERS.mempool], ['a block', OUTSPEND_ANSWERS.block]])(

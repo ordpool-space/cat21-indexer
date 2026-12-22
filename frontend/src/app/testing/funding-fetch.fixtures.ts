@@ -60,7 +60,7 @@ export interface FundingFetch {
    * one of the SDK's captured `OUTSPEND_ANSWERS`; it wins over a coin's route
    * table. Every other output is unspent.
    */
-  setOutspend(outpoint: string, answer: Record<string, unknown>): void;
+  setOutspend(outpoint: string, answer: Record<string, unknown> | 'not-found'): void;
   /**
    * Answer each URL of `table` with its body, ahead of every other answer
    * here: the SDK's `routesForCoinAnswers` table for a whole coin (both
@@ -102,7 +102,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   const outputs = new Map<string, OutputFixture>();
   const inscriptions = new Map<string, unknown>();
   const routes = new Map<string, unknown>();
-  const outspends = new Map<string, Record<string, unknown>>();
+  const outspends = new Map<string, Record<string, unknown> | 'not-found'>();
   const calls: string[] = [];
   const unexpected: string[] = [];
   const broadcasts: string[] = [];

@@ -533,19 +533,22 @@ export class Transfer {
   /**
    * electrs shows an output of a transaction for ever, so the owner check
    * alone also passes for a cat that has left: the SDK's coin read says
-   * whether it is spent, in a block or in the mempool. A read that fails
-   * decides nothing here; the SDK reads the coin again before it asks the
-   * wallet and refuses a spent one.
+   * whether it is spent, in a block or in the mempool. After a read that
+   * fails the page says the coin is unchecked (`spent: null`); the SDK reads
+   * it again before it asks the wallet and refuses a spent one.
    */
-  private withSpent(holding: Cat21Holding): Observable<{ holding: Cat21Holding; spent: boolean }> {
+  private withSpent(holding: Cat21Holding): Observable<{ holding: Cat21Holding; spent: boolean | null }> {
     return defer(() => this.scanner.inspectCatUtxo(`${holding.txid}:${holding.vout}`)).pipe(
       map((content) => ({ holding, spent: content.spent })),
-      catchError(() => of({ holding, spent: false })),
+      catchError(() => of({ holding, spent: null })),
     );
   }
 
   /** The linked coin was this wallet's and is spent: the cat is not there any more. */
   readonly urlCatSpent = computed(() => this.urlCatOwnedResource.value()?.spent ?? false);
+
+  /** Whether the linked coin is spent could not be read. */
+  readonly urlCatUnchecked = computed(() => this.urlCatOwnedResource.value()?.spent === null);
 
   readonly spentSentence = OUTPOINT_SPENT_SENTENCES.transfer;
 

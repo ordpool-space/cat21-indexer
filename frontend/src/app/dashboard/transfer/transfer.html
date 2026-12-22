@@ -61,6 +61,9 @@
           <p class="c21-reason" data-testid="transfer-cat-from-url">
             @if (fromUrl.catNumber !== null) { Cat&nbsp;#{{ held.catNumber }}, at } @else { Your cat at } <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
           </p>
+          @if (urlCatUnchecked()) {
+            <p class="c21-reason" role="status" data-testid="transfer-cat-url-unchecked">We could not check this coin just now.</p>
+          }
         } @else if (urlCatOwnedResource.isLoading()) {
           <p class="c21-reason" data-testid="transfer-cat-url-loading">
             Looking up <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>&hellip;
