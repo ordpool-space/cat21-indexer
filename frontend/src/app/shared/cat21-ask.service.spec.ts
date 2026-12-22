@@ -7,9 +7,9 @@
  */
 import { describe, expect, it, jest } from '@jest/globals';
 import { provideHttpClient, HttpErrorResponse } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, of, Subject } from 'rxjs';
 
 import {
   Cat21Ask,
@@ -21,6 +21,7 @@ import {
 
 import { Cat21AskService, CreateAskError, PersistedCat21Ask } from './cat21-ask.service';
 import { Cat21SessionService } from './cat21-session.service';
+import { WalletAsk } from './wallet-waiting-notice/wallet-ask';
 
 const WALLET_PAYMENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx';
 const WALLET_ORDINALS = 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9';
@@ -84,6 +85,27 @@ const publishArgs = () => ({
 });
 
 describe('Cat21AskService.publishAsk', () => {
+
+  it.each([
+    ['accepts', (r: TestRequest) => r.flush({})],
+    ['refuses', (r: TestRequest) => r.flush({ code: 'x', detail: 'y' }, { status: 400, statusText: 'Bad Request' })],
+  ])('counts as sending from the signed session until the backend %s the post', async (_answer, answer) => {
+    const { service, walletService, httpMock } = await setup();
+    walletService.connectedWallet$.next(wallet);
+    const ask = TestBed.inject(WalletAsk);
+    const signed = new Subject<Record<string, string>>();
+    jest.spyOn(TestBed.inject(Cat21SessionService), 'headersFor').mockReturnValue(signed as never);
+
+    service.publishAsk(publishArgs()).subscribe({ error: () => undefined });
+    // The wallet is still asked: nothing is on its way.
+    expect(ask.sending()).toBe(false);
+    signed.next({});
+    signed.complete();
+    const post = httpMock.expectOne((r) => r.method === 'POST');
+    expect(ask.sending()).toBe(true);
+    answer(post);
+    expect(ask.sending()).toBe(false);
+  });
 
   it('errors wallet-not-connected when no wallet is present', async () => {
     const { service } = await setup();

@@ -5,16 +5,17 @@
  *         WalletService, Cat21SessionService -> hand-written stubs
  * Proves: bids are read per outpoint, posted with the session headers and deleted by the buyer
  */
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 
 import { KnownOrdinalWalletType, Network, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { BidError, Cat21BidsService, PersistedCat21Bid, PostBidArgs } from './cat21-bids.service';
 import { Cat21SessionService } from './cat21-session.service';
+import { WalletAsk } from './wallet-waiting-notice/wallet-ask';
 
 const WALLET_PAYMENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx';
 const WALLET_ORDINALS = 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9';
@@ -185,6 +186,27 @@ const postArgs = (over: Partial<PostBidArgs> = {}): PostBidArgs => ({
 });
 
 describe('Cat21BidsService.postBid', () => {
+
+  it.each([
+    ['accepts', (r: TestRequest) => r.flush({})],
+    ['refuses', (r: TestRequest) => r.flush({ code: 'x', detail: 'y' }, { status: 400, statusText: 'Bad Request' })],
+  ])('counts as sending from the signed session until the backend %s the post', async (_answer, answer) => {
+    const { service, walletService, httpMock } = await setup();
+    walletService.connectedWallet$.next(wallet);
+    const ask = TestBed.inject(WalletAsk);
+    const signed = new Subject<Record<string, string>>();
+    jest.spyOn(TestBed.inject(Cat21SessionService), 'headersFor').mockReturnValue(signed as never);
+
+    service.postBid(postArgs()).subscribe({ error: () => undefined });
+    // The wallet is still asked: nothing is on its way.
+    expect(ask.sending()).toBe(false);
+    signed.next({});
+    signed.complete();
+    const post = httpMock.expectOne((r) => r.method === 'POST');
+    expect(ask.sending()).toBe(true);
+    answer(post);
+    expect(ask.sending()).toBe(false);
+  });
 
   it('errors wallet-not-connected when no wallet is present', async () => {
     const { service } = await setup();
