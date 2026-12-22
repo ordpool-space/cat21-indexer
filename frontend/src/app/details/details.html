@@ -126,9 +126,9 @@
           {{ activeBids().length }}
           @if (activeBids().length === 1) { bid } @else { bids }
           on this cat
-          @if (highestBidSats() !== null) {
+          @if (highestBidSats(); as highest) {
             <span class="cat-bids-highest">
-              (highest {{ highestBidSats()!.toLocaleString() }} sats)
+              (highest {{ formatSatAmount(highest) }})
             </span>
           }
         </h2>
@@ -147,7 +147,7 @@
             @for (bid of activeBids(); track bid.id) {
               <tr data-testid="cat-bids-row">
                 <td data-testid="cat-bids-row-price">
-                  {{ bid.bidSats.toLocaleString() }} sats
+                  {{ formatSatAmount(bid.bidSats) }}
                 </td>
                 <td data-testid="cat-bids-row-buyer" class="cat-bids-buyer-cell">
                   <code [title]="bid.buyerOrdinalsAddress" class="short-id">{{ bid.buyerOrdinalsAddress | shortenString }}</code>

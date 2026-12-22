@@ -11,6 +11,8 @@ import {
   NgbPaginationPrevious,
 } from '@ng-bootstrap/ng-bootstrap';
 
+import { formatSatAmount } from 'ordpool-sdk';
+
 import { environment } from '../../environments/environment';
 import { CatGallery } from '../cat-gallery/cat-gallery';
 import { ApiService, CatDto, CatSearchResultDto } from '../shared/cat21-api';
@@ -116,6 +118,7 @@ export class Start {
   catNumbers = computed(() => this.catsResource.value()?.catNumbers ?? []);
   placeholders = computed(() => new Array(this.itemsPerPage() || 48));
 
+  readonly formatSatAmount = formatSatAmount;
   readonly proofOfCatWorkSats = computed(() => this.statusResource.value()?.proofOfCatWork ?? 0);
   readonly proofOfCatWorkBtc = computed(() => this.proofOfCatWorkSats() / 100_000_000);
 

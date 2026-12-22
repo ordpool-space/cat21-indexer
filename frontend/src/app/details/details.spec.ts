@@ -1291,7 +1291,8 @@ describe('Details: the page outline', () => {
     expect(el.querySelector('[data-testid="cat-bids-panel"]')).not.toBeNull();
     const o = outline(el);
     expect(o.filter((h) => h.startsWith('H1'))).toEqual(['H1:CAT 42']);
-    expect(o).toContain('H2:1 bid on this cat (highest 21,000 sats)');
+    expect(o).toContain('H2:1 bid on this cat (highest 21 000 sat)');
+    expect(el.querySelector('[data-testid="cat-bids-row-price"]')?.textContent?.trim()).toBe('21\u00a0000\u00a0sat');
     const levels = o.map((h) => Number(h[1]));
     levels.forEach((l, i) => expect(l).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1));
   });

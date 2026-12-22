@@ -19,8 +19,8 @@
   </p>
   <p class="mb-4">
     Proof of Cat Work:
-    {{ proofOfCatWorkSats() | number }} sats
-    (≈ {{ proofOfCatWorkBtc() | number:'1.2-2' }} BTC).
+    {{ formatSatAmount(proofOfCatWorkSats()) }}
+    ({{ proofOfCatWorkBtc() | number:'1.2-2' }} BTC).
     <a routerLink="/about">What is this?</a>
   </p>
 }
