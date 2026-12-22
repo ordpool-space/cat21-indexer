@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
-import { FundingNoticePick, FundingNoticeView, fundingNoticeView } from 'ordpool-sdk';
+import { FundingNoticeOptions, FundingNoticePick, FundingNoticeView, fundingNoticeView } from 'ordpool-sdk';
 
 import { cat21CoinLink } from '../coin-links';
 import { FundingAssetList, AssetLineKind } from '../funding-asset-list/funding-asset-list';
@@ -30,6 +30,13 @@ export class FundingNotice {
   /** The coin's scan bucket and, where the scan reported them, its assets. */
   readonly coin = input.required<FundingNoticePick>();
 
+  /**
+   * The funding status the page shows the coin in: `expert-required` while no
+   * coin is chosen and the notice is about the one the SDK refuses (the heading
+   * then asks for a choice), else the status of the coin being spent.
+   */
+  readonly status = input.required<FundingNoticeOptions['status']>();
+
   /** Test-id prefix for the asset lines and the sentence (`<prefix>-inscription`, `<prefix>-text`). */
   readonly testidPrefix = input.required<string>();
 
@@ -39,7 +46,7 @@ export class FundingNotice {
   readonly chooseCoin = output<void>();
 
   /** The SDK's words for this coin; null for a clean coin, which needs no notice. */
-  readonly view = computed<FundingNoticeView | null>(() => fundingNoticeView(this.coin(), this.linkOptions()));
+  readonly view = computed<FundingNoticeView | null>(() => fundingNoticeView(this.coin(), { ...this.linkOptions(), status: this.status() }));
 
   /** Each rune line links to its etching once resolved, every other asset where cat21CoinLink sends it. */
   private readonly linkOptions = computed(() => {
@@ -51,8 +58,8 @@ export class FundingNotice {
   /**
    * The kind of each asset line, for its test id, read off the SDK's own line
    * (`parts.kind`), so one id per line however many rare sats a coin carries.
-   * The line without parts is the SDK's "Other content on this coin could not
-   * be checked".
+   * A line without parts is the SDK's word on what the scan does not know:
+   * other content it could not check, assets it could not name.
    */
   readonly kinds = computed<AssetLineKind[]>(() =>
     (this.view()?.assetLines ?? []).map((line): AssetLineKind => {

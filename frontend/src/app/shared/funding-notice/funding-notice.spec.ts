@@ -31,10 +31,11 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
     incomplete: false,
   };
 
-  function render() {
+  function render(status: 'ready' | 'expert-required' = 'ready') {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(FundingNotice);
     fixture.componentRef.setInput('coin', { bucket: 'assets', assets });
+    fixture.componentRef.setInput('status', status);
     fixture.componentRef.setInput('testidPrefix', 'notice');
     fixture.componentRef.setInput('actionLabel', 'Choose another coin');
     fixture.detectChanges();
@@ -47,12 +48,18 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
 
   it('heading, asset lines (text, title, link, the identifier set apart) and sentence are the view\'s', () => {
     const el = render();
-    const view = fundingNoticeView({ bucket: 'assets', assets }, { runeEtchingTxid: () => null, linkFor: cat21CoinLink(() => null) });
+    const view = fundingNoticeView({ bucket: 'assets', assets }, { status: 'ready', runeEtchingTxid: () => null, linkFor: cat21CoinLink(() => null) });
     expect(view).not.toBeNull();
     expect(textOf(el.querySelector('[data-testid="notice-heading"]'))).toBe(view?.heading);
     const lines = [...el.querySelectorAll('.asset-lines li')].map(renderedLine);
     expect(lines).toEqual(view?.assetLines);
     expect(textOf(el.querySelector('[data-testid="notice-text"]'))).toBe(view?.sentence);
+  });
+
+  it('the heading follows the status: a coin being spent, or a choice still to make', () => {
+    expect(textOf(render('ready').querySelector('[data-testid="notice-heading"]'))).toBe('This payment uses a coin that carries assets');
+    TestBed.resetTestingModule();
+    expect(textOf(render('expert-required').querySelector('[data-testid="notice-heading"]'))).toBe('Choose a coin for this payment');
   });
 
   it('a rune line carries its amount on this coin, at divisibility 0 and above; an unreadable one says so', () => {

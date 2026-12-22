@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
   LEDGER_LABELS,
-  expertRequiredListLine,
+  expertRequiredListDetails,
   formatSatAmount,
   AUTO_SCAN_MAX_VALUE_SAT,
   CandidateFeeRow,
@@ -246,8 +246,8 @@ export class Mint {
    */
   readonly expertCause = computed(() => refusedCoin(this.fundingRecommendation()).cause);
 
-  /** What the warning names on the coin the SDK refuses to spend (`refusedCoin`). */
-  readonly expertAssets = computed(() => refusedCoin(this.fundingRecommendation()).assets);
+  /** The coin the SDK refuses to spend, which the notice describes while none is chosen (`refusedCoin`). */
+  readonly expertCoin = computed(() => refusedCoin(this.fundingRecommendation()).coin);
 
   /**
    * `asset-notice`: no clean coin covers, but a coin whose assets the scan
@@ -300,7 +300,7 @@ export class Mint {
   readonly spentNoticeCoin = computed<FundingNoticePick | null>(() => {
     const coin = this.spentNotice();
     if (coin?.bucket !== 'assets' && coin?.bucket !== 'failed') return null;
-    return fundingNoticeView(coin) === null ? null : coin;
+    return fundingNoticeView(coin, { status: this.resolvedFundingStatus() ?? 'ready' }) === null ? null : coin;
   });
 
   /** What the asset-notice names: the spent coin's assets, while the SDK itself chose an asset coin (`asset-notice`). */
@@ -415,8 +415,8 @@ export class Mint {
   protected readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.pickerOpenByDefault() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
-  /** The muted line over the list on expert-required, the SDK's words for why nothing is picked (expertRequiredListLine). */
-  readonly expertListLine = computed(() => expertRequiredListLine(this.fundingRecommendation()));
+  /** The muted line over the list on expert-required, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
+  readonly expertListLine = computed(() => expertRequiredListDetails(this.fundingRecommendation()));
 
   /**
    * The cost line (HQ FORM-CONCEPT.md "Cost line"): what leaves the payment

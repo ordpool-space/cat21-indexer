@@ -20,7 +20,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { BroadcastOutcome, Cat21AcceptBidOrchestrator, CatUtxoContent, Network, formatSatAmount, normalizeInscriptionId, parseCatId, WalletService } from 'ordpool-sdk';
+import { BroadcastOutcome, Cat21AcceptBidOrchestrator, CatUtxoContent, Network, formatSatAmount, normalizeInscriptionId, parseCatId, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
 import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
 import { cat21Config } from '../../../shared/sdk-tokens';
@@ -105,7 +105,7 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
   it('a coin carrying an inscription away from the cat\'s sat: the refusal names it, above a disabled button', async () => {
     const { cta, q } = await seller(async (o) => inscriptionOnAnotherSat(o));
     const refusal = q('accept-bid-error');
-    expect(refusal?.textContent?.trim()).toBe(`Inscription cccccccc…cccccci0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
+    expect(refusal?.textContent?.trim()).toBe(keepNumbersOnOneLine(`Inscription cccccccc…cccccci0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`));
     expect(cta().disabled).toBe(true);
     expect(cta().textContent?.trim()).toBe("Can't accept this coin");
     expect(before(refusal, cta())).toBe(true);

@@ -13,6 +13,7 @@
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
+import { keepNumbersOnOneLine } from 'ordpool-sdk/core';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 
@@ -309,8 +310,8 @@ test('one-address wallet: an inscription that stays on the landing sat is used f
     .poll(() => info.first().evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim()))
     .toBe(
       landingRare
-        ? `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`
-        : `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}. It is not lost: it stays yours and now also carries the new cat.`,
+        ? keepNumbersOnOneLine(`The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`)
+        : keepNumbersOnOneLine(`The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}. It is not lost: it stays yours and now also carries the new cat.`),
     );
 
   // Information, not a warning: no block, no notice, no box.

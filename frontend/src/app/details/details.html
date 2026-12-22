@@ -307,11 +307,11 @@
       </section>
 
       @if (orderbookState() === 'error') {
-        <p class="c21-error" role="alert" data-testid="sell-modal-orderbook-error">
+        <div class="c21-error" role="alert" data-testid="sell-modal-orderbook-error">
           <strong>Couldn't publish the ask.</strong>
           {{ orderbookError()?.detail || 'Unknown error. Please retry.' }}
           <app-sentence-counts [counts]="orderbookErrorCounts()" data-testid="sell-modal-orderbook-error-counts" />
-        </p>
+        </div>
       }
 
       @if (walletCanSignMessage()) {

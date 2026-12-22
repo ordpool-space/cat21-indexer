@@ -100,7 +100,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     scanner,
     'bare-has-assets': { classify: async () => 'has-assets' },
     'empty-detail': {
-      classify: async () => ({ verdict: 'has-assets', assets: { inscriptionIds: [], runeNames: [], catIds: [], rareSat: null, rareSats: [], moreRareSats: false, incomplete: false } }),
+      classify: async () => ({ verdict: 'has-assets', assets: { inscriptionIds: [], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false } }),
     },
   };
   const orch = new Cat21CreateBidOrchestrator({
@@ -244,6 +244,8 @@ describe('PlaceBid: the expert-required warning names its cause', () => {
       'They leave the coin and go to whoever this transaction pays, back to you as change, or to the miners.',
     );
     expect(text(t.q('place-bid-funding-expert-required-choose'))).toBe('Choose a coin');
+    expect(text(t.q('place-bid-funding-expert-required-heading'))).toBe('Choose a coin for this payment');
+    expect(text(t.q('place-bid-expert-list-line'))).toBe('Pick one of the coins below to pay with it, or send plain bitcoin to your payment address.');
     const link = t.q('place-bid-funding-expert-required-inscription') as HTMLAnchorElement;
     expectInscriptionLine(link, INSCRIPTION_ID);
     expect(link.getAttribute('href')).toBe(`https://ordpool.space/tx/${'e'.repeat(64)}?artifact=${INSCRIPTION_ID}`);
@@ -278,11 +280,12 @@ describe('PlaceBid: the expert-required warning names its cause', () => {
     await t.connect(testWallet(), 'expert-required');
 
     expect(t.q('place-bid-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
-    expect(text(t.q('place-bid-expert-list-line'))).toBe('No plain coin covers this. Pick one of the coins below to pay with it anyway, or send plain bitcoin to your payment address.');
+    expect(text(t.q('place-bid-expert-list-line'))).toBe('Pick one of the coins below to pay with it, or send plain bitcoin to your payment address.');
     expect(text(t.q('place-bid-funding-expert-required-text'))).toBe(
-      'The coins that cover this carry assets we could not name. Pick one above only if you know what it ' +
-        'holds, or send plain bitcoin to your wallet.',
+      'Whatever it carries leaves the coin and goes to whoever this transaction pays, back to you as change, or to the miners.',
     );
+    expect(text(t.q('place-bid-funding-expert-required-heading'))).toBe('Choose a coin for this payment');
+    expect(text(t.q('place-bid-funding-expert-required-incomplete'))).toBe('It carries assets that could not be named.');
     expect(t.q('place-bid-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
   });
@@ -309,8 +312,10 @@ describe('PlaceBid: the expert-required warning names its cause', () => {
     // The SDK's muted line over the list (expertRequiredListLine).
     expect(text(t.q('place-bid-expert-list-line'))).toBe('What these coins carry could not be checked. Check again, or pick one below to pay with it anyway.');
     expect(text(t.q('place-bid-funding-expert-required-text'))).toBe(
-      "We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.",
+      'Whatever it carries leaves the coin and goes to whoever this transaction pays, back to you as change, or to the miners.',
     );
+    expect(text(t.q('place-bid-funding-expert-required-heading'))).toBe('Choose a coin for this payment');
+    expect(text(t.q('place-bid-funding-expert-required-incomplete'))).toBe('What it carries could not be checked.');
     expect(t.q('place-bid-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
   });

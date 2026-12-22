@@ -388,7 +388,7 @@ test('accept: a coin with a second cat away from offset 0 is refused before the 
   const error = page.getByTestId('accept-bid-error');
   // The SDK's sentence (bidAcceptRefusal 'offset-not-zero') names the cat
   // that does not sit at offset 0; which one that is, is the merge's layout.
-  const sentence = (n: number) => `Cat #${n} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`;
+  const sentence = (n: number) => keepNumbersOnOneLine(`Cat #${n} does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
   await expect(error).toHaveText(new RegExp(`^(${unit.catNumbers.map((n) => sentence(n).replace(/[.#]/g, '\\$&')).join('|')})$`));
   await expect(cta).toBeDisabled();
   // Both cats are still named and linked before the click, led as the coin's

@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
   LEDGER_LABELS,
-  expertRequiredListLine,
+  expertRequiredListDetails,
   formatSatAmount,
   buildAcceptBidQueryParams,
   CandidateFeeRow,
@@ -268,8 +268,8 @@ export class PlaceBid {
    */
   readonly buyerExpertCause = computed(() => refusedCoin(this.buyerFundingRecommendation()).cause);
 
-  /** What the warning names on the coin the SDK refuses to spend (`refusedCoin`). */
-  readonly buyerExpertAssets = computed(() => refusedCoin(this.buyerFundingRecommendation()).assets);
+  /** The coin the SDK refuses to spend, which the notice describes while none is chosen (`refusedCoin`). */
+  readonly buyerExpertCoin = computed(() => refusedCoin(this.buyerFundingRecommendation()).coin);
 
   /**
    * `asset-notice`: no clean coin covers, but a coin whose assets the scan
@@ -329,8 +329,8 @@ export class PlaceBid {
   protected readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.buyerFundingExpertRequired() || !!this.droppedSelection() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
-  /** The muted line over the list on expert-required, the SDK's words for why nothing is picked (expertRequiredListLine). */
-  readonly expertListLine = computed(() => expertRequiredListLine(this.buyerFundingRecommendation()));
+  /** The muted line over the list on expert-required, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
+  readonly expertListLine = computed(() => expertRequiredListDetails(this.buyerFundingRecommendation()));
 
   /**
    * The cost line: the buyer funds the price, the sats the cat sits on (they

@@ -58,7 +58,8 @@
       <section class="c21-group" data-testid="mint-expert" aria-labelledby="mint-coin-list-title">
         <h2 class="c21-list-title" id="mint-coin-list-title">{{ coinList.title }}</h2>
         @if (expertListLine(); as line) {
-          <p class="c21-hint" data-testid="mint-expert-list-line">{{ line }}</p>
+          <p class="c21-hint" data-testid="mint-expert-list-line">{{ line.text }}</p>
+          <app-sentence-counts [counts]="line.counts" data-testid="mint-expert-list-counts" />
         }
         <app-utxo-picker
           [utxos]="pickerUtxos()"
@@ -76,26 +77,14 @@
          Only while no coin is spent does the expert-required warning name
          the coin the SDK refuses; a spent coin is named by its own data. -->
     @if (!resolvedFundingUtxo()) {
-      @switch (expertCause()) {
-        @case ('named-assets')
-        @case ('many-assets') {
-          @if (expertAssets(); as assets) {
-            <app-funding-notice data-testid="mint-funding-expert-required" [attr.data-cause]="expertCause()"
-                                [coin]="{ bucket: 'assets', assets }" testidPrefix="mint-funding-expert-required"
-                                actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
-          }
-        }
-        @case ('unnamed-assets') {
-          <p class="c21-reason" data-testid="mint-funding-expert-required" data-cause="unnamed-assets">
-            <span data-testid="mint-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
-          </p>
-        }
-        @case ('unknown-content') {
-          <p class="c21-reason" data-testid="mint-funding-expert-required" data-cause="unknown-content">
-            <span data-testid="mint-funding-expert-required-text">We couldn't check your coins for assets.</span>&ngsp;
+      @if (expertCoin(); as coin) {
+        <app-funding-notice data-testid="mint-funding-expert-required" [attr.data-cause]="expertCause()"
+                            [coin]="coin" status="expert-required" testidPrefix="mint-funding-expert-required"
+                            actionLabel="Choose a coin" (chooseCoin)="openCoinList()">
+          @if (expertCause() === 'unknown-content') {
             <button type="button" class="c21-link" (click)="retryFundingScan()" data-testid="mint-funding-retry-scan">Try again</button>
-          </p>
-        }
+          }
+        </app-funding-notice>
       }
     }
 
@@ -122,14 +111,14 @@
              SDK's words, before the click. -->
         <!-- A coin whose scan failed can be read again from here. -->
         @if (assetNotice()) {
-          <app-funding-notice data-testid="mint-asset-notice" [coin]="coin" testidPrefix="mint-asset-notice"
+          <app-funding-notice data-testid="mint-asset-notice" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="mint-asset-notice"
                               actionLabel="Choose another coin" (chooseCoin)="openCoinList()">
             @if (coin.bucket === 'failed') {
               <button type="button" class="c21-link" (click)="scanRow(sel)" data-testid="mint-spent-coin-retry">Try again</button>
             }
           </app-funding-notice>
         } @else {
-          <app-funding-notice data-testid="asset-found-warning" [coin]="coin" testidPrefix="asset-found-warning"
+          <app-funding-notice data-testid="asset-found-warning" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="asset-found-warning"
                               actionLabel="Choose another coin" (chooseCoin)="openCoinList()">
             @if (coin.bucket === 'failed') {
               <button type="button" class="c21-link" (click)="scanRow(sel)" data-testid="mint-spent-coin-retry">Try again</button>

@@ -21,7 +21,7 @@ import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 import { Observable, of, throwError } from 'rxjs';
 
-import { BidTargetCat, Cat21CreateBidOrchestrator, estimateMakeBidBeforeConnect, LEDGER_LABELS, Network, parseCatId, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BidTargetCat, Cat21CreateBidOrchestrator, estimateMakeBidBeforeConnect, LEDGER_LABELS, Network, parseCatId, UtxoContentScanner, WalletInfo, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { PlaceBid } from './place-bid';
@@ -599,7 +599,7 @@ describe('PlaceBid: the bid names the seller coin', () => {
 
     expect(orchestrator.getSnapshot().expectedCatIds).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
     expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([]);
-    expect(component.userMessage()).toBe('Cat #7 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
+    expect(component.userMessage()).toBe(keepNumbersOnOneLine('Cat #7 does not sit on the first sat of this coin. A coin like this cannot be traded for now.'));
     expect(component.catUtxoContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
     expect(component.satAssetsLead()).toBe('On this coin:');
     expect(component.canCreateBid()).toBe(false);

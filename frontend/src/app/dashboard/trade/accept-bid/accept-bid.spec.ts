@@ -18,7 +18,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 
-import { BroadcastOutcome, Cat21AcceptBidOrchestrator, CatOutpoint, CatUtxoContent, LEDGER_LABELS, Network, normalizeInscriptionId, parseCatId, WalletService } from 'ordpool-sdk';
+import { BroadcastOutcome, Cat21AcceptBidOrchestrator, CatOutpoint, CatUtxoContent, LEDGER_LABELS, Network, normalizeInscriptionId, parseCatId, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
 import {
   TEST_BID_BUYER_ORDINALS_ADDRESS,
   TEST_BID_BUYER_PAYMENT_ADDRESS,
@@ -362,7 +362,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
     expect(component.state()).toBe('parsed');
     // The list stays, but not as "this sat": the coin carries something on another one.
     expect(component.satAssetsLead()).toBe('On this coin:');
-    expect(component.errorLine()?.text).toBe(`Inscription cccccccc…cccccci0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`);
+    expect(component.errorLine()?.text).toBe(keepNumbersOnOneLine(`Inscription cccccccc…cccccci0 does not sit on the first sat of this coin. A coin like this cannot be traded for now.`));
   });
 
   it('names every item on the coin once: a lockTime-21 reveal is named in both lists, as a cat and as an inscription', async () => {

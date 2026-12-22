@@ -271,10 +271,10 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
     // again.
     const expected =
       asset === 'rareSat'
-        ? `The new cat is minted on ${landingRare}. The rare sat is not lost: it stays yours and now carries the new cat.`
+        ? keepNumbersOnOneLine(`The new cat is minted on ${landingRare}. The rare sat is not lost: it stays yours and now carries the new cat.`)
         : landingRare
-          ? `The new cat is minted on the sat of Inscription ${shortId(dirty.assetId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`
-          : `The new cat is minted on the sat of Inscription ${shortId(dirty.assetId)}. It is not lost: it stays yours and now also carries the new cat.`;
+          ? keepNumbersOnOneLine(`The new cat is minted on the sat of Inscription ${shortId(dirty.assetId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`)
+          : keepNumbersOnOneLine(`The new cat is minted on the sat of Inscription ${shortId(dirty.assetId)}. It is not lost: it stays yours and now also carries the new cat.`);
     if (asset === 'rareSat') expect(landingRare, `seedDirtyCoin('rareSat') must put the rare sat on the first sat of ${dirty.outpoint}`).not.toBeNull();
     await expect(infoLines).toHaveCount(1);
     await expect.poll(() => exactText(infoLines.first()), { message: `the ${asset} info line` }).toBe(expected);

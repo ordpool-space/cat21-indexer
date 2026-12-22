@@ -14,7 +14,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
 
-import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, normalizeInscriptionId, parseCatId, UtxoContentScanner, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, normalizeInscriptionId, parseCatId, UtxoContentScanner, WalletInfo, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
 
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
@@ -678,7 +678,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
   });
   // ord's accept takes the coin once both cats are named; the item away from
   // offset 0 is what we refuse (SDK `offset-not-zero`).
-  const REFUSAL = 'Cat #7 does not sit on the first sat of this coin. A coin like this cannot be traded for now.';
+  const REFUSAL = keepNumbersOnOneLine('Cat #7 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
 
   async function owner(catCoin?: (outpoint: string) => Promise<CatUtxoContent>, realTemplate = false) {
     const ctx = await setup({
@@ -743,7 +743,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     });
     const { component } = await owner(async (o) => offCoinStart(o));
     expect(component.catCoinState()).toBe('refused');
-    expect(component.catCoinRefusal()?.text).toBe('Cat #42 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
+    expect(component.catCoinRefusal()?.text).toBe(keepNumbersOnOneLine('Cat #42 does not sit on the first sat of this coin. A coin like this cannot be traded for now.'));
   });
 
   it('a coin with a second cat on another sat is refused with the SDK sentence, before any click', async () => {
@@ -786,7 +786,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     await settle();
     fixture.detectChanges();
     const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
-    expect(q('sell-modal-coin-refused')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(`This cat can't be listed. ${REFUSAL}`);
+    expect(q('sell-modal-coin-refused')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(`This cat can't be listed. ${REFUSAL}`.replace(/\s+/g, ' '));
     const links = [...document.body.querySelectorAll('[data-testid="sell-modal-sat-asset-cat"] a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([['Cat #42', '/cat/42'], ['Cat #7', '/cat/7']]);
     component.onAskInputChange('21000');

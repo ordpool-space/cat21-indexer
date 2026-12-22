@@ -12,6 +12,7 @@
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext } from '@playwright/test';
+import { keepNumbersOnOneLine } from 'ordpool-sdk/core';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 
@@ -152,7 +153,7 @@ test('a seeded palindrome sat is named on the card and in the info line; the not
   const landingRare = await landingRareInSentence(`${seeded.txid}:${seeded.vout}`);
   await expect
     .poll(() => info.first().evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim()))
-    .toBe(`The new cat is minted on ${landingRare}. The rare sat is not lost: it stays yours and now carries the new cat.`);
+    .toBe(keepNumbersOnOneLine(`The new cat is minted on ${landingRare}. The rare sat is not lost: it stays yours and now carries the new cat.`));
   expect(landingRare, 'the info line names the seeded sat').toContain(String(seeded.sat));
 
   // The rare sats further into the coin leave it with the mint: the notice

@@ -183,7 +183,8 @@
         <div class="c21-group" data-testid="place-bid-coin-list">
           <h2 class="c21-list-title" id="place-bid-coin-list-title">{{ coinList.title }}</h2>
           @if (expertListLine(); as line) {
-            <p class="c21-hint" data-testid="place-bid-expert-list-line">{{ line }}</p>
+            <p class="c21-hint" data-testid="place-bid-expert-list-line">{{ line.text }}</p>
+            <app-sentence-counts [counts]="line.counts" data-testid="place-bid-expert-list-counts" />
           }
           <app-utxo-picker
             [utxos]="fundingUtxos()"
@@ -204,28 +205,13 @@
            nothing is spent does the expert-required warning name the
            coin the SDK refuses. -->
       @if (buyerSpentNotice(); as coin) {
-        <app-funding-notice data-testid="place-bid-asset-notice" [coin]="coin" testidPrefix="place-bid-asset-notice"
+        <app-funding-notice data-testid="place-bid-asset-notice" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="place-bid-asset-notice"
                             actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       } @else {
-        @switch (buyerExpertCause()) {
-          @case ('named-assets')
-          @case ('many-assets') {
-            @if (buyerExpertAssets(); as assets) {
-              <app-funding-notice data-testid="place-bid-funding-expert-required" [attr.data-cause]="buyerExpertCause()"
-                                  [coin]="{ bucket: 'assets', assets }" testidPrefix="place-bid-funding-expert-required"
-                                  actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
-            }
-          }
-          @case ('unnamed-assets') {
-            <p class="c21-reason" data-testid="place-bid-funding-expert-required" data-cause="unnamed-assets">
-              <span data-testid="place-bid-funding-expert-required-text">The coins that cover this carry assets we could not name. Pick one above only if you know what it holds, or send plain bitcoin to your wallet.</span>
-            </p>
-          }
-          @case ('unknown-content') {
-            <p class="c21-reason" data-testid="place-bid-funding-expert-required" data-cause="unknown-content">
-              <span data-testid="place-bid-funding-expert-required-text">We couldn't check your coins for assets. Pick one above deliberately, or send plain bitcoin to your wallet.</span>
-            </p>
-          }
+        @if (buyerExpertCoin(); as coin) {
+          <app-funding-notice data-testid="place-bid-funding-expert-required" [attr.data-cause]="buyerExpertCause()"
+                              [coin]="coin" status="expert-required" testidPrefix="place-bid-funding-expert-required"
+                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
         }
       }
       @if (droppedSelection(); as dropped) {

@@ -30,7 +30,7 @@ import {
   approveXverseConnect,
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
-import { NAMED_ONE_BY_ONE_MAX } from 'ordpool-sdk/core';
+import { NAMED_ONE_BY_ONE_MAX, keepNumbersOnOneLine } from 'ordpool-sdk/core';
 import { expectFitsPhone } from './lib/fits-phone';
 import { landingRareInSentence, rareSatsOnCoin } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
@@ -198,6 +198,9 @@ test('funding-safety guard: an inscription on the first sat of the only coin sta
   await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
   const refused = page.getByTestId('mint-funding-expert-required');
   await expect(refused).toHaveAttribute('data-cause', 'many-assets');
+  // The box says what the coin carries, the line over the list says how to go on.
+  await expect(refused.getByTestId('mint-funding-expert-required-heading')).toHaveText('Choose a coin for this payment');
+  await expect(page.getByTestId('mint-expert-list-line')).toHaveText('Pick one of the coins below to pay with it, or send plain bitcoin to your payment address.');
   await expect(page.getByTestId('mint-btn')).toBeDisabled();
   const counted = refused.getByTestId('mint-funding-expert-required-raresat');
   await expect(counted.getByTestId('asset-line-count')).toHaveText(`${rareOnCrowded.size}\u00a0rare sats`);
@@ -249,8 +252,8 @@ test('funding-safety guard: an inscription on the first sat of the only coin sta
     .poll(() => infoLines.first().evaluate((el) => (el.textContent ?? '').replace(/[ \t\n\r]+/g, ' ').trim()))
     .toBe(
       landingRare
-        ? `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`
-        : `The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}. It is not lost: it stays yours and now also carries the new cat.`,
+        ? keepNumbersOnOneLine(`The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}, which is also ${landingRare}. Neither is lost: both stay yours, and the sat now also carries the new cat.`)
+        : keepNumbersOnOneLine(`The new cat is minted on the sat of Inscription ${shortId(inscribed.inscriptionId)}. It is not lost: it stays yours and now also carries the new cat.`),
     );
   // Information, not a warning: no checkbox, and no notice line names it again.
   await expect(page.getByTestId('mint-consent-box')).toHaveCount(0);

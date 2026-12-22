@@ -217,7 +217,8 @@ describe('Mint: the expert-required warning names its cause', () => {
     const warning = m.q('mint-funding-expert-required');
     expect(warning?.getAttribute('data-cause')).toBe('named-assets');
     // The one notice shape (HQ FORM-CONCEPT.md): title, the assets, where they go, one action.
-    expect(text(warning?.querySelector('.c21-notice-title') ?? null)).toBe('This payment uses a coin that carries assets');
+    expect(text(warning?.querySelector('.c21-notice-title') ?? null)).toBe('Choose a coin for this payment');
+    expect(text(m.q('mint-expert-list-line'))).toBe('Pick one of the coins below to pay with it, or send plain bitcoin to your payment address.');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe(
       'They leave the coin and go to whoever this transaction pays, back to you as change, or to the miners.',
     );
@@ -257,11 +258,12 @@ describe('Mint: the expert-required warning names its cause', () => {
     await m.connect(testWallet(), 'expert-required');
 
     expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unnamed-assets');
-    expect(text(m.q('mint-expert-list-line'))).toBe('No plain coin covers this. Pick one of the coins below to pay with it anyway, or send plain bitcoin to your payment address.');
+    expect(text(m.q('mint-expert-list-line'))).toBe('Pick one of the coins below to pay with it, or send plain bitcoin to your payment address.');
     expect(text(m.q('mint-funding-expert-required-text'))).toBe(
-      'The coins that cover this carry assets we could not name. Pick one above only if you know what it ' +
-        'holds, or send plain bitcoin to your wallet.',
+      'Whatever it carries leaves the coin and goes to whoever this transaction pays, back to you as change, or to the miners.',
     );
+    expect(text(m.q('mint-funding-expert-required-heading'))).toBe('Choose a coin for this payment');
+    expect(text(m.q('mint-funding-expert-required-incomplete'))).toBe('It carries assets that could not be named.');
     expect(m.q('mint-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
   });
@@ -284,9 +286,12 @@ describe('Mint: the expert-required warning names its cause', () => {
     expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unknown-content');
     // The SDK's muted line over the list (expertRequiredListLine).
     expect(text(m.q('mint-expert-list-line'))).toBe('What these coins carry could not be checked. Check again, or pick one below to pay with it anyway.');
-    expect(text(m.q('mint-funding-expert-required-text'))).toBe("We couldn't check your coins for assets.");
+    expect(text(m.q('mint-funding-expert-required-heading'))).toBe('Choose a coin for this payment');
+    expect(text(m.q('mint-funding-expert-required-incomplete'))).toBe('What it carries could not be checked.');
+    expect(text(m.q('mint-funding-expert-required-text'))).toBe(
+      'Whatever it carries leaves the coin and goes to whoever this transaction pays, back to you as change, or to the miners.',
+    );
     expect(text(m.q('mint-funding-retry-scan'))).toBe('Try again');
-    expect(text(m.q('mint-funding-expert-required'))).toBe("We couldn't check your coins for assets. Try again");
     expect(m.q('mint-asset-notice')).toBeNull();
     expect(io!.unexpected).toEqual([]);
   });
@@ -1046,11 +1051,13 @@ describe('Mint: what is counted is listed, at the sentence that counts it', () =
     const coin = fundingCoin(30_000, seed);
     const m = await mount({ coins: [coin] });
     io!.setCoinAnswers(coinAnswers(coin, { inscriptions: inscriptionIds(12), offset: offset(coin.value) }));
-    m.wallets.connectedWalletSubject.next(testWallet());
-    const status = () => m.fixture.componentInstance.debugFunding().status;
-    await m.until(() => ['asset-notice', 'expert-required'].includes(status() ?? ''), 'the verdict');
-    // Whether the coin is offered or has to be picked is the SDK's rule, not this test's subject.
-    if (status() === 'expert-required') (m.q(`utxo-pick-override-${coin.txid}`) as HTMLInputElement).click();
+    await m.connect(testWallet(), 'expert-required');
+    // Never spent by itself: no coin is chosen and the button is off until the person picks it.
+    expect(m.fixture.componentInstance.resolvedFundingUtxo()).toBeNull();
+    expect(m.cta().disabled).toBe(true);
+    expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('many-assets');
+    expect(textOf(m.q('mint-expert-list-line'))).toBe('Pick one of the coins below to pay with it, or send plain bitcoin to your payment address.');
+    (m.q(`utxo-pick-override-${coin.txid}`) as HTMLInputElement).click();
     return m;
   }
   const sorted = (lists: ReturnType<typeof openCounts>) => lists.map((l) => l.items.map((i) => i.title).sort());
@@ -1067,13 +1074,27 @@ describe('Mint: what is counted is listed, at the sentence that counts it', () =
     expect(m.cta().disabled).toBe(true);
   });
 
-  it('twelve inscriptions on the sat the new cat goes onto: the information line has the list, no box', async () => {
+  it('twelve inscriptions on the sat the new cat goes onto: picked by hand, then the information line has the list, no box, and the button is on', async () => {
     const m = await picked(() => 0, 0xd5);
     await m.until(() => m.q('mint-landing-info-line') !== null, 'the information line');
     const lists = openCounts(m.q('mint-landing-info-counts'), () => m.fixture.detectChanges());
     expect(sorted(lists)).toEqual([inscriptionIds(12)]);
     expect(textOf(m.q('mint-landing-info-line'))).toContain(lists[0].label);
     expect(m.q('mint-consent-box')).toBeNull();
+    await m.until(() => !m.cta().disabled, 'the button is on');
+  });
+
+  it('what stays yours is told while the box is still open, beside it and not inside it', async () => {
+    const coin = fundingCoin(30_000, 0xd7);
+    const m = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID], offset: coin.value - 1, firstSat: BLOCK_9_FIRST_SAT }));
+    await m.connect(testWallet(), 'asset-notice');
+    await m.until(() => m.q('mint-consent-box') !== null, 'the box');
+    expect((m.q('mint-consent-box') as HTMLInputElement).checked).toBe(false);
+    const info = m.q('mint-landing-info-line');
+    expect(textOf(info)).toContain('The rare sat is not lost: it stays yours');
+    expect(info?.closest('app-asset-consent, [data-testid="mint-consents"]')).toBeNull();
+    expect(textOf(m.q('mint-consent-statement'))).not.toContain('rare sat');
   });
 });
 

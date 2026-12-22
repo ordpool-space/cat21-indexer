@@ -4,7 +4,7 @@ import { EMPTY, firstValueFrom } from 'rxjs';
 import * as btc from '@scure/btc-signer';
 import {
   LEDGER_LABELS,
-  expertRequiredListLine,
+  expertRequiredListDetails,
   formatSatAmount,
   CandidateFeeRow,
   Cat21Holding,
@@ -212,8 +212,8 @@ export class Transfer {
    */
   readonly expertCause = computed(() => refusedCoin(this.fundingRecommendation()).cause);
 
-  /** What the warning names on the coin the SDK refuses to spend (`refusedCoin`). */
-  readonly expertAssets = computed(() => refusedCoin(this.fundingRecommendation()).assets);
+  /** The coin the SDK refuses to spend, which the notice describes while none is chosen (`refusedCoin`). */
+  readonly expertCoin = computed(() => refusedCoin(this.fundingRecommendation()).coin);
 
   /**
    * `asset-notice`: no clean coin covers the fee, but a coin whose assets the
@@ -259,8 +259,8 @@ export class Transfer {
   protected readonly coinList = new CoinListRequest();
   readonly coinListOpen = computed(() => this.fundingExpertRequired() || !!this.droppedSelection() || this.coinList.requested());
   readonly openCoinList = this.coinList.open;
-  /** The muted line over the list on expert-required, the SDK's words for why nothing is picked (expertRequiredListLine). */
-  readonly expertListLine = computed(() => expertRequiredListLine(this.fundingRecommendation()));
+  /** The muted line over the list on expert-required, the SDK's words for how to go on, with the assets behind a count (expertRequiredListDetails). */
+  readonly expertListLine = computed(() => expertRequiredListDetails(this.fundingRecommendation()));
 
   /** The cost line: the fee is what leaves the payment address; the cat moves on its own sats. */
   readonly transferCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
