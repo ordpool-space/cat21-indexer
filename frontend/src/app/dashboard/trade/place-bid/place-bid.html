@@ -26,6 +26,7 @@
   @if (connectedWallet() && walletBlocksBid()) {
     <div class="c21-group" data-testid="place-bid-blocked">
       <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="walletLeft()" (abandon)="abandonSignature()" />
+      <ng-container [ngTemplateOutlet]="postOutcome" />
       <p class="c21-error">This wallet can't place bids.</p>
       @if (connectedWallet(); as wallet) {
         <app-wallet-capability-notice [wallet]="wallet.type" [capability]="bidCreateCapability" />
@@ -65,16 +66,7 @@
           This wallet can't sign a message, so it can't post to the orderbook. Send the link instead.
         </p>
       }
-      @if (bidPublishState() === 'success' && bidPublishedRow(); as row) {
-        <p role="status" data-testid="place-bid-post-orderbook-success">
-          Your bid on Cat&nbsp;#{{ row.headlineCatNumber }} for {{ formatSatAmount(row.bidSats) }} is on the orderbook.
-        </p>
-      }
-      @if (bidPublishState() === 'error' && bidPublishError(); as err) {
-        <p class="c21-error" role="alert" data-testid="place-bid-post-orderbook-error">
-          Couldn't post to the orderbook: {{ err.detail || err.code }}
-        </p>
-      }
+      <ng-container [ngTemplateOutlet]="postOutcome" />
 
       <details>
         <summary data-testid="place-bid-raw-bid-summary">The raw bid, for wallets that can't open the link</summary>
@@ -156,6 +148,7 @@
     </section>
 
     <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="walletLeft()" (abandon)="abandonSignature()" />
+    <ng-container [ngTemplateOutlet]="postOutcome" />
     @if (!connectedWallet()) {
       <!-- Before a wallet is connected the cost line quotes the SDK's estimate,
            marked as one, and the button slot holds "Connect a wallet". -->
@@ -274,3 +267,18 @@
     }
   }
 </div>
+
+<!-- What became of the post. It stands beside the finished bid, and in the form when the wallet left meanwhile:
+     that takes the finished bid off the page, not the post. -->
+<ng-template #postOutcome>
+  @if (bidPublishState() === 'success' && bidPublishedRow(); as row) {
+    <p role="status" data-testid="place-bid-post-orderbook-success">
+      Your bid on Cat&nbsp;#{{ row.headlineCatNumber }} for {{ formatSatAmount(row.bidSats) }} is on the orderbook.
+    </p>
+  }
+  @if (bidPublishState() === 'error' && bidPublishError(); as err) {
+    <p class="c21-error" role="alert" data-testid="place-bid-post-orderbook-error">
+      Couldn't post to the orderbook: {{ err.detail || err.code }}
+    </p>
+  }
+</ng-template>

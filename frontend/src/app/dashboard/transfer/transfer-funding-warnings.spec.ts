@@ -40,7 +40,7 @@ import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
-import { ASKED_TEXT, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
@@ -1011,30 +1011,55 @@ describe('Transfer: a wallet that does not answer', () => {
 /** Another account of the same wallet: only the address the cats sit on differs. */
 const OTHER_ACCOUNT = testWallet({ ordinalsAddress: TEST_PAYMENT_ADDRESS });
 
+/** The page has asked the wallet, and the wallet keeps every request open. */
+async function askedPage() {
+  const coin = fundingCoin(200_000, 0xd9);
+  const m = await mount({ coins: [coin] });
+  io!.setOutput(outpointKey(coin), cleanOutputFixture());
+  provider = installFakeCat21Provider();
+  const sign = provider.hold();
+  await m.connect(testWallet(), 'auto');
+  await m.until(() => !m.cta().disabled, 'an enabled button');
+  m.cta().click();
+  await m.until(() => provider!.requests.length === 1, 'the wallet asked');
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
+    m.fixture.detectChanges();
+  };
+  const page: AskedPage = {
+    el: m.el, settle, sign, errorId: 'transfer-error',
+    requests: () => provider!.requests.length,
+    cta: m.cta,
+    refill: async () => {
+      await settle();
+      m.orch.setCatUtxo(CAT);
+      m.component.onRecipientChange(TEST_ORDINALS_ADDRESS);
+      await m.until(() => m.cta() !== null && !m.cta().disabled, 'an enabled button');
+    },
+    changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
+    askingWallet: () => m.component.askingWallet(),
+  };
+  return { m, page };
+}
+
 describe('Transfer: the wallet leaves while it is asked to sign', () => {
   it.each([
     ['disconnected, then "Stop waiting"', null, 'stop', REQUEST_LEFT_OPEN.disconnected],
     ['disconnected, then a late signature', null, 'late signature', REQUEST_LEFT_OPEN.disconnected],
     ['switched to another account, then "Stop waiting"', OTHER_ACCOUNT, 'stop', REQUEST_LEFT_OPEN.switched],
   ] as const)('%s', async (_what, now, end, open) => {
-    const coin = fundingCoin(200_000, 0xd9);
-    const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), cleanOutputFixture());
-    provider = installFakeCat21Provider();
-    const sign = provider.hold();
-    await m.connect(testWallet(), 'auto');
-    await m.until(() => !m.cta().disabled, 'an enabled button');
-    m.cta().click();
-    await m.until(() => provider!.requests.length === 1, 'the wallet asked');
-    const settle = async () => {
-      for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
-      m.fixture.detectChanges();
-    };
-    await expectWalletLeft({
-      el: m.el, settle, sign, errorId: 'transfer-error',
-      changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
-      askingWallet: () => m.component.askingWallet(),
-    }, now, end, { open, ended: WALLET_LEFT });
+    const { page } = await askedPage();
+    await expectWalletLeft(page, now, end, { open, ended: WALLET_LEFT });
     expect(io!.broadcasts).toEqual([]);
+  });
+
+  it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
+    const { page } = await askedPage();
+    await expectNoSecondRequest(page, now);
+  });
+
+  it('the old signature arrives while a new request is open: only the new one counts', async () => {
+    const { page } = await askedPage();
+    await expectOnlyTheNewSignatureCounts(page, testWallet(), () => io!.broadcasts.length);
   });
 });

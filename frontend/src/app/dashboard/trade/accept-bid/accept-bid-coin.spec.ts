@@ -26,7 +26,7 @@ import { buildSignedTestBid } from 'ordpool-sdk/testing';
 import { cat21Config } from '../../../shared/sdk-tokens';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
-import { ASKED_TEXT, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
@@ -303,23 +303,47 @@ describe('AcceptBid: the wallet leaves while it is asked to sign', () => {
   let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
   afterEach(() => { provider?.restore(); provider = null; });
 
-  it.each([
-    ['disconnected, then "Stop waiting"', null, 'stop', REQUEST_LEFT_OPEN.disconnected],
-    ['disconnected, then a late signature', null, 'late signature', REQUEST_LEFT_OPEN.disconnected],
-    ['switched to another account, then "Stop waiting"', OTHER_ACCOUNT, 'stop', REQUEST_LEFT_OPEN.switched],
-    ['switched to a wallet that cannot do this, then "Stop waiting"', ALBY, 'stop', REQUEST_LEFT_OPEN.otherWallet],
-  ] as const)('%s', async (_what, now, end, open) => {
+  /** The page has asked the wallet, and the wallet keeps every request open. */
+  async function askedPage() {
     provider = installFakeCat21Provider();
     const sign = provider.hold();
     const m = await seller(async (o) => oneCatUtxo(o));
     m.cta().click();
     await m.settle();
     expect(provider.requests).toHaveLength(1);
-    await expectWalletLeft({
+    const page: AskedPage = {
       el: m.el, settle: m.settle, sign, errorId: 'accept-bid-error',
+      requests: () => provider!.requests.length,
+      cta: m.cta,
+      refill: async () => {
+        await m.settle();
+        m.component.onPasteChange(m.bid);
+        await m.settle();
+      },
       changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
       askingWallet: () => m.component.askingWallet(),
-    }, now, end, { open, ended: WALLET_LEFT });
+    };
+    return { m, page };
+  }
+
+  it.each([
+    ['disconnected, then "Stop waiting"', null, 'stop', REQUEST_LEFT_OPEN.disconnected],
+    ['disconnected, then a late signature', null, 'late signature', REQUEST_LEFT_OPEN.disconnected],
+    ['switched to another account, then "Stop waiting"', OTHER_ACCOUNT, 'stop', REQUEST_LEFT_OPEN.switched],
+    ['switched to a wallet that cannot do this, then "Stop waiting"', ALBY, 'stop', REQUEST_LEFT_OPEN.otherWallet],
+  ] as const)('%s', async (_what, now, end, open) => {
+    const { m, page } = await askedPage();
+    await expectWalletLeft(page, now, end, { open, ended: WALLET_LEFT });
     expect(m.broadcast).not.toHaveBeenCalled();
+  });
+
+  it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
+    const { page } = await askedPage();
+    await expectNoSecondRequest(page, now);
+  });
+
+  it('the old signature arrives while a new request is open: only the new one counts', async () => {
+    const { m, page } = await askedPage();
+    await expectOnlyTheNewSignatureCounts(page, testWallet(), () => m.broadcast.mock.calls.length);
   });
 });

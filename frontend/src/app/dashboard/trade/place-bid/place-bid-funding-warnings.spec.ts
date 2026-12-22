@@ -40,7 +40,7 @@ import { of, Subject } from 'rxjs';
 import { Cat21BidsService, PersistedCat21Bid } from '../../../shared/cat21-bids.service';
 import { OrdApiService } from '../../../shared/ord-api.service';
 import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
-import { ASKED_TEXT, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts } from '../../../testing/counted-assets';
@@ -712,6 +712,38 @@ const OTHER_ACCOUNT = testWallet({ ordinalsAddress: TEST_PAYMENT_ADDRESS });
 /** Alby signs neither side of a bid, so the page shows its notice instead of the form. */
 const ALBY = testWallet({ type: KnownOrdinalWalletType.alby });
 
+/** The page has asked the wallet, and the wallet keeps every request open. */
+async function askedPage() {
+  const coin = fundingCoin(200_000, 0xd9);
+  const m = await mount({ coins: [coin] });
+  io!.setOutput(outpointKey(coin), cleanOutputFixture());
+  provider = installFakeCat21Provider();
+  const sign = provider.hold();
+  await m.connect(testWallet(), 'auto');
+  await m.until(() => !m.cta().disabled, 'an enabled button');
+  m.cta().click();
+  await m.until(() => provider!.requests.length === 1, 'the wallet asked');
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
+    m.fixture.detectChanges();
+  };
+  const page: AskedPage = {
+    el: m.el, settle, sign, errorId: 'place-bid-error',
+    requests: () => provider!.requests.length,
+    cta: m.cta,
+    refill: async () => {
+      await settle();
+      m.orch.setTargetCat(TARGET);
+      m.orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
+      m.orch.setPriceSats(PRICE);
+      await m.until(() => m.cta() !== null && !m.cta().disabled, 'an enabled button');
+    },
+    changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
+    askingWallet: () => m.component.askingWallet(),
+  };
+  return { m, page };
+}
+
 describe('PlaceBid: the wallet leaves while it is asked to sign', () => {
   it.each([
     ['disconnected, then "Stop waiting"', null, 'stop', REQUEST_LEFT_OPEN.disconnected],
@@ -719,57 +751,57 @@ describe('PlaceBid: the wallet leaves while it is asked to sign', () => {
     ['switched to another account, then "Stop waiting"', OTHER_ACCOUNT, 'stop', REQUEST_LEFT_OPEN.switched],
     ['switched to a wallet that cannot do this, then "Stop waiting"', ALBY, 'stop', REQUEST_LEFT_OPEN.otherWallet],
   ] as const)('%s', async (_what, now, end, open) => {
-    const coin = fundingCoin(200_000, 0xd9);
-    const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), cleanOutputFixture());
-    provider = installFakeCat21Provider();
-    const sign = provider.hold();
-    await m.connect(testWallet(), 'auto');
-    await m.until(() => !m.cta().disabled, 'an enabled button');
-    m.cta().click();
-    await m.until(() => provider!.requests.length === 1, 'the wallet asked');
-    const settle = async () => {
-      for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
-      m.fixture.detectChanges();
-    };
-    await expectWalletLeft({
-      el: m.el, settle, sign, errorId: 'place-bid-error',
-      changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
-      askingWallet: () => m.component.askingWallet(),
-    }, now, end, { open, ended: WALLET_LEFT_UNPUBLISHED });
+    const { m, page } = await askedPage();
+    await expectWalletLeft(page, now, end, { open, ended: WALLET_LEFT_UNPUBLISHED });
     expect(m.orch.getSnapshot().bid).toBeNull();
   });
+
+  it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
+    const { page } = await askedPage();
+    await expectNoSecondRequest(page, now);
+  });
+
+  it('the old signature arrives while a new request is open: only the new one counts', async () => {
+    const { m, page } = await askedPage();
+    await expectOnlyTheNewSignatureCounts(page, testWallet(), () => (m.orch.getSnapshot().bid === null ? 0 : 1));
+  });
 });
+
+/** A finished bid whose post asks the wallet for the session signature, which `signed` stands for. */
+async function postingPage() {
+  const coin = fundingCoin(200_000, 0xd9);
+  const m = await mount({ coins: [coin] });
+  io!.setOutput(outpointKey(coin), cleanOutputFixture());
+  provider = installFakeCat21Provider();
+  const signed = new Subject<string>();
+  const posted = jest.fn();
+  const row = { headlineCatNumber: TARGET.catNumber, bidSats: PRICE } as PersistedCat21Bid;
+  jest.spyOn(TestBed.inject(OrdApiService), 'getCatsAtOutput').mockReturnValue(of([TARGET.catNumber]));
+  jest.spyOn(TestBed.inject(Cat21BidsService), 'postBid').mockImplementation(() => TestBed.inject(OpenPublish)
+    .run(testWallet(), signed, () => { posted(); return of(row); }));
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
+    m.fixture.detectChanges();
+  };
+  const connect = async (w: WalletInfo | null) => { m.wallets.connectedWalletSubject.next(w); await settle(); };
+  await m.connect(testWallet(), 'auto');
+  await m.until(() => !m.cta().disabled, 'an enabled button');
+  m.cta().click();
+  await m.until(() => m.q('place-bid-post-orderbook-cta') !== null, 'the finished bid');
+  (m.q('place-bid-post-orderbook-cta') as HTMLButtonElement).click();
+  await settle();
+  expect(m.q('wallet-asked')?.textContent?.trim()).toBe(ASKED_TEXT);
+  return { m, signed, posted, settle, connect };
+}
 
 describe('PlaceBid: the wallet leaves while the post of the finished bid asks it', () => {
   it.each([
     ['disconnected', null, REQUEST_LEFT_OPEN.disconnected],
     ['switched to another account', OTHER_ACCOUNT, REQUEST_LEFT_OPEN.switched],
+    ['switched to a wallet that cannot place bids', ALBY, REQUEST_LEFT_OPEN.otherWallet],
   ])('%s: the notice stands, "Stop waiting" ends it, and the page says once that nothing was published', async (_how, now, open) => {
-    const coin = fundingCoin(200_000, 0xd9);
-    const m = await mount({ coins: [coin] });
-    io!.setOutput(outpointKey(coin), cleanOutputFixture());
-    provider = installFakeCat21Provider();
-    // The session signature the post asks for.
-    const signed = new Subject<string>();
-    const posted = jest.fn();
-    jest.spyOn(TestBed.inject(OrdApiService), 'getCatsAtOutput').mockReturnValue(of([TARGET.catNumber]));
-    jest.spyOn(TestBed.inject(Cat21BidsService), 'postBid').mockImplementation(() => TestBed.inject(OpenPublish)
-      .run(testWallet(), signed, () => { posted(); return of({} as PersistedCat21Bid); }));
-    const settle = async () => {
-      for (let i = 0; i < 20; i++) { m.fixture.detectChanges(); await new Promise((r) => setTimeout(r, 0)); }
-      m.fixture.detectChanges();
-    };
-    await m.connect(testWallet(), 'auto');
-    await m.until(() => !m.cta().disabled, 'an enabled button');
-    m.cta().click();
-    await m.until(() => m.q('place-bid-post-orderbook-cta') !== null, 'the finished bid');
-    (m.q('place-bid-post-orderbook-cta') as HTMLButtonElement).click();
-    await settle();
-    expect(m.q('wallet-asked')?.textContent?.trim()).toBe(ASKED_TEXT);
-
-    m.wallets.connectedWalletSubject.next(now);
-    await settle();
+    const { m, signed, posted, settle, connect } = await postingPage();
+    await connect(now);
     expect(m.el.querySelectorAll('[data-testid="request-left-open"]')).toHaveLength(1);
     expect(m.q('request-left-open')?.querySelector('p')?.textContent).toBe(open);
     expect(m.q('wallet-asked')).toBeNull();
@@ -781,5 +813,41 @@ describe('PlaceBid: the wallet leaves while the post of the finished bid asks it
     signed.next('late');
     await settle();
     expect(posted).not.toHaveBeenCalled();
+  });
+
+  it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again: the form is back, but its button asks no wallet until the post is answered', async (_who, now) => {
+    const { m, settle, connect } = await postingPage();
+    const asked = provider!.requests.length;
+    await connect(null);
+    await connect(now);
+    m.orch.setTargetCat(TARGET);
+    m.orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
+    m.orch.setPriceSats(PRICE);
+    // Everything the form needs is there; only the open request holds the button.
+    await m.until(() => m.orch.getSnapshot().previewUpToDate && m.component.resolvedFundingStatus() === 'ready', 'a priced bid');
+    expect(m.component.askingWallet()).toBe(true);
+    expect(m.cta().disabled).toBe(true);
+    m.cta().click();
+    await settle();
+    expect(provider!.requests).toHaveLength(asked);
+  });
+
+  it('the same wallet comes back and signs: the bid is published, the form says so, and the next bid starts without it', async () => {
+    const { m, signed, posted, settle, connect } = await postingPage();
+    await connect(null);
+    await connect(testWallet());
+    signed.next('signature');
+    await settle();
+    expect(posted).toHaveBeenCalledTimes(1);
+    expect(m.q('place-bid-success')).toBeNull();
+    expect(m.q('place-bid-post-orderbook-success')?.textContent).toContain(`Cat\u00a0#${TARGET.catNumber}`);
+    m.orch.setTargetCat(TARGET);
+    m.orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
+    m.orch.setPriceSats(PRICE);
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    m.cta().click();
+    await m.until(() => m.q('place-bid-success') !== null, 'the next finished bid');
+    expect(m.q('place-bid-post-orderbook-success')).toBeNull();
+    expect(m.q('place-bid-post-orderbook-cta')?.textContent?.trim()).toBe('Or post it to the orderbook');
   });
 });

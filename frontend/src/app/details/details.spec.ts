@@ -952,6 +952,17 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     await render();
     expect(q('request-left-open')?.querySelector('p')?.textContent).toBe(REQUEST_LEFT_OPEN.disconnected);
     expect(q('wallet-asked')).toBeNull();
+    // Connected again, the same wallet or another: the List button asks nobody a second time.
+    for (const now of [wallet(), wallet({ ordinalsAddress: 'bc1p-other' })]) {
+      walletService.connectedWalletSubject.next(now);
+      await render();
+      expect((q('sell-modal-list') as HTMLButtonElement).disabled).toBe(true);
+      (q('sell-modal-list') as HTMLButtonElement).click();
+      await render();
+      expect(askService.publishAsk).toHaveBeenCalledTimes(1);
+      walletService.connectedWalletSubject.next(null);
+      await render();
+    }
     (q('request-left-open-stop') as HTMLButtonElement).click();
     await settle();
     expect(component.askingWallet()).toBe(false);

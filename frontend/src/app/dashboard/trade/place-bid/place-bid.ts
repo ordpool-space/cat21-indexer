@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
@@ -67,7 +68,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-place-bid',
   templateUrl: './place-bid.html',
-  imports: [SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
+  imports: [NgTemplateOutlet, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceBid {
@@ -206,17 +207,12 @@ export class PlaceBid {
   readonly requestLeftOpen = computed(() => this.snap().requestLeftOpen ?? this.openPublish.requestLeftOpen());
 
   /**
-   * The end of such a request, for the views that do not show the error line
-   * above the button. A switched wallet takes the finished bid off the page,
-   * and with it the line that says why it was not posted.
+   * The end of such a request for the bid, for the views that do not show the
+   * error line above the button. The end of a post is told by `postOutcome`.
    */
-  readonly walletLeft = computed(() => {
-    const post = this.bidPublishError();
-    if (post?.code === 'wallet-left-unpublished' && this.state() !== 'success') return post.detail;
-    return (!this.connectedWallet() || this.walletBlocksBid()) && this.snap().failureCode === 'wallet-left-unpublished'
-      ? this.snap().userMessage
-      : null;
-  });
+  readonly walletLeft = computed(() =>
+    (!this.connectedWallet() || this.walletBlocksBid()) && this.snap().failureCode === 'wallet-left-unpublished' ? this.snap().userMessage : null,
+  );
 
   abandonSignature(): void {
     if (!this.orch.abandonSignature()) this.openPublish.abandon();
@@ -429,6 +425,9 @@ export class PlaceBid {
   readonly canCreateBid = computed(() => {
     if (!this.feeRateValid()) return false;
     if (this.state() !== 'ready') return false;
+    // The post of the last bid may still wait for the wallet while the form is
+    // back (the wallet was disconnected and connected again): one request at a time.
+    if (this.askingWallet()) return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
     if (!this.snap().previewUpToDate) return false;
     // Intent-lock check: if the URL pinned a specific cat UTXO and
@@ -683,6 +682,7 @@ export class PlaceBid {
     // snapshot, so there is nothing to bind here.
     this.fundingReconfirm.set(null);
     this.fundingPreviewRetry.set(null);
+    this.resetPublish();
     const prompt = this.psbtBridge.promptForSignedPsbtWithLabel('Build the bid');
     try {
       await this.orch.createBid((unsigned) => firstValueFrom(prompt(unsigned)));
@@ -739,9 +739,7 @@ export class PlaceBid {
   onResetClick(): void {
     this.orch.reset();
     this.resetDraftAndLookup();
-    this.bidPublishState.set('idle');
-    this.bidPublishError.set(null);
-    this.bidPublishedRow.set(null);
+    this.resetPublish();
   }
 
   /**
@@ -800,6 +798,13 @@ export class PlaceBid {
     if (this.bidPublishState() === 'posting' || this.bidPublishState() === 'fetching-bundle') return false;
     return true;
   });
+
+  /** The next bid starts without what became of the last one's post. */
+  private resetPublish(): void {
+    this.bidPublishState.set('idle');
+    this.bidPublishError.set(null);
+    this.bidPublishedRow.set(null);
+  }
 
   onPostToOrderbookClick(): void {
     const art = this.bidArtifact();

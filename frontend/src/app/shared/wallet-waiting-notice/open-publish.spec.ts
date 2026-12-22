@@ -87,6 +87,22 @@ describe('OpenPublish', () => {
     expect(t.post).toHaveBeenCalledTimes(0);
   });
 
+  it('the old signature arrives while a new request is open: only the new one is posted', async () => {
+    const t = await asked();
+    t.wallets.next(null);
+    t.publish.abandon();
+    t.wallets.next(t.wallet);
+    const second = new Subject<string>();
+    t.publish.run(t.wallet, second, t.post).subscribe();
+    await turn();
+    t.signed.next('old');
+    await turn();
+    expect(t.post).toHaveBeenCalledTimes(0);
+    second.next('new');
+    await turn();
+    expect(t.post.mock.calls).toEqual([['new']]);
+  });
+
   it('a post on its way cannot be given up, and its answer is reported after the wallet left', async () => {
     const t = await asked();
     t.signed.next('signature');

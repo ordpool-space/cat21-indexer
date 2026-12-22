@@ -54,8 +54,14 @@ export interface AskedPage {
   /** Lets the wallet and the orchestrator go on until nothing is left to do. */
   settle: () => Promise<void>;
   changeWallet: (wallet: WalletInfo | null) => void;
-  /** Lets the wallet sign the open request after all. */
-  sign: () => void;
+  /** Lets the wallet sign the open request after all; `request` counts from 0. */
+  sign: (request?: number) => void;
+  /** How often the wallet was asked to sign. */
+  requests: () => number;
+  /** The action button, null while the page shows another in its place. */
+  cta: () => HTMLButtonElement | null;
+  /** Fills in again what a disconnect empties, up to an enabled button. */
+  refill: () => Promise<void>;
   askingWallet: () => boolean;
   /** The page's own error line above the button. */
   errorId: string;
@@ -85,4 +91,45 @@ export async function expectWalletLeft(
   expect(page.askingWallet()).toBe(false);
   expect(text(page.el, 'request-left-open')).toBeNull();
   expect([text(page.el, 'wallet-left'), text(page.el, page.errorId)].filter((t) => t !== null)).toEqual([sentences.ended]);
+}
+
+/**
+ * Somebody connects again (`now`) while the request is still open. The action
+ * button stays off, and a click asks no wallet a second time.
+ */
+export async function expectNoSecondRequest(page: AskedPage, now: WalletInfo): Promise<void> {
+  expect(page.requests()).toBe(1);
+  page.changeWallet(null);
+  await page.settle();
+  page.changeWallet(now);
+  await page.settle();
+  expect(page.askingWallet()).toBe(true);
+  expect(page.cta()?.disabled).toBe(true);
+  page.cta()?.click();
+  await page.settle();
+  expect(page.requests()).toBe(1);
+}
+
+/**
+ * "Stop waiting", then a new request. The first signature arrives while the
+ * new request is open and ends nothing; only the second one counts.
+ */
+export async function expectOnlyTheNewSignatureCounts(page: AskedPage, wallet: WalletInfo, out: () => number): Promise<void> {
+  page.changeWallet(null);
+  await page.settle();
+  (page.el.querySelector('[data-testid="request-left-open-stop"]') as HTMLButtonElement).click();
+  await page.settle();
+  page.changeWallet(wallet);
+  await page.refill();
+  page.cta()!.click();
+  await page.settle();
+  expect(page.requests()).toBe(2);
+  page.sign(0);
+  await page.settle();
+  expect(out()).toBe(0);
+  expect(page.askingWallet()).toBe(true);
+  page.sign(1);
+  await page.settle();
+  expect(out()).toBe(1);
+  expect(page.askingWallet()).toBe(false);
 }
