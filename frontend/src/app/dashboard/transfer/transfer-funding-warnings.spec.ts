@@ -34,7 +34,7 @@ import * as btc from '@scure/btc-signer';
 
 import { COST_LINE_LABELS, Cat21Service, CatUtxoContent, Cat21TransferOrchestrator, ContentScanPort, LEDGER_LABELS, estimateTransferBeforeConnect, formatSatAmount, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, isFundingBlockedError, normalizeInscriptionId, outpointKey } from 'ordpool-sdk';
 
-import { TEST_BID_STRANGER_ADDRESS, cleanOutputFixture, inscribedOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
+import { OUTSPEND_ANSWERS, TEST_BID_STRANGER_ADDRESS, cleanOutputFixture, inscribedOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
 import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
@@ -932,8 +932,12 @@ describe('Transfer: a failed holdings lookup is not an empty wallet', () => {
 });
 
 describe('Transfer: the cat a link points at', () => {
-  async function openLink(catNumber?: string): Promise<string> {
+  async function openLink(catNumber?: string, spentBy?: Record<string, unknown>): Promise<string> {
     const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
+    if (spentBy) {
+      io?.setCoinAnswers(coinAnswers(CAT, { offset: 0 }));
+      io?.setOutspend(`${CAT.txid}:${CAT.vout}`, spentBy);
+    }
     const wallet = testWallet();
     if (catNumber !== undefined) m.fixture.componentRef.setInput('catNumber', catNumber);
     m.fixture.componentRef.setInput('catTxid', CAT.txid);
@@ -944,6 +948,12 @@ describe('Transfer: the cat a link points at', () => {
       .flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
     m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`))
       .flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
+    if (spentBy) {
+      await m.until(() => m.q('transfer-cat-url-spent') !== null, 'the spent coin');
+      expect(m.q('transfer-cat-from-url')).toBeNull();
+      expect(m.orch.getSnapshot().catUtxo).toBeNull();
+      return text(m.q('transfer-cat-url-spent')) ?? '';
+    }
     await m.until(() => m.q('transfer-cat-from-url') !== null, 'the linked cat');
     return text(m.q('transfer-cat-from-url')) ?? '';
   }
@@ -959,6 +969,13 @@ describe('Transfer: the cat a link points at', () => {
   it('the Genesis Cat, number 0 in the link, keeps its number', async () => {
     expect((await openLink('0')).replace(/\u00a0/g, ' ')).toMatch(/^Cat #0, at c7c7/);
   });
+
+  it.each([['the mempool', OUTSPEND_ANSWERS.mempool], ['a block', OUTSPEND_ANSWERS.block]])(
+    'a coin spent in %s is not called your cat, and never reaches the transfer',
+    async (_where, spentBy) => {
+      expect(await openLink('7', spentBy)).toBe('This coin has already been spent, so it cannot be moved.');
+    },
+  );
 });
 
 describe('Transfer: a wallet that does not answer', () => {

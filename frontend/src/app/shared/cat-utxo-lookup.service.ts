@@ -272,17 +272,20 @@ export class CatUtxoLookupService {
    * only when the outpoint is demonstrably held by `ownerAddress` (the
    * connected wallet's ordinals address). The UTXO's REAL value and its
    * owning scriptPubKey address both come from electrs, our Bitcoin Core
-   * node, the authority on who holds a coin right now, and reachable the
+   * node, the authority on which address an output pays, and reachable the
    * moment the tx is in the mempool. That makes this the ownership proof
    * for the deep-link path: ord's per-address inscription index lags the
    * chain (a just-minted cat is not in it yet), so a holdings-index gate
    * would wrongly reject a cat the wallet verifiably holds.
    *
-   * Returns null when the tx / vout can't be found (spent or nonexistent
-   * outpoint), OR when the outpoint is held by a DIFFERENT address than
-   * `ownerAddress`, fail closed, so an attacker-crafted link to someone
-   * else's cat never becomes the transfer target. `catNumber` is
-   * display-only (not part of the tx signing surface).
+   * A spent outpoint still resolves: electrs shows a transaction's outputs
+   * for ever. Whether the coin is spent is the caller's question to the SDK's
+   * coin read (`UtxoContentScanner.inspectCatUtxo`).
+   *
+   * Returns null when the tx / vout can't be found, OR when the outpoint is
+   * held by a DIFFERENT address than `ownerAddress`, fail closed, so an
+   * attacker-crafted link to someone else's cat never becomes the transfer
+   * target. `catNumber` is display-only (not part of the tx signing surface).
    */
   getOwnedHoldingByOutpoint(
     txid: string,

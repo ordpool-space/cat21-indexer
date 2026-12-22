@@ -1202,9 +1202,29 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   const transferTxid = transferTxidMatch![1];
   console.log(`[transfer-flow] transfer tx = ${transferTxid}`);
 
+  // The same link again: the cat has left, first in the mempool, then in a
+  // block. electrs still shows the old output, so only its outspend can tell;
+  // the page keeps the index answer of before the transfer, as an index that
+  // lags behind gives it.
+  const again = await context.newPage();
+  await routeRealCatUtxo(again, `${freshTxid}:0`);
+  const expectLinkSaysSpent = async (where: string): Promise<void> => {
+    await again.goto(transferUrl.toString(), { waitUntil: 'domcontentloaded' });
+    await expect(again.getByTestId('transfer-cat-url-spent'), `the coin is spent in ${where}`)
+      .toHaveText('This coin has already been spent, so it cannot be moved.');
+    await expect(again.getByTestId('transfer-cat-from-url')).toHaveCount(0);
+    await again.getByTestId('transfer-recipient-input').fill(recipientAddress);
+    await expect(again.getByTestId('transfer-cta')).toBeDisabled();
+    await shot(again, `transfer-05-spent-in-${where.replace(/\W+/g, '-')}`);
+  };
+  await expectLinkSaysSpent('the mempool');
+
   // ─── On-chain verification ───
-  mineBlocks(1);
+  const transferTip = mineBlocks(1);
   const transferTx = await waitForTxConfirmed(transferTxid);
+  await waitForElectrsSync(transferTip);
+  await expectLinkSaysSpent('a block');
+  await again.close();
   // Regression guard for cat21-wallet's HARD RULE #1 + the SDK's
   // `cat21-transfer.helper.ts` builder invariant (throws if
   // `lockTime !== 21`). Not a protocol requirement — a third-party

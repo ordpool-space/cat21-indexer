@@ -65,6 +65,11 @@
           <p class="c21-reason" data-testid="transfer-cat-url-loading">
             Looking up <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>&hellip;
           </p>
+        } @else if (urlCatSpent()) {
+          <p class="c21-reason">
+            <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>
+          </p>
+          <p class="c21-error" role="alert" data-testid="transfer-cat-url-spent">{{ spentSentence }}</p>
         } @else {
           <p class="c21-error" data-testid="transfer-cat-url-notfound">
             Your wallet does not hold the cat at <code [title]="fromUrl.txid + ':' + fromUrl.vout" class="short-id">{{ fromUrl.txid | shortenString }}:{{ fromUrl.vout }}</code>.
