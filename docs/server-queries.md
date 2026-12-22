@@ -1,0 +1,68 @@
+# Server queries of cat21.space
+
+Every query the frontend and the backend send to a server, what the server answers for a known, an unknown and an invalid item, and the regtest test that proves our code reads that answer. "open" means no regtest test asks for that case.
+
+The answers were read from our own production servers on 2026-12-22 (GET only, plus one refused `POST /api/tx`). "not read" means the answer was not asked for.
+
+## Two Esplora servers
+
+Production reads rbitcoin's Esplora, regtest runs electrs. They differ for an unknown transaction:
+
+| Query | rbitcoin (production) | electrs (regtest) |
+|---|---|---|
+| `GET /tx/<unknown>/outspend/<n>` | 404 `Transaction not found` | 200 `{"spent":false}`, by the comment in `electrs-client.service.ts` |
+| `GET /tx/<known>/outspend/<vout out of range>` | 200 `{"spent":false}` | not read |
+| `GET /tx/<unknown>/status` | 200 `{"confirmed":false}` | not read |
+
+A regtest test against electrs alone does not prove how our code reads rbitcoin.
+
+## Frontend
+
+| Query | Called from | Known | Unknown | Invalid | Regtest test |
+|---|---|---|---|---|---|
+| cat21-ord `GET /cat/<n>` | `OrdApiService.getCurrentOwner` | 200 | 404 `null` | 404 `null`, 400 text for `NaN` | known: cat page in the e2e lanes; unknown, invalid: open |
+| cat21-ord `GET /inscriptions/block/<h>[/<page>]` | `OrdApiService.getBlock` | 200 | 200, empty lists | 400 text | known, block without cats: gallery lane; second page, invalid: open |
+| cat21-ord `GET /address/<a>` | `OrdApiService.getAddress`, `getAddressPolled` | 200 | not read | 400 text | known, address without cats: gallery lane; invalid: open |
+| cat21-ord `GET /sat/<n>` | `OrdApiService.getSat` | 200 | 200, `address: null` | 400 text | known: sat unit lane; unknown, invalid: open |
+| ord `GET /sat/<n>` | `OrdApiService.getSatInscriptions` | 200 | 200, empty `inscriptions` | 400 text | known: sat page in the e2e lanes; unknown, invalid: open |
+| cat21-ord `GET /inscription/<key>` | `OrdApiService.getCat` | 200 | 404 `null` | 404 `null` | known: transfer, bid lanes; unknown, invalid: open |
+| cat21-ord `GET /output/<outpoint>` | `OrdApiService.getOutput`, `getCatsAtOutput` | 200 | 404 text | 400 text | known: bid lanes; unknown, invalid: open |
+| Esplora `GET /tx/<txid>` | `CatUtxoLookupService.fetchEsploraTx` | 200 | 404 text | 404, empty body | known: transfer, bid lanes; unknown, invalid: open |
+| ordpool backend `GET /api/v1/prices` | `PriceService` | 200 | does not apply | does not apply | open: the lanes read prices from a stub, not from the ordpool backend |
+| own backend `GET /api/status` | start, details | 200 | does not apply | does not apply | known: gallery lane |
+| own backend `GET /api/cat/<n>` | details, `CatUtxoLookupService` | 200 | 404 JSON | 400 JSON | known: cat page lanes; unknown, invalid: open |
+| own backend `GET /api/cat/<n>/image.webp`, `image.svg` | gallery, viewer, orderbook | 200 | 404 JSON | not read | known: gallery lane; unknown, invalid: open |
+| own backend `GET /api/cats/search/<per>/<page>` | start, search | 200 | 200, empty `catNumbers` | 400 JSON | known: gallery lane; unknown, invalid: open |
+| own backend `GET /api/cats/search/random` | search | 200 | not read | 400 JSON | open |
+| own backend `GET /api/cats/debug/samples-by-feerate` | debug colours | not read | does not apply | does not apply | open |
+| own backend `GET /api/v1/asks/<per>/<page>` | orderbook | 200 | not read | not read | known: orderbook lane; others open |
+| own backend `GET /api/v1/asks/cat/<n>` | `Cat21AskService.getAskForCat` | 200 | 200 `null` | 400 JSON | known: orderbook lane; unknown, invalid: open |
+| own backend `POST /api/v1/asks`, `DELETE /api/v1/asks/cat/<n>` | `Cat21AskService` | not read | not read | not read | known `POST`: orderbook lane; others open |
+| own backend `GET /api/v1/bids/outpoint/<txid>/<vout>` | `Cat21BidsService` | 200 | 200 `[]` | 200 `[]` | known, cat without bids: orderbook lane; invalid: open |
+| own backend `POST /api/v1/bids`, `DELETE /api/v1/bids/...` | `Cat21BidsService` | not read | not read | not read | known `POST`: orderbook lane; others open |
+
+The SDK sends the rest on the frontend's behalf, and its own list covers them: `/api/v1/fees/precise`, `/api/address/<a>/utxo`, `/api/address/<a>/txs/mempool`, `/api/tx/<txid>/hex`, `/api/tx/<txid>/outspend/<n>`, `POST /api/tx`, `/output` on both ords, cat21-ord `/inscription`, ord `/rune/<name>`.
+
+## Backend
+
+| Query | Called from | Known | Unknown | Invalid | Regtest test |
+|---|---|---|---|---|---|
+| cat21-ord `GET /cats` | `OrdClientService.getLatestCatNumber` | not read | does not apply | does not apply | known: `ord-client.service.regtest.spec.ts` |
+| cat21-ord `GET /cat/<n>` | `OrdClientService.getCat` | 200 | 404 `null` | 404 `null` | known: `sync.service.mint-value.regtest.spec.ts`; unknown, invalid: open |
+| cat21-ord `GET /inscription/<key>` | `OrdClientService.getCatCurrentLocation` | 200 | 404 `null` | 404 `null` | known: `ord-client.service.regtest.spec.ts`, archiver specs; unknown, invalid: open |
+| cat21-ord `GET /output/<outpoint>` | `OrdClientService.getCatsAtOutput` | 200 | 404 text | 400 text | known: `ord-client.service.regtest.spec.ts`; unknown, invalid: open |
+| Esplora `GET /tx/<txid>/outspend/<n>` | `ElectrsClientService.getOutpointStatus`, `getSpendingTx` | 200 | see above | 404, empty body | known, unknown: `electrs-client.service.regtest.spec.ts` (electrs only); invalid: open |
+| Esplora `GET /tx/<txid>` | `ElectrsClientService.getTxIo`, `getPrevout`, `txExists` | 200 | 404 text | 404, empty body | known: `sync.service.mint-value.regtest.spec.ts`; unknown: `electrs-client.service.regtest.spec.ts` through `getOutpointStatus`; invalid: open |
+| Esplora `GET /blocks/tip/height` | `ElectrsClientService.getTipHeight` | not read | does not apply | does not apply | known: archiver specs |
+
+## `funding-fetch.fixtures.ts` against the real answers
+
+| Query | Fixture | Real server | Agrees |
+|---|---|---|---|
+| `outspend`, unspent coin | 200 `OUTSPEND_ANSWERS.unspent` | 200 `{"spent":false}` | yes |
+| `outspend`, unknown transaction | 200, unspent | rbitcoin 404, electrs 200 | no, for production |
+| `address/<a>/utxo`, address nobody set | 200 `[]` | not read for a valid unused address; 400 text for an invalid one | no, for an invalid address |
+| `output`, unknown | 404 text | 404 text | yes, the wording differs |
+| cat21-ord `inscription`, unknown | 404 text | 404 `null` as JSON | status yes, body no |
+| `POST /api/tx`, refused | 400 text | 400 text | yes |
+| `fees/precise` | `preciseFeesFixture` | 200, five numbers | shape not compared |
