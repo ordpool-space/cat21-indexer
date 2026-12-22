@@ -39,7 +39,7 @@
     "drizzle-orm": "0.45.4",
     "mysql2": "3.24.6",
     "ordpool-parser": "github:ordpool-space/ordpool-parser#8f2dbd6bd4e98de4546ea5a1ca0fb90378f8c432",
-    "ordpool-sdk": "github:ordpool-space/ordpool-sdk#7148b0e9ba6e883aad781178100b4f4b8cf00602",
+    "ordpool-sdk": "github:ordpool-space/ordpool-sdk#ca1edfd3d1de6eade07ae91d8d71e66c15c02f42",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "sharp": "0.35.5"

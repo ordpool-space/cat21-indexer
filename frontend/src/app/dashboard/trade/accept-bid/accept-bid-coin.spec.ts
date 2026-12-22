@@ -26,6 +26,7 @@ import { buildSignedTestBid } from 'ordpool-sdk/testing';
 import { cat21Config } from '../../../shared/sdk-tokens';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
+import { ASKED_TEXT, expectWaitingBefore, silentWallet } from '../../../testing/silent-wallet';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
@@ -271,5 +272,24 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
     const { q } = await seller(async (o) => withRunes('1')(o));
     expect(q('accept-bid-consent')).not.toBeNull();
     expect(q('accept-bid-consent-stale')).toBeNull();
+  });
+});
+
+describe('AcceptBid: a wallet that does not answer', () => {
+  it('the SDK sentence stands before the button', async () => {
+    const m = await seller(async (o) => oneCatUtxo(o));
+    const wallet = silentWallet();
+    m.fixture.detectChanges();
+    expectWaitingBefore(m.el, m.cta());
+    await wallet.answer();
+  });
+
+  it('while the wallet is asked, the page holds and says that only the wallet can cancel', async () => {
+    const m = await seller(async (o) => oneCatUtxo(o));
+    expect(m.component.askingWallet()).toBe(false);
+    m.component['snap'].update((snap) => ({ ...snap, state: 'accepting' }));
+    m.fixture.detectChanges();
+    expect(m.component.askingWallet()).toBe(true);
+    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent).toBe(ASKED_TEXT);
   });
 });

@@ -24,6 +24,7 @@ import { PriceService } from '../shared/price.service';
 import { cat21Config } from '../shared/sdk-tokens';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
+import { ASKED_TEXT, expectWaitingBefore, silentWallet } from '../testing/silent-wallet';
 import { oneCatUtxo } from '../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts } from '../testing/counted-assets';
 import { makeWallet, WalletServiceStub } from '../testing/wallet.fixtures';
@@ -851,6 +852,10 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     expect(list.textContent?.replace(/[ \t\n]+/g, ' ').trim()).toBe(`List for ${formatSatAmount(21_000)}`);
     expect(list.disabled).toBe(false);
     expect(q('sell-modal-permalink')).toBeNull();
+    const wallet = silentWallet();
+    fixture.detectChanges();
+    expectWaitingBefore(document.body, q('sell-modal-list'));
+    await wallet.answer();
     component.closeSellModal();
     await settle();
   });
@@ -894,7 +899,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
   });
 
   it('the Sell modal locks the price field while the wallet signs', async () => {
-    const { fixture, component, askService } = await owner(async (o) => oneCatUtxo(o, 42), true);
+    const { fixture, component, askService, walletService } = await owner(async (o) => oneCatUtxo(o, 42), true);
     askService.publishAsk.mockReturnValue(new Subject() as never);
     component.openSellModal();
     fixture.detectChanges();
@@ -909,6 +914,19 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     fixture.detectChanges();
     expect(component.orderbookState()).toBe('signing');
     expect(input().disabled).toBe(true);
+
+    // Closing would not cancel the request, so neither X nor Escape does it.
+    const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
+    expect(q('wallet-asked')?.textContent).toBe(ASKED_TEXT);
+    expect((document.body.querySelector('.btn-close') as HTMLButtonElement).disabled).toBe(true);
+    component['modalRef']!.dismiss();
+    await settle();
+    expect(input()).not.toBeNull();
+    // Nor does a wallet that disconnects meanwhile.
+    walletService.connectedWalletSubject.next(null);
+    fixture.detectChanges();
+    await settle();
+    expect(document.body.querySelector('.modal-body')).not.toBeNull();
     component.closeSellModal();
     await settle();
   });

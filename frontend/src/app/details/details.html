@@ -248,7 +248,7 @@
          .btn-close and no ngbAutofocus target focuses that button (it is the
          first focusable element), whose focus ring renders as a stray box. -->
     <h2 class="modal-title sell-ask-title" id="sell-ask-title" ngbAutofocus tabindex="-1">List Cat&nbsp;#{{ catNumber() }} for sale</h2>
-    <button type="button" class="btn-close" aria-label="Close" (click)="modal.dismiss()"></button>
+    <button type="button" class="btn-close" aria-label="Close" [disabled]="askingWallet()" (click)="modal.dismiss()"></button>
   </div>
   <div class="modal-body sell-modal-body">
     <p class="c21-lede">
@@ -315,6 +315,7 @@
       }
 
       @if (walletCanSignMessage()) {
+        <app-wallet-waiting-notice [asking]="askingWallet()" />
         <!-- Listing signs a BIP-322 ownership message; nothing goes on-chain. -->
         <button
           type="button"

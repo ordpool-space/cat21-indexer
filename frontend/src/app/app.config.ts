@@ -6,7 +6,7 @@ import {
   provideBrowserGlobalErrorListeners,
   provideEnvironmentInitializer,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withRouterConfig } from '@angular/router';
 import { Cat21Service, Network, UtxoContentScanner, WalletService } from 'ordpool-sdk';
 
 import { environment } from '../environments/environment';
@@ -27,6 +27,8 @@ export const appConfig: ApplicationConfig = {
     provideRouter(
       routes,
       withComponentInputBinding(),
+      // A Back that a guard refuses restores the history position, so the next Back works as usual.
+      withRouterConfig({ canceledNavigationResolution: 'computed' }),
       withInMemoryScrolling({ scrollPositionRestoration: 'disabled', anchorScrolling: 'disabled' }),
     ),
     provideEnvironmentInitializer(() => inject(SmartScrollService)),

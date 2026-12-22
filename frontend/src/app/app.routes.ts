@@ -16,12 +16,13 @@ import { MyCats } from './my-cats/my-cats';
 import { Orderbook } from './orderbook/orderbook';
 import { Sat } from './sat/sat';
 import { Search } from './search/search';
+import { stayWhileWalletIsAsked } from './shared/wallet-waiting-notice/stay-while-wallet-is-asked';
 import { Start } from './start/start';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: Start, title: 'CAT-21 - Rescue the cats!' },
   { path: 'cats/:itemsPerPage/:currentPage', component: Start, title: 'CAT-21 - Minted cats' },
-  { path: 'cat/:catNumber', component: Details, title: 'CAT-21 - Cat details' },
+  { path: 'cat/:catNumber', component: Details, canDeactivate: [stayWhileWalletIsAsked], title: 'CAT-21 - Cat details' },
   { path: 'address/:address', component: Address, title: 'CAT-21 - Address' },
   { path: 'block/:blockHeight', component: Block, title: 'CAT-21 - Block' },
   { path: 'block/:blockHeight/:page', component: Block, title: 'CAT-21 - Block' },
@@ -42,10 +43,11 @@ export const routes: Routes = [
   // produces a useful "connect to continue" screen).
   { path: 'dashboard', component: Dashboard, title: 'CAT-21 - Dashboard' },
   { path: 'dashboard/cats', component: MyCats, title: 'CAT-21 - My cats' },
-  { path: 'dashboard/mint', component: Mint, title: 'CAT-21 - Mint a cat' },
+  { path: 'dashboard/mint', component: Mint, canDeactivate: [stayWhileWalletIsAsked], title: 'CAT-21 - Mint a cat' },
   {
     path: 'dashboard/transfer',
     component: Transfer,
+    canDeactivate: [stayWhileWalletIsAsked],
     title: 'CAT-21 - Send a cat',
   },
   {
@@ -56,11 +58,13 @@ export const routes: Routes = [
   {
     path: 'dashboard/trade/make',
     component: PlaceBid,
+    canDeactivate: [stayWhileWalletIsAsked],
     title: 'CAT-21 - Make a bid',
   },
   {
     path: 'dashboard/trade/accept',
     component: AcceptBid,
+    canDeactivate: [stayWhileWalletIsAsked],
     title: 'CAT-21 - Accept a bid',
   },
 

@@ -32,6 +32,7 @@ import { LEDGER_LABELS, Cat21MintOrchestrator, Cat21Service, ContentScanPort, Ne
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Mint } from './mint';
+import { ASKED_TEXT, expectWaitingBefore, silentWallet } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, coinAnswers, installFundingFetch } from '../../testing/funding-fetch.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
@@ -1133,5 +1134,30 @@ describe('Mint: a rare sat on the sat the new cat goes onto, staying yours', () 
     ]);
     expect(m.q('mint-consent-box')).toBeNull();
     expect(m.q('mint-asset-notice')).toBeNull();
+  });
+});
+
+describe('Mint: a wallet that does not answer', () => {
+  it('the SDK sentence stands before the button', async () => {
+    const coin = fundingCoin(200_000, 0xd9);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await m.connect(testWallet(), 'auto');
+    const wallet = silentWallet();
+    m.fixture.detectChanges();
+    expectWaitingBefore(m.el, m.cta());
+    await wallet.answer();
+  });
+
+  it('while the wallet is asked, the page holds and says that only the wallet can cancel', async () => {
+    const coin = fundingCoin(200_000, 0xd9);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await m.connect(testWallet(), 'auto');
+    expect(m.fixture.componentInstance.askingWallet()).toBe(false);
+    m.fixture.componentInstance['snap'].update((snap) => ({ ...snap, state: 'minting' }));
+    m.fixture.detectChanges();
+    expect(m.fixture.componentInstance.askingWallet()).toBe(true);
+    expect(m.el.querySelector('[data-testid="wallet-asked"]')?.textContent).toBe(ASKED_TEXT);
   });
 });

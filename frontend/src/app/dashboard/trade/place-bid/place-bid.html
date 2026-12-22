@@ -45,6 +45,7 @@
         </button>
       }
 
+      <app-wallet-waiting-notice [asking]="askingWallet()" />
       <!-- Post to the CAT-21 orderbook: the same signed bid, published so any
            current owner of the cat can accept and broadcast it. -->
       <p>
@@ -85,7 +86,7 @@
         </button>
       </details>
 
-      <p><button type="button" class="c21-link" (click)="onResetClick()" data-testid="place-bid-another-cta">Place another bid</button></p>
+      <p><button type="button" class="c21-link" [disabled]="askingWallet()" (click)="onResetClick()" data-testid="place-bid-another-cta">Place another bid</button></p>
     </div>
   } @else {
     <section class="c21-field" data-testid="place-bid-target-section">
@@ -243,6 +244,7 @@
         <app-sentence-counts [counts]="userMessageCounts()" data-testid="place-bid-error-counts" />
       }
 
+      <app-wallet-waiting-notice [asking]="askingWallet()" />
       <button
         type="button"
         class="c21-btn"

@@ -52,6 +52,7 @@ import { InsufficientFundsMessage } from '../../../shared/insufficient-funds/ins
 import { refusedCoin } from '../../../shared/refused-coin';
 import { CoinListRequest } from '../../../shared/coin-list-request';
 import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts';
+import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 interface PlaceBidDraft {
   catNumberInput: string;
@@ -64,7 +65,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-place-bid',
   templateUrl: './place-bid.html',
-  imports: [SentenceCounts, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
+  imports: [SentenceCounts, WalletWaitingNotice, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceBid {
@@ -194,6 +195,8 @@ export class PlaceBid {
   });
 
   readonly state = computed(() => this.snap().state);
+  /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
+  readonly askingWallet = computed(() => this.state() === 'creating' || this.bidPublishState() === 'posting');
   /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
   readonly userMessage = computed(() => this.snap().userMessage);
 

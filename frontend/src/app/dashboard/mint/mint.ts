@@ -55,6 +55,7 @@ import { InsufficientFundsMessage } from '../../shared/insufficient-funds/insuff
 import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
+import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 interface ViableUtxoRow {
   utxo: TxnOutput;
@@ -66,7 +67,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [SentenceCounts, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
+  imports: [SentenceCounts, WalletWaitingNotice, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -152,6 +153,8 @@ export class Mint {
      it is marked here, not extracted. */
   readonly connectedWallet = toSignal(this.walletService.connectedWallet$, { initialValue: null });
   readonly state = computed(() => this.snap().state);
+  /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
+  readonly askingWallet = computed(() => this.state() === 'minting');
   readonly errorMessage = computed(() => this.snap().errorMessage);
   readonly successTxId = computed(() => this.snap().successTxId);
   readonly feeRate = computed(() => this.snap().feeRate);

@@ -34,11 +34,12 @@ import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow } from '../../../shared/cost-line/cost-line';
 import { OrdAddressNotice } from '../../../shared/ord-address-notice/ord-address-notice';
 import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts';
+import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 @Component({
   selector: 'app-accept-bid',
   templateUrl: './accept-bid.html',
-  imports: [SentenceCounts, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
+  imports: [SentenceCounts, WalletWaitingNotice, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptBid implements OnInit {
@@ -99,6 +100,8 @@ export class AcceptBid implements OnInit {
   });
 
   readonly state = computed(() => this.snap().state);
+  /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
+  readonly askingWallet = computed(() => this.state() === 'accepting');
   readonly errorMessage = computed(() => this.snap().errorMessage);
   readonly successTxId = computed(() => this.snap().successTxId);
   /** The parsed/validated bid preview (renamed `preview` in the snapshot). */

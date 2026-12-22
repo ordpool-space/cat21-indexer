@@ -45,13 +45,14 @@ import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { OrdAddressNotice } from '../../shared/ord-address-notice/ord-address-notice';
 import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
+import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [SentenceCounts, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
+  imports: [SentenceCounts, WalletWaitingNotice, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -140,6 +141,8 @@ export class Transfer {
   /** Connected wallet from WalletService (pushed into the orchestrator via setWallet). */
   readonly connectedWallet = toSignal(this.walletService.connectedWallet$, { initialValue: null });
   readonly state = computed(() => this.snap().state);
+  /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
+  readonly askingWallet = computed(() => this.state() === 'transferring');
   /** The failure in one plain sentence (SDK `describeTxFailure`); the page shows this, never the raw text. */
   readonly userMessage = computed(() => this.snap().userMessage);
 

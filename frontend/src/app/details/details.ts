@@ -38,6 +38,7 @@ import { rxResourceFixed } from '../shared/rx-resource-fixed';
 import { ShortenString } from '../shared/shorten-string';
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
 import { SentenceCounts } from '../shared/sentence-counts/sentence-counts';
+import { WalletWaitingNotice } from '../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 /**
  * Per-cat action button state.
@@ -102,7 +103,7 @@ async function checkCatCoin(target: { txid: string; vout: number }, scanner: Utx
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [SentenceCounts, DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString, WalletConnect],
+  imports: [SentenceCounts, WalletWaitingNotice, DatePipe, RouterLink, Cat21Viewer, CatSatAssets, ShortenString, WalletConnect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',
@@ -547,6 +548,9 @@ export class Details {
    *               `orderbookError()` for the code + human message.
    */
   readonly orderbookState = signal<'idle' | 'signing' | 'posting' | 'success' | 'error'>('idle');
+
+  /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
+  readonly askingWallet = computed(() => this.orderbookState() === 'signing');
   readonly orderbookError = signal<CreateAskError | null>(null);
   /** The assets behind every count in the shown error, listed beside it; empty for an error of our own. */
   readonly orderbookErrorCounts = linkedSignal<CreateAskError | null, readonly SentenceCount[]>({ source: this.orderbookError, computation: () => [] });
@@ -587,9 +591,10 @@ export class Details {
   constructor() {
     // Close the sell modal automatically when the wallet disconnects
     // or switches to a non-owner. Otherwise the modal would stay open
-    // on a cat the user no longer owns.
+    // on a cat the user no longer owns. An open signature request keeps it
+    // open until the wallet has answered.
     effect(() => {
-      if (this.sellButtonState() !== 'enabled' && this.modalRef) {
+      if (this.sellButtonState() !== 'enabled' && !this.askingWallet() && this.modalRef) {
         this.closeSellModal();
       }
     });
@@ -611,6 +616,8 @@ export class Details {
     this.modalRef = this.modalService.open(this.sellModalTemplate(), {
       ariaLabelledBy: 'sell-ask-title',
       centered: true,
+      // X, Escape and the backdrop: closing the dialog would not cancel the request.
+      beforeDismiss: () => !this.askingWallet(),
     });
   }
 
