@@ -301,8 +301,13 @@ export class Details {
     },
   });
 
-  /** `checking` until the read answers; `refused` blocks the orderbook opt-in. */
-  readonly catCoinState = computed<'checking' | 'ok' | 'refused' | 'error'>(() => {
+  /**
+   * `checking` until the read answers; `refused` blocks the orderbook opt-in;
+   * `idle` while no owner is connected, as in the Sell dialog of a wallet that
+   * left while it was asked to sign: nothing is read, so nothing is said.
+   */
+  readonly catCoinState = computed<'idle' | 'checking' | 'ok' | 'refused' | 'error'>(() => {
+    if (this.sellButtonState() !== 'enabled') return 'idle';
     // Until the outpoint is known the read has not started. Its resource then
     // completes empty, which Angular reports as error NG0991; that is not a
     // failed read.
@@ -596,7 +601,7 @@ export class Details {
    * refused coin has no link: an accept would refuse every bid it brings.
    */
   readonly shareablePermalink = computed<string | null>(() => {
-    if (this.catCoinState() === 'refused') return null;
+    if (!this.connectedWallet() || this.catCoinState() === 'refused') return null;
     if (!this.walletCanSignMessage()) return this.generatedPermalink();
     const listed = this.listedAskSats();
     return this.orderbookState() === 'success' && listed !== null ? this.permalinkFor(listed) : null;

@@ -952,6 +952,8 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     await render();
     expect(q('request-left-open')?.querySelector('p')?.textContent).toBe(REQUEST_LEFT_OPEN.disconnected);
     expect(q('wallet-asked')).toBeNull();
+    // Without the owner's wallet the dialog says nothing about the coin and offers no link.
+    for (const id of ['sell-modal-coin-error', 'sell-modal-permalink', 'sell-modal-no-signmessage']) expect(q(id)).toBeNull();
     // Connected again, the same wallet or another: the List button asks nobody a second time.
     for (const now of [wallet(), wallet({ ordinalsAddress: 'bc1p-other' })]) {
       walletService.connectedWalletSubject.next(now);

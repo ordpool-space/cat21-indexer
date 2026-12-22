@@ -337,7 +337,7 @@
           }
         </button>
         <p class="c21-reason">Your wallet signs a message that proves you own the cat. It costs nothing.</p>
-      } @else {
+      } @else if (connectedWallet()) {
         <!-- A wallet without message signing can't publish an ask; the link
              still carries the price to any buyer it reaches. -->
         <p class="c21-reason" data-testid="sell-modal-no-signmessage">
