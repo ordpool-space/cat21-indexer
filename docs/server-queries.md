@@ -29,9 +29,10 @@ A regtest test against electrs alone does not prove how our code reads rbitcoin.
 | cat21-ord `GET /output/<outpoint>` | `OrdApiService.getOutput`, `getCatsAtOutput` | 200 | 404 text | 400 text | known: bid lanes; unknown, invalid: open |
 | Esplora `GET /tx/<txid>` | `CatUtxoLookupService.fetchEsploraTx` | 200 | 404 text | 404, empty body | known: transfer, bid lanes; unknown, invalid: open |
 | ordpool backend `GET /api/v1/prices` | `PriceService` | 200 | does not apply | does not apply | stub only: regtest has no price source |
-| own backend `GET /api/status` | start, details | 200 | does not apply | does not apply | known: gallery lane |
+| own backend `GET /api/status` | start, details, SDK | 200, empty database: `lastSyncedCatNumber: -1` | does not apply | does not apply | with cats, empty database: `cats.http.regtest.spec.ts` |
+| own backend `GET /api/cats/numbers/<per>/<page>` | SDK | 200, empty database: empty `catNumbers` | does not apply | size out of range: 200 with 1 to 100; no number: 400 JSON | all: `cats.http.regtest.spec.ts` |
 | own backend `GET /api/cat/<n>` | details, `CatUtxoLookupService` | 200 | 404 JSON | 400 JSON | known: cat page lanes; unknown, invalid: open |
-| own backend `GET /api/cat/<n>/image.webp`, `image.svg` | gallery, viewer, orderbook | 200 | 404 JSON | not read | known: gallery lane; unknown, invalid: open |
+| own backend `GET /api/cat/<n>/image.webp`, `image.svg` | gallery, viewer, orderbook | 200 | 404 JSON | not read | known, unknown: `cats.http.regtest.spec.ts`; invalid: open |
 | own backend `GET /api/cats/search/<per>/<page>` | start, search | 200 | 200, empty `catNumbers` | 400 JSON | known: gallery lane; unknown, invalid: open |
 | own backend `GET /api/cats/search/random` | search | 200 | not read | 400 JSON | open |
 | own backend `GET /api/cats/debug/samples-by-feerate` | debug colours | not read | does not apply | does not apply | open |
