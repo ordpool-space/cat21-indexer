@@ -147,10 +147,10 @@ Files: `shared/rune-row-label.ts`, `shared/rune-etching.service.ts`, `shared/fun
 
 ## RULE: Fee-column presentation is one family shape (cat21 + ordpool + cubes)
 
-- Money shape `<n> sat (<fiat>)`, no tilde, sats space-grouped, fiat half OMITTED when no rate is known (never 0, never a dash). Every site formats through the SDK: `formatSatsWithUsd` on cat21/cubes, `formatSatsWithFiat` with mempool's live rate and currency on ordpool. Same shape, each its own rate source.
+- Money shape `<n> sats (<fiat>)`, no tilde, sats space-grouped, fiat half OMITTED when no rate is known (never 0, never a dash). Every site formats through the SDK: `formatSatsWithUsd` on cat21/cubes, `formatSatsWithFiat` with mempool's live rate and currency on ordpool. Same shape, each its own rate source.
 - Assets render on a SECOND LINE under the coin row (named + linked), not in the badge: badge says DIRTY, line says WHAT.
 - RECOMMENDED coin: mark in place, keep the value sort, do NOT sort it to the top (the reader must see the cheaper row is cheaper for a reason).
-- Commit+reveal qualifier is per-surface (inscribe-type only), trailing: `fee 4 750 sat (commit + reveal)`. Mint omits it (one tx).
+- Commit+reveal qualifier is per-surface (inscribe-type only), trailing: `fee 4 750 sats (commit + reveal)`. Mint omits it (one tx).
 - Contrast is measured PER-GROUND with an alpha-compositing helper (`measuredTextContrast`), re-measured on orange/dark/ordpool separately; a colour valid alone can fail a pairing.
 Ref: FAMILY_UX `127a8d6`. "One shape" is a spec, not one component (ordpool hand-rolls its pickers).
 
