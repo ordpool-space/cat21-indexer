@@ -5,7 +5,7 @@
         <a [routerLink]="['/cat', catNumber]" [attr.aria-label]="'View CAT #' + catNumber"
            [attr.data-testid]="'gallery-link-cat-' + catNumber">
           <div class="cat-container">
-            <img [ngSrc]="'cat/' + catNumber + '/image.webp'" [alt]="'CAT #' + catNumber"
+            <img [ngSrc]="'cat/' + catNumber + '/image.svg'" [alt]="'CAT #' + catNumber"
                  width="440" height="440" class="cat-image" disableOptimizedSrcset
                  (load)="$event.target.style.background='none'">
           </div>

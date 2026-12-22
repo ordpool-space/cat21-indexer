@@ -72,9 +72,7 @@ export class Cat21Viewer {
 
   readonly ngSrc = computed(() => {
     const cat = this.cat();
-    if (!cat) return null;
-    const format = this.showDetails() ? 'svg' : 'webp';
-    return `cat/${cat.catNumber}/image.${format}`;
+    return cat ? `cat/${cat.catNumber}/image.svg` : null;
   });
 
   // Empty-string fallback covers the rare cat row with neither value

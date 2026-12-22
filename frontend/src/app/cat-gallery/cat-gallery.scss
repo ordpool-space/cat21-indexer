@@ -7,7 +7,10 @@ a {
 }
 
 .cat-image {
+  // A cat is 22 pixels wide: any other multiple shows seams between them.
+  // The first width is for browsers without round().
   width: 100%;
+  width: round(down, 100%, 22px);
   height: auto;
   image-rendering: pixelated;
   aspect-ratio: 1 / 1;

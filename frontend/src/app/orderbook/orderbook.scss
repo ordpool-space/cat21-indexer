@@ -63,8 +63,10 @@
 // The cat thumbnail: pixel art, so it scales without smoothing, framed like
 // the gallery tiles.
 .ob-thumb {
-  width: 48px;
-  height: 48px;
+  // 44 px of cat, a multiple of its 22 pixels, inside the frame.
+  box-sizing: content-box;
+  width: 44px;
+  height: 44px;
   image-rendering: pixelated;
   border: 2px solid #fff;
   flex: none;
@@ -168,11 +170,6 @@
 
   .ob-cat-link {
     gap: 0.5rem;
-  }
-
-  .ob-thumb {
-    width: 36px;
-    height: 36px;
   }
 
   .ob-buy {

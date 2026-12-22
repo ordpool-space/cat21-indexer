@@ -29,7 +29,7 @@
           <tr data-testid="orderbook-row">
             <td class="ob-cat">
               <a class="ob-cat-link" [routerLink]="['/cat', row.catNumber]">
-                <img class="ob-thumb" [ngSrc]="'cat/' + row.catNumber + '/image.webp'" width="48" height="48" alt="" />
+                <img class="ob-thumb" [ngSrc]="'cat/' + row.catNumber + '/image.svg'" width="44" height="44" alt="" />
                 <span data-testid="orderbook-row-cat">Cat #{{ row.catNumber }}</span>
               </a>
               @if (row.cats.length > 1) {

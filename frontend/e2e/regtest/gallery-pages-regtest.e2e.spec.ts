@@ -165,6 +165,28 @@ test.describe('Address page', () => {
     await page.close();
   });
 
+  // A cat is 22 pixels wide; at any other multiple a browser shows seams between them.
+  for (const width of [1280, 390]) {
+    test(`every cat is the parser's SVG, a multiple of 22 px wide and square, at ${width} px`, async () => {
+      const { owner, cat } = galleryCat;
+      const page = await context.newPage();
+      await page.setViewportSize({ width, height: 900 });
+      for (const [path, catsOnPage] of [[`/address/${owner}`, 1], [`/cat/${cat.catNumber}`, 1], ['/', 2]] as const) {
+        await page.goto(`${FRONTEND_URL}${path}`, { waitUntil: 'domcontentloaded' });
+        const cats = page.locator('img[src*="/api/cat/"], main img[src*="genesis-cat"]');
+        await expect.poll(() => cats.count(), { message: `cats on ${path}` }).toBeGreaterThanOrEqual(catsOnPage);
+        await cats.first().scrollIntoViewIfNeeded();
+        await expect.poll(() => cats.first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+        const sizes = await page.locator('img[src*="/api/cat/"], img[src*="genesis-cat"]').evaluateAll((imgs) => imgs.map((img) => {
+          const { width: w, height: h } = getComputedStyle(img);
+          return { src: new URL((img as HTMLImageElement).src).pathname, w: parseFloat(w), h: parseFloat(h) };
+        }));
+        expect(sizes.filter(({ src, w, h }) => !src.endsWith('.svg') || w === 0 || w % 22 !== 0 || w !== h), path).toEqual([]);
+      }
+      await page.close();
+    });
+  }
+
   test('opens the cat detail page from a thumbnail', async () => {
     const { owner, cat } = galleryCat;
     const page = await context.newPage();

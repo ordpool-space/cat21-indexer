@@ -48,13 +48,14 @@ const IMMUTABLE_CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, immut
 const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
 
 /**
- * Images kept in memory per kind (LRU). Measured with the parser and sharp
- * on cat #0 and on one other parser input: an SVG is 23 to 84 kB, a WebP thumbnail 1.4 to 9.3 kB, a
- * social card 27 to 47 kB. At those sizes the three maps hold about
- * 25 + 19 + 9.5 MB when full. The WebP map is the largest because the
- * gallery requests thumbnails most and rendering one is the costly step.
+ * Images kept in memory per kind (LRU). An SVG is 38 kB on average and 93 kB
+ * at most (61 cats read from the API on 2026-12-22), a WebP thumbnail 1.4 to
+ * 9.3 kB, a social card 27 to 47 kB (cat #0 and one other parser input). At
+ * those sizes the three maps hold at most about 93 + 2 + 9.5 MB when full.
+ * The SVG map is the largest because every page of the site shows SVGs; the
+ * WebP is there for links from elsewhere.
  */
-export const IMAGE_CACHE_ENTRIES = { svg: 300, webp: 2_000, social: 200 } as const;
+export const IMAGE_CACHE_ENTRIES = { svg: 1_000, webp: 200, social: 200 } as const;
 
 /**
  * Answer 308 with the canonical image URL when this request spelled the cat

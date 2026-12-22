@@ -15,7 +15,9 @@
 }
 
 .hero-cat {
-  width: min(240px, 62vw);
+  // A multiple of the cat's 22 pixels, so no seams show between them.
+  width: min(242px, 62vw);
+  width: round(down, min(242px, 62vw), 22px);
   height: auto;
   image-rendering: pixelated;
 }
