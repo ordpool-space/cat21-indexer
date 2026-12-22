@@ -228,7 +228,9 @@ test('funding-safety guard: an inscription on the first sat of the only coin sta
     ...(await listGrounds(page.getByTestId('utxo-picker-list').getByTestId('asset-line-items').first(), [])),
   ];
   expect(lists.filter((l) => l.fades !== l.behind), 'a list whose ends fade into a colour that is not its ground').toEqual([]);
-  expect(new Set(lists.map((l) => l.behind)).size, 'premise: the lists lie on different grounds').toBeGreaterThan(4);
+  // The page's orange, a coin card, the warning box, a dialog.
+  expect([...new Set(lists.map((l) => l.behind))].sort(), 'premise: the lists lie on every ground the site has')
+    .toEqual(['rgb(255, 153, 0)', 'rgb(255, 255, 255)', 'rgb(255, 244, 214)', 'rgb(40, 40, 40)'].sort());
 
   // ─── 3b. Seed the inscribed coin the mint can spend ──────────────
   const inscribed = await seedInscribedCoin({ address: paymentAddress, valueSats: INSCRIBED_COIN_SATS });
