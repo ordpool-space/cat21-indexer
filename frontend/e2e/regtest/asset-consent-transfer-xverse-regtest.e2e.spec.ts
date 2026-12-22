@@ -150,6 +150,8 @@ test("row 2: the same coin sent to the wallet's own ordinals address needs no bo
   const page = await context.newPage();
   await openTransferFromCatPage(page, unit, wallet.ordinalsAddress);
   await expectNoConsent(page);
+  // The inscription sits on another sat, so the line above the list speaks of the coin.
+  await expect(page.getByTestId('transfer-sat-assets')).toContainText('Everything on this coin moves together to the recipient:');
   await page.screenshot({ path: path.resolve(RESULTS_DIR, 'consent-transfer-row2-no-box.png'), fullPage: true });
 
   const txid = await signAndBroadcast(page, 'row2');

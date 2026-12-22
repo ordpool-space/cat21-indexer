@@ -90,7 +90,11 @@ export class Transfer {
 
   private snap = signal<TransferSnapshot>(this.orch.getSnapshot());
 
-  /** Everything on the cat's sat; the SDK lets it move as one (CatSatAssets). */
+  /**
+   * Everything on the cat's coin (CatSatAssets). What sits on another sat of
+   * it moves too: to an own address as it is, to anyone else once the person
+   * confirmed it. So the page speaks of the coin, not of the sat.
+   */
   readonly catUtxoContent = computed(() => this.snap().catUtxoContent);
 
   readonly txLinkBase = 'https://ordpool.space/tx/';

@@ -16,14 +16,15 @@ interface SatAssetLink {
 }
 
 /**
- * Everything that sits on the cat's sat and moves with it, named and linked,
+ * Everything that sits on the cat's coin and moves with it, named and linked,
  * shown before the person signs. The SDK reads the cat UTXO
- * (`catUtxoContent`) and lets a transfer through only when every cat and
- * inscription on it shares one sat, as ord's `wallet send` decides it. An
+ * (`catUtxoContent`). A transfer moves the whole coin: what sits on another
+ * sat of it goes along, to an own address as it is, to anyone else once the
+ * person confirmed it, so its lead speaks of the coin. A
  * bid and an accept name every item on the coin, as ord's `offer accept`
  * requires, and take a coin only when every item sits at offset 0 (SDK
- * `offset-not-zero`), so there too everything shares the first sat. Those
- * assets cannot be separated, so the page says which ones go. A sat with
+ * `offset-not-zero`), so there everything shares the first sat and their lead
+ * speaks of the sat. The page says which ones go. A sat with
  * the cat alone renders nothing. Labels come
  * from the SDK (`catUtxoAssetLabel`); a numbered cat links to its page here,
  * a cat without a number to its sat's page here, an inscription to the

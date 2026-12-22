@@ -32,7 +32,7 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import { COST_LINE_LABELS, Cat21Service, CatUtxoContent, Cat21TransferOrchestrator, ContentScanPort, LEDGER_LABELS, estimateTransferBeforeConnect, formatSatAmount, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, isFundingBlockedError, outpointKey } from 'ordpool-sdk';
+import { COST_LINE_LABELS, Cat21Service, CatUtxoContent, Cat21TransferOrchestrator, ContentScanPort, LEDGER_LABELS, estimateTransferBeforeConnect, formatSatAmount, Network, TxnOutput, UtxoContentScanner, WalletInfo, WalletService, isFundingBlockedError, normalizeInscriptionId, outpointKey } from 'ordpool-sdk';
 
 import { TEST_BID_STRANGER_ADDRESS, cleanOutputFixture, inscribedOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
@@ -677,6 +677,32 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
     await toStranger(t);
     expect(t.q('transfer-consent')).not.toBeNull();
     expect(t.q('transfer-consent-stale')).toBeNull();
+  });
+});
+
+/**
+ * A transfer moves the whole coin, also what sits on another sat of it, so
+ * the line above the list speaks of the coin. (An accepted bid takes only
+ * what sits on the first sat; its page says "sat".)
+ */
+describe('Transfer: the list of what moves speaks of the coin', () => {
+  it('an inscription on another sat, sent to the own address: listed under "this coin", no box', async () => {
+    const coin = fundingCoin(200_000, 0xca);
+    const inscriptionId = normalizeInscriptionId(`${'c'.repeat(64)}i0`);
+    const t = await mount({
+      coins: [coin],
+      catCoin: (o) => {
+        const cat = oneCatUtxo(o);
+        return { ...cat, assets: [...cat.assets, { kind: 'inscription', inscriptionId, number: 7, satpoint: `${o}:100`, sat: 1_000_100 }] };
+      },
+    });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => t.q('transfer-sat-assets') !== null, 'the list');
+    const text = t.q('transfer-sat-assets')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(text).toContain('Everything on this coin moves together to the recipient:');
+    expect(text).toContain(inscriptionId);
+    expect(t.q('transfer-consent-box')).toBeNull();
   });
 });
 
