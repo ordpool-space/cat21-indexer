@@ -20,7 +20,7 @@
   <p class="mb-4">
     Proof of Cat Work:
     {{ formatSatAmount(proofOfCatWorkSats()) }}
-    ({{ proofOfCatWorkBtc() | number:'1.2-2' }} BTC).
+    ({{ formatBitcoinAmount(proofOfCatWorkBtc()) }}&nbsp;BTC).
     <a routerLink="/about">What is this?</a>
   </p>
 }

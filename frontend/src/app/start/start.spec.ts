@@ -1,6 +1,6 @@
 /**
  * @test-kind unit
- * Real:   Start with its template, the SDK's amount format
+ * Real:   Start with its template, the SDK's amount formats
  * Faked:  the backend answers (HttpTestingController)
  * Proves: the total of Cat Work reads like every other amount on the site
  */
@@ -27,6 +27,6 @@ describe('Start', () => {
 
     const line = [...(fixture.nativeElement as HTMLElement).querySelectorAll('p')].find((p) => p.textContent?.includes('Proof of Cat Work'));
     expect(line?.textContent).toContain('468\u00a0402\u00a0609\u00a0sat');
-    expect(line?.textContent).toContain('(4.68 BTC)');
+    expect(line?.textContent).toContain('(4.68\u00a0402\u00a0609\u00a0BTC)');
   });
 });
