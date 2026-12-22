@@ -783,9 +783,9 @@ test('mint: sign denied, broadcast refused, success', async () => {
   await expect(deniedCta).toBeEnabled();
   const asked = denied.getByTestId('wallet-asked');
   await denyWithCat21Wallet(denied, deniedCta, async () => {
-    // A phone, scrolled to the top, where the sentence beside the button is out of sight.
+    // A phone's width and little height, scrolled to the top: the sentence beside the button is out of sight.
     const full = denied.viewportSize();
-    await denied.setViewportSize({ width: 390, height: 844 });
+    await denied.setViewportSize({ width: 390, height: 480 });
     await denied.evaluate(() => window.scrollTo(0, 0));
     await expect(asked).not.toBeInViewport();
     await denied.getByTestId('brand-home').click();
