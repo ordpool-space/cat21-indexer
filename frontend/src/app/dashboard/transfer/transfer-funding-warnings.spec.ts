@@ -40,7 +40,7 @@ import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
-import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch } from '../../testing/funding-fetch.fixtures';
+import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
@@ -94,7 +94,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     scanner,
     'bare-has-assets': { classify: async () => 'has-assets' },
     'empty-detail': {
-      classify: async () => ({ verdict: 'has-assets', assets: { inscriptionIds: [], runeNames: [], catIds: [], rareSat: null, rareSats: [], incomplete: false } }),
+      classify: async () => ({ verdict: 'has-assets', assets: { inscriptionIds: [], runeNames: [], catIds: [], rareSat: null, rareSats: [], moreRareSats: false, incomplete: false } }),
     },
   };
   const orch = new Cat21TransferOrchestrator({
@@ -169,6 +169,42 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
 }
 
 describe('Transfer: the expert-required warning names its cause', () => {
+
+  // `many-assets`: more of one kind than anyone reads by name blocks on every
+  // wallet, also one with a separate payment address. Without a warning the
+  // button would be off and nothing would say why.
+  it('many-assets (separate-address wallet, 12 inscriptions): the button is off, the warning counts them and opens the full list', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `${(i + 1).toString(16).padStart(64, '0')}i0`);
+    const coin = fundingCoin(30_000, 0xd2);
+    const m = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: ids }));
+    await m.connect(testWallet(), 'expert-required');
+    expect(m.cta().disabled).toBe(true);
+    expect(m.q('transfer-funding-expert-required')?.getAttribute('data-cause')).toBe('many-assets');
+    const line = m.q('transfer-funding-expert-required-inscription') as HTMLDetailsElement;
+    expect(line.querySelector('summary')?.textContent).toBe('12\u00a0inscriptions');
+    line.open = true;
+    line.dispatchEvent(new Event('toggle'));
+    m.fixture.detectChanges();
+    expect([...line.querySelectorAll('a')].map((a) => a.getAttribute('title')).sort()).toEqual(ids);
+    expect(m.q('transfer-asset-notice')).toBeNull();
+  });
+
+  // The SDK's sentence with the amount and the address, nothing of our own beside it.
+  it('nothing covers: the SDK\'s sentence, word for word, and the button off', async () => {
+    const coin = fundingCoin(100, 0xd3);
+    const m = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin));
+    await m.connect(testWallet(), 'insufficient');
+    await m.until(() => m.orch.getSnapshot().insufficientFunds !== null, 'the SDK names the shortfall');
+    const shortfall = m.orch.getSnapshot().insufficientFunds;
+    expect(shortfall?.kind).toBe('too-little');
+    expect(shortfall?.requiredSats).toBeGreaterThan(100);
+    await m.until(() => m.q('transfer-insufficient') !== null, 'the shortfall sentence');
+    expect(m.q('transfer-insufficient')?.querySelector('[data-testid="insufficient-funds-message"]')?.textContent).toBe(shortfall?.userMessage);
+    expect(shortfall?.userMessage).toContain(TEST_PAYMENT_ADDRESS);
+    expect(m.cta().disabled).toBe(true);
+  });
 
   it('named-assets (one-address wallet, inscribed coin): the warning lists the inscription, linked', async () => {
     const coin = fundingCoin(30_000, 0x71);
@@ -409,7 +445,7 @@ describe('Transfer: a blocked transfer renders the facts the FundingBlockedError
       vout: coin.vout,
       value: 30_000,
       bucket: 'assets',
-      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], incomplete: false, runeBalances: null },
+      assets: { inscriptionIds: [INSCRIPTION_ID], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false, runeBalances: null },
     });
     expectInscriptionLine(t.q('transfer-funding-expert-required-inscription'), err.recommendation.recommended.assets?.inscriptionIds[0]);
     expect(t.cta().disabled).toBe(true);

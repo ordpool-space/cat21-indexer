@@ -208,9 +208,10 @@
                             actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       } @else {
         @switch (buyerExpertCause()) {
-          @case ('named-assets') {
+          @case ('named-assets')
+          @case ('many-assets') {
             @if (buyerExpertAssets(); as assets) {
-              <app-funding-notice data-testid="place-bid-funding-expert-required" data-cause="named-assets"
+              <app-funding-notice data-testid="place-bid-funding-expert-required" [attr.data-cause]="buyerExpertCause()"
                                   [coin]="{ bucket: 'assets', assets }" testidPrefix="place-bid-funding-expert-required"
                                   actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
             }
@@ -247,10 +248,8 @@
           </p>
         }
       }
-      @if (!simulation() && insufficient()) {
-        <p class="c21-reason" data-testid="place-bid-insufficient">
-          Not enough bitcoin in your payment address for the price and the fee at this rate.
-        </p>
+      @if (insufficientFunds(); as shortfall) {
+        <app-insufficient-funds data-testid="place-bid-insufficient" [shortfall]="shortfall" />
       }
 
       @if (userMessage(); as err) {

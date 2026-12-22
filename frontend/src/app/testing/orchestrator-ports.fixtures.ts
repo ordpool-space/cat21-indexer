@@ -40,7 +40,7 @@ export interface FakePorts {
 export function assetsVerdict(detail: Partial<UtxoAssetDetail> = {}): UtxoClassification {
   return {
     verdict: 'has-assets',
-    assets: { inscriptionIds: [], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], incomplete: false, runeBalances: null, ...detail },
+    assets: { inscriptionIds: [], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false, runeBalances: null, ...detail },
   };
 }
 

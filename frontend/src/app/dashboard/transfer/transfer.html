@@ -166,9 +166,10 @@
                             actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       } @else {
         @switch (expertCause()) {
-          @case ('named-assets') {
+          @case ('named-assets')
+          @case ('many-assets') {
             @if (expertAssets(); as assets) {
-              <app-funding-notice data-testid="transfer-funding-expert-required" data-cause="named-assets"
+              <app-funding-notice data-testid="transfer-funding-expert-required" [attr.data-cause]="expertCause()"
                                   [coin]="{ bucket: 'assets', assets }" testidPrefix="transfer-funding-expert-required"
                                   actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
             }
@@ -198,10 +199,8 @@
       @if (fundingPreviewRetry(); as hint) {
         <p class="c21-reason" role="status" data-testid="transfer-funding-preview-retry">{{ hint }}</p>
       }
-      @if (!simulation() && insufficient()) {
-        <p class="c21-reason" data-testid="transfer-insufficient">
-          Not enough bitcoin in your payment address to pay the fee at this rate.
-        </p>
+      @if (insufficientFunds(); as shortfall) {
+        <app-insufficient-funds data-testid="transfer-insufficient" [shortfall]="shortfall" />
       }
 
       @if (userMessage(); as err) {

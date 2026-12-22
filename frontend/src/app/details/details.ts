@@ -72,7 +72,7 @@ type ActionButtonState = 'enabled' | 'connect' | 'not-owner' | 'owns-it' | 'free
  */
 type CatCoinCheck =
   | { state: 'ok'; content: CatUtxoContent }
-  | { state: 'refused'; message: string; content: CatUtxoContent | null };
+  | { state: 'refused'; message: string; content: CatUtxoContent | null; spent: boolean };
 
 /**
  * Reads the cat coin through the SDK rule an accept applies
@@ -85,12 +85,12 @@ type CatCoinCheck =
  */
 async function checkCatCoin(target: { txid: string; vout: number }, scanner: UtxoContentScanner): Promise<CatCoinCheck> {
   try {
-    const content = await readBidCatUtxo({ expectedSellerUtxo: target, expectedCatIds: null, expectedInscriptionIds: null }, scanner);
+    const content = await readBidCatUtxo({ expectedSellerUtxo: target, expectedCatIds: null, expectedInscriptionIds: null }, scanner, 'ask');
     const refusal = bidAcceptRefusal(content, namesForWholeCoin(content, target) ?? { catIds: [], inscriptionIds: [] });
     if (refusal) throw new CatUtxoRefusedError(`${target.txid}:${target.vout}`, refusal);
     return { state: 'ok', content };
   } catch (err) {
-    if (err instanceof CatUtxoRefusedError) return { state: 'refused', message: err.userMessage, content: err.content };
+    if (err instanceof CatUtxoRefusedError) return { state: 'refused', message: err.userMessage, content: err.content, spent: err.code === 'outpoint-spent' };
     throw err;
   }
 }
@@ -315,6 +315,12 @@ export class Details {
   readonly catCoinRefusal = computed<string | null>(() => {
     const check = this.catCoinCheckResource.value();
     return check?.state === 'refused' ? check.message : null;
+  });
+
+  /** A spent coin's sentence says by itself that the cat cannot be listed, so it stands without the lead-in. */
+  readonly catCoinSpent = computed(() => {
+    const check = this.catCoinCheckResource.value();
+    return check?.state === 'refused' && check.spent;
   });
 
   /** The sentence before the linked asset list. */

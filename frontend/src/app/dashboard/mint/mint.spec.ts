@@ -74,7 +74,7 @@ function simulation(): SimulateTransactionResult {
 }
 
 const inscribed = (outpoint: string): UtxoContent =>
-  ({ outpoint, inscriptionIds: ['i'], runes: null, catIds: [], catSat: null, rareSat: null, rareSats: [], incomplete: false });
+  ({ outpoint, inscriptionIds: ['i'], runes: null, catIds: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false });
 
 const assetsScan = (u: TxnOutput): UtxoScanState =>
   ({ kind: 'scanned-with-assets', content: inscribed(`${u.txid}:${u.vout}`) });
@@ -438,7 +438,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       await ready([{ u: c, scan: assetsScan(c) }], testWallet());
       expect(component.assetNotice()).toBe(true);
       expect(selected()!.txid).toBe(c.txid);
-      expect(component.noticeAssets()).toEqual({ inscriptionIds: ['i'], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], incomplete: false, runeBalances: null });
+      expect(component.noticeAssets()).toEqual({ inscriptionIds: ['i'], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false, runeBalances: null });
       expect(component.fundingExpertRequired()).toBe(false);
       expect(component.canMint()).toBe(true);
     });
@@ -799,8 +799,8 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
 
   describe('M. small helpers', () => {
     it('M1: runeNames extracts keys; null runes → empty array', () => {
-      expect(component.runeNames({ outpoint: 'x:0', inscriptionIds: [], runes: null, catIds: [], catSat: null, rareSat: null, rareSats: [], incomplete: false })).toEqual([]);
-      expect(component.runeNames({ outpoint: 'x:0', inscriptionIds: [], runes: { ALPHA: {}, BETA: {} }, catIds: [], catSat: null, rareSat: null, rareSats: [], incomplete: false }).sort()).toEqual(['ALPHA', 'BETA']);
+      expect(component.runeNames({ outpoint: 'x:0', inscriptionIds: [], runes: null, catIds: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false })).toEqual([]);
+      expect(component.runeNames({ outpoint: 'x:0', inscriptionIds: [], runes: { ALPHA: {}, BETA: {} }, catIds: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false }).sort()).toEqual(['ALPHA', 'BETA']);
     });
 
     it('M2: autoScanThreshold matches the SDK constant', () => {
@@ -1039,7 +1039,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
 
   describe('MATRIX-I. edge cases', () => {
     it('MATRIX-I20(B): runeNames returns [] for null runes (no crash)', () => {
-      const empty = component.runeNames({ outpoint: 'x:0', inscriptionIds: [], runes: null, catIds: [], catSat: null, rareSat: null, rareSats: [], incomplete: false });
+      const empty = component.runeNames({ outpoint: 'x:0', inscriptionIds: [], runes: null, catIds: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false });
       expect(empty).toEqual([]);
     });
 

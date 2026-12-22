@@ -317,7 +317,7 @@ async function runAssetNoticeCell(asset: DirtyCoinAsset, dirtySats: number): Pro
     // sat's number: the info line above names the same sat.
     await openCoinList(page, 'mint-expert');
     const rareLine = page.getByTestId(`utxo-row-${dirty.txid}-${dirty.vout}`).getByTestId('utxo-content-line').filter({ hasText: 'sat from block' });
-    await expect(rareLine.locator(':scope > *').first(), `the card's rare sat line must carry the seeded sat ${dirty.assetId} in its title`)
+    await expect(rareLine.locator('a').first(), `the card's rare sat line must carry the seeded sat ${dirty.assetId} in its title`)
       .toHaveAttribute('title', new RegExp(`sat\\s${dirty.assetId}\\s`));
   }
 

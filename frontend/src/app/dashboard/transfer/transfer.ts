@@ -10,16 +10,13 @@ import {
   Cat21Holding,
   Cat21Service,
   Cat21TransferOrchestrator,
-  ExpertRequiredCause,
   TransferSnapshot,
   TxnOutput,
   FundingNoticePick,
-  UtxoAssetDetail,
   UtxoContentScanner,
   WalletCapability,
   WalletService,
   estimateTransferBeforeConnect,
-  expertRequiredCause,
   outpointKey,
   parseTransferQueryParams,
   toScureNetwork,
@@ -43,6 +40,8 @@ import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow, transactionRows } from '../../shared/cost-line/cost-line';
 import { AssetConsent, CatCoinConsent } from '../../shared/asset-consent/asset-consent';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
+import { InsufficientFundsMessage } from '../../shared/insufficient-funds/insufficient-funds';
+import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
 import { OrdAddressNotice } from '../../shared/ord-address-notice/ord-address-notice';
 
@@ -51,7 +50,7 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, OrdAddressNotice, AssetConsent],
+  imports: [CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -193,6 +192,9 @@ export class Transfer {
   /** No coin can fund the fee at this rate (nothing covers). */
   readonly insufficient = computed(() => this.fundingRecommendation().status === 'insufficient');
 
+  /** What the SDK tells when no coin pays: its sentence with the amount and the address, else null. */
+  readonly insufficientFunds = computed(() => this.snap().insufficientFunds);
+
   readonly fundingExpertRequired = computed(
     () => this.fundingRecommendation().status === 'expert-required',
   );
@@ -204,15 +206,10 @@ export class Transfer {
    * assets it could not name, `unknown-content` says the covering coins could
    * not be checked.
    */
-  readonly expertCause = computed<ExpertRequiredCause | null>(() => {
-    const rec = this.fundingRecommendation();
-    return rec.status === 'expert-required' ? expertRequiredCause(rec) : null;
-  });
+  readonly expertCause = computed(() => refusedCoin(this.fundingRecommendation()).cause);
 
-  /** The assets the `named-assets` warning names: the recommended coin, which the SDK refuses to spend. */
-  readonly expertAssets = computed<UtxoAssetDetail | null>(() =>
-    this.expertCause() === 'named-assets' ? (this.fundingRecommendation().recommended?.assets ?? null) : null,
-  );
+  /** What the warning names on the coin the SDK refuses to spend (`refusedCoin`). */
+  readonly expertAssets = computed(() => refusedCoin(this.fundingRecommendation()).assets);
 
   /**
    * `asset-notice`: no clean coin covers the fee, but a coin whose assets the

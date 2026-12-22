@@ -13,15 +13,12 @@ import {
   Cat21Service,
   CatOutpoint,
   CreateBidSnapshot,
-  ExpertRequiredCause,
   FundingNoticePick,
-  UtxoAssetDetail,
   UtxoContentScanner,
   WalletCapability,
   WalletService,
   capabilityOf,
   supportsCapability,
-  expertRequiredCause,
   outpointKey,
   parseBidQueryParams,
   toPaymentAddress,
@@ -51,6 +48,8 @@ import { WalletConnect } from '../../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../../shared/shorten-string';
 import { CostLine, CostRow, transactionRows } from '../../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../../shared/funding-notice/funding-notice';
+import { InsufficientFundsMessage } from '../../../shared/insufficient-funds/insufficient-funds';
+import { refusedCoin } from '../../../shared/refused-coin';
 import { CoinListRequest } from '../../../shared/coin-list-request';
 
 interface PlaceBidDraft {
@@ -64,7 +63,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-place-bid',
   templateUrl: './place-bid.html',
-  imports: [CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice],
+  imports: [CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceBid {
@@ -249,6 +248,9 @@ export class PlaceBid {
   /** No content-clean coin covers `price + cat value + fee` at this rate. */
   readonly insufficient = computed(() => this.buyerFundingRecommendation().status === 'insufficient');
 
+  /** What the SDK tells when no coin pays: its sentence with the amount and the address, else null. */
+  readonly insufficientFunds = computed(() => this.snap().insufficientFunds);
+
   readonly buyerFundingExpertRequired = computed(
     () => this.buyerFundingRecommendation().status === 'expert-required',
   );
@@ -260,15 +262,10 @@ export class PlaceBid {
    * assets it could not name, `unknown-content` says the covering coins could
    * not be checked.
    */
-  readonly buyerExpertCause = computed<ExpertRequiredCause | null>(() => {
-    const rec = this.buyerFundingRecommendation();
-    return rec.status === 'expert-required' ? expertRequiredCause(rec) : null;
-  });
+  readonly buyerExpertCause = computed(() => refusedCoin(this.buyerFundingRecommendation()).cause);
 
-  /** The assets the `named-assets` warning names: the recommended coin, which the SDK refuses to spend. */
-  readonly buyerExpertAssets = computed<UtxoAssetDetail | null>(() =>
-    this.buyerExpertCause() === 'named-assets' ? (this.buyerFundingRecommendation().recommended?.assets ?? null) : null,
-  );
+  /** What the warning names on the coin the SDK refuses to spend (`refusedCoin`). */
+  readonly buyerExpertAssets = computed(() => refusedCoin(this.buyerFundingRecommendation()).assets);
 
   /**
    * `asset-notice`: no clean coin covers, but a coin whose assets the scan

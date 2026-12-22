@@ -18,7 +18,7 @@ import {
   UtxoScanState,
 } from 'ordpool-sdk';
 
-import { AssetPart } from '../asset-part/asset-part';
+import { AssetLine } from '../asset-line/asset-line';
 import { cat21CoinLink } from '../coin-links';
 import { RuneEtchingService } from '../rune-etching.service';
 
@@ -48,7 +48,7 @@ export interface UtxoPickerCard {
   selector: 'app-utxo-picker',
   templateUrl: './utxo-picker.html',
   styleUrl: './utxo-picker.scss',
-  imports: [AssetPart],
+  imports: [AssetLine],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UtxoPicker {

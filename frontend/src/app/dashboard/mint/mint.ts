@@ -23,10 +23,8 @@ import {
   UtxoScanState,
   UtxoSimulationRow,
   WalletService,
-  ExpertRequiredCause,
   bucketOf,
   calculateRecommendedFundingSats,
-  expertRequiredCause,
   outpointKey,
   runeNamesFromContent,
   usesSingleAddress,
@@ -53,6 +51,8 @@ import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow, ledgerRemainder } from '../../shared/cost-line/cost-line';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
+import { InsufficientFundsMessage } from '../../shared/insufficient-funds/insufficient-funds';
+import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
 
 interface ViableUtxoRow {
@@ -65,7 +65,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, AssetConsent],
+  imports: [RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -196,6 +196,9 @@ export class Mint {
    */
   readonly resolvedFundingStatus = computed(() => this.snap().resolvedFundingStatus);
 
+  /** What the SDK tells when no coin pays: its sentence with the amount and the address, else null. */
+  readonly insufficientFunds = computed(() => this.snap().insufficientFunds);
+
   /** Set when the coin the person picked is not the coin the mint spends, with the reason. */
   readonly droppedSelection = computed(() => this.snap().droppedSelection);
 
@@ -231,18 +234,13 @@ export class Mint {
    * Why the SDK blocks, read off its recommendation (`expertRequiredCause`),
    * null unless the status is `expert-required`. The warning copy branches on
    * it: `named-assets` names what the covering coin carries (a one-address
-   * wallet), `unnamed-assets` says the scan found assets it could not name,
+   * wallet), `many-assets` counts what it carries too much of to name, `unnamed-assets` says the scan found assets it could not name,
    * `unknown-content` says the covering coins could not be checked.
    */
-  readonly expertCause = computed<ExpertRequiredCause | null>(() => {
-    const rec = this.fundingRecommendation();
-    return rec?.status === 'expert-required' ? expertRequiredCause(rec) : null;
-  });
+  readonly expertCause = computed(() => refusedCoin(this.fundingRecommendation()).cause);
 
-  /** The assets the `named-assets` warning names: the recommended coin, which the SDK refuses to spend. */
-  readonly expertAssets = computed<UtxoAssetDetail | null>(() =>
-    this.expertCause() === 'named-assets' ? (this.fundingRecommendation()?.recommended?.assets ?? null) : null,
-  );
+  /** What the warning names on the coin the SDK refuses to spend (`refusedCoin`). */
+  readonly expertAssets = computed(() => refusedCoin(this.fundingRecommendation()).assets);
 
   /**
    * `asset-notice`: no clean coin covers, but a coin whose assets the scan

@@ -798,6 +798,19 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     await settle();
   });
 
+  it('the Sell modal on a spent coin shows the SDK\'s sentence alone, without the lead-in', async () => {
+    const { fixture, component } = await owner(async (o) => ({ ...oneCatUtxo(o, 42), spent: true }), true);
+    component.openSellModal();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    expect(document.body.querySelector('[data-testid="sell-modal-coin-refused"]')?.textContent?.replace(/\s+/g, ' ').trim())
+      .toBe("This cat's coin has already been spent, so it cannot be listed for sale. Load the cat again.");
+    expect(document.body.querySelector('[data-testid="sell-modal-list"]')).toBeNull();
+    component.closeSellModal();
+    await settle();
+  });
+
   it('the Sell modal on a listable coin has one List button that names the price, and no link before listing', async () => {
     const { fixture, component } = await owner(async (o) => oneCatUtxo(o, 42), true);
     component.openSellModal();

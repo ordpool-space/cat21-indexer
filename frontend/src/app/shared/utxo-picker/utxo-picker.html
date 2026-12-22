@@ -35,13 +35,7 @@
       @if (card.view.contentLines.length > 0) {
         <ul class="coin-content" [class.coin-assets]="card.bucket === 'assets'" data-testid="utxo-content">
           @for (line of card.view.contentLines; track $index) {
-            <li data-testid="utxo-content-line">
-              @if (line.href; as href) {
-                <a [href]="href" target="_blank" rel="noopener" [attr.title]="line.title">@if (line.parts; as parts) {<app-asset-part [part]="parts" />} @else {{{ line.text }}}</a>
-              } @else {
-                <span [attr.title]="line.title">@if (line.parts; as parts) {<app-asset-part [part]="parts" />} @else {{{ line.text }}}</span>
-              }
-            </li>
+            <li data-testid="utxo-content-line"><app-asset-line [line]="line" /></li>
           }
         </ul>
       }

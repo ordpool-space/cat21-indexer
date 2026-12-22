@@ -9,7 +9,9 @@
  *         on a separate-address wallet whose only coin it is, the inscription sits on the sat the new cat goes
  *         onto and stays the wallet's own: the SDK's info line names it before any click, no checkbox, no
  *         notice line for it, the mint button enabled; after the mint, stock ord places the inscription on the
- *         new cat's output at the wallet's own ordinals address
+ *         new cat's output at the wallet's own ordinals address. Before that, a coin with more rare sats than
+ *         anyone reads by name is the only one: it is refused although the wallet has a separate payment
+ *         address, the warning counts them, and the count opens the full list
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
@@ -28,7 +30,9 @@ import {
   approveXverseConnect,
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
-import { landingRareInSentence } from './lib/landing-rare-sat';
+import { NAMED_ONE_BY_ONE_MAX } from 'ordpool-sdk/core';
+import { expectFitsPhone } from './lib/fits-phone';
+import { landingRareInSentence, rareSatsOnCoin } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { openCoinList } from './lib/open-coin-list';
 
@@ -43,9 +47,12 @@ import { openCoinList } from './lib/open-coin-list';
  *
  * How it works:
  *   - `seedInscribedCoin` inscribes through stock ord's own wallet and sends the
- *     2 000 000-sat coin to the connected wallet's PAYMENT address, so it is a
- *     genuine funding candidate the scan is forced to rule on (a 546-sat coin
- *     might never be considered, and the guard would never be asked).
+ *     coin to the connected wallet's PAYMENT address, so it is a genuine funding
+ *     candidate the scan is forced to rule on (a 546-sat coin might never be
+ *     considered, and the guard would never be asked).
+ *   - The first coin holds 2 000 000 sats, among them more than ten rare ones
+ *     (this lane counts palindromes): the SDK's `many-assets`. The second one,
+ *     30 000 sats, names each asset and is the coin the mint spends.
  *   - The scan reads the REAL local ords the workflow wires in: stock ord
  *     for the `inscriptions` field, cat21-ord for cats. No mock.
  *   - `seedInscribedCoin` puts the inscription on the coin's FIRST sat, the
@@ -75,6 +82,12 @@ import { openCoinList } from './lib/open-coin-list';
 
 const FRONTEND_URL = regtestServiceUrls().app;
 const MINT_PATH = '/dashboard/mint';
+
+/** Holds 20 of block 1's palindrome sats beside its first sat (sats 5 000 000 000 to 5 001 999 999). */
+const CROWDED_COIN_SATS = 2_000_000;
+
+/** Covers the mint, holds a handful of rare sats at most, and is the smaller coin, so best-fit takes it. */
+const INSCRIBED_COIN_SATS = 30_000;
 
 const SDK_E2E_DIR = path.resolve(__dirname, '../../node_modules/ordpool-sdk/e2e');
 const EXT_PATH = process.env.XVERSE_EXT_PATH ?? path.join(SDK_E2E_DIR, 'extensions/xverse');
@@ -175,8 +188,29 @@ test('funding-safety guard: an inscription on the first sat of the only coin sta
   expect(ordinalsAddress, 'premise: Xverse keeps a separate payment address').not.toBe(paymentAddress);
   console.log(`[guard] payment=${paymentAddress} ordinals=${ordinalsAddress}`);
 
-  // ─── 3. Seed a REAL inscribed coin as the funding candidate ──────
-  const inscribed = await seedInscribedCoin({ address: paymentAddress });
+  // ─── 3. A coin with more rare sats than anyone reads by name ─────
+  // Refused on every wallet, this one with its separate payment address
+  // included: the button is off, and the warning says why.
+  const crowded = await seedInscribedCoin({ address: paymentAddress, valueSats: CROWDED_COIN_SATS });
+  const rareOnCrowded = new Set((await rareSatsOnCoin(`${crowded.txid}:${crowded.vout}`)).map((r) => r.sat));
+  console.log(`[guard] crowded coin ${crowded.txid}:${crowded.vout} value=${crowded.value} rare sats=${rareOnCrowded.size}`);
+  expect(rareOnCrowded.size, 'premise: more rare sats than the SDK names one by one').toBeGreaterThan(NAMED_ONE_BY_ONE_MAX);
+  await page.goto(`${FRONTEND_URL}${MINT_PATH}`, { waitUntil: 'domcontentloaded' });
+  const refused = page.getByTestId('mint-funding-expert-required');
+  await expect(refused).toHaveAttribute('data-cause', 'many-assets');
+  await expect(page.getByTestId('mint-btn')).toBeDisabled();
+  const counted = refused.getByTestId('mint-funding-expert-required-raresat');
+  await expect(counted.getByTestId('asset-line-count')).toHaveText(`${rareOnCrowded.size}\u00a0rare sats`);
+  await counted.getByTestId('asset-line-count').click();
+  await expect.poll(
+    async () => new Set(await counted.locator('a').evaluateAll((links) => links.map((a) => (a.getAttribute('href') ?? '').replace('/sat/', '')))),
+    { message: 'the opened list links every rare sat the index finds on the coin' },
+  ).toEqual(rareOnCrowded);
+  await shot(page, '00-many-assets');
+  await expectFitsPhone(page, counted, 'the opened list');
+
+  // ─── 3b. Seed the inscribed coin the mint can spend ──────────────
+  const inscribed = await seedInscribedCoin({ address: paymentAddress, valueSats: INSCRIBED_COIN_SATS });
   const inscribedOutpoint = `${inscribed.txid}:${inscribed.vout}`;
   console.log(`[guard] inscribed coin ${inscribedOutpoint} value=${inscribed.value} id=${inscribed.inscriptionId}`);
 
@@ -192,8 +226,8 @@ test('funding-safety guard: an inscription on the first sat of the only coin sta
   await expect(seededRow).toHaveAttribute('data-bucket', 'assets');
   await expect(
     page.locator('[data-testid^="utxo-row-"]'),
-    'premise: the payment address holds only the seeded inscribed coin; a reused regtest wallet holds more, reset the regtest chain',
-  ).toHaveCount(1);
+    'premise: the payment address holds only the two seeded coins; a reused regtest wallet holds more, reset the regtest chain',
+  ).toHaveCount(2);
 
   // ─── 6. THE PROOF before the click: the info line names it ───────
   // The SDK's landingInfo, word for word: the inscription by its short id, and

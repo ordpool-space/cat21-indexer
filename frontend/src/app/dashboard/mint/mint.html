@@ -76,9 +76,10 @@
          the coin the SDK refuses; a spent coin is named by its own data. -->
     @if (!resolvedFundingUtxo()) {
       @switch (expertCause()) {
-        @case ('named-assets') {
+        @case ('named-assets')
+        @case ('many-assets') {
           @if (expertAssets(); as assets) {
-            <app-funding-notice data-testid="mint-funding-expert-required" data-cause="named-assets"
+            <app-funding-notice data-testid="mint-funding-expert-required" [attr.data-cause]="expertCause()"
                                 [coin]="{ bucket: 'assets', assets }" testidPrefix="mint-funding-expert-required"
                                 actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
           }
@@ -103,11 +104,8 @@
       </p>
     }
 
-    @if (viableRows().length === 0 && state() === 'ready') {
-      <p class="c21-reason mint-no-utxos" data-testid="mint-no-utxos">
-        You need {{ formatSatAmount(recommendedFundingSats()) }} at {{ feeRate() ?? 1 }}&nbsp;sat/vB. Send bitcoin to
-        <code class="c21-address">{{ connectedWallet()?.paymentAddress }}</code>
-      </p>
+    @if (insufficientFunds(); as shortfall) {
+      <app-insufficient-funds class="mint-no-utxos" data-testid="mint-no-utxos" [shortfall]="shortfall" />
     } @else if (selectedRow(); as sel) {
       @if (fundingReconfirm(); as reason) {
         <!-- The pinned coin dropped; the SDK refused the click. What the cost

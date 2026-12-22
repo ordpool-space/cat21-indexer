@@ -266,7 +266,7 @@
       }
       @case ('refused') {
         <div class="alert alert-danger" role="alert" data-testid="sell-modal-coin-refused">
-          <strong>This cat can't be listed.</strong>
+          @if (!catCoinSpent()) { <strong>This cat can't be listed.</strong> }
           {{ catCoinRefusal() }}
         </div>
       }
