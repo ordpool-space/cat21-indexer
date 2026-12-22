@@ -43,9 +43,11 @@ describe('BidsController — error responses carry Cache-Control: no-store over 
 
   let app: INestApplication & NestFastifyApplication;
   let mockCreate: jest.Mock;
+  let mockFindByOutpoint: jest.Mock;
 
   beforeEach(async () => {
     mockCreate = jest.fn();
+    mockFindByOutpoint = jest.fn().mockResolvedValue([]);
     const module = await Test.createTestingModule({
       imports: [
         ThrottlerModule.forRoot(THROTTLER_OPTIONS),
@@ -56,7 +58,7 @@ describe('BidsController — error responses carry Cache-Control: no-store over 
           provide: BidsService,
           useValue: {
             create: mockCreate,
-            findByOutpoint: jest.fn(),
+            findByOutpoint: mockFindByOutpoint,
             findPaginated: jest.fn(),
             cancelByOutpointAndBuyer: jest.fn(),
           },
@@ -89,6 +91,24 @@ describe('BidsController — error responses carry Cache-Control: no-store over 
     buyerPaymentAddress: 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx',
     sellerPaymentAddress: 'bc1qz69ej270c3q9qvgt822t6pm3zdksk2x35j2jlm',
     psbtBase64: 'cHNidP8BAP0Y',
+  });
+
+  it.each([
+    ['a txid that is no txid', 'abc/0'],
+    ['an uppercase txid', `${'AB'.repeat(32)}/0`],
+    ['a negative vout', `${'ab'.repeat(32)}/-1`],
+    ['a vout that is no number', `${'ab'.repeat(32)}/x`],
+  ])('400 for the bids on %s, not an empty list', async (_what, path) => {
+    const res = await app.inject({ method: 'GET', url: `/api/v1/bids/outpoint/${path}` });
+    expect(res.statusCode).toBe(400);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(mockFindByOutpoint).not.toHaveBeenCalled();
+  });
+
+  it('200 with an empty list for a valid outpoint nobody bid on', async () => {
+    const res = await app.inject({ method: 'GET', url: `/api/v1/bids/outpoint/${'ab'.repeat(32)}/0` });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual([]);
   });
 
   it('400 from ValidationPipe (missing required field) carries no-store', async () => {

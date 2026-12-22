@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -120,11 +121,15 @@ export class BidsController {
   @ApiParam({ name: 'catTxid', description: 'Cat UTXO txid, lowercase 64-hex.' })
   @ApiParam({ name: 'catVout', description: 'Cat UTXO vout.', example: 0, schema: { type: 'integer', minimum: 0 } })
   @ApiOkResponse({ type: [BidDto] })
+  @ApiBadRequestResponse({ description: '`catTxid` is not 64 lowercase hex characters, or `catVout` is not a non-negative integer.' })
   async findByOutpoint(
     @Param('catTxid') catTxid: string,
     @Param('catVout', ParseIntPipe) catVout: number,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<BidDto[]> {
+    // An empty list means "no bids on this coin", which nobody can say of an outpoint that cannot exist.
+    if (!/^[0-9a-f]{64}$/.test(catTxid)) throw new BadRequestException('catTxid must be 64-char lowercase hex');
+    if (catVout < 0) throw new BadRequestException('catVout must not be negative');
     const rows = await this.bids.findByOutpoint(this.bids.network, catTxid, catVout);
     reply.header('Cache-Control', SINGLE_BID_CACHE_CONTROL);
     return rows;
