@@ -14,7 +14,7 @@ const cat = (catId: typeof CAT_A, at: string): CatUtxoAsset => ({ kind: 'cat', c
 const insc = (inscriptionId: typeof INSC_A, at: string): CatUtxoAsset => ({ kind: 'inscription', inscriptionId, number: 1, satpoint: `${at}0`, sat: 1 });
 
 function content(assets: CatUtxoAsset[]): CatUtxoContent {
-  return { indexed: true, assets, runeNames: [], runeBalances: null };
+  return { indexed: true, spent: false, assets, runeNames: [], runeBalances: null };
 }
 
 describe('namesForWholeCoin', () => {

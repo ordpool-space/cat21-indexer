@@ -85,7 +85,7 @@ function party(): Party {
 }
 
 // The ords index regtest; this lane's fixtures do not count palindromes as rare sats.
-const ORD_URLS = { ordApiUrl: URLS.ordStock, cat21OrdApiUrl: URLS.ord, contentScan: { network: Network.Regtest as const, rarePalindromes: 'off' as const } };
+const ORD_URLS = { ordApiUrl: URLS.ordStock, cat21OrdApiUrl: URLS.ord, esploraApiUrl: URLS.electrs, contentScan: { network: Network.Regtest as const, rarePalindromes: 'off' as const } };
 
 /**
  * The SDK's content scan for the fixture's own funding coins, from the

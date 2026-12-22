@@ -53,6 +53,7 @@ export function assetsVerdict(detail: Partial<UtxoAssetDetail> = {}): UtxoClassi
 export function oneCatUtxo(outpoint: string, catNumber = 1): CatUtxoContent {
   return {
     indexed: true,
+    spent: false,
     assets: [{ kind: 'cat', catId: parseCatId('a'.repeat(64)), number: catNumber, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
     runeNames: [],
     runeBalances: null,
@@ -70,6 +71,7 @@ function contentOfVerdict(outpoint: string, verdict: UtxoClassification): CatUtx
   const assets = typeof verdict === 'string' ? undefined : verdict.assets;
   return {
     indexed: true,
+    spent: false,
     assets: [
       ...(assets?.catIds ?? []).map((catId) => ({ kind: 'cat' as const, catId: parseCatId(catId), number: null, satpoint, sat: null })),
       ...(assets?.inscriptionIds ?? []).map((id) => ({ kind: 'inscription' as const, inscriptionId: id as InscriptionId, number: null, satpoint, sat: null })),

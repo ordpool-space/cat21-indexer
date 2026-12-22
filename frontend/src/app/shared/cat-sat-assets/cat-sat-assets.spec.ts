@@ -16,7 +16,7 @@ const BONUS_ID = parseCatId('b'.repeat(64));
 const INSCRIPTION_ID = normalizeInscriptionId(`${'c'.repeat(64)}i0`);
 
 function content(assets: CatUtxoContent['assets']): CatUtxoContent {
-  return { indexed: true, assets, runeNames: [], runeBalances: null };
+  return { indexed: true, spent: false, assets, runeNames: [], runeBalances: null };
 }
 
 function render(value: CatUtxoContent | null): HTMLElement {

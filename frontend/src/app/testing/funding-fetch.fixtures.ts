@@ -1,7 +1,7 @@
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 import { CAT21_POSTAGE_SATS, Cat21SdkConfig, CatId, Network, TxnOutput, cat21OrdKeyOfCat } from 'ordpool-sdk';
-import { CapturedCoinAnswers, OutputFixture, builtCoinAnswers, preciseFeesFixture, routesForCoinAnswers } from 'ordpool-sdk/testing';
+import { CapturedCoinAnswers, OUTSPEND_ANSWERS, OutputFixture, builtCoinAnswers, preciseFeesFixture, routesForCoinAnswers } from 'ordpool-sdk/testing';
 
 /**
  * The network boundary of the SDK's `Cat21Service` and `UtxoContentScanner`,
@@ -13,7 +13,9 @@ import { CapturedCoinAnswers, OutputFixture, builtCoinAnswers, preciseFeesFixtur
  * and cat21-ord (the SDK's `OutputFixture` builders: `cleanOutputFixture`,
  * `inscribedOutputFixture`, `notIndexedOutputFixture`, ...), cat21-ord's
  * `GET /inscription/<id>` (where the scanner reads a cat's number; the
- * `catInscription` a `catOutputFixture` carries) and the broadcast
+ * `catInscription` a `catOutputFixture` carries), electrs' outspend
+ * (`GET <mempool>/api/tx/<txid>/outspend/<vout>`, the SDK's captured
+ * `OUTSPEND_ANSWERS`, unspent unless `setOutspend` says otherwise) and the broadcast
  * (`POST <mempool>/api/tx` with the raw tx hex as the body, answered with the
  * txid as plain text, as esplora's `POST /tx` does). A URL nothing here answers
  * is recorded in `unexpected` and fails with 404, so a spec can assert the page
@@ -53,6 +55,12 @@ export interface FundingFetch {
    * shows the cat without a number).
    */
   setInscription(id: string, answer: unknown): void;
+  /**
+   * Set what electrs answers for the outspend of `outpoint` (`txid:vout`),
+   * one of the SDK's captured `OUTSPEND_ANSWERS`; it wins over a coin's route
+   * table. Every other output is unspent.
+   */
+  setOutspend(outpoint: string, answer: Record<string, unknown>): void;
   /**
    * Answer each URL of `table` with its body, ahead of every other answer
    * here: the SDK's `routesForCoinAnswers` table for a whole coin (both
@@ -94,6 +102,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   const outputs = new Map<string, OutputFixture>();
   const inscriptions = new Map<string, unknown>();
   const routes = new Map<string, unknown>();
+  const outspends = new Map<string, Record<string, unknown>>();
   const calls: string[] = [];
   const unexpected: string[] = [];
   const broadcasts: string[] = [];
@@ -104,6 +113,8 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     // spec can make one cat number lookup fail on an otherwise built coin.
     const catKey = url.startsWith(`${config.cat21OrdApiUrl}/inscription/`) ? url.slice(`${config.cat21OrdApiUrl}/inscription/`.length) : null;
     if (catKey !== null && inscriptions.has(catKey)) return inscriptions.get(catKey);
+    const outspend = url.startsWith(`${config.mempoolApiUrl}/api/tx/`) ? url.match(/\/api\/tx\/([0-9a-f]{64})\/outspend\/(\d+)$/) : null;
+    if (outspend) return outspends.get(`${outspend[1]}:${outspend[2]}`) ?? OUTSPEND_ANSWERS.unspent;
     if (routes.has(url)) return routes.get(url);
     if (url === `${config.mempoolApiUrl}/api/v1/fees/precise`) {
       return preciseFeesFixture();
@@ -156,11 +167,12 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
       if (fixture.catInscription) inscriptions.set(fixture.catInscription.id, fixture.catInscription);
     },
     setInscription: (id, answer) => inscriptions.set(id, answer),
+    setOutspend: (outpoint, answer) => outspends.set(outpoint, answer),
     setRoutes: (table) => {
       for (const [url, body] of Object.entries(table)) routes.set(url, body);
     },
     setCoinAnswers: (answers) => {
-      for (const [url, body] of Object.entries(routesForCoinAnswers(answers, config))) routes.set(url, body);
+      for (const [url, body] of Object.entries(routesForCoinAnswers(answers, { ...config, esploraApiUrl: `${config.mempoolApiUrl}/api` }))) routes.set(url, body);
     },
     calls,
     unexpected,

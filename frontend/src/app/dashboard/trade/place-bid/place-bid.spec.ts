@@ -30,7 +30,7 @@ import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../../../shared/ord-api.service';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { ScannerStub } from '../../../testing/scanner.fixtures';
-import { assetsVerdict, fakePorts, FakePorts } from '../../../testing/orchestrator-ports.fixtures';
+import { assetsVerdict, fakePorts, FakePorts, oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import {
   TEST_ORDINALS_ADDRESS,
   TEST_PAYMENT_ADDRESS,
@@ -580,6 +580,7 @@ describe('PlaceBid: the bid names the seller coin', () => {
     const outpoint = `${CAT_TXID}:0`;
     ports.setCatUtxo({
       indexed: true,
+      spent: false,
       assets: [
         { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
         { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
@@ -598,6 +599,33 @@ describe('PlaceBid: the bid names the seller coin', () => {
     expect(orchestrator.getSnapshot().expectedCatIds).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
     expect(orchestrator.getSnapshot().expectedInscriptionIds).toEqual([]);
     expect(component.userMessage()).toBe('Cat #7 does not sit on the first sat of this coin. A coin like this cannot be traded for now.');
+    expect(component.catUtxoContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
+    expect(component.satAssetsLead()).toBe('On this coin:');
+    expect(component.canCreateBid()).toBe(false);
+  });
+
+  // Seam to the SDK's spent-coin refusal (`outpoint-spent`): the page shows the
+  // sentence, keeps the button off and promises nothing on the coin.
+  it('a coin already spent: the SDK sentence, no bid, the list led as "this coin"', async () => {
+    const ports = fakePorts([fundingCoin(100_000, 0x62)]);
+    const outpoint = `${CAT_TXID}:0`;
+    ports.setCatUtxo({
+      ...oneCatUtxo(outpoint, 42),
+      assets: [
+        { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+        { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 7, satpoint: `${outpoint}:0`, sat: 1_000_000 },
+      ],
+      spent: true,
+    });
+    const { component, orchestrator, connect, until } = await mount({ ports });
+    await connect();
+    orchestrator.setTargetCat(target());
+    orchestrator.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
+    orchestrator.setPriceSats(PRICE);
+    orchestrator.setFeeRate(FEE_RATE);
+    await until(() => orchestrator.getSnapshot().failureCode === 'outpoint-spent', 'refused as spent');
+
+    expect(component.userMessage()).toBe("This cat's coin has already been spent, so no bid can be made on it. Load the cat again.");
     expect(component.catUtxoContent()?.assets.map((a) => a.number)).toEqual([42, 7]);
     expect(component.satAssetsLead()).toBe('On this coin:');
     expect(component.canCreateBid()).toBe(false);

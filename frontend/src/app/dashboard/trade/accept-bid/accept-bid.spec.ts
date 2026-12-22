@@ -316,6 +316,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
   const onSat = (outpoint: string, offset: number) => `${outpoint}:${offset}`;
   const sameSat = (outpoint: string): CatUtxoContent => ({
     indexed: true,
+    spent: false,
     assets: [
       { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
       { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 4242, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
@@ -325,6 +326,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
   });
   const otherSat = (outpoint: string): CatUtxoContent => ({
     indexed: true,
+    spent: false,
     assets: [
       { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
       { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${'c'.repeat(64)}i0`), number: 7, satpoint: onSat(outpoint, 1), sat: 1_000_001 },
@@ -369,6 +371,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
     const revealTxid = 'a'.repeat(64);
     const revealTwice = (outpoint: string): CatUtxoContent => ({
       indexed: true,
+      spent: false,
       assets: [
         { kind: 'cat', catId: parseCatId(revealTxid), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
         { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${revealTxid}i0`), number: 9, satpoint: onSat(outpoint, 0), sat: 1_000_000 },

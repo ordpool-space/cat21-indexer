@@ -667,6 +667,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
    */
   const twoCatsOnTwoSats = (outpoint: string): CatUtxoContent => ({
     indexed: true,
+    spent: false,
     assets: [
       { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
       { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 7, satpoint: `${outpoint}:546`, sat: 1_000_546 },
@@ -716,6 +717,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
   it('a coin with a bonus cat and an inscription on the first sat reads as ok: the ask names all of them', async () => {
     const firstSat = (outpoint: string): CatUtxoContent => ({
       indexed: true,
+      spent: false,
       assets: [
         { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
         { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 7, satpoint: `${outpoint}:0`, sat: 1_000_000 },
@@ -733,6 +735,7 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
   it('a lone cat away from offset 0 is refused with the SDK sentence', async () => {
     const offCoinStart = (outpoint: string): CatUtxoContent => ({
       indexed: true,
+      spent: false,
       assets: [{ kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:1`, sat: 1_000_001 }],
       runeNames: [],
       runeBalances: null,
@@ -758,6 +761,20 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     expect(askService.publishAsk).not.toHaveBeenCalled();
     // The click starts no publish at all: the refusal is already on screen.
     expect(component.orderbookState()).toBe('idle');
+    expect(component.shareablePermalink()).toBeNull();
+  });
+
+  it('a coin spent after the modal read it is not listed: the click reads again, nothing is signed or posted', async () => {
+    let spent = false;
+    const { component, askService } = await owner(async (o) => ({ ...oneCatUtxo(o), spent }));
+    expect(component.catCoinState()).toBe('ok');
+    component.onAskInputChange('21000');
+    spent = true;
+    component.onListClick();
+    await settle();
+    expect(component.orderbookState()).toBe('error');
+    expect(component.orderbookError()?.code).toBe('cat-coin-refused');
+    expect(askService.publishAsk).not.toHaveBeenCalled();
     expect(component.shareablePermalink()).toBeNull();
   });
 

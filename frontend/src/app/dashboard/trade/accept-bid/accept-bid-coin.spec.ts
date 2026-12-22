@@ -37,6 +37,7 @@ const INSCRIPTION = `${'c'.repeat(64)}i0`;
 /** The cat on the coin's first sat and an inscription on its second: ord would move both, cat21.space refuses. */
 const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
   indexed: true,
+  spent: false,
   assets: [
     { kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
     { kind: 'inscription', inscriptionId: normalizeInscriptionId(INSCRIPTION), number: 7, satpoint: `${outpoint}:1`, sat: 1_000_001 },
@@ -120,6 +121,41 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
 });
 
 /**
+ * Seam to the SDK's spent-coin refusal (`outpoint-spent`): the SDK proves it
+ * refuses, this proves the page says it, above a button that is off, and that
+ * a coin spent after the bid was read never reaches the wallet.
+ */
+describe('AcceptBid: a coin already spent', () => {
+  const SPENT = 'The coin this bid asks for has already been spent, so the bid cannot be accepted.';
+  let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
+  afterEach(() => { provider?.restore(); provider = null; });
+
+  it('the SDK\'s sentence above a disabled button that names no price', async () => {
+    const { cta, q } = await seller(async (o) => ({ ...oneCatUtxo(o), spent: true }));
+    const refusal = q('accept-bid-error');
+    expect(refusal?.textContent?.trim()).toBe(SPENT);
+    expect(cta().disabled).toBe(true);
+    expect(cta().textContent?.trim()).toBe("Can't accept this coin");
+    expect(before(refusal, cta())).toBe(true);
+  });
+
+  it('spent between the preview and the click: the sentence, and the wallet is never asked', async () => {
+    provider = installFakeCat21Provider();
+    let spent = false;
+    const { cta, q, settle, component, broadcast } = await seller(async (o) => ({ ...oneCatUtxo(o), spent }));
+    expect(cta().disabled).toBe(false);
+    spent = true;
+    await component.onAcceptClick();
+    await settle();
+    expect(q('accept-bid-error')?.textContent?.trim()).toBe(SPENT);
+    expect(cta().disabled).toBe(true);
+    expect(cta().textContent?.trim()).toBe("Can't accept this coin");
+    expect(provider.requests).toHaveLength(0);
+    expect(broadcast).not.toHaveBeenCalled();
+  });
+});
+
+/**
  * A coin that carries runes beside the cat: the SDK does not refuse it, it
  * asks the seller to confirm by name what leaves (SDK consumer note 10). One
  * checkbox, never ticked by default, its label the request's statements word
@@ -131,6 +167,7 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
 
   const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
     indexed: true,
+    spent: false,
     assets: [{ kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
     runeNames: ['UNCOMMON•GOODS'],
     runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },

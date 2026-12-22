@@ -680,6 +680,30 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
   });
 });
 
+/**
+ * Seam to the SDK's spent-coin refusal (`outpoint-spent`): the SDK proves it
+ * refuses, this proves the page says it and the wallet is never asked.
+ */
+describe('Transfer: a cat coin already spent', () => {
+  it('spent after the preview: the click shows the SDK sentence, the button is off, nothing is signed or sent', async () => {
+    const coin = fundingCoin(200_000, 0xc9);
+    let spent = false;
+    const t = await mount({ coins: [coin], catCoin: (o) => ({ ...oneCatUtxo(o), spent }) });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'button free');
+    provider = installFakeCat21Provider();
+    spent = true;
+    t.cta().click();
+    await t.until(() => t.orch.getSnapshot().failureCode === 'outpoint-spent', 'refused as spent');
+    t.fixture.detectChanges();
+    expect(t.q('transfer-error')?.textContent?.trim()).toBe('This coin has already been spent, so it cannot be moved.');
+    expect(t.cta().disabled).toBe(true);
+    expect(provider.requests).toHaveLength(0);
+    expect(io!.broadcasts).toHaveLength(0);
+  });
+});
+
 describe('Transfer: a node refusal is one plain sentence above the button', () => {
 
   it('electrs passes on Core v30.2 "min relay fee not met": the page shows the SDK sentence, never the raw text', async () => {

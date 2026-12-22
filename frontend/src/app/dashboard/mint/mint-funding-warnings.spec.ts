@@ -43,7 +43,7 @@ import {
 } from '../../testing/test-wallet.fixtures';
 import { shortId, expectShortId, expectInscriptionLine } from '../../testing/short-id';
 import { textOf } from '../../testing/rendered-line';
-import { cleanOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
+import { OUTSPEND_ANSWERS, cleanOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 
@@ -975,6 +975,32 @@ describe('Mint: an asset the build sends to the miner needs a box', () => {
     expect(textOf(m.q('mint-consent-statement'))).toBe(keepNumbersOnOneLine('I know that Cat #2 goes to the miner as fee and is lost.'));
     expect(m.cta().disabled).toBe(true);
     expect(m.q('mint-asset-notice')).toBeNull();
+  });
+});
+
+/**
+ * Seam to the SDK's spent-coin refusal (`outpoint-spent`), with electrs'
+ * captured mempool-spend answer under the production URL form
+ * (`<mempool>/api/tx/<txid>/outspend/<vout>`): the page names it when the
+ * person picks the coin, offers no box that lifts it, and keeps the button off.
+ */
+describe('Mint: a funding coin already spent in the mempool', () => {
+  it('a deliberate pick shows the SDK sentence, no box, the button off; the outspend is read under /api', async () => {
+    const clean = fundingCoin(100_000, 0xb7);
+    const gone = fundingCoin(60_000, 0xb8);
+    const m = await mount({ coins: [clean, gone] });
+    io!.setCoinAnswers(coinAnswers(clean));
+    io!.setCoinAnswers(coinAnswers(gone, { inscriptions: [INSCRIPTION_ID] }));
+    io!.setOutspend(`${gone.txid}:${gone.vout}`, OUTSPEND_ANSWERS.mempool);
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'the clean coin mints');
+    (m.q(`utxo-pick-override-${gone.txid}`) as HTMLInputElement).click();
+    await m.until(() => m.q('mint-consent-reason') !== null, 'the refusal sentence');
+    expect(textOf(m.q('mint-consent-reason'))).toBe('This coin has already been spent, so it is not used.');
+    expect(m.q('mint-consent-box')).toBeNull();
+    expect(m.cta().disabled).toBe(true);
+    expect(io!.calls).toContain(`${FUNDING_TEST_CONFIG.mempoolApiUrl}/api/tx/${gone.txid}/outspend/${gone.vout}`);
+    expect(io!.unexpected).toEqual([]);
   });
 });
 

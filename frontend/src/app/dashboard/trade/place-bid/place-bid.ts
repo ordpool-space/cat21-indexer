@@ -112,11 +112,12 @@ export class PlaceBid {
 
   /**
    * The sentence before the asset list. The SDK keeps the list on a refused
-   * coin (`failureCode: 'cat-utxo-refused'`), which carries something away
-   * from its first sat, so "on this sat" would be wrong there.
+   * coin: `cat-utxo-refused` carries something away from its first sat, so "on
+   * this sat" would be wrong there, and nothing on an `outpoint-spent` coin can
+   * still be received.
    */
   readonly satAssetsLead = computed(() =>
-    this.snap().failureCode === 'cat-utxo-refused' ? 'On this coin:' : 'You would receive everything on this sat:',
+    this.snap().failureCode === 'cat-utxo-refused' || this.snap().failureCode === 'outpoint-spent' ? 'On this coin:' : 'You would receive everything on this sat:',
   );
 
   // ---------- Deep-link prefill (via router withComponentInputBinding) ----------

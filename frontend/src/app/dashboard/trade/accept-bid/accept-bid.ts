@@ -134,12 +134,12 @@ export class AcceptBid implements OnInit {
    * accept rule (`acceptRefusal`) without an `assetConsentRequest` (a doubled
    * name, nothing on the coin, a named item missing, an item away from offset
    * 0), or a coin the SDK will not move (`cat-utxo-refused`, a content it could
-   * not read). The button then says so instead of a price. A refusal that a
+   * not read; `outpoint-spent`, a coin already spent). The button then says so instead of a price. A refusal that a
    * confirmation lifts shows the checkbox instead.
    */
   readonly coinRefused = computed(() =>
     (this.snap().acceptRefusal !== null && this.snap().assetConsentRequest === null)
-    || this.snap().failureCode === 'cat-utxo-refused',
+    || this.snap().failureCode === 'cat-utxo-refused' || this.snap().failureCode === 'outpoint-spent',
   );
 
   /** A valid, parsed bid whose coin passes the accept rule, with every item named. */

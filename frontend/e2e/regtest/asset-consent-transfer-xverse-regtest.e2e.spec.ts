@@ -8,12 +8,13 @@
  *         coin that also carries an inscription on another sat goes to a foreign address only after the box
  *         with the SDK's statement is ticked, and the recipient then holds the cat and the inscription at
  *         their offsets, at the coin's old value. The same coin sent to the wallet's own ordinals address
- *         needs no box and stays whole there.
+ *         needs no box and stays whole there. A coin spent in the mempool since the page previewed it
+ *         (sent from a second tab) is refused at the click with the SDK's sentence, before Xverse is asked.
  *
  * THE MUTATION CHECK (throwaway branch): row 1: the box starts ticked and the page confirms the request
  * by itself; row 1 goes red at `not.toBeChecked`. Row 2: the page hands the SDK the payment
  * address as the ordinals address, so the own ordinals address reads as foreign; row 2 goes red at
- * `expectNoConsent`.
+ * `expectNoConsent`. Row 3: the transfer page drops the SDK's error line; row 3 goes red at the sentence.
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
@@ -35,6 +36,7 @@ import {
 import { keepNumbersOnOneLine } from 'ordpool-sdk/core';
 
 import { expectNoConsent, expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
+import { expectFitsPhone } from './lib/fits-phone';
 import { seedSatUnit } from './lib/sat-unit-fixtures';
 
 const FRONTEND_URL = regtestServiceUrls().app;
@@ -153,5 +155,42 @@ test("row 2: the same coin sent to the wallet's own ordinals address needs no bo
   const txid = await signAndBroadcast(page, 'row2');
   const after = await expectWholeCoinAt(txid, unit, wallet.ordinalsAddress);
   console.log(`[row2] at the own address: ${JSON.stringify(after)}`);
+  await page.close();
+});
+
+test('row 3: a cat coin sent from another tab is refused as spent at the click, and the wallet is not asked', async () => {
+  const unit = await seedSatUnit('other-sat', wallet.ordinalsAddress);
+  console.log(`[row3] unit ${JSON.stringify(unit)}`);
+
+  // Two tabs on the same coin, both previewed while it is unspent.
+  const stale = await context.newPage();
+  await openTransferFromCatPage(stale, unit, wallet.ordinalsAddress);
+  await expectNoConsent(stale);
+  const page = await context.newPage();
+  await openTransferFromCatPage(page, unit, wallet.ordinalsAddress);
+  await expectNoConsent(page);
+
+  const txid = await signAndBroadcast(page, 'row3');
+  // Spent in the mempool only: no block is mined, so both ords still list the
+  // coin and electrs alone knows.
+  await expect.poll(
+    async () => (await fetch(`${regtestServiceUrls().electrs}/tx/${unit.txid}/outspend/${unit.vout}`)).json(),
+    { message: 'electrs sees the spend in its mempool' },
+  ).toMatchObject({ spent: true, txid, status: { confirmed: false } });
+
+  const openPages = context.pages().length;
+  await stale.bringToFront();
+  await stale.getByTestId('transfer-cta').click();
+  await expect(stale.getByTestId('transfer-error')).toHaveText('This coin has already been spent, so it cannot be moved.');
+  await expect(stale.getByTestId('transfer-cta')).toBeDisabled();
+  expect(context.pages().length, 'no Xverse popup opened').toBe(openPages);
+  await stale.screenshot({ path: path.resolve(RESULTS_DIR, 'consent-transfer-row3-spent.png'), fullPage: true });
+  await expectFitsPhone(stale, stale.getByTestId('transfer-error'), 'the spent sentence');
+  await stale.setViewportSize({ width: 390, height: 844 });
+  await stale.getByTestId('transfer-error').scrollIntoViewIfNeeded();
+  await stale.screenshot({ path: path.resolve(RESULTS_DIR, 'consent-transfer-row3-spent-390.png') });
+
+  await expectWholeCoinAt(txid, unit, wallet.ordinalsAddress);
+  await stale.close();
   await page.close();
 });
