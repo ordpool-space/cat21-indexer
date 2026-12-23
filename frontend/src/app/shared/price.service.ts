@@ -25,7 +25,7 @@ const positive = (n: unknown): n is number => typeof n === 'number' && Number.is
  * sats, from `<mempoolApiUrl>/api/v1/prices` (our own ordpool-backend).
  *
  * Null whenever there is no rate to trust, and the dollar half is then left
- * out: on regtest (empty `mempoolApiUrl`, nothing is asked), while the backend
+ * out: without a `mempoolApiUrl` (nothing is asked), while the backend
  * has no rate itself (it answers `USD: -1` after a start), and once the rate is
  * too old. The rate is for reading only: no limit, warning or signature depends
  * on it, and nothing waits for it.
