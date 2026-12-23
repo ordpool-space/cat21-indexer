@@ -256,6 +256,28 @@ describe('app-pending-cats', () => {
     expect((q('pending-cats-resend')[0] as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('the refusal stays while the row says the same, goes with the state, and does not come back with it', async () => {
+    const mint = sentMint('a1');
+    stored = [mint];
+    node.takes = false;
+    await open();
+    q('pending-cats-resend')[0].click();
+    await settle();
+    await askAgain();
+    expect(states()).toEqual(['Not found']);
+    expect(q('pending-cats-problem')).toHaveLength(1);
+
+    node.status[mint.tx.txid] = 'mempool';
+    await askAgain();
+    expect(states()).toEqual(['Waiting for a block']);
+    expect(q('pending-cats-problem')).toHaveLength(0);
+
+    node.status[mint.tx.txid] = 'missing';
+    await askAgain();
+    expect(states()).toEqual(['Not found']);
+    expect(q('pending-cats-problem')).toHaveLength(0);
+  });
+
   it('"Remove from this list" takes the row and the stored mint away', async () => {
     const [gone, stays] = [sentMint('a1'), sentMint('b2')];
     stored = [gone, stays];
@@ -329,6 +351,18 @@ describe('app-pending-cats', () => {
     expect(q('pending-cats-sentence')).toHaveLength(0);
     expect(q('pending-cats-resend')).toHaveLength(0);
     expect(q('pending-cats-open').map((a) => a.getAttribute('href'))).toEqual(['/dashboard/cats']);
+  });
+
+  it('the list and the one in the wallet menu are named by their own heading, so both can stand on one page', async () => {
+    stored = [sentMint('a1')];
+    const names: string[] = [];
+    for (const compact of [false, true]) {
+      await open({ compact });
+      const name = q('pending-cats')[0].getAttribute('aria-labelledby')!;
+      expect(q('pending-cats')[0].querySelector(`[id="${name}"]`)?.textContent).toBe('On their way');
+      names.push(name);
+    }
+    expect(new Set(names).size).toBe(2);
   });
 
   it('kept bytes of another transaction are never offered to be sent: no row, told as unreadable, still stored', async () => {

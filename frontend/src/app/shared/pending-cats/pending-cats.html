@@ -1,10 +1,10 @@
 @let read = reading();
 @if (read.mints.length > 0 || !read.complete || read.unreadable > 0) {
-  <section class="pending-cats" data-testid="pending-cats" aria-labelledby="pending-cats-title">
+  <section class="pending-cats" data-testid="pending-cats" [attr.aria-labelledby]="titleId()">
     @if (compact()) {
-      <h3 id="pending-cats-title" class="pending-heading">On their way</h3>
+      <h3 [id]="titleId()" class="pending-heading">On their way</h3>
     } @else {
-      <h2 id="pending-cats-title">On their way</h2>
+      <h2 [id]="titleId()">On their way</h2>
     }
     @if (!read.complete) {
       <p class="pending-note" role="status" data-testid="pending-cats-incomplete">{{ incompleteSentence }}</p>

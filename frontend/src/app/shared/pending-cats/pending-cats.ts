@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { HISTORY_ACTION_LABELS, PENDING_MINTS_INCOMPLETE_SENTENCE } from 'ordpool-sdk';
@@ -10,6 +10,8 @@ import { ShortenString } from '../shorten-string';
 import { WaitingMint, WaitingMints, WaitingMintsService, WaitingState, WalletAddresses } from '../waiting-mints.service';
 
 const NOTHING_WAITS: WaitingMints = { mints: [], complete: true, unreadable: 0 };
+
+interface Problem { txid: string; state: WaitingState; text: string }
 
 const TITLES: Record<WaitingState, string> = {
   'waiting': 'Waiting for a block',
@@ -62,7 +64,6 @@ export class PendingCats {
 
   /** The mint being sent again or taken off the list. */
   protected readonly busy = signal<string | null>(null);
-  protected readonly problem = signal<{ txid: string; text: string } | null>(null);
   /** The last id a person wanted to copy; where the browser did not copy it, the full id is shown. */
   protected readonly copied = signal<{ txid: string; ok: boolean } | null>(null);
 
@@ -78,6 +79,17 @@ export class PendingCats {
     return { ...read, mints: read.mints.filter((mint) => !this.arrived(mint)) };
   });
 
+  /** Why the last action did not work. It speaks of the row as it was then, so it goes with the row's state. */
+  protected readonly problem = linkedSignal<WaitingMints, Problem | null>({
+    source: this.reading,
+    computation: ({ mints }, before) => {
+      const problem = before?.value;
+      return problem && mints.some(({ txid, state }) => txid === problem.txid && state === problem.state) ? problem : null;
+    },
+  });
+  /** The wallet menu can stand open over "My cats": each list names its own heading. */
+  protected readonly titleId = computed(() => (this.compact() ? 'pending-cats-menu-title' : 'pending-cats-title'));
+
   /** The cat has its place: in the list below, with somebody else, or, where no list follows, in cat21-ord. */
   private arrived({ txid, state, holder }: WaitingMint): boolean {
     const listed = this.listed();
@@ -86,14 +98,14 @@ export class PendingCats {
     return listed === null || holder !== this.wallet()?.ordinalsAddress;
   }
 
-  protected act({ txid, action }: WaitingMint): void {
+  protected act({ txid, action, state }: WaitingMint): void {
     if (this.busy() !== null) return;
     this.busy.set(txid);
     this.problem.set(null);
     const work: Observable<string | null> = action === 'resend' ? this.waiting.sendAgain(txid) : this.waiting.remove(txid);
     work.pipe(finalize(() => this.busy.set(null))).subscribe({
-      next: (text) => { if (text) this.problem.set({ txid, text }); },
-      error: () => this.problem.set({ txid, text: this.incompleteSentence }),
+      next: (text) => { if (text) this.problem.set({ txid, state, text }); },
+      error: () => this.problem.set({ txid, state, text: this.incompleteSentence }),
     });
   }
 
