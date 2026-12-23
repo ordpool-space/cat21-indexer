@@ -100,9 +100,10 @@ async function mount(coins: TxnOutput[]) {
 
   async function until(done: () => boolean, what: string): Promise<void> {
     const deadline = Date.now() + UNTIL_MS;
-    while (Date.now() < deadline) {
+    for (;;) {
       fixture.detectChanges();
       if (done()) return;
+      if (Date.now() >= deadline) break; // after the look, so a slow machine's last state still counts
       await new Promise((r) => setTimeout(r, 0));
     }
     throw new Error(`never reached: ${what} (resolved status ${component.resolvedFundingStatus()})`);
