@@ -197,7 +197,7 @@ describe('app-pending-cats', () => {
   it.each([
     ['the node is down', 'down', { by: null }, 'Not checked', 'We could not check this transaction just now. We will ask again.', null],
     ['the node does not know it', 'missing', { by: null }, 'Not found', 'Our node does not know this transaction any more. It may have been dropped or replaced. You can send the same signed transaction again. Your wallet is not asked, and the fee stays the same.', 'pending-cats-resend'],
-    ['another unconfirmed transaction spends the coin', 'missing', { by: 'ee'.repeat(32), height: null }, 'Not found', 'Another transaction spends the same coin. We are waiting to see which one is confirmed.', null],
+    ['another unconfirmed transaction spends the coin', 'missing', { by: 'ee'.repeat(32), height: null }, 'Coin used twice', 'Another transaction spends the same coin. We are waiting to see which one is confirmed.', null],
     ['another confirmed transaction spent the coin', 'missing', { by: 'ee'.repeat(32), height: 899_000 }, 'Cannot be confirmed', 'The coin that paid for this mint was spent in another transaction, so this one cannot be confirmed any more.', 'pending-cats-remove'],
   ] as const)('%s', async (_, status, spender, title, sentence, button) => {
     const mint = sentMint('a1');
@@ -307,6 +307,17 @@ describe('app-pending-cats', () => {
     expect(q('pending-cats-sentence')).toHaveLength(0);
     expect(q('pending-cats-resend')).toHaveLength(0);
     expect(q('pending-cats-open').map((a) => a.getAttribute('href'))).toEqual(['/dashboard/cats']);
+  });
+
+  it('kept bytes of another transaction are never offered to be sent: no row, told as unreadable, still stored', async () => {
+    const [mint, other] = [sentMint('a1'), sentMint('b2')];
+    const mixed = { ...mint, tx: { txid: mint.tx.txid, hex: other.tx.hex } };
+    stored = [mixed];
+    await open();
+    expect(q('pending-cats-resend')).toHaveLength(0);
+    expect(q('pending-cats-item')).toHaveLength(0);
+    expect(q('pending-cats-unreadable').map((e) => e.textContent?.trim())).toEqual(['Some mints saved in this browser could not be read. They stay saved.']);
+    expect(stored).toEqual([mixed]);
   });
 
   it('a stored value that is no entry is told and stays stored', async () => {

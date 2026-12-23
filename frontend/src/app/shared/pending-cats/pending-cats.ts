@@ -15,7 +15,7 @@ const TITLES: Record<WaitingState, string> = {
   'waiting': 'Waiting for a block',
   'unavailable': 'Not checked',
   'missing': 'Not found',
-  'replaced-unconfirmed': 'Not found',
+  'replaced-unconfirmed': 'Coin used twice',
   'replaced-confirmed': 'Cannot be confirmed',
   'confirmed': 'Confirmed',
 };
