@@ -147,6 +147,7 @@
         [disabled]="fieldsHeld()"
         (input)="onPriceSatsChange($any($event.target).value)"
         data-testid="place-bid-price-input" />
+      <app-typed-sats-usd [text]="draft().priceSatsInput" />
       @if (priceFromLink()) {
         <p class="c21-hint" data-testid="place-bid-price-from-link">From the seller's link.</p>
       }
@@ -179,7 +180,7 @@
           <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
           @if (sellerReceivesSats(); as sellerGets) {
             <p class="c21-hint" data-testid="place-bid-seller-receives">
-              The seller receives {{ formatSatAmount(sellerGets.totalSats) }}: your bid of {{ formatSatAmount(sellerGets.bidSats) }}, plus the {{ formatSatAmount(sellerGets.catSats) }} the cat sits on. Those {{ formatSatAmount(sellerGets.catSats) }} come to you with the cat.
+              The seller receives <app-money [sats]="sellerGets.totalSats" />: your bid of {{ formatSatAmount(sellerGets.bidSats) }}, plus the {{ formatSatAmount(sellerGets.catSats) }} the cat sits on. Those {{ formatSatAmount(sellerGets.catSats) }} come to you with the cat.
             </p>
             <p class="c21-hint" data-testid="place-bid-paid-to">Paid to <code class="c21-address">{{ sellerPaymentAddress() }}</code></p>
           }
@@ -288,7 +289,7 @@
 <ng-template #postOutcome>
   @if (bidPublishState() === 'success' && bidPublishedRow(); as row) {
     <p role="status" data-testid="place-bid-post-orderbook-success">
-      Your bid on Cat&nbsp;#{{ row.headlineCatNumber }} for {{ formatSatAmount(row.bidSats) }} is on the orderbook.
+      Your bid on Cat&nbsp;#{{ row.headlineCatNumber }} for <app-money [sats]="row.bidSats" /> is on the orderbook.
     </p>
   }
   @if (bidPublishState() === 'error' && bidPublishError(); as err) {

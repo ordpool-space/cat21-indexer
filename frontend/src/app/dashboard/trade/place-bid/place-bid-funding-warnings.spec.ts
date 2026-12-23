@@ -22,6 +22,7 @@
  *         FundingBlockedError whose cause and coin are the ones the warning shows, and signs nothing; on the
  *         notice the CTA builds the bid, funded by that coin
  */
+import { signal } from '@angular/core';
 import { jest, describe, it, expect, afterEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -31,10 +32,11 @@ import { provideRouter } from '@angular/router';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, formatSatAmount } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, formatSatAmount, formatSatsWithUsd } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
+import { PriceService } from '../../../shared/price.service';
 import { PlaceBid } from './place-bid';
 import { of, Subject } from 'rxjs';
 import { Cat21BidsService, PersistedCat21Bid } from '../../../shared/cat21-bids.service';
@@ -91,7 +93,7 @@ afterEach(() => {
   provider = null;
 });
 
-async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on'; catCoin?: typeof oneCatUtxo }) {
+async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on'; catCoin?: typeof oneCatUtxo; btcUsd?: number }) {
   io = installFundingFetch();
   // With palindromes 'on' the scan counts rare palindrome sats (SDK consumer note 7);
   // the captured regtest coin of cleanOutputFixture holds one, sat 664999999466.
@@ -128,6 +130,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
       { provide: UtxoContentScanner, useValue: scanner },
       { provide: WalletService, useValue: wallets },
       { provide: Cat21CreateBidOrchestrator, useValue: orch },
+      { provide: PriceService, useValue: { getBtcUsd: () => of(opts.btcUsd ?? null) } },
     ],
   }).compileComponents();
 
@@ -219,10 +222,35 @@ describe('PlaceBid: what the form says about a seller link, before a wallet is c
   });
 });
 
-describe('PlaceBid: what the seller receives', () => {
-  it('the sentence names the bid and the sats the cat sits on, the same amounts as the rows, and they add up', async () => {
-    const coin = fundingCoin(200_000, 0xe1);
+describe('PlaceBid: a payee who is not the owner is told wherever the button works', () => {
+  const connected = async (prepare: (c: PlaceBid) => void = () => undefined) => {
+    const coin = fundingCoin(200_000, 0xe2);
     const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    prepare(t.component);
+    t.component.resolvedSellerAddress.set(TEST_PAYMENT_ADDRESS);
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => t.orch.getSnapshot().simulation !== null && t.orch.getSnapshot().previewUpToDate, 'the preview');
+    t.fixture.detectChanges();
+    return t;
+  };
+  const warning = 'place-bid-address-override-warning';
+
+  it('the button works, so the warning is there', async () => {
+    const t = await connected();
+    expect({ disabled: t.cta().disabled, warned: t.q(warning) !== null }).toEqual({ disabled: false, warned: true });
+  });
+
+  it('no cost on the page, so no warning, and the button is off', async () => {
+    const t = await connected((c) => Object.assign(c, { bidCost: signal(null) }));
+    expect({ disabled: t.cta().disabled, warned: t.q(warning) !== null }).toEqual({ disabled: true, warned: false });
+  });
+});
+
+describe('PlaceBid: what the seller receives', () => {
+  it.each([undefined, 100_000])('the sentence names the bid and the sats the cat sits on, the same amounts as the rows, and they add up; one BTC at %s dollars', async (btcUsd) => {
+    const coin = fundingCoin(200_000, 0xe1);
+    const t = await mount({ coins: [coin], btcUsd });
     io!.setOutput(outpointKey(coin), cleanOutputFixture());
     await t.connect(testWallet(), 'auto');
     await t.until(() => t.component.bidCost() !== null, 'the price');
@@ -232,10 +260,11 @@ describe('PlaceBid: what the seller receives', () => {
     const line = (id: string) => t.q(id)?.textContent?.replace(/[\s\u00a0]+/g, ' ').trim();
     const sats = (n: number) => formatSatAmount(n).replace(/\u00a0/g, ' ');
     expect(line('place-bid-seller-receives')).toBe(
-      `The seller receives ${sats(bid + cat)}: your bid of ${sats(bid)}, plus the ${sats(cat)} the cat sits on. `
+      `The seller receives ${sats(bid + cat)}${btcUsd ? ` ($${((bid + cat) / 1000).toFixed(2)})` : ''}: your bid of ${sats(bid)}, plus the ${sats(cat)} the cat sits on. `
       + `Those ${sats(cat)} come to you with the cat.`,
     );
     expect(line('place-bid-paid-to')).toBe(`Paid to ${SELLER_PAYMENT_ADDRESS}`);
+    expect(line('typed-sats-usd')).toBe(btcUsd ? `$${(PRICE / 1000).toFixed(2)}` : undefined);
   });
 });
 
@@ -299,6 +328,16 @@ describe('PlaceBid: the expert-required warning names its cause', () => {
     expect(m.q('place-bid-insufficient')?.querySelector('[data-testid="insufficient-funds-message"]')?.textContent).toBe(shortfall?.userMessage);
     expect(shortfall?.userMessage).toContain(TEST_PAYMENT_ADDRESS);
     expect(m.cta().disabled).toBe(true);
+
+    // The amount to send is the bid's: a price that cannot be read asks for none.
+    const price = m.component.draft().priceSatsInput;
+    for (const unreadable of ['21.000', '']) {
+      m.component.onPriceSatsChange(unreadable);
+      m.fixture.detectChanges();
+      expect({ unreadable, sentence: m.q('place-bid-insufficient'), reason: m.q('place-bid-field-problem') === null }).toEqual({ unreadable, sentence: null, reason: false });
+    }
+    m.component.onPriceSatsChange(price);
+    await m.until(() => m.q('place-bid-insufficient') !== null, 'the shortfall sentence of the readable price');
   });
 
   it('named-assets (one-address wallet, inscribed coin): the warning lists the inscription, linked', async () => {
@@ -831,9 +870,9 @@ describe('PlaceBid: the wallet leaves while it is asked to sign', () => {
 });
 
 /** A finished bid whose post asks the wallet for the session signature, which `signed` stands for. */
-async function postingPage() {
+async function postingPage(btcUsd?: number) {
   const coin = fundingCoin(200_000, 0xd9);
-  const m = await mount({ coins: [coin] });
+  const m = await mount({ coins: [coin], btcUsd });
   io!.setOutput(outpointKey(coin), cleanOutputFixture());
   provider = installFakeCat21Provider();
   const signed = new Subject<string>();
@@ -918,15 +957,16 @@ describe('PlaceBid: the wallet leaves while the post of the finished bid asks it
     expect(provider!.requests).toHaveLength(asked);
   });
 
-  it('the same wallet comes back and signs: the bid is published, the form says so, and the next bid starts without it', async () => {
-    const { m, signed, posted, settle, connect } = await postingPage();
+  it.each([undefined, 100_000])('the same wallet comes back and signs: the bid is published, the form says so, and the next bid starts without it; one BTC at %s dollars', async (btcUsd) => {
+    const { m, signed, posted, settle, connect } = await postingPage(btcUsd);
     await connect(null);
     await connect(testWallet());
     signed.next('signature');
     await settle();
     expect(posted).toHaveBeenCalledTimes(1);
     expect(m.q('place-bid-success')).toBeNull();
-    expect(m.q('place-bid-post-orderbook-success')?.textContent).toContain(`Cat\u00a0#${TARGET.catNumber}`);
+    expect(m.q('place-bid-post-orderbook-success')?.textContent?.replace(/[\s\u00a0]+/g, ' ').trim())
+      .toBe(`Your bid on Cat #${TARGET.catNumber} for ${formatSatsWithUsd(PRICE, btcUsd ?? null)} is on the orderbook.`.replace(/\u00a0/g, ' '));
     m.orch.setTargetCat(TARGET);
     m.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
     m.component.onPriceSatsChange(String(PRICE));

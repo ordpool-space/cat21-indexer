@@ -295,6 +295,18 @@ describe('PlaceBid: a seller link and the form', () => {
     expect(held(m)).toEqual({ cat: 42, priceSats: 30_000, payTo: OTHER_PAYMENT_ADDRESS });
   });
 
+  it.each([
+    ['price', (c: PlaceBid) => c.onPriceSatsChange('42 000'), (c: PlaceBid) => c.onPriceSatsChange(String(PRICE))],
+    ['cat', (c: PlaceBid) => c.onCatNumberChange('43'), (c: PlaceBid) => c.onCatNumberChange('42')],
+  ])('the sentence about the seller\'s ask goes once the %s is another one, and comes back with it', async (_field, change, back) => {
+    const m = await mount();
+    openLink(m, LINK);
+    change(m.component);
+    expect(m.component.showRespondingToAskBanner()).toBe(false);
+    back(m.component);
+    expect(m.component.showRespondingToAskBanner()).toBe(true);
+  });
+
   it('what was typed before connecting is still what the bid is made of after connecting', async () => {
     const m = await mount();
     m.component.onCatNumberChange('42');

@@ -125,12 +125,7 @@
         <h2 class="cat-bids-heading">
           {{ activeBids().length }}
           @if (activeBids().length === 1) { bid } @else { bids }
-          on this cat
-          @if (highestBidSats(); as highest) {
-            <span class="cat-bids-highest">
-              (highest {{ formatSatAmount(highest) }})
-            </span>
-          }
+          on this cat@if (highestBidSats(); as highest) {<span class="cat-bids-highest">, highest: <app-money [sats]="highest" /></span>}
         </h2>
         <table class="table table-sm cat-bids-table" data-testid="cat-bids-table">
           <thead>
@@ -147,7 +142,7 @@
             @for (bid of activeBids(); track bid.id) {
               <tr data-testid="cat-bids-row">
                 <td data-testid="cat-bids-row-price">
-                  {{ formatSatAmount(bid.bidSats) }}
+                  <app-money [sats]="bid.bidSats" [stacked]="true" />
                 </td>
                 <td data-testid="cat-bids-row-buyer" class="cat-bids-buyer-cell">
                   <app-address-link [address]="bid.buyerOrdinalsAddress" />
@@ -308,6 +303,7 @@
         @if (askError(); as error) {
           <p class="c21-error" data-testid="sell-modal-ask-error">{{ error }}</p>
         }
+        <app-typed-sats-usd [text]="askInput()" />
       </section>
 
       @if (orderbookState() === 'error') {

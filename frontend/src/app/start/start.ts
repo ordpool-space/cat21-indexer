@@ -10,12 +10,13 @@ import {
   NgbPaginationPrevious,
 } from '@ng-bootstrap/ng-bootstrap';
 
-import { formatBitcoinAmount, formatSatAmount } from 'ordpool-sdk';
+import { formatBitcoinAmount } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
 import { CatGallery } from '../cat-gallery/cat-gallery';
 import { ApiService, CatDto, CatSearchResultDto } from '../shared/cat21-api';
 import { CategoryTabs } from '../shared/category-tabs/category-tabs';
+import { Money } from '../shared/money/money';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
 import { Count } from '../shared/format-pipes';
 
@@ -42,7 +43,7 @@ const CATEGORY_MIN: Record<string, number> = {
   selector: 'app-start',
   templateUrl: './start.html',
   styleUrl: './start.scss',
-  imports: [RouterLink, NgbPagination, NgbPaginationEllipsis, NgbPaginationFirst, NgbPaginationLast, NgbPaginationPrevious, NgbPaginationNext, CatGallery, CategoryTabs, Count],
+  imports: [Money, RouterLink, NgbPagination, NgbPaginationEllipsis, NgbPaginationFirst, NgbPaginationLast, NgbPaginationPrevious, NgbPaginationNext, CatGallery, CategoryTabs, Count],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigatePrev()',
@@ -118,7 +119,6 @@ export class Start {
   catNumbers = computed(() => this.catsResource.value()?.catNumbers ?? []);
   placeholders = computed(() => new Array(this.itemsPerPage() || 48));
 
-  readonly formatSatAmount = formatSatAmount;
   readonly formatBitcoinAmount = formatBitcoinAmount;
   readonly proofOfCatWorkSats = computed(() => this.statusResource.value()?.proofOfCatWork ?? 0);
   readonly proofOfCatWorkBtc = computed(() => this.proofOfCatWorkSats() / 100_000_000);

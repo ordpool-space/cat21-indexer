@@ -20,6 +20,7 @@ import {
 
 import { AssetLine } from '../asset-line/asset-line';
 import { cat21CoinLink } from '../coin-links';
+import { PriceService } from '../price.service';
 import { RuneEtchingService } from '../rune-etching.service';
 import { OutpointLink } from '../outpoint-link';
 
@@ -105,6 +106,8 @@ export class UtxoPicker {
 
   readonly ariaLabel = COIN_LIST_ARIA_LABEL;
 
+  private readonly btcUsd = toSignal(inject(PriceService).getBtcUsd(), { initialValue: null });
+
   private readonly scanStates = toSignal(this.scanner.states$, {
     initialValue: new Map<string, UtxoScanState>() as ReadonlyMap<string, UtxoScanState>,
   });
@@ -116,7 +119,9 @@ export class UtxoPicker {
     const selected = this.selected();
     const etchings = this.runeEtching.etchings();
     const runeEtchingTxid = (name: string) => etchings.get(name) ?? null;
+    const rate = this.btcUsd();
     const options = {
+      fiat: rate === null ? null : { rate, currency: 'USD' as const },
       feeRate: this.feeRate(),
       recommendation: this.recommendation(),
       pickedOutpoint: selected ? outpointKey(selected) : null,

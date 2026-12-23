@@ -58,6 +58,8 @@ import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish'
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { CoinSentence } from '../../../shared/coin-sentence';
 import { AddressLink } from '../../../shared/address-link';
+import { Money } from '../../../shared/money/money';
+import { TypedSatsUsd } from '../../../shared/money/typed-sats-usd';
 import { typedPrice, typedPriceError, typedWholeNumber } from '../../../shared/typed-sats';
 
 interface PlaceBidDraft {
@@ -71,7 +73,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-place-bid',
   templateUrl: './place-bid.html',
-  imports: [CoinSentence, AddressLink, NgTemplateOutlet, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, CostLine, FundingNotice, InsufficientFundsMessage],
+  imports: [Money, TypedSatsUsd, CoinSentence, AddressLink, NgTemplateOutlet, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, CostLine, FundingNotice, InsufficientFundsMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceBid {
@@ -165,8 +167,11 @@ export class PlaceBid {
     payTo: this.payToParam() ?? null,
   }));
 
-  /** The sentence says that the cat and the price come from the link, so the link has to carry both. */
-  readonly showRespondingToAskBanner = computed(() => this.sellerLink().catNumber !== null && this.sellerLink().askSats !== null);
+  /** The sentence says that the cat and the price come from the link: the link has to carry both, and the fields still hold them. */
+  readonly showRespondingToAskBanner = computed(() => {
+    const { catNumber, askSats } = this.sellerLink();
+    return catNumber !== null && askSats !== null && this.priceFromLink() && typedWholeNumber(this.draft().catNumberInput) === catNumber;
+  });
 
   /** True only while the field still holds what the link brought. */
   readonly payToFromLink = computed(() => !!this.payToParam() && this.payToParam() === this.draft().sellerPaymentAddressInput);
@@ -296,8 +301,8 @@ export class PlaceBid {
   /** No content-clean coin covers `price + cat value + fee` at this rate. */
   readonly insufficient = computed(() => this.buyerFundingRecommendation().status === 'insufficient');
 
-  /** What the SDK tells when no coin pays: its sentence with the amount and the address, else null. */
-  readonly insufficientFunds = computed(() => this.snap().insufficientFunds);
+  /** What the SDK tells when no coin pays: its sentence with the amount and the address, else null. Its amount is the bid's, so there is none while the fields make no bid. */
+  readonly insufficientFunds = computed(() => (this.fieldProblem() === null ? this.snap().insufficientFunds : null));
 
   /** The assets behind every count in the SDK's `userMessage`, listed beside it. */
   readonly userMessageCounts = computed(() => this.snap().userMessageCounts);
@@ -481,8 +486,8 @@ export class PlaceBid {
     if (!this.targetCat()) return false;
     // The bid names everything on the seller's coin; the SDK refuses a bid without the names.
     if (!this.snap().expectedInscriptionIds) return false;
-    if (!this.sellerPaymentAddress()) return false;
-    if (!this.priceSats()) return false;
+    // The price, "Paid to" and the warning about another payee stand on the page with the cost: no bid without them.
+    if (!this.bidCost()) return false;
     if (!this.feeRate()) return false;
     const status = this.resolvedFundingStatus();
     return !!this.resolvedFundingUtxo() && (status === 'ready' || status === 'asset-notice');

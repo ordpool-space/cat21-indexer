@@ -1,7 +1,7 @@
 /**
  * @test-kind unit
  * Real:   Start with its template, the SDK's amount formats
- * Faked:  the backend answers (HttpTestingController)
+ * Faked:  the backend answers (HttpTestingController), the BTC/USD rate
  * Proves: the total of Cat Work reads like every other amount on the site
  */
 import { describe, it, expect } from '@jest/globals';
@@ -9,14 +9,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 
+import { PriceService } from '../shared/price.service';
 import { Start } from './start';
 
 describe('Start', () => {
-  it('prints the Proof of Cat Work in sats, grouped with no-break spaces, and in BTC', async () => {
+  it.each([[100_000, '468 402 609 sats ($468,402.61)'], [null, '468 402 609 sats']])('prints the Proof of Cat Work with one BTC at %s dollars', async (btcUsd, amount) => {
     TestBed.configureTestingModule({
       imports: [Start],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: PriceService, useValue: { getBtcUsd: () => of(btcUsd) } }],
     });
     const fixture = TestBed.createComponent(Start);
     fixture.detectChanges();
@@ -26,7 +28,6 @@ describe('Start', () => {
     fixture.detectChanges();
 
     const line = [...(fixture.nativeElement as HTMLElement).querySelectorAll('p')].find((p) => p.textContent?.includes('Proof of Cat Work'));
-    expect(line?.textContent).toContain('468\u00a0402\u00a0609\u00a0sats');
-    expect(line?.textContent).toContain('(4.68402609\u00a0BTC)');
+    expect(line?.textContent?.replace(/[\s\u00a0]+/g, ' ')).toContain(`Proof of Cat Work: ${amount}, 4.68402609 BTC. What is this?`);
   });
 });

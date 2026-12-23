@@ -39,13 +39,14 @@ import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-l
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { OutpointLink } from '../../../shared/outpoint-link';
 import { txStatus } from '../../../shared/tx-status';
+import { TypedSatsUsd } from '../../../shared/money/typed-sats-usd';
 import { parseSatAmountInput } from '../../../shared/typed-sats';
 import { UnsureSend, UnsureSendNotice } from '../../../shared/unsure-send/unsure-send';
 
 @Component({
   selector: 'app-accept-bid',
   templateUrl: './accept-bid.html',
-  imports: [OutpointLink, UnsureSendNotice, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
+  imports: [TypedSatsUsd, OutpointLink, UnsureSendNotice, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptBid implements OnInit {

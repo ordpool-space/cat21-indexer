@@ -33,6 +33,7 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 import { seedDirtyCoin, seedListedCat } from './lib/seed-coins';
+import { LONG_AGO, serveRate } from './lib/serve-rate';
 
 
 /**
@@ -224,8 +225,11 @@ test.afterAll(async () => {
  * assertion is vout[1].scriptPubKey.address === P (the typed payment address),
  * with the amount checked separately so a right-amount/wrong-destination
  * regression is caught (see the O!=P mutation).
+ *
+ * With a rate that is too old every amount stands in sats alone, and the bid
+ * is built and settled all the same.
  */
-async function runPlaceBidCell(valueSats: number, priceSats: number): Promise<void> {
+async function runPlaceBidCell(valueSats: number, priceSats: number, rate: 'current' | 'too old' = 'current'): Promise<void> {
   const tag = `place-bid:${valueSats}`;
 
   // ─── 1. Connect the BUYER (cat21-wallet), read its real addresses ─
@@ -255,6 +259,8 @@ async function runPlaceBidCell(valueSats: number, priceSats: number): Promise<vo
   await waitForBackendCat(listed.catNumber);
 
   // ─── 5. Drive the place-bid PAGE: lookup N, type P, type price ─
+  await serveRate(rate === 'too old' ? { time: LONG_AGO } : {});
+  const rateAnswered = page.waitForResponse((res) => res.url().endsWith('/api/v1/prices'));
   await page.goto(`${FRONTEND_URL}${PLACE_BID_PATH}`, { waitUntil: 'domcontentloaded' });
 
   const catInput = page.getByTestId('place-bid-cat-number-input');
@@ -278,6 +284,11 @@ async function runPlaceBidCell(valueSats: number, priceSats: number): Promise<vo
   await expect(page.getByTestId('place-bid-summary-section')).toBeVisible();
   const buildBtn = page.getByTestId('place-bid-cta');
   await expect(buildBtn).toBeEnabled();
+  await rateAnswered;
+  const dollars = rate === 'too old' ? '' : '\\s+\\(\\$\\d+\\.\\d{2}\\)';
+  await expect(page.getByTestId('cost-total')).toHaveText(new RegExp(`^\\s*\\d[\\d\\s]*\\ssats${dollars}\\s*$`));
+  await expect(page.getByTestId('place-bid-seller-receives')).toHaveText(new RegExp(`The seller receives\\s+\\d[\\d\\s]*\\ssats${dollars}:`));
+  await expect(page.getByTestId('typed-sats-usd')).toHaveCount(rate === 'too old' ? 0 : 1);
 
   // ─── 6. Build the bid → cat21-wallet buyer-signs in a popup ───
   const knownBeforeSign = new Set(context.pages());
@@ -348,6 +359,14 @@ test('place-bid @ 546 (fresh-postage cat): page pays typed P, never owner O', as
 // thing the SDK's builder-level byte-parity proof cannot reach.
 test('place-bid @ 9000 (non-postage cat): page preserves the size + pays typed P', async () => {
   await runPlaceBidCell(9_000, 12_000);
+});
+
+test('place-bid with a rate from weeks ago: sats without dollars, and the bid is built and settled', async () => {
+  try {
+    await runPlaceBidCell(3_000, 12_000, 'too old');
+  } finally {
+    await serveRate();
+  }
 });
 
 /**

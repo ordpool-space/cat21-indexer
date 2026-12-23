@@ -13,9 +13,11 @@ import {
   UtxoContentScanner,
   UtxoScanState,
 } from 'ordpool-sdk';
+import { BehaviorSubject } from 'rxjs';
 
 import { electrsConfirmedUtxoFixture, electrsUnconfirmedUtxoFixture } from 'ordpool-sdk/testing';
 
+import { PriceService } from '../price.service';
 import { UtxoPicker } from './utxo-picker';
 import { cat21CoinLink } from '../coin-links';
 import { ScannerStub } from '../../testing/scanner.fixtures';
@@ -40,15 +42,14 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
   let fixture: ComponentFixture<UtxoPicker>;
   let component: UtxoPicker;
   let scanner: ScannerStub;
+  let rate: BehaviorSubject<number | null>;
 
   beforeEach(async () => {
     scanner = new ScannerStub();
+    rate = new BehaviorSubject<number | null>(null);
     await TestBed.configureTestingModule({
       imports: [UtxoPicker],
-      // PriceService is providedIn: 'root' and, with the empty regtest
-      // `mempoolApiUrl`, its `getBtcUsd()` returns of(null) without an HTTP call
-      //, so the fee's Money shape drops the fiat half, which is what we assert.
-      providers: [provideHttpClient(), { provide: UtxoContentScanner, useValue: scanner }],
+      providers: [provideHttpClient(), { provide: UtxoContentScanner, useValue: scanner }, { provide: PriceService, useValue: { getBtcUsd: () => rate } }],
     }).compileComponents();
     fixture = TestBed.createComponent(UtxoPicker);
     component = fixture.componentInstance;
@@ -242,6 +243,12 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       expect(r.feeLine).toBe('Fee\u00a0300\u00a0sats');
       expect(r.outpointLine).toBe(`${shortenIdentifier(u.txid)}:0`);
       expect(r.disabled).toBe(false);
+    });
+
+    it('the fee has its dollars beside it once there is a rate', () => {
+      const u = utxo('ab'.repeat(32), 0, 50_000);
+      rate.next(100_000);
+      expect(fee(u, 21_000, 0).feeLine).toBe('Fee\u00a021\u00a0000\u00a0sats\u00a0($21.00)');
     });
 
     it('OVER-PAY: the fee names the change too small to send back', () => {

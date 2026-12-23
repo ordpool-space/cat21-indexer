@@ -148,6 +148,7 @@
         @if (floorError(); as error) {
           <p class="c21-error" data-testid="accept-bid-floor-error">{{ error }}</p>
         }
+        <app-typed-sats-usd [text]="floorPriceInput()" />
       </div>
     </details>
 

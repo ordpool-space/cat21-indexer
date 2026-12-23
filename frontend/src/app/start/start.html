@@ -19,8 +19,8 @@
   </p>
   <p class="mb-4">
     Proof of Cat Work:
-    {{ formatSatAmount(proofOfCatWorkSats()) }}
-    ({{ formatBitcoinAmount(proofOfCatWorkBtc()) }}).
+    <app-money [sats]="proofOfCatWorkSats()" />,
+    {{ formatBitcoinAmount(proofOfCatWorkBtc()) }}.
     <a routerLink="/about">What is this?</a>
   </p>
 }

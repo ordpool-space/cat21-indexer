@@ -533,6 +533,7 @@ describe('Details: orderbook publish flow (Sell modal List → sign → POST)', 
   it('a signing wallet gets the link only once the ask is listed, for the listed price', async () => {
     const { component, walletService, askService } = await setup({
       currentTarget: () => of(targetAt(TXID, 0)),
+      btcUsd: 100_000,
       catsAtOutput: () => of([42]),
     });
     walletService.connectedWalletSubject.next(wallet());
@@ -546,7 +547,7 @@ describe('Details: orderbook publish flow (Sell modal List → sign → POST)', 
     await settle();
     expect(component.shareablePermalink()).toBe(component.generatedPermalink());
     expect(component.shareablePermalink()).toContain('/cat/42?ask=21000');
-    expect(component.listedSats()).toBe(formatSatAmount(21_000));
+    expect(component.listedSats()).toBe('21\u00a0000\u00a0sats ($21.00)');
   });
 
   it('a wallet without message signing cannot list, and gets the link for the price in the field', async () => {
@@ -1296,6 +1297,7 @@ describe('Details: the page outline', () => {
       cat: { catNumber: 42, value: 546, fee: 40834, feeRate: 231.68, txHash: txid, vout: 0, blockHeight: 824_300, mintedAt: '2024-01-04T10:00:00.000Z' },
       currentTarget: () => of(targetAt(txid, 0)),
       bids: () => of([bid]),
+      btcUsd: 100_000,
     });
     for (let i = 0; i < 10; i++) await Promise.resolve();
     fixture.detectChanges();
@@ -1305,8 +1307,8 @@ describe('Details: the page outline', () => {
     expect(el.querySelector('[data-testid="cat-bids-panel"]')).not.toBeNull();
     const o = outline(el);
     expect(o.filter((h) => h.startsWith('H1'))).toEqual(['H1:CAT 42']);
-    expect(o).toContain('H2:1 bid on this cat (highest 21 000 sats)');
-    expect(el.querySelector('[data-testid="cat-bids-row-price"]')?.textContent?.trim()).toBe('21\u00a0000\u00a0sats');
+    expect(o).toContain('H2:1 bid on this cat, highest: 21 000 sats ($21.00)');
+    expect(el.querySelector('[data-testid="cat-bids-row-price"]')?.textContent?.trim()).toBe('21\u00a0000\u00a0sats$21.00');
     const levels = o.map((h) => Number(h[1]));
     levels.forEach((l, i) => expect(l).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1));
   });

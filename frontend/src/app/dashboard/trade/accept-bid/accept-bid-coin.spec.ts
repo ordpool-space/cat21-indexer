@@ -24,6 +24,7 @@ import { KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
   Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, WALLET_LEFT, WalletService } from 'ordpool-sdk';
 import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
+import { PriceService } from '../../../shared/price.service';
 import { cat21Config } from '../../../shared/sdk-tokens';
 import { txStatus } from '../../../shared/tx-status';
 import { AcceptBid } from './accept-bid';
@@ -66,6 +67,7 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
       provideRouter([]),
       { provide: Cat21AcceptBidOrchestrator, useValue: orchestrator },
       { provide: WalletService, useValue: wallets },
+      { provide: PriceService, useValue: { getBtcUsd: () => of(100_000) } },
       { provide: CatUtxoLookupService, useValue: { getMyHoldings: () => of([HOLDING]), getTargetByNumber: () => of(null) } },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { catTxid: CAT.txid, catVout: String(CAT.vout) } } } },
       { provide: txStatus, useValue: async () => 'missing' },
@@ -96,6 +98,14 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
 /** True when `a` comes before `b` in the document. */
 const before = (a: Element | null, b: Element | null): boolean =>
   !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+describe('AcceptBid: the lowest price', () => {
+  it('shows its dollar value under the field while it is typed, and none for what is no amount', async () => {
+    const { q, component, fixture } = await seller(async (outpoint) => oneCatUtxo(outpoint));
+    const typed = (text: string) => { component.onFloorPriceChange(text); fixture.detectChanges(); return q('typed-sats-usd')?.textContent ?? null; };
+    expect([typed('21000'), typed('210000'), typed('21,000'), typed('')]).toEqual(['$21.00', '$210.00', null, null]);
+  });
+});
 
 describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
 

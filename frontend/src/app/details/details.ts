@@ -32,6 +32,8 @@ import { Cat21AskService, CreateAskError, PersistedCat21Ask } from '../shared/ca
 import { parseCatOutpointFromParams } from '../shared/cat-outpoint-params';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
+import { Money } from '../shared/money/money';
+import { TypedSatsUsd } from '../shared/money/typed-sats-usd';
 import { PriceService } from '../shared/price.service';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
@@ -107,7 +109,7 @@ async function checkCatCoin(target: { txid: string; vout: number }, scanner: Utx
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [AddressLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, DateTime, RouterLink, Cat21Viewer, CatSatAssets, WalletConnect],
+  imports: [Money, TypedSatsUsd, AddressLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, DateTime, RouterLink, Cat21Viewer, CatSatAssets, WalletConnect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',
@@ -529,7 +531,7 @@ export class Details {
   /** Just-clicked feedback for the copy button. */
   readonly copyStatus = signal<'idle' | 'copied'>('idle');
 
-  /** The SDK's sat amount, for the List button and the listed line. */
+  /** The SDK's sat amount, for the List button. */
   readonly formatSatAmount = formatSatAmount;
 
   /** The asking price as a positive integer, or null while the field holds none. */
@@ -568,7 +570,7 @@ export class Details {
   private readonly listedAskSats = signal<number | null>(null);
   readonly listedSats = computed(() => {
     const sats = this.listedAskSats();
-    return sats === null ? '' : formatSatAmount(sats);
+    return sats === null ? '' : formatSatsWithUsd(sats, this.btcUsd());
   });
 
   /**

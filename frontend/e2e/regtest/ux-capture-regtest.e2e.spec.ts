@@ -41,6 +41,7 @@ import {
   getStockOrdOutput,
   getUtxos,
 } from 'ordpool-sdk/e2e';
+import { serveRate } from './lib/serve-rate';
 import { expectAbove, expectSameLine } from './lib/above';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
 import { measuredTextContrast } from './lib/measured-text-contrast';
@@ -270,6 +271,8 @@ async function expectCodeAtTextSize(page: Page, name: string, width: number): Pr
 async function captureLedger(page: Page, name: string, width: number): Promise<void> {
   const ledger = page.locator('.c21-form details[open]:has(.cost-paid-from)');
   if ((await ledger.count()) !== 1) return;
+  // Its width is measured with the dollars in it, the widest case.
+  await expect(ledger).toContainText('$');
   // A few pixels around the ledger: its amounts end on the column's edge, and
   // a crop at the element's box makes their last glyph look cut off.
   const pad = 4;
@@ -495,11 +498,7 @@ test.beforeAll(async () => {
   for (const [key, rate] of Object.entries(WIDEST_REAL_FEES)) {
     if (served[key] !== rate) throw new Error(`fee stub serves ${key}=${served[key]}, expected ${rate}`);
   }
-  const priced = await fetch(`${feesStub}/admin/prices`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ USD: WIDE_USD_RATE }) });
-  if (!priced.ok) throw new Error(`fee stub refused POST /admin/prices: ${priced.status}`);
-  // Premise: the price endpoint the app reads answers that rate.
-  const prices = (await (await fetch(`${feesStub}/api/v1/prices`)).json()) as { USD?: number };
-  if (prices.USD !== WIDE_USD_RATE) throw new Error(`fee stub serves USD=${prices.USD}, expected ${WIDE_USD_RATE}`);
+  await serveRate({ USD: WIDE_USD_RATE });
 
   const tip = Number(rpc('getblockcount').trim());
   if (tip < 101) throw new Error(`regtest tip is ${tip} (<101). The consumer bootstrap should have matured coinbase.`);
@@ -518,7 +517,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await context?.close();
   await fetch(`${regtestServiceUrls().feesStub}/admin/fees/reset`, { method: 'POST' });
-  await fetch(`${regtestServiceUrls().feesStub}/admin/prices/reset`, { method: 'POST' });
+  await serveRate();
 });
 
 test('no wallet: mint, transfer, place-bid and accept show their inputs and "Connect a wallet" in the button slot', async () => {

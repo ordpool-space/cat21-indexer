@@ -357,12 +357,11 @@ test('bids: real bids render one row each, highest first, with the highest in th
   await page.goto(`${FRONTEND_URL}/cat/${listedCat.catNumber}`, { waitUntil: 'domcontentloaded' });
   const panel = page.getByTestId('cat-bids-panel');
   await expect(panel).toBeVisible();
-  await expect(panel.locator('.cat-bids-heading')).toContainText('2 bids on this cat');
-  await expect(panel.locator('.cat-bids-heading')).toContainText('(highest 30\u00a0000\u00a0sats)');
+  await expect(panel.locator('.cat-bids-heading')).toContainText(/2\s+bids\s+on this cat, highest:\s+30\s000\ssats \(\$\d+\.\d{2}\)/);
   const prices = page.getByTestId('cat-bids-row-price');
   await expect(prices).toHaveCount(2);
-  await expect(prices.nth(0)).toHaveText(/30\u00a0000\u00a0sats/);
-  await expect(prices.nth(1)).toHaveText(/21\u00a0000\u00a0sats/);
+  await expect(prices.nth(0)).toHaveText(/^\s*30\s000\ssats\s*\$\d+\.\d{2}\s*$/);
+  await expect(prices.nth(1)).toHaveText(/^\s*21\s000\ssats\s*\$\d+\.\d{2}\s*$/);
   // Each row names its buyer shortened, the full address in the title.
   const buyers = page.getByTestId('cat-bids-row-buyer').locator('code');
   for (const [i, bid] of [high, low].entries()) {
