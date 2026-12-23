@@ -83,6 +83,13 @@ function bidSessionHeaders(address: string): Record<string, string> {
 // the funding coin unknown and disable the mint button.
 const CLEAN_OUTPUT_BODY = CAPTURED_CLEAN_OUTPUT_BODY;
 
+/**
+ * That body says `indexed: true`, and the page then reads the cat of a mint that
+ * just got its block from the real cat21-ord. So it goes out only once
+ * cat21-ord has read the chain's last block.
+ */
+const cat21OrdHasReadTheTip = (): Promise<void> => waitForOrdSync(Number(rpc('getblockcount').trim()));
+
 // The same merge for a coin carrying a CAT-21 cat (cat21-ord reports the cat,
 // the full ord reports nothing), so the scanner classifies it as an asset coin.
 // One body serves both reads; the full ord's inscriptions and runes win over
@@ -294,6 +301,7 @@ test.beforeAll(async () => {
   // routes). The node-side cat-verification fetch is not a page request, so it
   // still reaches the stub's `cats:[0]` directly.
   await context.route('**/output/*', async (route) => {
+    await cat21OrdHasReadTheTip();
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -521,6 +529,7 @@ test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on C
     }
     const requestedOutpoint = m ? `${m[1].toLowerCase()}:${m[2]}` : '';
     const isCatTarget = requestedOutpoint === catOutpoint.toLowerCase();
+    await cat21OrdHasReadTheTip();
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
