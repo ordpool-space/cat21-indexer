@@ -147,6 +147,23 @@ describe('Cat21SessionGuard', () => {
     expect(req.cat21SessionAddress).toBeUndefined();
   });
 
+  it.each([
+    ['exactly this text, character by character', (until: string) => `Cat21 session: I control ${ADDR}, valid until ${until}`, true],
+    ['one more space at the end', (until: string) => `Cat21 session: I control ${ADDR}, valid until ${until} `, false],
+    ['another capital letter', (until: string) => `CAT21 session: I control ${ADDR}, valid until ${until}`, false],
+  ])('a signature over %s', (_label, text, accepted) => {
+    // The text is written out, not built with the SDK: wallets have signed it, and those sessions stay valid.
+    const validUntilIso = futureIso();
+    const { ctx, req } = ctxWith({
+      'x-cat21-session-address': ADDR,
+      'x-cat21-session-valid-until': validUntilIso,
+      'x-cat21-session-signature': signSession(text(validUntilIso)),
+    });
+    if (accepted) expect(guard.canActivate(ctx)).toBe(true);
+    else expect(() => guard.canActivate(ctx)).toThrow(UnauthorizedException);
+    expect(req.cat21SessionAddress).toBe(accepted ? ADDR : undefined);
+  });
+
   it('rejects a real signature presented for another address', () => {
     const validUntilIso = futureIso();
     const signature = signSession(buildCat21SessionMessage({ address: OTHER_ADDR, validUntilIso }));

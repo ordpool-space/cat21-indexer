@@ -49,6 +49,19 @@ describe('Cat21SessionService', () => {
     expect(localStorage.getItem(KEY)).toBeTruthy(); // cached for reuse
   });
 
+  it('asks the wallet to sign exactly this text, character by character', async () => {
+    const wallet = makeWallet();
+    const headers = await firstValueFrom(setup(wallet).headersFor(ADDR));
+
+    // Written out, not built with the SDK: the backend rebuilds the same text,
+    // and a session signed over any other one is refused.
+    expect(wallet.signMessage).toHaveBeenCalledWith({
+      address: ADDR,
+      message: 'Cat21 session: I control bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9, valid until ' + headers['X-Cat21-Session-Valid-Until'],
+      network: 'mainnet',
+    });
+  });
+
   it('reuses a still-valid cached session without prompting the wallet', async () => {
     const wallet = makeWallet();
     const validUntilIso = new Date(Date.now() + 3_600_000).toISOString();
