@@ -166,8 +166,9 @@
           <app-cost-line [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" [paidFrom]="resolvedFundingUtxo()" (change)="openCoinList()" />
           @if (sellerReceivesSats(); as sellerGets) {
             <p class="c21-hint" data-testid="place-bid-seller-receives">
-              The seller receives {{ formatSatAmount(sellerGets) }} at <code class="c21-address">{{ sellerPaymentAddress() }}</code>
+              The seller receives {{ formatSatAmount(sellerGets.totalSats) }}: your bid of {{ formatSatAmount(sellerGets.bidSats) }}, plus the {{ formatSatAmount(sellerGets.catSats) }} the cat sits on. Those {{ formatSatAmount(sellerGets.catSats) }} come to you with the cat.
             </p>
+            <p class="c21-hint" data-testid="place-bid-paid-to">Paid to <code class="c21-address">{{ sellerPaymentAddress() }}</code></p>
           }
         </section>
       }

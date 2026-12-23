@@ -1,13 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastOutcomeUnknownError, historySentence, TxChainStatus } from 'ordpool-sdk';
-import { catchError, defer, exhaustMap, of, startWith, switchMap, takeWhile, timer } from 'rxjs';
+import { catchError, defer, exhaustMap, of, scan, startWith, switchMap, takeWhile, timer } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { txStatus } from '../tx-status';
 
 /** How often the node is asked again. */
 export const ASK_AGAIN_MS = 15_000;
+
+/** How long the node says "not known" before the page says that the transaction was probably not sent. */
+export const PROBABLY_NOT_SENT_MS = 120_000;
 
 /**
  * A signed transaction whose sending ended without a clear answer. The page
@@ -31,6 +34,27 @@ export class UnsureSend {
 
 type Answer = TxChainStatus | 'asking' | 'unavailable';
 
+/** The node's latest answer, when it came, and for how long the node has been saying `missing`. */
+interface Heard {
+  answer: Answer;
+  at: number;
+  missingMs: number;
+}
+
+const ASKING: Heard = { answer: 'asking', at: 0, missingMs: 0 };
+
+/**
+ * Only the time between two `missing` answers in a row counts: while the node
+ * cannot be asked nothing is known, so that time stands still. Any other
+ * answer starts the count over.
+ */
+function hear(before: Heard, answer: Answer): Heard {
+  const at = Date.now();
+  if (answer === 'unavailable') return { answer, at, missingMs: before.missingMs };
+  if (answer !== 'missing') return { answer, at, missingMs: 0 };
+  return { answer, at, missingMs: before.missingMs + (before.answer === 'missing' ? at - before.at : 0) };
+}
+
 /**
  * Says that a transaction may have been sent, names it, and asks our node for
  * it until a block has it. Once the node knows it, the page can start over.
@@ -51,10 +75,12 @@ export class UnsureSendNotice {
   protected readonly lead = BROADCAST_OUTCOME_UNKNOWN_LEAD;
   protected readonly unavailable = historySentence({ kind: 'cat-mint', status: 'pending' }, 'unavailable').sentence;
 
-  protected readonly answer = toSignal(
-    toObservable(this.txid).pipe(switchMap((txid) => (txid === null ? of<Answer>('asking') : this.answers(txid)))),
-    { initialValue: 'asking' as Answer },
+  private readonly heard = toSignal(
+    toObservable(this.txid).pipe(switchMap((txid) => (txid === null ? of(ASKING) : this.answers(txid)))),
+    { initialValue: ASKING },
   );
+  protected readonly answer = computed(() => this.heard().answer);
+  protected readonly probablyNotSent = computed(() => this.answer() === 'missing' && this.heard().missingMs >= PROBABLY_NOT_SENT_MS);
   protected readonly sent = computed(() => this.answer() === 'mempool' || this.answer() === 'confirmed');
   protected readonly href = computed(() => `${environment.ordpoolExplorer}/tx/${this.txid()}`);
 
@@ -62,7 +88,8 @@ export class UnsureSendNotice {
     return timer(0, ASK_AGAIN_MS).pipe(
       exhaustMap(() => defer(() => this.ask(txid)).pipe(catchError(() => of<Answer>('unavailable')))),
       takeWhile((answer) => answer !== 'confirmed', true),
-      startWith<Answer>('asking'),
+      scan(hear, ASKING),
+      startWith(ASKING),
     );
   }
 }

@@ -484,8 +484,7 @@ describe('PlaceBid: bid accounting is preserve-V (never 546) + expert-required f
     orchestrator.setTargetCat(target({ value: 9_000 }));
     orchestrator.setPriceSats(100_000);
     fixture.detectChanges();
-    expect(component.sellerReceivesSats()).toBe(109_000);
-    expect(component.sellerReceivesSats()).not.toBe(100_546);
+    expect(component.sellerReceivesSats()).toEqual({ totalSats: 109_000, bidSats: 100_000, catSats: 9_000 });
   });
 
   it('sellerReceivesSats is null until BOTH price and the cat lookup resolve', async () => {
@@ -496,7 +495,7 @@ describe('PlaceBid: bid accounting is preserve-V (never 546) + expert-required f
     expect(component.sellerReceivesSats()).toBeNull(); // price still missing
     orchestrator.setPriceSats(50_000);
     fixture.detectChanges();
-    expect(component.sellerReceivesSats()).toBe(59_000);
+    expect(component.sellerReceivesSats()).toEqual({ totalSats: 59_000, bidSats: 50_000, catSats: 9_000 });
   });
 
   it('buyerFundingExpertRequired is false while the verdict is still open (scanning)', async () => {

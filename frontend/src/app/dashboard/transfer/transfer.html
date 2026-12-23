@@ -61,7 +61,7 @@
           <p class="c21-reason" data-testid="transfer-cat-from-url">
             @if (fromUrl.catNumber !== null) { Cat&nbsp;#{{ held.catNumber }}, at } @else { Your cat at } <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />
           </p>
-          @if (urlCatUnchecked()) {
+          @if (urlCatUnchecked() && !urlCatUncheckedToldBySdk()) {
             <p class="c21-reason" role="status" data-testid="transfer-cat-url-unchecked">We could not check this coin just now.</p>
           }
         } @else if (urlCatOwnedResource.isLoading()) {
@@ -226,7 +226,7 @@
           (click)="onTransferClick()">
           @if (state() === 'transferring') {
             {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
-          } @else if (resolvedFundingStatus() === 'scanning') {
+          } @else if (resolvedFundingStatus() === 'scanning' && !urlCatSpent()) {
             <!-- A new fee rate, coin or input is being priced; the old price no
                  longer holds and the button stays disabled until it does. -->
             Checking…

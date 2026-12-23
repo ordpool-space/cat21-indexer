@@ -20,6 +20,11 @@
           @default { Asking our node… }
         }
       </p>
+      @if (probablyNotSent()) {
+        <p data-testid="unsure-send-probably-not-sent">
+          Our node still does not know this transaction, so it was probably not sent. Check your wallet activity. If it is not there either, reload this page to start again.
+        </p>
+      }
     }
   }
 </div>

@@ -556,7 +556,9 @@ export class Transfer {
    * alone also passes for a cat that has left: the SDK's coin read says
    * whether it is spent, in a block or in the mempool. After a read that
    * fails the page says the coin is unchecked (`spent: null`); the SDK reads
-   * it again before it asks the wallet and refuses a spent one.
+   * it again before it asks the wallet. A coin it then knows to be spent always
+   * ends the transfer. One that still cannot be read ends it too, unless the
+   * person confirmed that its content is unchecked: then the wallet is asked.
    */
   private withSpent(holding: Cat21Holding): Observable<{ holding: Cat21Holding; spent: boolean | null }> {
     return defer(() => this.scanner.inspectCatUtxo(`${holding.txid}:${holding.vout}`)).pipe(
@@ -570,6 +572,13 @@ export class Transfer {
 
   /** Whether the linked coin is spent could not be read. */
   readonly urlCatUnchecked = computed(() => this.urlCatOwnedResource.value()?.spent === null);
+
+  /** The confirmation the SDK asks for already says that this coin could not be checked, so the page does not say it twice. */
+  readonly urlCatUncheckedToldBySdk = computed(() => {
+    const request = this.assetConsentRequest();
+    const coin = this.urlCatOutpoint();
+    return !!request?.unchecked && !!coin && request.outpoint === `${coin.txid}:${coin.vout}`;
+  });
 
   readonly spentSentence = OUTPOINT_SPENT_SENTENCES.transfer;
 

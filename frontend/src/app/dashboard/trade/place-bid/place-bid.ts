@@ -338,13 +338,12 @@ export class PlaceBid {
    * and `targetCat().value` is its real on-chain value. Null until both
    * the price and the cat lookup have resolved.
    */
-  readonly sellerReceivesSats = computed<number | null>(() => {
+  readonly sellerReceivesSats = computed<{ totalSats: number; bidSats: number; catSats: number } | null>(() => {
     const price = this.priceSats();
     const target = this.targetCat();
     if (price === null || !target) return null;
-    return price + target.value;
+    return { totalSats: price + target.value, bidSats: price, catSats: target.value };
   });
-
 
   /**
    * The coin list opens by itself on `expert-required` and on a replaced pick;
@@ -363,18 +362,17 @@ export class PlaceBid {
    */
   readonly bidCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
     const sim = this.simulation();
-    const price = this.priceSats();
-    const target = this.targetCat();
-    if (!sim || price === null || !target) return null;
+    const seller = this.sellerReceivesSats();
+    if (!sim || !seller) return null;
     const funding = this.resolvedFundingUtxo();
     return {
-      totalSats: price + target.value + sim.feeSats,
+      totalSats: seller.totalSats + sim.feeSats,
       vsize: sim.vsize,
       rows: [
-        { label: LEDGER_LABELS.price, sats: price },
+        { label: LEDGER_LABELS.price, sats: seller.bidSats },
         // The buyer pays the value of the coin the seller's cat sits on and
         // receives it with the cat (ord's offers).
-        { label: LEDGER_LABELS.newAsset('cat'), sats: target.value },
+        { label: LEDGER_LABELS.newAsset('cat'), sats: seller.catSats },
         ...transactionRows(sim, this.feeByOutpoint(), funding),
       ],
     };

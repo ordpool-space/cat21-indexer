@@ -7,8 +7,8 @@ import { PsbtExportBridge } from './psbt-export-bridge';
 /**
  * Produces the `promptForSignedPsbt` callback every cat21 orchestrator
  * accepts for watch-only signing. When the SDK invokes the callback with
- * the unsigned PSBT, it opens the export/paste modal and resolves with
- * the signed PSBT the user pastes back. A dismissed modal (Cancel)
+ * the unsigned PSBT, it opens the signing window and resolves with the
+ * signed PSBT the person uploads or pastes. A dismissed modal (Cancel)
  * errors the observable, which the orchestrator surfaces as a cancelled
  * action.
  *
@@ -22,7 +22,7 @@ export class PsbtExportBridgeService {
   /**
    * The callback to hand each orchestrator's action method. Bound so it
    * can be passed by reference: `orchestrator.mint(bridge.promptForSignedPsbt)`.
-   * Uses the default "Broadcast" primary-button copy, correct for mint,
+   * Uses the default "Send transaction" button, correct for mint,
    * transfer, and accept, which finalize + broadcast the signed PSBT.
    */
   readonly promptForSignedPsbt = (unsigned: { base64: string; hex: string }): Observable<string> =>
@@ -31,7 +31,7 @@ export class PsbtExportBridgeService {
   /**
    * A prompt callback with operation-specific primary-button copy. The
    * create-bid flow uses "Build the bid" because it produces a
-   * partial-signed artifact and does NOT broadcast, a "Broadcast" label
+   * partial-signed artifact and sends nothing, a "Send transaction" label
    * there would be a lie. Call per-invocation:
    * `orchestrator.createBid(bridge.promptForSignedPsbtWithLabel('Build the bid'))`.
    */
@@ -44,13 +44,14 @@ export class PsbtExportBridgeService {
       const ref = this.modalService.open(PsbtExportBridge, {
         ariaLabelledBy: 'psbt-export-bridge-title',
         centered: true,
+        windowClass: 'psbt-window',
         backdrop: 'static',
         keyboard: false,
       });
       const instance = ref.componentInstance as PsbtExportBridge;
       instance.unsignedBase64 = unsigned.base64;
       if (actionLabel !== undefined) instance.actionLabel = actionLabel;
-      // `ref.result` resolves with the pasted signed PSBT on submit, or
+      // `ref.result` resolves with the signed PSBT on submit, or
       // rejects on dismiss (Cancel), the orchestrator surfaces that as a
       // cancelled action.
       (ref.result as Promise<string>).then(

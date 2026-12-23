@@ -28,6 +28,10 @@ export interface HealthDto {
      */
     version: string;
     /**
+     * Source commit this build was made from (first 8 characters). Null when the service does not run from a build artifact.
+     */
+    commit: string | null;
+    /**
      * Resident memory in MB
      */
     memoryMB: number;

@@ -347,6 +347,16 @@ a.btn {
   .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
 }
 
+// The signing window continues the form it opens from, so it keeps the site's
+// orange and ink instead of the popup's dark ground.
+.psbt-window {
+  --bs-modal-bg: #FF9900;
+  --bs-modal-color: var(--c21-ink);
+  --bs-modal-border-color: var(--c21-ink);
+  --bs-modal-border-width: 2px;
+  --bs-modal-border-radius: 0;
+}
+
 .wallet-popover.popover {
   --bs-popover-bg: #282828;
   --bs-popover-body-color: #fff;

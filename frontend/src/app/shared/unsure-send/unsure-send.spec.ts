@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastNotSentError, BroadcastOutcomeUnknownError, TxChainStatus } from 'ordpool-sdk';
 
 import { txStatus } from '../tx-status';
-import { ASK_AGAIN_MS, UnsureSend, UnsureSendNotice } from './unsure-send';
+import { ASK_AGAIN_MS, PROBABLY_NOT_SENT_MS, UnsureSend, UnsureSendNotice } from './unsure-send';
 
 const TXID = '6f'.repeat(32);
 
@@ -93,6 +93,47 @@ describe('app-unsure-send', () => {
 
     q('unsure-send-start-over')!.click();
     expect(startedOver).toBe(1);
+  });
+
+  const ROUNDS = PROBABLY_NOT_SENT_MS / ASK_AGAIN_MS;
+  const NOT_SENT = 'Our node still does not know this transaction, so it was probably not sent. Check your wallet activity. '
+    + 'If it is not there either, reload this page to start again.';
+  const notSent = () => q('unsure-send-probably-not-sent')?.textContent?.trim() ?? null;
+
+  it('two minutes of "not known" in a row: the way out is told as well, and goes once the node knows the transaction', async () => {
+    answers = [...Array<TxChainStatus>(ROUNDS + 1).fill('missing'), 'mempool'];
+    await show(TXID);
+    for (let i = 1; i < ROUNDS; i++) await pass(ASK_AGAIN_MS);
+    expect(notSent()).toBeNull();
+
+    await pass(ASK_AGAIN_MS);
+    expect(words()).toEqual([
+      BROADCAST_OUTCOME_UNKNOWN_LEAD,
+      `The transaction: ${TXID}`,
+      'Our node does not know this transaction yet. We will ask again.',
+      NOT_SENT,
+    ]);
+
+    await pass(ASK_AGAIN_MS);
+    expect(words()).toEqual(['✓ Your transaction was sent. Waiting for a block.', TXID, 'Start over']);
+  });
+
+  it('while the node cannot be asked the time stands still, and nothing is claimed', async () => {
+    const offline = () => new Error('offline');
+    // One round short of two minutes, then an outage longer than two minutes.
+    answers = [...Array<TxChainStatus>(ROUNDS).fill('missing'), ...Array.from({ length: 2 * ROUNDS }, offline), 'missing', 'missing'];
+    await show(TXID);
+    for (let i = 1; i < ROUNDS; i++) await pass(ASK_AGAIN_MS);
+    for (let i = 0; i < 2 * ROUNDS; i++) {
+      await pass(ASK_AGAIN_MS);
+      expect(q('unsure-send')?.dataset['answer']).toBe('unavailable');
+      expect(notSent()).toBeNull();
+    }
+    await pass(ASK_AGAIN_MS);
+    expect(q('unsure-send')?.dataset['answer']).toBe('missing');
+    expect(notSent()).toBeNull();
+    await pass(ASK_AGAIN_MS);
+    expect(notSent()).toBe(NOT_SENT);
   });
 
   it('without a txid the sentence stands alone and the node is not asked', async () => {

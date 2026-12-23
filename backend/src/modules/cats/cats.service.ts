@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, count, desc, eq, inArray, lte, max, sql, sum, type SQL } from 'drizzle-orm';
 import { type MySqlColumn } from 'drizzle-orm/mysql-core';
 import { Cat21ParserService } from 'ordpool-parser';
+import { BUILD_COMMIT } from '../../build-commit';
 import { renderFontsReady } from '../../render-fonts';
 import { CacheService } from '../shared/cache/cache.service';
 import { ExpiringCache } from '../shared/cache/expiring-cache';
@@ -108,6 +109,7 @@ export class CatsService {
       timestamp: new Date().toISOString(),
       uptimeSec: Math.floor((Date.now() - this.startedAt) / 1000),
       version: process.env.npm_package_version ?? '0.1.0',
+      commit: BUILD_COMMIT,
       memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
       cache: this.cache.getStats(),
     };

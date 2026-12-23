@@ -60,6 +60,8 @@ describe('CatsService', () => {
       // the exact number, which would churn on every bump.
       expect(result.version).toMatch(/^\d+\.\d+\.\d+/);
       expect(result.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      // Null in a checkout; the build workflow writes the commit (build-commit.spec.ts).
+      expect(result.commit).toBeNull();
     });
   });
 

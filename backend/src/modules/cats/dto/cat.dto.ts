@@ -409,6 +409,9 @@ export class HealthDto {
   @ApiProperty({ description: 'Backend version', example: '0.1.0' })
   version!: string;
 
+  @ApiProperty({ description: 'Source commit this build was made from (first 8 characters). Null when the service does not run from a build artifact.', example: '34710fe3', type: String, nullable: true })
+  commit!: string | null;
+
   @ApiProperty({ description: 'Resident memory in MB', example: 85 })
   memoryMB!: number;
 

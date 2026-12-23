@@ -1,0 +1,53 @@
+<div class="modal-header">
+  <!-- Initial focus on the title, not the close X. An NgbModal with a
+       .btn-close and no ngbAutofocus target focuses that button (it is the
+       first focusable element), whose focus ring renders as a stray box. -->
+  <h4 class="modal-title" id="psbt-export-bridge-title" ngbAutofocus tabindex="-1">Sign in your own wallet</h4>
+  <button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss('cancel')"></button>
+</div>
+<div class="modal-body" data-testid="psbt-export-bridge">
+  <section class="psbt-step">
+    <h5>1. Take the transaction to your wallet</h5>
+    <p>Open the file in Sparrow, Electrum, Coldcard or Ledger and sign it there.</p>
+    <button type="button" class="c21-btn" data-testid="psbt-download" (click)="download()">Download .psbt</button>
+    <p>or <button type="button" class="c21-link" data-testid="psbt-copy" (click)="copy()">copy it as text</button><span role="status">{{ copyState() === 'copied' ? ' ✓ Copied' : '' }}</span></p>
+    @if (copyState() === 'failed') {
+      <p role="alert" data-testid="psbt-copy-failed">Copying did not work. Select the text here and copy it yourself.</p>
+      <textarea rows="3" readonly aria-label="Unsigned PSBT" data-testid="psbt-unsigned">{{ unsignedBase64 }}</textarea>
+    }
+  </section>
+
+  <section class="psbt-step">
+    <h5>2. Bring it back signed</h5>
+    <!-- No accept filter: wallets save signed PSBTs as .psbt, .txt or without an ending. -->
+    <input type="file" hidden data-testid="psbt-file" (change)="onFile(file)" #file>
+    @if (ready() && fileName(); as name) {
+      <div class="psbt-signed-file" role="status" data-testid="psbt-signed-file"><strong>✓ Signed</strong><span>{{ name }}</span></div>
+      <p>or <button type="button" class="c21-link" data-testid="psbt-other-file" (click)="file.click()">choose another file</button></p>
+    } @else {
+      <button type="button" class="c21-btn" data-testid="psbt-upload" (click)="file.click()">Upload .psbt</button>
+      <p>or paste it here, as base64 or hex</p>
+      <textarea
+        rows="3"
+        spellcheck="false"
+        autocomplete="off"
+        autocapitalize="off"
+        aria-label="Signed PSBT"
+        placeholder="Paste the signed PSBT…"
+        data-testid="psbt-signed-input"
+        [value]="reading().text"
+        (input)="onText(pasted.value)"
+        #pasted></textarea>
+      @if (ready()) {
+        <p role="status" data-testid="psbt-signed-text">✓ Signed</p>
+      }
+    }
+    @if (problem(); as sentence) {
+      <div class="c21-notice" role="alert" data-testid="psbt-problem"><p>{{ sentence }}</p></div>
+    }
+  </section>
+</div>
+<div class="modal-footer">
+  <button type="button" class="c21-btn" data-testid="psbt-submit" [disabled]="!ready()" (click)="submit()">{{ actionLabel }}</button>
+  <button type="button" class="c21-link" data-testid="psbt-cancel" (click)="activeModal.dismiss('cancel')">Cancel</button>
+</div>

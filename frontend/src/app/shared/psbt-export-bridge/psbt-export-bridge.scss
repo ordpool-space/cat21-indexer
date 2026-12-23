@@ -1,0 +1,70 @@
+// The window sits on the site's orange like the form it belongs to: white
+// headings, dark running text.
+.modal-header {
+  align-items: flex-start;
+  padding-bottom: 1.5rem;
+  border: 0;
+}
+
+.modal-body {
+  display: grid;
+  gap: 1.75rem;
+  padding-top: 0;
+}
+
+.modal-footer {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0 1rem 1rem;
+  border: 0;
+
+  > * { margin: 0; }
+  .c21-link { justify-self: center; }
+}
+
+h4, h5 {
+  margin: 0;
+  line-height: 1.35;
+  color: #fff;
+}
+
+h4:focus { outline: none; }
+h5 { font-size: var(--c21-fs-body); }
+
+.psbt-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+
+  p {
+    margin: 0;
+    font-size: var(--c21-fs-small);
+    line-height: 1.5;
+  }
+}
+
+textarea {
+  width: 100%;
+  padding: 0.6rem;
+  background: var(--c21-surface);
+  color: var(--c21-ink);
+  border: 2px solid var(--c21-ink);
+  border-radius: 0;
+  font-family: monospace;
+  font-size: 0.8rem;
+  resize: vertical;
+}
+
+.psbt-signed-file {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--c21-surface);
+  color: var(--c21-ink);
+  font-size: var(--c21-fs-small);
+
+  // A file name has no spaces to break at.
+  span { overflow-wrap: anywhere; min-width: 0; }
+}

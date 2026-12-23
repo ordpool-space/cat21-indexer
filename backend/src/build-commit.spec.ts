@@ -1,0 +1,33 @@
+/**
+ * @test-kind unit
+ * Real:   readBuildCommit on real files, the "Prepare deploy artifact" step of the build workflow
+ * Faked:  nothing
+ * Proves: the workflow writes the short commit where the service reads it, and a checkout without that file reports none
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { BUILD_COMMIT, BUILD_COMMIT_FILE, readBuildCommit } from './build-commit';
+
+const WORKFLOW = join(__dirname, '../../.github/workflows/build-backend.yml');
+
+describe('the commit a build was made from', () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'build-commit-')); });
+  afterEach(() => rmSync(dir, { recursive: true }));
+
+  it('the build workflow writes it, and the service reads it', () => {
+    const line = readFileSync(WORKFLOW, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.includes(BUILD_COMMIT_FILE));
+    expect(line).toHaveLength(1);
+    execFileSync('mkdir', [join(dir, 'dist')]);
+    execFileSync('bash', ['-c', line[0]!], { cwd: dir, env: { ...process.env, GITHUB_SHA: '34710fe3cabe58da370e4072e00387b6940b230b' } });
+    expect(readBuildCommit(join(dir, 'dist'))).toBe('34710fe3');
+  });
+
+  it('a checkout has none', () => {
+    expect(readBuildCommit(dir)).toBeNull();
+    expect(BUILD_COMMIT).toBeNull();
+  });
+});

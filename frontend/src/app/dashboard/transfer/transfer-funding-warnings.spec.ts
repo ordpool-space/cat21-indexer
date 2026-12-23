@@ -952,6 +952,9 @@ describe('Transfer: the cat a link points at', () => {
       await m.until(() => m.q('transfer-cat-url-spent') !== null, 'the spent coin');
       expect(m.q('transfer-cat-from-url')).toBeNull();
       expect(m.orch.getSnapshot().catUtxo).toBeNull();
+      // Nothing is being checked any more, so the button names its action.
+      expect(text(m.cta())).toBe('Send cat');
+      expect(m.cta().disabled).toBe(true);
       return text(m.q('transfer-cat-url-spent')) ?? '';
     }
     await m.until(() => m.q('transfer-cat-from-url') !== null, 'the linked cat');
@@ -973,6 +976,37 @@ describe('Transfer: the cat a link points at', () => {
 
   it('a coin that cannot be read is still named, and said to be unchecked', async () => {
     expect((await openLink('7', undefined, true)).replace(/\u00a0/g, ' ')).toMatch(/^Cat #7, at c7c7/);
+  });
+
+  it.each([
+    ['the linked coin', false],
+    ['only another coin', true],
+  ])('once the SDK asks to confirm %s as unchecked, the page says it no second time about that coin', async (_which, other) => {
+    const coin = fundingCoin(200_000, 0xd5);
+    const m = await mount({ coins: [coin], catCoin: () => { throw new Error('outspend HTTP 404'); } });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    io!.setCoinAnswers(coinAnswers(CAT, { offset: 0 }));
+    io!.setOutspend(`${CAT.txid}:${CAT.vout}`, 'not-found');
+    const wallet = testWallet();
+    m.fixture.componentRef.setInput('catNumber', '7');
+    m.fixture.componentRef.setInput('catTxid', CAT.txid);
+    m.fixture.componentRef.setInput('catVout', String(CAT.vout));
+    m.wallets.connectedWalletSubject.next(wallet);
+    m.fixture.detectChanges();
+    m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`)
+      .flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`))
+      .flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
+    await m.until(() => m.q('transfer-cat-url-unchecked') !== null, 'unchecked, before a recipient is there');
+
+    m.component.onRecipientChange(TEST_BID_STRANGER_ADDRESS);
+    await m.until(() => m.component.assetConsentRequest()?.unchecked != null, 'the confirmation');
+    if (other) {
+      m.component['snap'].update((snap) => ({ ...snap, assetConsentRequest: { ...snap.assetConsentRequest!, outpoint: outpointKey(coin) } }));
+    }
+    m.fixture.detectChanges();
+    expect(m.q('transfer-consent')).not.toBeNull();
+    expect(m.q('transfer-cat-url-unchecked') !== null).toBe(other);
   });
 
   it.each([['the mempool', OUTSPEND_ANSWERS.mempool], ['a block', OUTSPEND_ANSWERS.block]])(

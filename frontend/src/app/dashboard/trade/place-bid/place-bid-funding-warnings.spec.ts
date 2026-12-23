@@ -31,7 +31,7 @@ import { provideRouter } from '@angular/router';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, formatSatAmount } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
@@ -175,6 +175,26 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
 
   return { fixture, component, el, orch, wallets, until, connect, q, cta, star, openList };
 }
+
+describe('PlaceBid: what the seller receives', () => {
+  it('the sentence names the bid and the sats the cat sits on, the same amounts as the rows, and they add up', async () => {
+    const coin = fundingCoin(200_000, 0xe1);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => t.component.bidCost() !== null, 'the price');
+
+    const [bid, cat] = t.component.bidCost()!.rows.map((row) => row.sats);
+    expect([bid, cat]).toEqual([PRICE, TARGET.value]);
+    const line = (id: string) => t.q(id)?.textContent?.replace(/[\s\u00a0]+/g, ' ').trim();
+    const sats = (n: number) => formatSatAmount(n).replace(/\u00a0/g, ' ');
+    expect(line('place-bid-seller-receives')).toBe(
+      `The seller receives ${sats(bid + cat)}: your bid of ${sats(bid)}, plus the ${sats(cat)} the cat sits on. `
+      + `Those ${sats(cat)} come to you with the cat.`,
+    );
+    expect(line('place-bid-paid-to')).toBe(`Paid to ${SELLER_PAYMENT_ADDRESS}`);
+  });
+});
 
 describe('PlaceBid: a refusal that counts lists what it counts', () => {
   it('twelve inscriptions on another sat of the cat coin: each is listed under the sentence, the button off', async () => {
