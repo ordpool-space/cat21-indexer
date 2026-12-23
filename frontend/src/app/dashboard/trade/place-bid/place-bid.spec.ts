@@ -547,7 +547,7 @@ describe('PlaceBid: the price before a wallet is connected', () => {
       vsize: est.vsize,
       rows: [
         { label: LEDGER_LABELS.price, sats: PRICE },
-        { label: LEDGER_LABELS.newAsset('cat'), sats: 9_000 },
+        { label: 'Sats that come with the cat', sats: 9_000 },
         { label: LEDGER_LABELS.networkFee, sats: est.networkFeeSats, vsize: est.vsize },
       ],
     });

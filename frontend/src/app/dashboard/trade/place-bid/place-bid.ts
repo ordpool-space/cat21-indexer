@@ -372,7 +372,7 @@ export class PlaceBid {
         { label: LEDGER_LABELS.price, sats: seller.bidSats },
         // The buyer pays the value of the coin the seller's cat sits on and
         // receives it with the cat (ord's offers).
-        { label: LEDGER_LABELS.newAsset('cat'), sats: seller.catSats },
+        { label: LEDGER_LABELS.catSatsWithCat, sats: seller.catSats },
         ...transactionRows(sim, this.feeByOutpoint(), funding),
       ],
     };
@@ -397,7 +397,7 @@ export class PlaceBid {
       vsize: est.vsize,
       rows: [
         { label: LEDGER_LABELS.price, sats: est.priceSats },
-        { label: LEDGER_LABELS.newAsset('cat'), sats: est.catValueSats },
+        { label: LEDGER_LABELS.catSatsWithCat, sats: est.catValueSats },
         { label: LEDGER_LABELS.networkFee, sats: est.networkFeeSats, vsize: est.vsize },
       ],
     };

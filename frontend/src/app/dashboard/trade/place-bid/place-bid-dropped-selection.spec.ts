@@ -289,7 +289,7 @@ describe('PlaceBid: a replaced pick is named (droppedSelection)', () => {
     // SEAM TEST, load-bearing: the bid's ledger rows carry the SDK's labels
     // (price, the cat's coin the buyer receives with the cat, fee, change).
     expect(m.component.bidCost()?.rows.map((r) => r.label)).toEqual(
-      [LEDGER_LABELS.price, LEDGER_LABELS.newAsset('cat'), LEDGER_LABELS.networkFee, LEDGER_LABELS.change]);
+      [LEDGER_LABELS.price, LEDGER_LABELS.catSatsWithCat, LEDGER_LABELS.networkFee, LEDGER_LABELS.change]);
   });
 
   // The SDK's guard refuses a create-bid click while a dropped pin is still
