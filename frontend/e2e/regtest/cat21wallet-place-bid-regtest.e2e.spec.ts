@@ -6,7 +6,8 @@
  *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
  * Proves: the page-built bid for a 546-sat and a 9000-sat cat pays the typed seller address,
- *         keeps the cat size, never asks the buyer to sign input 0 and settles on-chain; the buyer
+ *         keeps the cat size, never asks the buyer to sign input 0 and settles on-chain; a sign-in declined in the
+ *         wallet is told, and the next click posts the bid; the buyer
  *         funding guard leaves an inscription, cat, rune or rare-sat coin unspent
  */
 /* eslint-disable no-console */
@@ -32,6 +33,7 @@ import {
   regtestServiceUrls,
   regtestWallet,
 } from 'ordpool-sdk/e2e';
+import { declineSignIn, SIGN_IN_DECLINED } from './lib/decline-sign-in';
 import { seedDirtyCoin, seedListedCat } from './lib/seed-coins';
 import { LONG_AGO, serveRate } from './lib/serve-rate';
 
@@ -312,6 +314,23 @@ async function runPlaceBidCell(valueSats: number, priceSats: number, rate: 'curr
   expect(pageBuiltPsbt.length).toBeGreaterThan(0);
   await shot(page, `${valueSats}-03-bid-built`);
   console.log(`[${tag}] page-built PSBT length=${pageBuiltPsbt.length}`);
+
+  // ─── 7b. Post it: declined in the wallet first, then signed ─────
+  // Only the first bid of the file: from then on the sign-in is saved.
+  if (valueSats === 546) {
+    const post = page.getByTestId('place-bid-post-orderbook-cta');
+    await declineSignIn({ context, press: () => post.click(), address: buyerOrdinals });
+    await expect(page.getByTestId('place-bid-post-orderbook-error')).toContainText(SIGN_IN_DECLINED);
+    await shot(page, '03b-sign-in-declined');
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shot(page, '03b-sign-in-declined-390');
+    if (desktop) await page.setViewportSize(desktop);
+    const knownBeforePost = new Set(context.pages());
+    await post.click();
+    await approveCat21WalletSignPopup({ context, knownPages: knownBeforePost });
+    await expect(page.getByTestId('place-bid-post-orderbook-success')).toContainText('is on the orderbook');
+  }
 
   // ─── 8. Seller (bitcoin-cli, owns O) signs input 0 + broadcasts ─
   // finalize=true completes the PSBT: the buyer's funding inputs are already

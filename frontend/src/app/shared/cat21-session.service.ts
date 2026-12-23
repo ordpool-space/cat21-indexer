@@ -4,6 +4,7 @@ import { catchError, from, Observable, of, switchMap, throwError } from 'rxjs';
 import {
   buildCat21SessionMessage,
   CAT21_SESSION_VALIDITY_MS,
+  WalletLeftError,
   WalletService,
 } from 'ordpool-sdk';
 
@@ -56,6 +57,15 @@ const CLIENT_REFRESH_GRACE_MS = 60_000;
 export const CLOCK_WRONG_SENTENCE = "Your computer's clock seems to be wrong, so this sign-in was not accepted. Set the clock and try again.";
 export const SIGN_IN_AGAIN_SENTENCE = 'Your saved sign-in is not valid any more. Try again to sign in once more.';
 
+/** Beside the button that lists: a saved sign-in is used again, so the wallet does not always ask. */
+export const SIGN_IN_HINT = `Your wallet may ask you to sign in to the orderbook. That holds for ${CAT21_SESSION_VALIDITY_MS / 3_600_000} hours and costs nothing.`;
+
+/** The wallet's own words, without the full stop; empty when it sent none. */
+function reasonOf(cause: unknown): string {
+  const message = typeof cause === 'string' ? cause : (cause as { message?: unknown } | null | undefined)?.message;
+  return typeof message === 'string' ? message.trim().replace(/\.$/, '') : '';
+}
+
 /**
  * No sign-in came about: the visitor declined it, or the wallet failed. Both
  * dialogs show `detail`, so it is a sentence for every wallet: some send a
@@ -66,8 +76,8 @@ export class SignInError extends Error {
   readonly detail: string;
 
   constructor(cause: unknown) {
-    const reason = (cause instanceof Error ? cause.message : String(cause)).replace(/\.$/, '');
-    super(`The sign-in with your wallet did not work (${reason}). Try again and it asks you once more.`);
+    const reason = reasonOf(cause);
+    super(`The sign-in with your wallet did not work${reason && ` (${reason})`}. Try again and it asks you once more.`);
     this.name = 'SignInError';
     this.detail = this.message;
   }
@@ -82,10 +92,15 @@ export class Cat21SessionService {
   /**
    * Return headers for a request that must authenticate as
    * `address`. Prompts the wallet for a fresh session sig if none
-   * cached, expired, or approaching expiry. Errors if no wallet is
-   * connected or the wallet doesn't own `address`.
+   * cached, expired, or approaching expiry. Errors with the SDK's
+   * `WalletLeftError` when the connected wallet is not the one of `address`,
+   * also with a saved session: the visitor left that wallet, and another try
+   * would not help.
    */
   headersFor(address: string): Observable<Cat21SessionHeaders> {
+    if (this.walletService.connectedWallet$.getValue()?.ordinalsAddress !== address) {
+      return throwError(() => new WalletLeftError('published'));
+    }
     return this.ensureCachedSession(address).pipe(
       switchMap((cached) =>
         of({
@@ -130,15 +145,6 @@ export class Cat21SessionService {
   }
 
   private signFreshSession(address: string, nowMs: number): Observable<CachedSession> {
-    const wallet = this.walletService.connectedWallet$.getValue();
-    if (!wallet) {
-      return throwError(() => new Error('wallet-not-connected'));
-    }
-    if (wallet.ordinalsAddress !== address) {
-      return throwError(
-        () => new Error(`connected wallet controls ${wallet.ordinalsAddress}, not ${address}`),
-      );
-    }
     const validUntilIso = new Date(nowMs + CAT21_SESSION_VALIDITY_MS).toISOString();
     const message = buildCat21SessionMessage({ address, validUntilIso });
     return this.walletService

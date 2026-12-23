@@ -29,6 +29,7 @@ import { namesForWholeCoin } from '../shared/coin-names';
 import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.service';
 import { Cat21AskService, CreateAskError, PersistedCat21Ask } from '../shared/cat21-ask.service';
+import { SIGN_IN_HINT } from '../shared/cat21-session.service';
 import { parseCatOutpointFromParams } from '../shared/cat-outpoint-params';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { OrdApiService } from '../shared/ord-api.service';
@@ -550,6 +551,8 @@ export class Details {
    *               `orderbookError()` for the code + human message.
    */
   readonly orderbookState = signal<'idle' | 'signing' | 'posting' | 'success' | 'error'>('idle');
+
+  protected readonly signInHint = SIGN_IN_HINT;
 
   /** The wallet is asked to sign: nothing on the page may look like a cancel (`stayWhileWalletIsAsked`). */
   readonly askingWallet = computed(() => this.orderbookState() === 'signing');

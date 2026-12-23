@@ -25,9 +25,6 @@ import {
   installContextErrorGuard,
   approveCat21WalletConnectPopup,
   approveCat21WalletSignPopup,
-  approvalGate,
-  clickApprovalAndRequireClose,
-  waitForApprovalPopup,
   launchWalletContext,
   installLeatherOfflineRoutes,
   installCat21WalletOrdRoutes,
@@ -41,6 +38,7 @@ import { buildCat21BidPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/
 import { buildCat21SessionMessage, buildCat21SessionMessageV1 } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
+import { declineSignIn, SIGN_IN_DECLINED } from './lib/decline-sign-in';
 import { shortId } from './lib/short-id';
 import { measureCodeSizes } from './lib/code-size';
 import { seedListedCat } from './lib/seed-coins';
@@ -299,21 +297,13 @@ test('orderbook: an ask published from the Sell modal is a row, and Buy opens pl
   await expect(page.getByTestId('sell-modal-list')).toHaveText(/^\s*List for 21\s000\ssats\s*$/);
   await shot(page, '02-sell-modal');
   // Declined in the wallet: the dialog says so in a sentence, and the next click on List asks anew.
-  const denyIn = (p: Page) => p.getByRole('button', { name: /^(deny|cancel|reject)$/i }).first();
-  const knownBeforeDeny = new Set(context.pages());
-  await page.getByTestId('sell-modal-list').click();
-  const declined = await waitForApprovalPopup({
+  await declineSignIn({
     context,
-    knownPages: knownBeforeDeny,
-    isApproval: approvalGate({ url: /^chrome-extension:\/\//, control: denyIn }),
+    press: () => page.getByTestId('sell-modal-list').click(),
+    address: seller.ordinalsAddress,
+    screenshot: (popup) => shot(popup, '02-sign-in-in-the-wallet'),
   });
-  // The visitor reads in the wallet what the signature allows, and where.
-  await expect(declined.locator('body')).toContainText(`Sign in to the CAT-21 orderbook at cat21.space with ${seller.ordinalsAddress} until `);
-  await shot(declined, '02-sign-in-in-the-wallet');
-  await clickApprovalAndRequireClose(denyIn(declined), declined, { label: 'Cat21 Wallet sign-in popup (deny)' });
-  await expect(page.getByTestId('sell-modal-orderbook-error')).toContainText(
-    /The sign-in with your wallet did not work \(.+\)\. Try again and it asks you once more\./,
-  );
+  await expect(page.getByTestId('sell-modal-orderbook-error')).toContainText(SIGN_IN_DECLINED);
   await expect(page.getByTestId('sell-modal-list')).toBeEnabled();
   await shot(page, '02-sign-in-declined');
 

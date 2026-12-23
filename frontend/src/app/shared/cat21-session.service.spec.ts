@@ -7,9 +7,9 @@
 import { jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, of } from 'rxjs';
-import { WalletService } from 'ordpool-sdk';
+import { WalletLeftError, WalletService } from 'ordpool-sdk';
 
-import { Cat21SessionService } from './cat21-session.service';
+import { Cat21SessionService, SIGN_IN_HINT, SignInError } from './cat21-session.service';
 
 const ADDR = 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9';
 const KEY = `cat21-session-${ADDR}`;
@@ -120,12 +120,34 @@ describe('Cat21SessionService', () => {
 
   it('errors when no wallet is connected', async () => {
     const service = setup(makeWallet({ connectedWallet$: { getValue: () => null } }));
-    await expect(firstValueFrom(service.headersFor(ADDR))).rejects.toThrow('wallet-not-connected');
+    await expect(firstValueFrom(service.headersFor(ADDR))).rejects.toBeInstanceOf(WalletLeftError);
   });
 
   it('errors when the connected wallet controls a different address', async () => {
     const service = setup(makeWallet({ connectedWallet$: { getValue: () => ({ ordinalsAddress: 'bc1p-someone-else' }) } }));
-    await expect(firstValueFrom(service.headersFor(ADDR))).rejects.toThrow(/controls bc1p-someone-else, not/);
+    await expect(firstValueFrom(service.headersFor(ADDR))).rejects.toBeInstanceOf(WalletLeftError);
+  });
+
+  it('a saved session is not used for a wallet the visitor left', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ address: ADDR, validUntilIso: new Date(Date.now() + 3_600_000).toISOString(), signature: 'cached-sig' }));
+    const service = setup(makeWallet({ connectedWallet$: { getValue: () => ({ ordinalsAddress: 'bc1p-someone-else' }) } }));
+    await expect(firstValueFrom(service.headersFor(ADDR))).rejects.toBeInstanceOf(WalletLeftError);
+  });
+
+  it.each([
+    ['an Error', new Error('User rejected request.'), ' (User rejected request)'],
+    ['a text', 'User rejected request', ' (User rejected request)'],
+    ['an object with a message', { code: 4001, message: 'User rejected request' }, ' (User rejected request)'],
+    ['an object without one', { code: 4001 }, ''],
+    ['an Error without a message', new Error(''), ''],
+    ['an Error with only a full stop', new Error(' . '), ''],
+    ['nothing', undefined, ''],
+  ])('names the reason of a failed sign-in only when the wallet gave one: %s', (_label, cause, reason) => {
+    expect(new SignInError(cause).detail).toBe(`The sign-in with your wallet did not work${reason}. Try again and it asks you once more.`);
+  });
+
+  it('says how long a sign-in holds', () => {
+    expect(SIGN_IN_HINT).toBe('Your wallet may ask you to sign in to the orderbook. That holds for 23 hours and costs nothing.');
   });
 
   it('clearFor removes the cached session', () => {

@@ -317,7 +317,7 @@
       @if (walletCanSignMessage() || askingWallet()) {
         <app-request-left-open [leftOpen]="openPublish.requestLeftOpen()" [ended]="null" (abandon)="openPublish.abandon()" />
         <app-wallet-waiting-notice [asking]="askingWallet() && !openPublish.requestLeftOpen()" />
-        <!-- Listing signs a BIP-322 ownership message; nothing goes on-chain. -->
+        <!-- Listing signs in to the orderbook with a BIP-322 message; nothing goes on-chain. -->
         <button
           type="button"
           class="c21-btn"
@@ -332,7 +332,7 @@
             List for sale
           }
         </button>
-        <p class="c21-reason">Your wallet signs a message that proves you own the cat. It costs nothing.</p>
+        <p class="c21-reason" data-testid="sell-modal-sign-in-hint">{{ signInHint }}</p>
       } @else if (connectedWallet()) {
         <!-- A wallet without message signing can't publish an ask; the link
              still carries the price to any buyer it reaches. -->
