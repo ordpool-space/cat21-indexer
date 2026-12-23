@@ -56,6 +56,7 @@ export type BidErrorCode =
   | 'cats-bundle-drift'
   | 'persist-race'
   | 'wallet-not-connected'
+  | 'wallet-signature-failed'
   | 'wallet-left-unpublished'
   | 'network-error';
 

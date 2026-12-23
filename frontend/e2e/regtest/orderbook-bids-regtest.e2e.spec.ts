@@ -25,6 +25,9 @@ import {
   installContextErrorGuard,
   approveCat21WalletConnectPopup,
   approveCat21WalletSignPopup,
+  approvalGate,
+  clickApprovalAndRequireClose,
+  waitForApprovalPopup,
   launchWalletContext,
   installLeatherOfflineRoutes,
   installCat21WalletOrdRoutes,
@@ -295,6 +298,25 @@ test('orderbook: an ask published from the Sell modal is a row, and Buy opens pl
   // then posts the ask.
   await expect(page.getByTestId('sell-modal-list')).toHaveText(/^\s*List for 21\s000\ssats\s*$/);
   await shot(page, '02-sell-modal');
+  // Declined in the wallet: the dialog says so in a sentence, and the next click on List asks anew.
+  const denyIn = (p: Page) => p.getByRole('button', { name: /^(deny|cancel|reject)$/i }).first();
+  const knownBeforeDeny = new Set(context.pages());
+  await page.getByTestId('sell-modal-list').click();
+  const declined = await waitForApprovalPopup({
+    context,
+    knownPages: knownBeforeDeny,
+    isApproval: approvalGate({ url: /^chrome-extension:\/\//, control: denyIn }),
+  });
+  // The visitor reads in the wallet what the signature allows, and where.
+  await expect(declined.locator('body')).toContainText(`Sign in to the CAT-21 orderbook at cat21.space with ${seller.ordinalsAddress} until `);
+  await shot(declined, '02-sign-in-in-the-wallet');
+  await clickApprovalAndRequireClose(denyIn(declined), declined, { label: 'Cat21 Wallet sign-in popup (deny)' });
+  await expect(page.getByTestId('sell-modal-orderbook-error')).toContainText(
+    /The sign-in with your wallet did not work \(.+\)\. Try again and it asks you once more\./,
+  );
+  await expect(page.getByTestId('sell-modal-list')).toBeEnabled();
+  await shot(page, '02-sign-in-declined');
+
   const knownBeforeSign = new Set(context.pages());
   await page.getByTestId('sell-modal-list').click();
   await approveCat21WalletSignPopup({ context, knownPages: knownBeforeSign });

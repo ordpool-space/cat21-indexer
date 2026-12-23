@@ -129,16 +129,7 @@ export class Cat21AskService {
       ordinalsAddress: wallet.ordinalsAddress,
     };
 
-    const headers$ = this.session.headersFor(wallet.ordinalsAddress).pipe(
-      catchError((err) => {
-        const detail = err instanceof Error ? err.message : String(err);
-        return throwError(() => ({
-          code: 'wallet-signature-failed' as CreateAskErrorCode,
-          detail: `Session sign failed: ${detail}`,
-        }));
-      }),
-    );
-    return this.openPublish.run(wallet, headers$, (headers) => this.http
+    return this.openPublish.run(wallet, this.session.headersFor(wallet.ordinalsAddress), (headers) => this.http
       .post<PersistedCat21Ask>(this.baseUrl, dto, { headers: new HttpHeaders(headers) })
       .pipe(catchError((err) => throwError(() => this.mapHttpError(err, wallet.ordinalsAddress)))));
   }

@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable, from, of, switchMap, throwError } from 'rxjs';
+import { catchError, from, Observable, of, switchMap, throwError } from 'rxjs';
 
 import {
   buildCat21SessionMessage,
@@ -56,6 +56,23 @@ const CLIENT_REFRESH_GRACE_MS = 60_000;
 export const CLOCK_WRONG_SENTENCE = "Your computer's clock seems to be wrong, so this sign-in was not accepted. Set the clock and try again.";
 export const SIGN_IN_AGAIN_SENTENCE = 'Your saved sign-in is not valid any more. Try again to sign in once more.';
 
+/**
+ * No sign-in came about: the visitor declined it, or the wallet failed. Both
+ * dialogs show `detail`, so it is a sentence for every wallet: some send a
+ * code with a refusal, some only a message.
+ */
+export class SignInError extends Error {
+  readonly code = 'wallet-signature-failed';
+  readonly detail: string;
+
+  constructor(cause: unknown) {
+    const reason = (cause instanceof Error ? cause.message : String(cause)).replace(/\.$/, '');
+    super(`The sign-in with your wallet did not work (${reason}). Try again and it asks you once more.`);
+    this.name = 'SignInError';
+    this.detail = this.message;
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class Cat21SessionService {
   private walletService = inject(WalletService);
@@ -77,6 +94,7 @@ export class Cat21SessionService {
           'X-Cat21-Session-Signature': cached.signature,
         }),
       ),
+      catchError((err: unknown) => throwError(() => new SignInError(err))),
     );
   }
 
