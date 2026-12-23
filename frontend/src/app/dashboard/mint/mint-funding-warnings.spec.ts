@@ -46,6 +46,7 @@ import { shortId, expectShortId, expectInscriptionLine } from '../../testing/sho
 import { textOf } from '../../testing/rendered-line';
 import { inscriptionIds, openCounts } from '../../testing/counted-assets';
 import { OUTSPEND_ANSWERS, cleanOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
+import { memoryHistory } from '../../testing/orchestrator-ports.fixtures';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 
@@ -87,8 +88,10 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
   const cat21 = new Cat21Service(FUNDING_TEST_SERVICE_CONFIG, Network.Mainnet);
   const scanner = new UtxoContentScanner(config);
   const bareHasAssets: ContentScanPort = { classify: async () => 'has-assets' };
+  const history = memoryHistory();
   const orch = new Cat21MintOrchestrator({
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
+    history,
     scan: opts.scan === 'bare-has-assets' ? bareHasAssets : scanner,
   });
   const wallets = new WalletServiceStub();
@@ -165,7 +168,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
     return statement;
   }
 
-  return { fixture, el, orch, wallets, until, connect, q, cta, star, openList, confirmPickedCoin };
+  return { fixture, el, orch, wallets, history, until, connect, q, cta, star, openList, confirmPickedCoin };
 }
 
 /** The SDK's statement for a picked coin whose content could not be checked. */
@@ -1247,5 +1250,58 @@ describe('Mint: the wallet disconnects while the signed mint is on its way', () 
     const tx = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[0]!), { allowUnknownOutputs: true });
     expect(m.q('mint-success')?.querySelector(`a[href*="${tx.id}"]`)).not.toBeNull();
     expect(m.q('wallet-left')).toBeNull();
+  });
+});
+
+/**
+ * The server's answer does not show whether the mint went out (a 502 from the
+ * edge). Signing again could pay twice, so the page offers no button and asks
+ * our node for the transaction instead.
+ */
+describe('Mint: a send without a clear answer', () => {
+  async function unclear(carries: 'nothing' | 'an inscription' = 'nothing') {
+    const coin = fundingCoin(30_000, 0x7b);
+    const m = await mount({ coins: [coin] });
+    if (carries === 'nothing') io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    else io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID] }));
+    provider = installFakeCat21Provider();
+    await m.connect(testWallet(), carries === 'nothing' ? 'auto' : 'asset-notice');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    expect(m.q('mint-asset-notice') !== null).toBe(carries === 'an inscription');
+    io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
+    m.cta().click();
+    await m.until(() => m.q('unsure-send') !== null, 'the notice');
+    const txid = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[0]!), { allowUnknownOutputs: true }).id;
+    return { ...m, txid };
+  }
+
+  it("names the transaction, offers no mint button, not even once the wallet's coins are read again, and keeps the signed mint in the browser", async () => {
+    const m = await unclear();
+    expect(text(m.q('unsure-send-txid'))).toBe(m.txid);
+    expect(m.q('mint-error')).toBeNull();
+    expect(m.cta()).toBeNull();
+
+    await m.orch.refreshUtxos();
+    await m.until(() => m.orch.getSnapshot().state === 'ready' && m.orch.getSnapshot().previewUpToDate, 'a new price');
+    expect(m.cta()).toBeNull();
+    expect(m.fixture.componentInstance.canMint()).toBe(false);
+
+    expect(await m.history.storage.load()).toEqual([expect.objectContaining({
+      kind: 'cat-mint', status: 'pending', payer: testWallet().paymentAddress, recipients: [testWallet().ordinalsAddress], tx: { txid: m.txid, hex: io!.broadcasts[0] },
+    })]);
+    expect(io!.broadcasts).toHaveLength(1);
+  });
+
+  it('once started over, the button is back', async () => {
+    const m = await unclear();
+    m.fixture.componentInstance.mintAnother();
+    await m.until(() => m.cta() !== null, 'the button');
+    expect(m.q('unsure-send')).toBeNull();
+  });
+
+  it('leaves no decision about the coin on the page', async () => {
+    const m = await unclear('an inscription');
+    expect(m.fixture.componentInstance.spentNoticeCoin()).not.toBeNull();
+    expect(m.q('mint-asset-notice')).toBeNull();
   });
 });

@@ -1063,3 +1063,40 @@ describe('Transfer: the wallet leaves while it is asked to sign', () => {
     await expectOnlyTheNewSignatureCounts(page, testWallet(), () => io!.broadcasts.length);
   });
 });
+
+/** As on the mint page: a second signature could send the cat twice, so no button until the node answered. */
+describe('Transfer: a send without a clear answer', () => {
+  it("names the transaction and offers no button, not even once the wallet's coins are read again", async () => {
+    const coin = fundingCoin(30_000, 0x7b);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+    io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
+    t.cta().click();
+    await t.until(() => t.q('unsure-send') !== null, 'the notice');
+    const txid = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[0]!), { allowUnknownOutputs: true }).id;
+    expect(text(t.q('unsure-send-txid'))).toBe(txid);
+    expect(t.q('transfer-error')).toBeNull();
+    await t.orch.refreshUtxos();
+    await t.until(() => t.orch.getSnapshot().state === 'ready' && t.orch.getSnapshot().previewUpToDate, 'a new price');
+    expect(t.cta()).toBeNull();
+    expect(t.component.canTransfer()).toBe(false);
+  });
+
+  it('leaves no decision about the coin on the page', async () => {
+    const coin = fundingCoin(30_000, 0x7c);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'asset-notice');
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+    expect(t.q('transfer-asset-notice')).not.toBeNull();
+    io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
+    t.cta().click();
+    await t.until(() => t.q('unsure-send') !== null, 'the notice');
+    expect(t.component.spentNotice()).not.toBeNull();
+    expect(t.q('transfer-asset-notice')).toBeNull();
+  });
+});

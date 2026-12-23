@@ -38,11 +38,13 @@ import { WalletAsk } from '../../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { OutpointLink } from '../../../shared/outpoint-link';
+import { txStatus } from '../../../shared/tx-status';
+import { UnsureSend, UnsureSendNotice } from '../../../shared/unsure-send/unsure-send';
 
 @Component({
   selector: 'app-accept-bid',
   templateUrl: './accept-bid.html',
-  imports: [OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
+  imports: [OutpointLink, UnsureSendNotice, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptBid implements OnInit {
@@ -71,10 +73,14 @@ export class AcceptBid implements OnInit {
       const network = inject(bitcoinNetwork);
       return new Cat21AcceptBidOrchestrator(inject(WalletAsk).markSending({
         broadcast: (hex) => firstValueFrom(cat21.postTransaction(hex)).then((txid) => ({ txid, channel: 'mempool' as const })),
+        txStatus: inject(txStatus),
         network,
         catUtxoContent: inject(UtxoContentScanner),
       }));
     })();
+
+  /** The sale that may have gone out without a clear answer; while it is open no second one can be signed. */
+  readonly unsure = new UnsureSend();
 
   private snap = signal<AcceptBidSnapshot>(this.orch.getSnapshot());
 
@@ -169,7 +175,7 @@ export class AcceptBid implements OnInit {
 
   /** A valid, parsed bid whose coin passes the accept rule, with every item named. */
   readonly canAccept = computed(() =>
-    this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null
+    this.unsure.open() === null && this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null
     && this.snap().assetConsentGiven,
   );
 
@@ -454,12 +460,14 @@ export class AcceptBid implements OnInit {
     // there is nothing to bind here.
     try {
       await this.orch.acceptBid((unsigned) => firstValueFrom(this.psbtBridge.promptForSignedPsbt(unsigned)));
-    } catch {
+    } catch (err) {
+      this.unsure.take(err);
       // Error fields are already populated in the orchestrator snapshot.
     }
   }
 
   onResetClick(): void {
+    this.unsure.clear();
     this.orch.reset();
     this.selectedCatId.set(null);
     this.floorPriceInput.set('');

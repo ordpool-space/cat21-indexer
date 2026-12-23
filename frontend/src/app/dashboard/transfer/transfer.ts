@@ -51,6 +51,7 @@ import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { CoinSentence } from '../../shared/coin-sentence';
+import { UnsureSend, UnsureSendNotice } from '../../shared/unsure-send/unsure-send';
 import { OutpointLink } from '../../shared/outpoint-link';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
@@ -58,7 +59,7 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [CoinSentence, OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
+  imports: [CoinSentence, UnsureSendNotice, OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -94,6 +95,9 @@ export class Transfer {
   readonly rescanCoin = (outpoint: string): void => {
     void rescanFundingCoin(this.scanner, this.orch, outpoint);
   };
+
+  /** The transfer that may have gone out without a clear answer; while it is open no second one can be signed. */
+  readonly unsure = new UnsureSend();
 
   private snap = signal<TransferSnapshot>(this.orch.getSnapshot());
 
@@ -388,6 +392,7 @@ export class Transfer {
   readonly feeRateValid = signal(true);
 
   readonly canTransfer = computed(() => {
+    if (this.unsure.open()) return false;
     if (!this.feeRateValid()) return false;
     if (this.state() !== 'ready') return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
@@ -611,6 +616,7 @@ export class Transfer {
     try {
       await this.orch.transfer((unsigned) => firstValueFrom(this.psbtBridge.promptForSignedPsbt(unsigned)));
     } catch (err) {
+      this.unsure.take(err);
       // The pinned coin dropped (release the pin, re-read, confirm again) or the
       // preview is still catching up to a valid pin (keep it, retry). Both are
       // caught before anything is signed.
@@ -627,6 +633,7 @@ export class Transfer {
   }
 
   onResetClick(): void {
+    this.unsure.clear();
     this.orch.reset();
     this.selectedCatId.set(null);
     this.recipientInput.set('');

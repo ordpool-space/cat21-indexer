@@ -766,6 +766,17 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       expect(component.state()).toBe('success');
       expect(component.successTxId()).toBe(await ports.broadcast.mock.results[0]!.value);
     });
+
+    it('K5: a browser that cannot keep the mint does not make it a failure, and the reason goes to the log', async () => {
+      ports.history.storage.save = () => { throw new Error('QuotaExceededError'); };
+      const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      await component.mint();
+      await settle();
+      expect(component.state()).toBe('success');
+      expect(component.mintError()).toBeNull();
+      expect(log.mock.calls).toEqual([['The mint could not be kept in this browser: QuotaExceededError']]);
+      log.mockRestore();
+    });
   });
 
   // -------------------------------------------------------------------

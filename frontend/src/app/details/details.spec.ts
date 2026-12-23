@@ -46,7 +46,7 @@ const wallet = makeWallet;
 const MINT_TXID = 'cd'.repeat(32);
 
 class ApiServiceStub {
-  catsControllerGetCatByNumber = jest.fn((n: number) => of({ catNumber: n, txHash: MINT_TXID, feeRate: 50.1, mintedAt: '2024-01-04T10:00:00.000Z' } as unknown));
+  catsControllerGetCatByNumber = jest.fn((n: number) => of({ catNumber: n, txHash: MINT_TXID, value: 546, fee: 7600, feeRate: 50.1, mintedAt: '2024-01-04T10:00:00.000Z' } as unknown));
   catsControllerGetStatus = jest.fn(() => of({ lastSyncedCatNumber: 100_000 } as unknown));
 }
 

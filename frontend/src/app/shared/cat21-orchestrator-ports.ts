@@ -10,6 +10,8 @@ import {
   UtxoContentScanner,
 } from 'ordpool-sdk';
 
+import { TxStatusPort, txStatusVia } from './tx-status';
+
 /**
  * The framework-agnostic orchestrators (Cat21MintOrchestrator etc.) are plain
  * classes constructed with injected ports. cat21.space wires the SAME ports for
@@ -30,6 +32,9 @@ import {
  *                    cat's sat moves as one; another sat, runes or unknown
  *                    content is refused) and names every asset either way.
  *  - `broadcast`  -> `Cat21Service.postTransaction` (resolves to the txid)
+ *  - `txStatus`   -> our node's `GET /tx/<txid>`. The SDK asks it when a coin of
+ *                    a signed transaction is already spent: a wallet outside
+ *                    the browser may have sent that transaction itself.
  *  - `network`    -> the app's configured Bitcoin network
  *  - `fundingTopology` -> `'derive'` opts a flow into the asset-to-miner
  *                    safeguard: the orchestrator resolves the wallet's address
@@ -42,6 +47,7 @@ import {
  *                    default, correct for a flow whose template does not yet
  *                    render the notice.
  *
+ * The mint orchestrator also needs `history` (`walletHistory`), added on its page.
  * The bid-create orchestrator needs only `{ getUtxos, scan, network }` (it
  * builds a partial PSBT, never broadcasts); passing the full object is fine.
  * The accept-bid orchestrator needs a `broadcast` returning a full
@@ -52,6 +58,7 @@ export interface Cat21OrchestratorPorts {
   scan: ContentScanPort;
   catUtxoContent: CatUtxoContentPort;
   broadcast(signedTxHex: string): Promise<string>;
+  txStatus: TxStatusPort;
   network: Network;
   fundingTopology?: FundingTopologySetting;
 }
@@ -78,6 +85,7 @@ export function cat21OrchestratorPorts(
     // classified it. A caller without a scanner (a test) gets a fresh one.
     ...withScanner(scanner ?? new UtxoContentScanner(config)),
     broadcast: (signedTxHex) => firstValueFrom(cat21.postTransaction(signedTxHex)),
+    txStatus: txStatusVia(config),
     network,
     ...(fundingTopology ? { fundingTopology } : {}),
   };

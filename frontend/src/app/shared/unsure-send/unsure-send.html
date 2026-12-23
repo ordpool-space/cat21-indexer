@@ -1,0 +1,25 @@
+<div class="c21-notice" role="status" data-testid="unsure-send" [attr.data-answer]="answer()">
+  @if (sent()) {
+    <p>
+      @if (answer() === 'confirmed') {
+        ✓ Your transaction was sent and is in a block.
+      } @else {
+        ✓ Your transaction was sent. Waiting for a block.
+      }
+    </p>
+    <p><a [href]="href()" target="_blank" rel="noopener" class="unsure-send-txid" data-testid="unsure-send-link">{{ txid() }}</a></p>
+    <button type="button" class="c21-link unsure-send-start-over" (click)="startOver.emit()" data-testid="unsure-send-start-over">Start over</button>
+  } @else {
+    <p>{{ lead }}</p>
+    @if (txid(); as id) {
+      <p>The transaction: <code class="unsure-send-txid" data-testid="unsure-send-txid">{{ id }}</code></p>
+      <p data-testid="unsure-send-answer">
+        @switch (answer()) {
+          @case ('missing') { Our node does not know this transaction yet. We will ask again. }
+          @case ('unavailable') { {{ unavailable }} }
+          @default { Asking our node… }
+        }
+      </p>
+    }
+  }
+</div>

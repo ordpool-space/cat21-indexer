@@ -167,69 +167,76 @@
       </section>
       }
 
-      <!-- The line directly above the button: at most one notice or reason.
-           A coin the action spends is named by its own data; only while
-           nothing is spent does the expert-required warning name the
-           coin the SDK refuses. -->
-      @if (spentNotice(); as coin) {
-        <app-funding-notice data-testid="transfer-asset-notice" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="transfer-asset-notice"
-                            actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+      @if (unsure.open(); as open) {
+        <!-- A signed transaction may be out: nothing is left to decide about its coin. -->
+        <app-unsure-send [txid]="open.txid" (startOver)="onResetClick()" />
       } @else {
-        @if (expertCoin(); as coin) {
-          <app-funding-notice data-testid="transfer-funding-expert-required" [attr.data-cause]="expertCause()"
-                              [coin]="coin" status="expert-required" testidPrefix="transfer-funding-expert-required"
-                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+        <!-- The line directly above the button: at most one notice or reason.
+             A coin the action spends is named by its own data; only while
+             nothing is spent does the expert-required warning name the
+             coin the SDK refuses. -->
+        @if (spentNotice(); as coin) {
+          <app-funding-notice data-testid="transfer-asset-notice" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="transfer-asset-notice"
+                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
+        } @else {
+          @if (expertCoin(); as coin) {
+            <app-funding-notice data-testid="transfer-funding-expert-required" [attr.data-cause]="expertCause()"
+                                [coin]="coin" status="expert-required" testidPrefix="transfer-funding-expert-required"
+                                actionLabel="Choose a coin" (chooseCoin)="openCoinList()" />
+          }
         }
-      }
-      @if (droppedSelection(); as dropped) {
-        <p class="c21-reason" role="status" data-testid="transfer-dropped-selection" [attr.data-reason]="dropped.reason">
-          <app-dropped-selection-notice [dropped]="dropped" />
-        </p>
-      }
-      @if (fundingReconfirm(); as reason) {
-        <p class="c21-reason" role="alert" data-testid="transfer-funding-reconfirm">
-          <app-coin-sentence [parts]="reason" /> Nothing was signed. Press Send again to confirm, or pick another coin.
-        </p>
-      }
-      @if (fundingPreviewRetry(); as hint) {
-        <p class="c21-reason" role="status" data-testid="transfer-funding-preview-retry">{{ hint }}</p>
-      }
-      @if (insufficientFunds(); as shortfall) {
-        <app-insufficient-funds data-testid="transfer-insufficient" [shortfall]="shortfall" />
-      }
+        @if (droppedSelection(); as dropped) {
+          <p class="c21-reason" role="status" data-testid="transfer-dropped-selection" [attr.data-reason]="dropped.reason">
+            <app-dropped-selection-notice [dropped]="dropped" />
+          </p>
+        }
+        @if (fundingReconfirm(); as reason) {
+          <p class="c21-reason" role="alert" data-testid="transfer-funding-reconfirm">
+            <app-coin-sentence [parts]="reason" /> Nothing was signed. Press Send again to confirm, or pick another coin.
+          </p>
+        }
+        @if (fundingPreviewRetry(); as hint) {
+          <p class="c21-reason" role="status" data-testid="transfer-funding-preview-retry">{{ hint }}</p>
+        }
+        @if (insufficientFunds(); as shortfall) {
+          <app-insufficient-funds data-testid="transfer-insufficient" [shortfall]="shortfall" />
+        }
 
-      @if (userMessage(); as err) {
-        <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
-        <app-sentence-counts [counts]="userMessageCounts()" data-testid="transfer-error-counts" />
-      }
-      @if (consent.stale(); as stale) {
-        <p class="c21-reason" data-testid="transfer-consent-stale">{{ stale }}</p>
-      }
-      @if (assetConsentRequest(); as request) {
-        <app-asset-consent class="c21-notice" [request]="request" [checked]="consent.checked()" testidPrefix="transfer"
-                           (checkedChange)="consent.change($event)" />
+        @if (userMessage(); as err) {
+          <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
+          <app-sentence-counts [counts]="userMessageCounts()" data-testid="transfer-error-counts" />
+        }
+        @if (consent.stale(); as stale) {
+          <p class="c21-reason" data-testid="transfer-consent-stale">{{ stale }}</p>
+        }
+        @if (assetConsentRequest(); as request) {
+          <app-asset-consent class="c21-notice" [request]="request" [checked]="consent.checked()" testidPrefix="transfer"
+                             (checkedChange)="consent.change($event)" />
+        }
       }
 
       <app-wallet-waiting-notice [asking]="askingWallet() && !requestLeftOpen()" />
-      <button
-        type="button"
-        class="c21-btn"
-        data-testid="transfer-cta"
-        [disabled]="!canTransfer() || state() === 'transferring'"
-        [attr.aria-busy]="state() === 'transferring'"
-        (click)="onTransferClick()">
-        @if (state() === 'transferring') {
-          {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
-        } @else if (resolvedFundingStatus() === 'scanning') {
-          <!-- A new fee rate, coin or input is being priced; the old price no
-               longer holds and the button stays disabled until it does. -->
-          Checking…
-        } @else if (transferCost(); as cost) {
-          Send cat for {{ formatSatAmount(cost.totalSats) }}
-        } @else {
-          Send cat
-        }
-      </button>
+      @if (!unsure.open()) {
+        <button
+          type="button"
+          class="c21-btn"
+          data-testid="transfer-cta"
+          [disabled]="!canTransfer() || state() === 'transferring'"
+          [attr.aria-busy]="state() === 'transferring'"
+          (click)="onTransferClick()">
+          @if (state() === 'transferring') {
+            {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
+          } @else if (resolvedFundingStatus() === 'scanning') {
+            <!-- A new fee rate, coin or input is being priced; the old price no
+                 longer holds and the button stays disabled until it does. -->
+            Checking…
+          } @else if (transferCost(); as cost) {
+            Send cat for {{ formatSatAmount(cost.totalSats) }}
+          } @else {
+            Send cat
+          }
+        </button>
+      }
     }
   }
 </div>

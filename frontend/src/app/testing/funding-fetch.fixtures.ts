@@ -79,11 +79,12 @@ export interface FundingFetch {
   /** Raw tx hex of every `POST <mempool>/api/tx`, in order. */
   readonly broadcasts: string[];
   /**
-   * Answer every later `POST <mempool>/api/tx` with HTTP 400 and `body`, as
-   * electrs passes on a node's reject reason (the tx is still recorded in
+   * Answer every later `POST <mempool>/api/tx` with `body` and HTTP `status`,
+   * by default 400, as electrs passes on a node's reject reason; a 5xx says
+   * nothing about whether the node took it (the tx is still recorded in
    * `broadcasts`).
    */
-  refuseBroadcast(body: string): void;
+  refuseBroadcast(body: string, status?: number): void;
   restore(): void;
 }
 
@@ -116,7 +117,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   const calls: string[] = [];
   const unexpected: string[] = [];
   const broadcasts: string[] = [];
-  let refusal: string | null = null;
+  let refusal: { status: number; body: string } | null = null;
 
   /** Whether a spec set up a coin of this transaction. rbitcoin, the production Esplora, answers the outspend of any other one with 404. */
   const knowsTx = (txid: string): boolean =>
@@ -161,7 +162,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     if (init?.method === 'POST' && url === `${config.mempoolApiUrl}/api/tx`) {
       const txHex = String(init.body);
       broadcasts.push(txHex);
-      if (refusal !== null) return reply(400, refusal);
+      if (refusal !== null) return reply(refusal.status, refusal.body);
       return reply(200, btc.Transaction.fromRaw(hex.decode(txHex), { allowUnknownOutputs: true }).id);
     }
     const body = answer(url);
@@ -195,8 +196,8 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     calls,
     unexpected,
     broadcasts,
-    refuseBroadcast: (body) => {
-      refusal = body;
+    refuseBroadcast: (body, status = 400) => {
+      refusal = { status, body };
     },
     restore: () => {
       g.fetch = original;

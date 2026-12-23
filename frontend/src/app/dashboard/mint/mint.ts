@@ -59,6 +59,8 @@ import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
 import { CoinSentence } from '../../shared/coin-sentence';
+import { UnsureSend, UnsureSendNotice } from '../../shared/unsure-send/unsure-send';
+import { walletHistory } from '../../shared/wallet-history';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 interface ViableUtxoRow {
@@ -71,7 +73,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [CoinSentence, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
+  imports: [CoinSentence, UnsureSendNotice, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -104,8 +106,14 @@ export class Mint {
       // (setWallet), so this page never computes it.
       // Pass the injected scanner (the DI singleton the picker + summary read) so
       // the recommendation's any-size force-scan lands in the states$ they render.
-      inject(WalletAsk).markSending(cat21OrchestratorPorts(inject(Cat21Service), this.config, inject(bitcoinNetwork), 'derive', this.scanner)),
+      inject(WalletAsk).markSending({
+        ...cat21OrchestratorPorts(inject(Cat21Service), this.config, inject(bitcoinNetwork), 'derive', this.scanner),
+        history: inject(walletHistory),
+      }),
     );
+
+  /** The mint that may have gone out without a clear answer; while it is open no second one can be signed. */
+  readonly unsure = new UnsureSend();
 
   /** Reactive mirror of the orchestrator's snapshot; bound once in the constructor. */
   private snap = signal<MintSnapshot>(this.orch.getSnapshot());
@@ -398,6 +406,7 @@ export class Mint {
   readonly feeRateValid = signal(true);
 
   readonly canMint = computed(() => {
+    if (this.unsure.open()) return false;
     if (!this.feeRateValid()) return false;
     if (this.feeRate() === null || this.state() !== 'ready') return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
@@ -669,6 +678,7 @@ export class Mint {
       // (state/errorMessage/successTxId), so there is nothing to bind here.
       await this.orch.mint((unsigned) => firstValueFrom(this.psbtBridge.promptForSignedPsbt(unsigned)));
     } catch (err) {
+      this.unsure.take(err);
       // The pinned coin is gone or stopped covering: the SDK refuses the click
       // (nothing signed). Release the stale pin and re-read so the panel moves to
       // the coin that would be spent now, keeping a sticky confirm-again message.
@@ -687,9 +697,13 @@ export class Mint {
       // already renders that recommendation's cause and named assets, the same
       // facts the error carries, and the CTA is disabled.
     }
+    // The mint went out, but this browser could not keep it. It is no failure for the person.
+    const { historyError } = this.orch.getSnapshot();
+    if (historyError !== null) console.error(`The mint could not be kept in this browser: ${historyError}`);
   }
 
   mintAnother(): void {
+    this.unsure.clear();
     this.mintAttempted.set(false);
     this.orch.reset();
   }

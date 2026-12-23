@@ -73,7 +73,7 @@ afterEach(() => TestBed.resetTestingModule());
 
 describe('Details: the cat is fetched once per page', () => {
   it('asks the indexer for the cat once, and the target lookup starts from its mint txHash', async () => {
-    const { api, ordApi } = await mount((n) => of({ catNumber: n, txHash: MINT_TXID }));
+    const { api, ordApi } = await mount((n) => of({ catNumber: n, txHash: MINT_TXID, value: 546, fee: 7600 }));
     expect(api.catsControllerGetCatByNumber.mock.calls).toEqual([[42]]);
     // The lookup's first ord round-trip uses the txHash of the cat the page loaded.
     expect(ordApi.getCat.mock.calls).toEqual([[MINT_TXID.toLowerCase()]]);

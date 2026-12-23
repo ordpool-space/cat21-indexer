@@ -1,0 +1,11 @@
+// The whole txid stands here to be compared and copied, so it wraps.
+.unsure-send-txid {
+  color: inherit;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+// On the left edge with the lines above it.
+.unsure-send-start-over {
+  justify-self: start;
+}

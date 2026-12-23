@@ -75,127 +75,134 @@
       </section>
     }
 
-    <!-- The line directly above the button: at most one notice or reason.
-         Only while no coin is chosen does the expert-required warning name
-         the coin the SDK refuses; a spent coin is named by its own data, a
-         picked one that waits for its confirmation by the box below. -->
-    @if (!chosenCoin()) {
-      @if (expertCoin(); as coin) {
-        <app-funding-notice data-testid="mint-funding-expert-required" [attr.data-cause]="expertCause()"
-                            [coin]="coin" status="expert-required" testidPrefix="mint-funding-expert-required"
-                            actionLabel="Choose a coin" (chooseCoin)="openCoinList()">
-          @if (expertCause() === 'unknown-content') {
-            <button type="button" class="c21-link" (click)="retryFundingScan()" data-testid="mint-funding-retry-scan">Try again</button>
+    @if (unsure.open(); as open) {
+      <!-- A signed transaction may be out: nothing is left to decide about its coin. -->
+      <app-unsure-send [txid]="open.txid" (startOver)="mintAnother()" />
+    } @else {
+      <!-- The line directly above the button: at most one notice or reason.
+           Only while no coin is chosen does the expert-required warning name
+           the coin the SDK refuses; a spent coin is named by its own data, a
+           picked one that waits for its confirmation by the box below. -->
+      @if (!chosenCoin()) {
+        @if (expertCoin(); as coin) {
+          <app-funding-notice data-testid="mint-funding-expert-required" [attr.data-cause]="expertCause()"
+                              [coin]="coin" status="expert-required" testidPrefix="mint-funding-expert-required"
+                              actionLabel="Choose a coin" (chooseCoin)="openCoinList()">
+            @if (expertCause() === 'unknown-content') {
+              <button type="button" class="c21-link" (click)="retryFundingScan()" data-testid="mint-funding-retry-scan">Try again</button>
+            }
+          </app-funding-notice>
+        }
+      }
+
+      @if (droppedSelection(); as dropped) {
+        <p class="c21-reason" role="status" data-testid="mint-dropped-selection" [attr.data-reason]="dropped.reason">
+          <app-dropped-selection-notice [dropped]="dropped" />
+        </p>
+      }
+
+      @if (insufficientFunds(); as shortfall) {
+        <app-insufficient-funds class="mint-no-utxos" data-testid="mint-no-utxos" [shortfall]="shortfall" />
+      } @else if (selectedRow(); as sel) {
+        @if (fundingReconfirm(); as reason) {
+          <!-- The pinned coin dropped; the SDK refused the click. What the cost
+               line shows now is what the next click confirms. -->
+          <p class="c21-reason" data-testid="mint-funding-reconfirm" role="alert">
+            <app-coin-sentence [parts]="reason" /> Nothing was signed. Press Mint again to confirm, or pick another coin.
+          </p>
+        }
+        @if (spentNoticeCoin(); as coin) {
+          <!-- The coin the mint spends carries assets, or its scan failed.
+               asset-notice: the SDK chose it; otherwise the person picked it
+               deliberately. Either way the button's coin is named here, in the
+               SDK's words, before the click. -->
+          <!-- A coin whose scan failed can be read again from here. -->
+          @if (assetNotice()) {
+            <app-funding-notice data-testid="mint-asset-notice" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="mint-asset-notice"
+                                actionLabel="Choose another coin" (chooseCoin)="openCoinList()">
+              @if (coin.bucket === 'failed') {
+                <button type="button" class="c21-link" (click)="scanRow(sel)" data-testid="mint-spent-coin-retry">Try again</button>
+              }
+            </app-funding-notice>
+          } @else {
+            <app-funding-notice data-testid="asset-found-warning" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="asset-found-warning"
+                                actionLabel="Choose another coin" (chooseCoin)="openCoinList()">
+              @if (coin.bucket === 'failed') {
+                <button type="button" class="c21-link" (click)="scanRow(sel)" data-testid="mint-spent-coin-retry">Try again</button>
+              }
+            </app-funding-notice>
           }
-        </app-funding-notice>
+        } @else if (sel.bucket === 'unscanned') {
+          <p class="c21-reason" data-testid="unscanned-info">
+            This coin is above {{ formatSatAmount(autoScanThreshold) }} and very likely plain bitcoin. It is not checked yet.
+            <button type="button" class="c21-link" (click)="scanRow(sel)">Check it</button>
+          </p>
+        } @else if (sel.bucket === 'scanning') {
+          <p class="c21-reason" data-testid="scanning-info" aria-live="polite">Checking this coin for assets…</p>
+        } @else if (showSmallUtxoWarning()) {
+          <p class="c21-reason" data-testid="small-utxo-warning">
+            Your wallet keeps assets and payments on one address, and a coin this small can carry one. Check that it is plain bitcoin before minting.
+          </p>
+        }
       }
-    }
 
-    @if (droppedSelection(); as dropped) {
-      <p class="c21-reason" role="status" data-testid="mint-dropped-selection" [attr.data-reason]="dropped.reason">
-        <app-dropped-selection-notice [dropped]="dropped" />
-      </p>
-    }
-
-    @if (insufficientFunds(); as shortfall) {
-      <app-insufficient-funds class="mint-no-utxos" data-testid="mint-no-utxos" [shortfall]="shortfall" />
-    } @else if (selectedRow(); as sel) {
-      @if (fundingReconfirm(); as reason) {
-        <!-- The pinned coin dropped; the SDK refused the click. What the cost
-             line shows now is what the next click confirms. -->
-        <p class="c21-reason" data-testid="mint-funding-reconfirm" role="alert">
-          <app-coin-sentence [parts]="reason" /> Nothing was signed. Press Mint again to confirm, or pick another coin.
-        </p>
+      <!-- Where the new cat lands when what is there stays yours: the SDK's
+           information lines, no checkbox, never in the warning style. -->
+      @if (landingInfoDetails().length > 0) {
+        <ul class="c21-hint mint-landing-info" data-testid="mint-landing-info">
+          @for (line of landingInfoDetails(); track $index) {
+            <li><span data-testid="mint-landing-info-line">{{ line.text }}</span><app-sentence-counts [counts]="line.counts" data-testid="mint-landing-info-counts" /></li>
+          }
+        </ul>
       }
-      @if (spentNoticeCoin(); as coin) {
-        <!-- The coin the mint spends carries assets, or its scan failed.
-             asset-notice: the SDK chose it; otherwise the person picked it
-             deliberately. Either way the button's coin is named here, in the
-             SDK's words, before the click. -->
-        <!-- A coin whose scan failed can be read again from here. -->
-        @if (assetNotice()) {
-          <app-funding-notice data-testid="mint-asset-notice" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="mint-asset-notice"
-                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()">
-            @if (coin.bucket === 'failed') {
-              <button type="button" class="c21-link" (click)="scanRow(sel)" data-testid="mint-spent-coin-retry">Try again</button>
-            }
-          </app-funding-notice>
-        } @else {
-          <app-funding-notice data-testid="asset-found-warning" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="asset-found-warning"
-                              actionLabel="Choose another coin" (chooseCoin)="openCoinList()">
-            @if (coin.bucket === 'failed') {
-              <button type="button" class="c21-link" (click)="scanRow(sel)" data-testid="mint-spent-coin-retry">Try again</button>
-            }
-          </app-funding-notice>
-        }
-      } @else if (sel.bucket === 'unscanned') {
-        <p class="c21-reason" data-testid="unscanned-info">
-          This coin is above {{ formatSatAmount(autoScanThreshold) }} and very likely plain bitcoin. It is not checked yet.
-          <button type="button" class="c21-link" (click)="scanRow(sel)">Check it</button>
-        </p>
-      } @else if (sel.bucket === 'scanning') {
-        <p class="c21-reason" data-testid="scanning-info" aria-live="polite">Checking this coin for assets…</p>
-      } @else if (showSmallUtxoWarning()) {
-        <p class="c21-reason" data-testid="small-utxo-warning">
-          Your wallet keeps assets and payments on one address, and a coin this small can carry one. Check that it is plain bitcoin before minting.
-        </p>
+
+      <!-- What leaves the wallet with this mint (to the miner as fee, or with
+           the sat the new cat goes onto): the SDK's sentence, neutral, then one
+           unticked box per request, above the button. A refusal without
+           requests shows only the sentence; another coin from the picker lifts
+           it. -->
+      @if (consentReason() !== null || assetConsentRequests().length > 0) {
+        <div class="c21-notice" data-testid="mint-consents">
+          @if (consentReason(); as reason) {
+            <p class="c21-reason" data-testid="mint-consent-reason">{{ reason }}</p>
+            <app-sentence-counts [counts]="consentReasonCounts()" data-testid="mint-consent-reason-counts" />
+          }
+          @for (request of assetConsentRequests(); track request.token) {
+            <app-asset-consent [request]="request" [checked]="consentTicks.isTicked(request)" testidPrefix="mint"
+                               (checkedChange)="consentTicks.change(request, $event)" />
+          }
+        </div>
       }
-    }
 
-    <!-- Where the new cat lands when what is there stays yours: the SDK's
-         information lines, no checkbox, never in the warning style. -->
-    @if (landingInfoDetails().length > 0) {
-      <ul class="c21-hint mint-landing-info" data-testid="mint-landing-info">
-        @for (line of landingInfoDetails(); track $index) {
-          <li><span data-testid="mint-landing-info-line">{{ line.text }}</span><app-sentence-counts [counts]="line.counts" data-testid="mint-landing-info-counts" /></li>
-        }
-      </ul>
-    }
-
-    <!-- What leaves the wallet with this mint (to the miner as fee, or with
-         the sat the new cat goes onto): the SDK's sentence, neutral, then one
-         unticked box per request, above the button. A refusal without
-         requests shows only the sentence; another coin from the picker lifts
-         it. -->
-    @if (consentReason() !== null || assetConsentRequests().length > 0) {
-      <div class="c21-notice" data-testid="mint-consents">
-        @if (consentReason(); as reason) {
-          <p class="c21-reason" data-testid="mint-consent-reason">{{ reason }}</p>
-          <app-sentence-counts [counts]="consentReasonCounts()" data-testid="mint-consent-reason-counts" />
-        }
-        @for (request of assetConsentRequests(); track request.token) {
-          <app-asset-consent [request]="request" [checked]="consentTicks.isTicked(request)" testidPrefix="mint"
-                             (checkedChange)="consentTicks.change(request, $event)" />
-        }
-      </div>
-    }
-
-    @if (mintError(); as err) {
-      <p class="c21-error" role="alert" data-testid="mint-error">{{ err }}</p>
-      <app-sentence-counts [counts]="userMessageCounts()" data-testid="mint-error-counts" />
+      @if (mintError(); as err) {
+        <p class="c21-error" role="alert" data-testid="mint-error">{{ err }}</p>
+        <app-sentence-counts [counts]="userMessageCounts()" data-testid="mint-error-counts" />
+      }
     }
 
     <app-wallet-waiting-notice [asking]="askingWallet() && !requestLeftOpen()" />
-    <button
-      type="button"
-      class="c21-btn"
-      [disabled]="!canMint() || state() === 'minting'"
-      [attr.aria-busy]="state() === 'minting'"
-      (click)="mint()"
-      data-testid="mint-btn"
-    >
-      @if (state() === 'minting') {
-        {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
-      } @else if (resolvedFundingStatus() === 'scanning') {
-        <!-- A new fee rate, coin or input is being priced; the old price no
-             longer holds and the button stays disabled until it does. -->
-        Checking…
-      } @else if (mintCost(); as cost) {
-        Mint for {{ formatSatAmount(cost.totalSats) }}
-      } @else {
-        Mint
-      }
-    </button>
+    @if (!unsure.open()) {
+      <button
+        type="button"
+        class="c21-btn"
+        [disabled]="!canMint() || state() === 'minting'"
+        [attr.aria-busy]="state() === 'minting'"
+        (click)="mint()"
+        data-testid="mint-btn"
+      >
+        @if (state() === 'minting') {
+          {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
+        } @else if (resolvedFundingStatus() === 'scanning') {
+          <!-- A new fee rate, coin or input is being priced; the old price no
+               longer holds and the button stays disabled until it does. -->
+          Checking…
+        } @else if (mintCost(); as cost) {
+          Mint for {{ formatSatAmount(cost.totalSats) }}
+        } @else {
+          Mint
+        }
+      </button>
+    }
 
     <app-single-address-note />
   } @else {

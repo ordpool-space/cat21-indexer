@@ -168,36 +168,43 @@
         <p class="c21-error" role="alert" data-testid="accept-bid-invalid">{{ rej }}</p>
       }
 
-      @if (errorLine(); as err) {
-        <p class="c21-error" role="alert" data-testid="accept-bid-error">{{ err.text }}</p>
-        <app-sentence-counts [counts]="err.counts" data-testid="accept-bid-error-counts" />
-      }
-      @if (consent.stale(); as stale) {
-        <p class="c21-reason" data-testid="accept-bid-consent-stale">{{ stale }}</p>
-      }
-      @if (assetConsentRequest(); as request) {
-        <app-asset-consent class="c21-notice" [request]="request" [checked]="consent.checked()" testidPrefix="accept-bid"
-                           (checkedChange)="consent.change($event)" />
+      @if (unsure.open(); as open) {
+        <!-- A signed transaction may be out: nothing is left to decide about its coin. -->
+        <app-unsure-send [txid]="open.txid" (startOver)="onResetClick()" />
+      } @else {
+        @if (errorLine(); as err) {
+          <p class="c21-error" role="alert" data-testid="accept-bid-error">{{ err.text }}</p>
+          <app-sentence-counts [counts]="err.counts" data-testid="accept-bid-error-counts" />
+        }
+        @if (consent.stale(); as stale) {
+          <p class="c21-reason" data-testid="accept-bid-consent-stale">{{ stale }}</p>
+        }
+        @if (assetConsentRequest(); as request) {
+          <app-asset-consent class="c21-notice" [request]="request" [checked]="consent.checked()" testidPrefix="accept-bid"
+                             (checkedChange)="consent.change($event)" />
+        }
       }
 
       <app-wallet-waiting-notice [asking]="askingWallet() && !requestLeftOpen()" />
-      <button
-        type="button"
-        class="c21-btn"
-        data-testid="accept-bid-sign-cta"
-        [disabled]="!canAccept() || state() === 'accepting'"
-        [attr.aria-busy]="state() === 'accepting'"
-        (click)="onAcceptClick()">
-        @if (state() === 'accepting') {
-          {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
-        } @else if (coinRefused()) {
-          Can't accept this coin
-        } @else if (acceptProceeds(); as proceeds) {
-          Accept for {{ formatSatAmount(proceeds.totalSats) }}
-        } @else {
-          Accept bid
-        }
-      </button>
+      @if (!unsure.open()) {
+        <button
+          type="button"
+          class="c21-btn"
+          data-testid="accept-bid-sign-cta"
+          [disabled]="!canAccept() || state() === 'accepting'"
+          [attr.aria-busy]="state() === 'accepting'"
+          (click)="onAcceptClick()">
+          @if (state() === 'accepting') {
+            {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
+          } @else if (coinRefused()) {
+            Can't accept this coin
+          } @else if (acceptProceeds(); as proceeds) {
+            Accept for {{ formatSatAmount(proceeds.totalSats) }}
+          } @else {
+            Accept bid
+          }
+        </button>
+      }
     }
   }
 </div>

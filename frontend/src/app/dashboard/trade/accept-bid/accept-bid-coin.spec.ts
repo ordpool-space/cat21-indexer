@@ -20,10 +20,12 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { KnownOrdinalWalletType, BroadcastOutcome, Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, WALLET_LEFT, WalletService } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
+  Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, WALLET_LEFT, WalletService } from 'ordpool-sdk';
 import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
 import { cat21Config } from '../../../shared/sdk-tokens';
+import { txStatus } from '../../../shared/tx-status';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
 import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
@@ -51,6 +53,7 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
   const broadcast = jest.fn(async (): Promise<BroadcastOutcome> => ({ txid: 'x', channel: 'mempool' }));
   const orchestrator = new Cat21AcceptBidOrchestrator({
     broadcast,
+    txStatus: async () => 'missing',
     network: Network.Mainnet,
     catUtxoContent: { inspectCatUtxo: read },
   });
@@ -65,6 +68,7 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
       { provide: WalletService, useValue: wallets },
       { provide: CatUtxoLookupService, useValue: { getMyHoldings: () => of([HOLDING]), getTargetByNumber: () => of(null) } },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { catTxid: CAT.txid, catVout: String(CAT.vout) } } } },
+      { provide: txStatus, useValue: async () => 'missing' },
       { provide: cat21Config, useValue: { ordApiUrl: 'http://test-ord/', cat21OrdApiUrl: 'http://test-cat21-ord/' } },
     ],
   }).compileComponents();
@@ -168,6 +172,15 @@ describe('AcceptBid: a coin already spent', () => {
   });
 });
 
+/** A cat coin that also holds runes: selling it needs the seller's tick. */
+const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
+  indexed: true,
+  spent: false,
+  assets: [{ kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
+  runeNames: ['UNCOMMON•GOODS'],
+  runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },
+});
+
 /**
  * A coin that carries runes beside the cat: the SDK does not refuse it, it
  * asks the seller to confirm by name what leaves (SDK consumer note 10). One
@@ -178,13 +191,6 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
   let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
   afterEach(() => { provider?.restore(); provider = null; });
 
-  const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
-    indexed: true,
-    spent: false,
-    assets: [{ kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
-    runeNames: ['UNCOMMON•GOODS'],
-    runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },
-  });
   const box = (q: (id: string) => Element | null) => q('accept-bid-consent-box') as HTMLInputElement | null;
   const statements = (el: HTMLElement) => [...el.querySelectorAll('[data-testid="accept-bid-consent-statement"]')].map((n) => n.textContent);
 
@@ -345,5 +351,48 @@ describe('AcceptBid: the wallet leaves while it is asked to sign', () => {
   it('the old signature arrives while a new request is open: only the new one counts', async () => {
     const { m, page } = await askedPage();
     await expectOnlyTheNewSignatureCounts(page, testWallet(), () => m.broadcast.mock.calls.length);
+  });
+});
+
+/** As on the mint page: the seller signs no second sale while the first may be out. */
+describe('AcceptBid: a send without a clear answer', () => {
+  it('names the transaction and offers no button, not even with the bid pasted again', async () => {
+    const provider = installFakeCat21Provider();
+    try {
+      const { cta, q, bid, broadcast, settle, component } = await seller(async (o) => oneCatUtxo(o));
+      const txid = '6f'.repeat(32);
+      broadcast.mockRejectedValueOnce(new BroadcastOutcomeUnknownError('broadcast HTTP 502', { signedTx: { txid, hex: '00' } }));
+      cta().click();
+      await settle();
+      // The SDK names the transaction it signed, not what the port's error carries.
+      expect(q('unsure-send-txid')?.textContent).toMatch(/^[0-9a-f]{64}$/);
+      expect(q('accept-bid-error')).toBeNull();
+      component.onPasteChange('');
+      await settle();
+      component.onPasteChange(bid);
+      await settle();
+      expect(component.state()).toBe('parsed');
+      expect(cta()).toBeNull();
+      expect(component.canAccept()).toBe(false);
+    } finally {
+      provider.restore();
+    }
+  });
+
+  it('leaves no decision about the coin on the page', async () => {
+    const provider = installFakeCat21Provider();
+    try {
+      const { cta, q, broadcast, settle, component } = await seller(async (o) => withRunes('1')(o));
+      (q('accept-bid-consent-box') as HTMLInputElement).click();
+      await settle();
+      broadcast.mockRejectedValueOnce(new BroadcastOutcomeUnknownError('broadcast HTTP 502', { signedTx: { txid: '6f'.repeat(32), hex: '00' } }));
+      cta().click();
+      await settle();
+      expect(q('unsure-send')).not.toBeNull();
+      expect(component.assetConsentRequest()).not.toBeNull();
+      expect(q('accept-bid-consent')).toBeNull();
+    } finally {
+      provider.restore();
+    }
   });
 });

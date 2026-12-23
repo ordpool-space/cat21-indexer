@@ -32,6 +32,7 @@ describe('AcceptBid: a failed holdings lookup is not an empty wallet', () => {
   ])('/address answering %s: the cat field says why', async (status, body, problem, sentence) => {
     const orchestrator = new Cat21AcceptBidOrchestrator({
       broadcast: async () => ({ txid: 'x', channel: 'mempool' }),
+      txStatus: async () => 'missing',
       network: Network.Mainnet,
       catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint) },
     });

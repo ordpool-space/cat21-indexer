@@ -95,6 +95,7 @@ async function setup(queryParams: Record<string, string> = {}, catUtxo?: (outpoi
   // The cat UTXO holds its cat alone; these specs are about the bid, not the cat UTXO check.
   const orchestrator = new Cat21AcceptBidOrchestrator({
     broadcast,
+    txStatus: async () => 'missing',
     network: Network.Mainnet,
     catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (catUtxo ?? oneCatUtxo)(outpoint) },
   });

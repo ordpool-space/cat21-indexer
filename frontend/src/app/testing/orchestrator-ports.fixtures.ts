@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import * as btc from '@scure/btc-signer';
 import { hex } from '@scure/base';
-import { CAT21_POSTAGE_SATS, CatUtxoContent, InscriptionId, Network, parseCatId, TxnOutput, UtxoAssetDetail, UtxoClassification } from 'ordpool-sdk';
+import { CAT21_POSTAGE_SATS, CatUtxoContent, InscriptionId, Network, pageQueue, parseCatId, TxChainStatus, TxnOutput, UtxoAssetDetail, UtxoClassification, WalletHistoryStores } from 'ordpool-sdk';
 
 /**
  * The IO ports the SDK orchestrators are constructed with (`getUtxos`, `scan`,
@@ -15,6 +15,10 @@ export interface FakePorts {
   scan: { classify: jest.Mock<(outpoint: string) => Promise<UtxoClassification>> };
   catUtxoContent: { inspectCatUtxo: jest.Mock<(outpoint: string) => Promise<CatUtxoContent>> };
   broadcast: jest.Mock<(signedTxHex: string) => Promise<string>>;
+  /** What the node says about a transaction; `missing` unless a spec sets it. */
+  txStatus: jest.Mock<(txid: string) => Promise<TxChainStatus>>;
+  /** The browser's list of signed mints, in memory. */
+  history: WalletHistoryStores;
   network: Network;
   fundingTopology: 'derive';
   /** Replace the coins the next `getUtxos` answers with. */
@@ -34,6 +38,15 @@ export interface FakePorts {
    * the coin carries, not about where on it: the landing sat has its own specs.
    */
   answerFundingReadsFromVerdicts(): void;
+}
+
+/** A list of signed mints as a browser storage keeps it: JSON text, one writer at a time. */
+export function memoryHistory(): WalletHistoryStores {
+  let text = '[]';
+  return {
+    storage: { load: () => JSON.parse(text) as unknown, save: (list) => { text = JSON.stringify(list); }, exclusive: pageQueue() },
+    earlier: null,
+  };
 }
 
 /** An asset-bearing verdict naming one inscription, as ord + cat21-ord report it. */
@@ -115,6 +128,8 @@ export function fakePorts(coins: TxnOutput[] = []): FakePorts {
     },
     // Answers the txid of the transaction it was handed, as electrs' POST /tx does.
     broadcast: jest.fn(async (signedTxHex: string) => btc.Transaction.fromRaw(hex.decode(signedTxHex), { allowUnknownOutputs: true }).id),
+    txStatus: jest.fn(async (_txid: string): Promise<TxChainStatus> => 'missing'),
+    history: memoryHistory(),
     network: Network.Mainnet,
     fundingTopology: 'derive',
     setCoins(next) {
