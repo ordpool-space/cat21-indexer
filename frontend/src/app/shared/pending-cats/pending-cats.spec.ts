@@ -269,8 +269,12 @@ describe('app-pending-cats', () => {
   });
 
   describe('confirmed', () => {
-    const answer = (txid: string, address: string | null): void =>
+    const outputIs = (txid: string, answer: { indexed: boolean }): void =>
+      TestBed.inject(HttpTestingController).expectOne(`${environment.ordExplorer}/output/${txid}:0`).flush({ outpoint: `${txid}:0`, address: null, script_pubkey: '', cats: [], sat_ranges: null, ...answer });
+    const answer = (txid: string, address: string | null): void => {
+      outputIs(txid, { indexed: true });
       TestBed.inject(HttpTestingController).expectOne(`${environment.ordExplorer}/inscription/${txid}i0`).flush({ id: `${txid}i0`, number: 9, address, satpoint: `${txid}:0:0`, sat: 1 });
+    };
     async function confirm(inputs: Record<string, unknown>): Promise<string> {
       const mint = sentMint('a1');
       stored = [mint];
@@ -301,7 +305,8 @@ describe('app-pending-cats', () => {
 
     it('a block cat21-ord has not read yet: asked again, and the menu lets go once it has', async () => {
       const txid = await confirm({ compact: true });
-      TestBed.inject(HttpTestingController).expectOne(`${environment.ordExplorer}/inscription/${txid}i0`).flush('not found', { status: 404, statusText: 'Not Found' });
+      outputIs(txid, { indexed: false });
+      TestBed.inject(HttpTestingController).expectNone(`${environment.ordExplorer}/inscription/${txid}i0`);
       await settle();
       expect(states()).toEqual(['Confirmed']);
       await askAgain();

@@ -88,6 +88,8 @@ export interface OrdOutputResponse {
   cats: string[];
   /** Null for a spent output or one ord has not indexed. */
   sat_ranges: [number, number][] | null;
+  /** False while ord has not read the block of the output. */
+  indexed: boolean;
 }
 
 /**

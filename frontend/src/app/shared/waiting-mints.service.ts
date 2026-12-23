@@ -21,7 +21,7 @@ import {
   WalletHistoryEntry,
   WalletHistoryRefresh,
 } from 'ordpool-sdk';
-import { catchError, combineLatest, concat, defer, exhaustMap, forkJoin, from, map, merge, Observable, of, scan, shareReplay, Subject, switchMap, tap, timer } from 'rxjs';
+import { catchError, combineLatest, concat, defaultIfEmpty, defer, exhaustMap, filter, forkJoin, from, map, merge, Observable, of, scan, shareReplay, Subject, switchMap, tap, timer } from 'rxjs';
 
 import { esploraApiBase } from './esplora-base';
 import { OrdApiService } from './ord-api.service';
@@ -175,9 +175,14 @@ export class WaitingMintsService {
   private withHolders(kept: Kept): Observable<Kept> {
     const open = kept.entries.map(historyEntryTxid).filter((txid, i) => kept.entries[i].status === 'confirmed' && this.seenWaiting.has(txid) && !this.holders.has(txid));
     if (open.length === 0) return of(kept);
-    return forkJoin(open.map((txid) => this.ord.getCat(parseCatId(txid)).pipe(
+    // The output first: ord knows every output of the chain and says whether it has read the block. The cat itself is
+    // a 404 until then, which is an ordinary wait and no failed request.
+    return forkJoin(open.map((txid) => this.ord.getOutput(`${txid}:0`).pipe(
+      filter(({ indexed }) => indexed),
+      switchMap(() => this.ord.getCat(parseCatId(txid))),
       tap(({ address }) => this.holders.set(txid, address)),
-      // 404: the block is not indexed yet. Anything else says nothing about the cat. Both are asked again.
+      defaultIfEmpty(null),
+      // Says nothing about the cat, and is asked again.
       catchError((err: unknown) => {
         if (!(err instanceof HttpErrorResponse)) throw err;
         return of(null);

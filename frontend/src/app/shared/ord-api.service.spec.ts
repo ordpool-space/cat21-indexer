@@ -77,7 +77,7 @@ describe('OrdApiService', () => {
     http.expectOne(`${environment.ordExplorer}/inscription/${'ab'.repeat(32)}i0`).flush({ id: `${'ab'.repeat(32)}i0`, number: 0, address: null, satpoint: 't:0:0', sat: 1 });
 
     service.getOutput('t:0').subscribe();
-    http.expectOne(`${environment.ordExplorer}/output/t:0`).flush({ outpoint: 't:0', address: null, script_pubkey: '', cats: [], sat_ranges: [] });
+    http.expectOne(`${environment.ordExplorer}/output/t:0`).flush({ outpoint: 't:0', address: null, script_pubkey: '', cats: [], sat_ranges: [], indexed: true });
 
     service.getSat(5).subscribe();
     http.expectOne(`${environment.ordExplorer}/sat/5`).flush({ address: null, block: 1, cat_numbers: [], cats: [], charms: [], name: 'a', satpoint: null });
