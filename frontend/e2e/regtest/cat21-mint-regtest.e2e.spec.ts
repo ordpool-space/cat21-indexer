@@ -845,7 +845,9 @@ test('sign-popup cancel keeps state coherent', async () => {
  * for non-standard tx, fee-too-low post-replacement, or a
  * stale-UTXO double-spend). The orchestrator's broadcast call must
  * surface as a `[data-testid="mint-error"]` alert, NOT as a fake
- * `mint-success`.
+ * `mint-success`. "Inputs missing or spent" can also mean that this very
+ * mint is already out, so the SDK asks the node for it before it reports
+ * the failure; the node does not know it and answers 404.
  */
 test('broadcast failure surfaces as an error, not a fake success', async () => {
   if (!sharedPaymentAddress) throw new Error('first test must have set sharedPaymentAddress');
@@ -859,6 +861,12 @@ test('broadcast failure surfaces as an error, not a fake success', async () => {
     /Failed to load resource: the server responded with a status of 400/,
     'the spec fulfils POST /api/tx with 400 to prove the broadcast error path',
   );
+  browserErrorGuard.expectBrowserError(
+    /Failed to load resource: the server responded with a status of 404/,
+    'after the refusal the SDK asks the node for the signed mint, which was never sent',
+  );
+  const notFound: string[] = [];
+  page.on('response', (r) => { if (r.status() === 404) notFound.push(`${r.request().method()} ${new URL(r.url()).pathname}`); });
   await page.route('**/api/tx', async (route) => {
     if (route.request().method() === 'POST') {
       await route.fulfill({
@@ -890,4 +898,6 @@ test('broadcast failure surfaces as an error, not a fake success', async () => {
   await expect(errorAlert).toBeVisible();
   await shot(page, 'bcast-fail-01-error-alert');
   await expect(page.getByTestId('mint-success')).toHaveCount(0);
+  // The guard sees a 404 without its URL, so the one that is expected is named here.
+  expect(notFound).toEqual([expect.stringMatching(/^GET \/api\/tx\/[0-9a-f]{64}$/)]);
 });
