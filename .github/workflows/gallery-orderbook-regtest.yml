@@ -4,7 +4,8 @@ name: E2E (regtest gallery, orderbook and bids — cat21-wallet)
 # address, block and sat pages over a cat cat21-ord indexed, the orderbook
 # with an ask the seller publishes from the Sell modal (signed by
 # cat21-wallet), and a cat's bids panel over bids buyers posted to the
-# backend. The backend syncs from the real cat21-ord, so every cat the
+# backend. A watch-only wallet mints, sends, bids and accepts with the file
+# its owner signed outside the browser. The backend syncs from the real cat21-ord, so every cat the
 # pages show is one the chain holds.
 
 on:
@@ -15,6 +16,7 @@ on:
     paths:
       - 'frontend/e2e/regtest/gallery-pages-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/orderbook-bids-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/watch-only-signing-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -28,6 +30,7 @@ on:
     paths:
       - 'frontend/e2e/regtest/gallery-pages-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/orderbook-bids-regtest.e2e.spec.ts'
+      - 'frontend/e2e/regtest/watch-only-signing-regtest.e2e.spec.ts'
       - 'frontend/e2e/regtest/lib/**'
       - 'frontend/playwright.regtest.config.ts'
       - 'frontend/*.json'
@@ -192,7 +195,8 @@ jobs:
         run: |
           scripts/e2e-lane.sh --wallet cat21wallet --with-cat21-ord --with-ord-stock --scan real -- \
             e2e/regtest/gallery-pages-regtest.e2e.spec.ts \
-            e2e/regtest/orderbook-bids-regtest.e2e.spec.ts
+            e2e/regtest/orderbook-bids-regtest.e2e.spec.ts \
+            e2e/regtest/watch-only-signing-regtest.e2e.spec.ts
 
       - name: Dump container and process logs on failure
         if: failure() && env.E2E_SLOT != ''
