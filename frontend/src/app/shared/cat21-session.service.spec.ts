@@ -57,7 +57,7 @@ describe('Cat21SessionService', () => {
     // and a session signed over any other one is refused.
     expect(wallet.signMessage).toHaveBeenCalledWith({
       address: ADDR,
-      message: 'Cat21 session: I control bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9, valid until ' + headers['X-Cat21-Session-Valid-Until'],
+      message: `Sign in to the CAT-21 orderbook at cat21.space with bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxq7pkrz9 until ${headers['X-Cat21-Session-Valid-Until']}. Until then this site can create, change and withdraw asks and bids for this address. Only sign this on cat21.space.`,
       network: 'mainnet',
     });
   });

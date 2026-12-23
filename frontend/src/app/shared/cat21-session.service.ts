@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, from, of, switchMap, throwError } from 'rxjs';
 
 import {
-  buildCat21SessionMessageV1,
+  buildCat21SessionMessage,
   CAT21_SESSION_VALIDITY_MS,
   WalletService,
 } from 'ordpool-sdk';
@@ -10,8 +10,8 @@ import {
 /**
  * Session-token capability layer for the cat21-indexer frontend.
  *
- * The user signs ONE BIP-322 message per ~24h ("Cat21 session: I
- * control <addr>, valid until <iso>"); every orderbook mutation
+ * The user signs ONE BIP-322 message per ~24h, the SDK's sign-in text
+ * that names the site, the address and what it allows; every orderbook mutation
  * (CREATE ask, DELETE ask, DELETE bid) attaches three
  * headers derived from the cached session, and the backend
  * Cat21SessionGuard verifies them.
@@ -122,7 +122,7 @@ export class Cat21SessionService {
       );
     }
     const validUntilIso = new Date(nowMs + CAT21_SESSION_VALIDITY_MS).toISOString();
-    const message = buildCat21SessionMessageV1({ address, validUntilIso });
+    const message = buildCat21SessionMessage({ address, validUntilIso });
     return this.walletService
       .signMessage({
         address,

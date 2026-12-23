@@ -1,5 +1,5 @@
 /**
- * The page signs one session text, the one of `buildCat21SessionMessageV1`,
+ * The page signs one session text, the one of `buildCat21SessionMessage`,
  * and the backend takes both texts of the SDK. Which file may name which text
  * is written down here, so a new caller is a decision and no accident.
  */
@@ -26,10 +26,10 @@ describe('the session text', () => {
 
   const BOTH = ['buildCat21SessionMessage', 'buildCat21SessionMessageV1'];
 
-  it('is the short one in the page, and both where the backend reads them and where that is tested', () => {
+  it('is the sign-in text in the page, and both where the backend reads them and where that is tested', () => {
     expect(Object.fromEntries(callers.map(({ file, names }) => [file, [...new Set(names)].sort()]))).toEqual({
-      'frontend/src/app/shared/cat21-session.service.ts': ['buildCat21SessionMessageV1'],
-      'frontend/e2e/regtest/cat21wallet-mint-regtest.e2e.spec.ts': ['buildCat21SessionMessageV1'],
+      'frontend/src/app/shared/cat21-session.service.ts': ['buildCat21SessionMessage'],
+      'frontend/e2e/regtest/cat21wallet-mint-regtest.e2e.spec.ts': ['buildCat21SessionMessage'],
       'frontend/e2e/regtest/orderbook-bids-regtest.e2e.spec.ts': BOTH,
       'backend/src/modules/shared/cat21-session.guard.ts': [...BOTH, 'readCat21SessionMessage', 'readCat21SessionMessageV1'],
       'backend/src/modules/shared/cat21-session.guard.spec.ts': BOTH,
