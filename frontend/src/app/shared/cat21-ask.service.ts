@@ -50,6 +50,8 @@ export type CreateAskErrorCode =
   | 'cat-coin-refused'
   // Session-guard rejections (401 from Cat21SessionGuard):
   | 'session-headers-missing'
+  | 'session-not-a-session-message'
+  | 'session-malformed-address'
   | 'session-malformed-timestamp'
   | 'session-expired'
   | 'session-too-far-in-future'

@@ -35,7 +35,7 @@ import {
 } from 'ordpool-sdk/e2e';
 
 import { buildCat21BidPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
-import { buildCat21SessionMessageV1 } from 'ordpool-sdk/cat21-session';
+import { buildCat21SessionMessage, buildCat21SessionMessageV1 } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
@@ -55,10 +55,10 @@ function nextBuyerOrdinalsKey(): Uint8Array {
   return hex.decode(bidderSeq.toString(16).padStart(2, '0').repeat(32));
 }
 
-/** Session-token headers for `address`, BIP-322-signed with `key`. */
-function sessionHeadersFor(address: string, key: Uint8Array): Record<string, string> {
+/** Session-token headers for `address`: the text of `build`, BIP-322-signed with `key`. */
+function sessionHeadersFor(address: string, key: Uint8Array, build: typeof buildCat21SessionMessage): Record<string, string> {
   const validUntilIso = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-  const message = buildCat21SessionMessageV1({ address, validUntilIso });
+  const message = build({ address, validUntilIso });
   const signature = signTestBip322Message({ privateKey: key, message, network: Network.Regtest });
   return {
     'X-Cat21-Session-Address': address,
@@ -152,6 +152,7 @@ async function openOrderbookViaNav(page: Page): Promise<void> {
 async function postRealBid(
   cat: SeededListedCat,
   bidSats: number,
+  sessionText: typeof buildCat21SessionMessage,
 ): Promise<{ id: string; bidSats: number; buyerReceiveAddress: string }> {
   const buyerPaymentAddress = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32').trim();
   // A distinct per-bid ordinals key (receives the cat + anchors the session);
@@ -200,7 +201,7 @@ async function postRealBid(
 
   const res = await fetch(`${BACKEND_URL}/api/v1/bids`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...sessionHeadersFor(buyerReceiveAddress, buyerOrdinalsKey) },
+    headers: { 'content-type': 'application/json', ...sessionHeadersFor(buyerReceiveAddress, buyerOrdinalsKey, sessionText) },
     body: JSON.stringify({
       network: 'regtest',
       catTxid: cat.txid,
@@ -350,8 +351,9 @@ test('bids: a cat without bids shows no bids panel', async () => {
 
 test('bids: real bids render one row each, highest first, with the highest in the heading', async () => {
   // Posted lowest first, so the order on the page is the backend's, not the posting order.
-  const low = await postRealBid(listedCat, 21_000);
-  const high = await postRealBid(listedCat, 30_000);
+  // The backend takes both session texts, so each bid is signed in with another one.
+  const low = await postRealBid(listedCat, 21_000, buildCat21SessionMessageV1);
+  const high = await postRealBid(listedCat, 30_000, buildCat21SessionMessage);
 
   const page = await context.newPage();
   await page.goto(`${FRONTEND_URL}/cat/${listedCat.catNumber}`, { waitUntil: 'domcontentloaded' });

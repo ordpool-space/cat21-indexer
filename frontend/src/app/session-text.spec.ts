@@ -1,7 +1,7 @@
 /**
- * Page, backend, browser tests and scripts sign and check one session text,
- * the one of `buildCat21SessionMessageV1`. A single caller with another text
- * would open sessions that the backend refuses.
+ * The page signs one session text, the one of `buildCat21SessionMessageV1`,
+ * and the backend takes both texts of the SDK. Which file may name which text
+ * is written down here, so a new caller is a decision and no accident.
  */
 import { describe, it, expect } from '@jest/globals';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -24,13 +24,15 @@ describe('the session text', () => {
     .map((path) => ({ file: relative(REPO, path), names: readFileSync(path, 'utf8').match(/(build|read)Cat21SessionMessage\w*/g) ?? [] }))
     .filter(({ file, names }) => names.length > 0 && file !== join('frontend', 'src', 'app', 'session-text.spec.ts'));
 
-  it('is built by the same function in the page, the backend and the browser tests', () => {
-    expect(callers.map((c) => c.file)).toEqual(expect.arrayContaining([
-      'frontend/src/app/shared/cat21-session.service.ts',
-      'backend/src/modules/shared/cat21-session.guard.ts',
-      'frontend/e2e/regtest/orderbook-bids-regtest.e2e.spec.ts',
-    ]));
-    const others = callers.flatMap(({ file, names }) => names.filter((n) => !n.endsWith('V1')).map((n) => `${file}: ${n}`));
-    expect(others).toEqual([]);
+  const BOTH = ['buildCat21SessionMessage', 'buildCat21SessionMessageV1'];
+
+  it('is the short one in the page, and both where the backend reads them and where that is tested', () => {
+    expect(Object.fromEntries(callers.map(({ file, names }) => [file, [...new Set(names)].sort()]))).toEqual({
+      'frontend/src/app/shared/cat21-session.service.ts': ['buildCat21SessionMessageV1'],
+      'frontend/e2e/regtest/cat21wallet-mint-regtest.e2e.spec.ts': ['buildCat21SessionMessageV1'],
+      'frontend/e2e/regtest/orderbook-bids-regtest.e2e.spec.ts': BOTH,
+      'backend/src/modules/shared/cat21-session.guard.ts': [...BOTH, 'readCat21SessionMessage', 'readCat21SessionMessageV1'],
+      'backend/src/modules/shared/cat21-session.guard.spec.ts': BOTH,
+    });
   });
 });

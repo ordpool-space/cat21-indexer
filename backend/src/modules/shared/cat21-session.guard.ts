@@ -1,15 +1,27 @@
 import { CanActivate, ExecutionContext, Injectable, Logger, UnauthorizedException, applyDecorators, createParamDecorator } from '@nestjs/common';
 import { ApiHeader } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
-import { buildCat21SessionMessageV1, checkSessionValidity } from 'ordpool-sdk/cat21-session';
+import {
+  buildCat21SessionMessage, buildCat21SessionMessageV1, readCat21SessionMessage, readCat21SessionMessageV1, type ReadCat21SessionResult,
+} from 'ordpool-sdk/cat21-session';
 import { verifyBip322Signature } from 'ordpool-sdk/cat21-validation';
 
-/** The code a client gets for each reason the SDK refuses a session's end. */
-const TIME_CODES: Record<NonNullable<ReturnType<typeof checkSessionValidity>>, string> = {
+type SessionTextReason = Extract<ReadCat21SessionResult, { ok: false }>['reason'];
+
+/** The code a client gets for each reason the SDK refuses a session text. */
+const TEXT_CODES: Record<SessionTextReason, string> = {
+  'not-a-session-message': 'session-not-a-session-message',
+  'malformed-address': 'session-malformed-address',
   'malformed-timestamp': 'session-malformed-timestamp',
   'session-expired': 'session-expired',
   'session-too-far-in-future': 'session-too-far-in-future',
 };
+
+/** The session texts a signature may stand for. Wallets sign either, so each request is held against both. */
+const SESSION_TEXTS = [
+  { build: buildCat21SessionMessage, read: readCat21SessionMessage },
+  { build: buildCat21SessionMessageV1, read: readCat21SessionMessageV1 },
+];
 
 /**
  * Session-token capability guard for orderbook mutations.
@@ -22,13 +34,12 @@ const TIME_CODES: Record<NonNullable<ReturnType<typeof checkSessionValidity>>, s
  *                                     controls (must match target)
  *   X-Cat21-Session-Valid-Until   — ISO-8601 timestamp the session
  *                                     was signed for
- *   X-Cat21-Session-Signature     — base64 BIP-322 signature over
- *                                     `Cat21 session: I control <addr>,
- *                                      valid until <iso>`
+ *   X-Cat21-Session-Signature     — base64 BIP-322 signature over one
+ *                                     of the SDK's two session texts
  *
- * The guard rebuilds the canonical message, verifies the signature
- * via the SDK's shared BIP-322 primitive, and rejects if the timestamp
- * is missing / malformed / past / further out than the SDK's cap.
+ * The guard rebuilds both texts from the headers, has the SDK read them
+ * back (address spelling, end of the session), and verifies the signature
+ * via the SDK's shared BIP-322 primitive against each.
  * The verified address is stashed on `request.cat21SessionAddress`;
  * controllers read it via the `@Cat21SessionAddress()` param decorator
  * and assert it matches the action's target.
@@ -56,25 +67,28 @@ export class Cat21SessionGuard implements CanActivate {
       });
     }
 
-    const validity = checkSessionValidity(validUntilIso, Date.now());
-    if (validity !== null) {
-      throw new UnauthorizedException({
-        code: TIME_CODES[validity],
-        detail: `X-Cat21-Session-Valid-Until: ${validity} (${validUntilIso}).`,
-      });
+    const nowMs = Date.now();
+    let refusal: { reason: string; detail?: string } | undefined;
+    for (const { build, read } of SESSION_TEXTS) {
+      const message = build({ address, validUntilIso });
+      const session = read(message, nowMs);
+      if (!session.ok) {
+        throw new UnauthorizedException({
+          code: TEXT_CODES[session.reason],
+          detail: `X-Cat21-Session-Address or X-Cat21-Session-Valid-Until: ${session.reason} (${address}, ${validUntilIso}).`,
+        });
+      }
+      const result = verifyBip322Signature({ address, message, signatureBase64 });
+      if (result.ok) {
+        req.cat21SessionAddress = address;
+        return true;
+      }
+      refusal ??= result;
     }
-
-    const message = buildCat21SessionMessageV1({ address, validUntilIso });
-    const result = verifyBip322Signature({ address, message, signatureBase64 });
-    if (!result.ok) {
-      throw new UnauthorizedException({
-        code: `session-${result.reason}`,
-        detail: result.detail ?? `BIP-322 verify rejected: ${result.reason}`,
-      });
-    }
-
-    req.cat21SessionAddress = address;
-    return true;
+    throw new UnauthorizedException({
+      code: `session-${refusal?.reason}`,
+      detail: refusal?.detail ?? `BIP-322 verify rejected: ${refusal?.reason}`,
+    });
   }
 }
 
@@ -105,7 +119,7 @@ export const Cat21SessionAddress = createParamDecorator(
 export function ApiSessionHeaders(): MethodDecorator & ClassDecorator {
   return applyDecorators(
     ApiHeader({ name: 'X-Cat21-Session-Address', required: true, description: 'Ordinals address the caller controls (the BIP-322 signer).' }),
-    ApiHeader({ name: 'X-Cat21-Session-Valid-Until', required: true, description: 'ISO-8601 expiry the signature commits to (at most 7 days out).' }),
+    ApiHeader({ name: 'X-Cat21-Session-Valid-Until', required: true, description: 'ISO-8601 expiry the signature commits to (at most 24 hours and 5 minutes ahead).' }),
     ApiHeader({ name: 'X-Cat21-Session-Signature', required: true, description: 'base64 BIP-322 signature over the canonical session message.' }),
   );
 }
