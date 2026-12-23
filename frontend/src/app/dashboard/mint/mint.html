@@ -207,7 +207,7 @@
     <app-single-address-note />
   } @else {
     <div class="c21-success" data-testid="mint-success">
-      <img class="mint-waiting-cat" src="/waiting-cat.svg" width="132" height="132" alt="Sleeping cat, the mint is not confirmed yet" />
+      <img class="mint-waiting-cat" data-testid="mint-waiting-cat" src="/waiting-cat.svg" width="132" height="132" alt="Sleeping cat, the mint is not confirmed yet" />
       <h2>✓ Your cat is on its way</h2>
       <p>It appears once a block confirms the transaction.</p>
       @if (successTxId(); as txid) {
