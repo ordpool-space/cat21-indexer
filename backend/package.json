@@ -38,7 +38,7 @@
     "class-validator": "^0.14.2",
     "drizzle-orm": "0.45.4",
     "mysql2": "3.24.6",
-    "ordpool-parser": "github:ordpool-space/ordpool-parser#8f2dbd6bd4e98de4546ea5a1ca0fb90378f8c432",
+    "ordpool-parser": "github:ordpool-space/ordpool-parser#767a1a7ea2d4b0542545407dd8d623fdb976777a",
     "ordpool-sdk": "github:ordpool-space/ordpool-sdk#603f76445d62d18b58d30e91c0ebc7b78edc7e68",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
