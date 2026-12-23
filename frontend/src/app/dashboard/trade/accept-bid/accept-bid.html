@@ -143,7 +143,11 @@
           placeholder="Empty accepts any price"
           [value]="floorPriceInput()"
           (input)="onFloorPriceChange($any($event.target).value)"
+          [disabled]="askingWallet()"
           data-testid="accept-bid-floor-input" />
+        @if (floorError(); as error) {
+          <p class="c21-error" data-testid="accept-bid-floor-error">{{ error }}</p>
+        }
       </div>
     </details>
 
@@ -187,6 +191,9 @@
 
       <app-wallet-waiting-notice [asking]="askingWallet() && !requestLeftOpen()" />
       @if (!unsure.open()) {
+        @if (floorError(); as error) {
+          <p class="c21-reason" data-testid="accept-bid-floor-problem">Your lowest price can't be read. {{ error }}</p>
+        }
         <button
           type="button"
           class="c21-btn"

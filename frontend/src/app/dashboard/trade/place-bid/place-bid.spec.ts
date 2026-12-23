@@ -166,8 +166,8 @@ async function mount(opts: { ports?: FakePorts; ordApi?: OrdApiServiceStub; bids
   /** Fill every input the orchestrator needs to price the bid and wait for the verdict. */
   async function fillBid(t: BidTargetCat = target()): Promise<void> {
     orchestrator.setTargetCat(t);
-    orchestrator.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    orchestrator.setPriceSats(PRICE);
+    component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    component.onPriceSatsChange(String(PRICE));
     orchestrator.setFeeRate(FEE_RATE);
     await until(() => component.buyerFundingRecommendation().status !== 'scanning', 'funding verdict');
     // The page names everything the preview listed; the preview with those names is the one a bid uses.
@@ -230,6 +230,169 @@ describe('PlaceBid regression: sellerPaymentAddress never derived from on-chain 
     expect(paymentCalls).not.toContain(TEST_ORDINALS_ADDRESS);
     expect(paymentCalls).not.toContain(CAT_OWNER_ORDINALS_ADDRESS);
     expect(orchestrator.getSnapshot().sellerPaymentAddress).toBe(SELLER_PAYMENT_ADDRESS);
+  });
+});
+
+describe('PlaceBid: a seller link and the form', () => {
+  const OTHER_PAYMENT_ADDRESS = btc.p2wpkh(secp256k1.getPublicKey(hex.decode('33'.repeat(32)), true), btc.NETWORK).address!;
+  type Mounted = Awaited<ReturnType<typeof mount>>;
+
+  function openLink({ fixture }: Mounted, link: Record<string, string>): void {
+    for (const [key, value] of Object.entries(link)) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+  }
+  /** What the SDK would bid. */
+  const held = ({ orchestrator }: Mounted) => {
+    const { targetCat, priceSats, sellerPaymentAddress } = orchestrator.getSnapshot();
+    return { cat: targetCat?.catNumber ?? null, priceSats, payTo: sellerPaymentAddress };
+  };
+  const LINK = { catNumber: '42', askPrice: String(PRICE), payTo: SELLER_PAYMENT_ADDRESS };
+  const FROM_LINK = { catNumberInput: '42', priceSatsInput: String(PRICE), sellerPaymentAddressInput: SELLER_PAYMENT_ADDRESS };
+  const HELD = { cat: 42, priceSats: PRICE, payTo: SELLER_PAYMENT_ADDRESS };
+
+  it('fills the cat, the price and the address before a wallet is connected, and says where they come from', async () => {
+    const m = await mount();
+    openLink(m, LINK);
+    expect(m.component.draft()).toEqual(FROM_LINK);
+    expect(m.component.resolvedSellerAddress()).toBe(CAT_OWNER_ORDINALS_ADDRESS);
+    expect(held(m)).toEqual(HELD);
+    expect([m.component.showRespondingToAskBanner(), m.component.priceFromLink(), m.component.payToFromLink()]).toEqual([true, true, true]);
+  });
+
+  it('a link to a cat that has moved is told as out of date before a wallet is connected', async () => {
+    const m = await mount();
+    openLink(m, { ...LINK, catTxid: 'bb'.repeat(32), catVout: '0' });
+    expect(m.component.staleBid()).toBe(true);
+  });
+
+  it('a link without a price does not claim that the price comes from it', async () => {
+    const m = await mount();
+    openLink(m, { catNumber: '42', fromAsk: '1' });
+    expect([m.component.showRespondingToAskBanner(), m.component.priceFromLink(), m.component.payToFromLink()]).toEqual([false, false, false]);
+  });
+
+  it.each([false, true])('an amount and an address the link has wrong stand in their fields and are refused there, wallet connected: %s', async (connected) => {
+    const m = await mount();
+    if (connected) await m.connect();
+    openLink(m, { catNumber: '42', askPrice: '21,000', payTo: 'bc1qnope' });
+    expect(m.component.draft()).toEqual({ catNumberInput: '42', priceSatsInput: '21,000', sellerPaymentAddressInput: 'bc1qnope' });
+    expect([m.component.priceFromLink(), m.component.payToFromLink(), m.component.showRespondingToAskBanner()]).toEqual([true, true, false]);
+    expect([m.component.priceError(), m.component.payToMalformed()]).toEqual(['Enter whole sats without a comma or a point, for example 21\u00a0000.', true]);
+    expect(held(m)).toEqual({ cat: 42, priceSats: null, payTo: null });
+    m.component.onPriceSatsChange('21000');
+    m.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    expect([m.component.priceSats(), m.component.sellerPaymentAddress(), m.component.priceFromLink()]).toEqual([21_000, SELLER_PAYMENT_ADDRESS, false]);
+  });
+
+  it('values changed by the person are no longer called the link\'s, and connecting keeps them', async () => {
+    const m = await mount();
+    openLink(m, LINK);
+    m.component.onPriceSatsChange('30 000');
+    m.component.onSellerPaymentAddressChange(OTHER_PAYMENT_ADDRESS);
+    expect([m.component.priceFromLink(), m.component.payToFromLink()]).toEqual([false, false]);
+    await m.connect();
+    expect(m.component.draft()).toEqual({ catNumberInput: '42', priceSatsInput: '30 000', sellerPaymentAddressInput: OTHER_PAYMENT_ADDRESS });
+    expect(held(m)).toEqual({ cat: 42, priceSats: 30_000, payTo: OTHER_PAYMENT_ADDRESS });
+  });
+
+  it('what was typed before connecting is still what the bid is made of after connecting', async () => {
+    const m = await mount();
+    m.component.onCatNumberChange('42');
+    m.component.onLookupCatClick();
+    m.component.onPriceSatsChange(String(PRICE));
+    m.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    await m.connect();
+    expect(m.component.draft()).toEqual(FROM_LINK);
+    expect(held(m)).toEqual(HELD);
+  });
+
+  it('after a disconnect the form shows the link again', async () => {
+    const m = await mount();
+    openLink(m, LINK);
+    await m.connect();
+    m.component.onPriceSatsChange('30000');
+    m.walletService.connectedWalletSubject.next(null);
+    await m.until(() => m.component.state() === 'idle', 'disconnected');
+    expect(m.component.draft()).toEqual(FROM_LINK);
+    expect(held(m)).toEqual(HELD);
+  });
+
+  it('the button says what is missing, and nothing reaches the SDK while a field and the bid differ', async () => {
+    const m = await mount();
+    await m.connect();
+    expect(m.component.fieldProblem()).toBe('Enter a cat number and look it up.');
+    await m.fillBid();
+    expect(m.component.fieldProblem()).toBeNull();
+    const createBid = jest.spyOn(m.orchestrator, 'createBid').mockRejectedValue(new Error('not in this test'));
+
+    m.component.onPriceSatsChange('');
+    expect([m.component.fieldProblem(), m.component.bidCost(), m.component.sellerReceivesSats()]).toEqual(['Enter your bid.', null, null]);
+    await m.component.onCreateBidClick();
+    m.component.onPriceSatsChange(String(PRICE));
+
+    m.component.onSellerPaymentAddressChange('');
+    expect([m.component.fieldProblem(), m.component.bidCost()]).toEqual(["Enter the seller's payment address.", null]);
+    await m.component.onCreateBidClick();
+    m.component.onSellerPaymentAddressChange('bc1qnope');
+    expect(m.component.fieldProblem()).toBe("The seller's payment address is not a Bitcoin address.");
+    await m.component.onCreateBidClick();
+    m.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+
+    // The SDK's copy moves away from the fields behind the page's back.
+    m.orchestrator.setPriceSats(PRICE * 10);
+    expect([m.component.priceSats(), m.component.canCreateBid()]).toEqual([null, false]);
+    await m.component.onCreateBidClick();
+    m.orchestrator.setPriceSats(PRICE);
+    m.orchestrator.setSellerPaymentAddress(OTHER_PAYMENT_ADDRESS);
+    await m.component.onCreateBidClick();
+    expect(createBid).not.toHaveBeenCalled();
+
+    m.orchestrator.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
+    await m.component.onCreateBidClick();
+    expect(createBid).toHaveBeenCalledTimes(1);
+  });
+
+  it('from the click until the bid is made or refused the fields are held and no second bid starts', async () => {
+    const m = await mount();
+    await m.connect();
+    await m.fillBid();
+    let refuse: (err: Error) => void = () => undefined;
+    jest.spyOn(m.orchestrator, 'createBid').mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
+    const clicked = m.component.onCreateBidClick();
+    expect([m.component.fieldsHeld(), m.component.canCreateBid()]).toEqual([true, false]);
+    refuse(new Error('refused'));
+    await clicked;
+    expect([m.component.fieldsHeld(), m.component.canCreateBid()]).toEqual([false, true]);
+  });
+
+  it.each(['7,000', '7.5', '7 cats'])('the cat number "%s" is refused instead of looking up #7', async (typed) => {
+    const m = await mount();
+    m.component.onCatNumberChange(typed);
+    m.component.onLookupCatClick();
+    expect(m.component.lookupError()).toBe('Enter the cat number in digits only.');
+    expect(m.lookup.getTargetByNumberImpl).not.toHaveBeenCalled();
+  });
+
+  it('text that is no address pays nobody, instead of the address from before the edit', async () => {
+    const m = await mount();
+    openLink(m, LINK);
+    m.component.onSellerPaymentAddressChange('bc1qnope');
+    expect(held(m).payTo).toBeNull();
+    expect(m.component.payToMalformed()).toBe(true);
+    m.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    expect(held(m).payTo).toBe(SELLER_PAYMENT_ADDRESS);
+    expect(m.component.payToMalformed()).toBe(false);
+  });
+
+  it.each(['', '21,000', '21.000', '0.5', '0', '1e6', 'abc'])('the price "%s" is no price, and the bid cannot be made with the one from before', async (typed) => {
+    const m = await mount();
+    await m.connect();
+    await m.fillBid();
+    expect(m.component.canCreateBid()).toBe(true);
+    m.component.onPriceSatsChange(typed);
+    expect([m.component.priceSats(), m.component.canCreateBid()]).toEqual([null, false]);
+    m.component.onPriceSatsChange(String(PRICE));
+    expect([m.component.priceSats(), m.component.canCreateBid()]).toEqual([PRICE, true]);
   });
 });
 
@@ -482,7 +645,7 @@ describe('PlaceBid: bid accounting is preserve-V (never 546) + expert-required f
     // would hide. ord routes `priceSats + sellerInput.value` to the seller's
     // payment output, so the seller receives price + V, not price + 546.
     orchestrator.setTargetCat(target({ value: 9_000 }));
-    orchestrator.setPriceSats(100_000);
+    component.onPriceSatsChange(String(100_000));
     fixture.detectChanges();
     expect(component.sellerReceivesSats()).toEqual({ totalSats: 109_000, bidSats: 100_000, catSats: 9_000 });
   });
@@ -493,7 +656,7 @@ describe('PlaceBid: bid accounting is preserve-V (never 546) + expert-required f
     orchestrator.setTargetCat(target({ value: 9_000 }));
     fixture.detectChanges();
     expect(component.sellerReceivesSats()).toBeNull(); // price still missing
-    orchestrator.setPriceSats(50_000);
+    component.onPriceSatsChange(String(50_000));
     fixture.detectChanges();
     expect(component.sellerReceivesSats()).toEqual({ totalSats: 59_000, bidSats: 50_000, catSats: 9_000 });
   });
@@ -537,7 +700,7 @@ describe('PlaceBid: the price before a wallet is connected', () => {
   it('quotes the SDK estimate for the price and the cat\'s real coin, marked as an estimate, before connecting', async () => {
     const { component, orchestrator, until } = await mount();
     orchestrator.setTargetCat(target({ value: 9_000 }));
-    orchestrator.setPriceSats(PRICE);
+    component.onPriceSatsChange(String(PRICE));
     orchestrator.setFeeRate(FEE_RATE);
     await until(() => component.preConnectCost() !== null, 'pre-connect cost');
 
@@ -566,7 +729,7 @@ describe('PlaceBid: the price before a wallet is connected', () => {
   it('drops the estimate once a wallet is connected: the person\'s own coin prices the bid', async () => {
     const { component, orchestrator, until, connect } = await mount();
     orchestrator.setTargetCat(target());
-    orchestrator.setPriceSats(PRICE);
+    component.onPriceSatsChange(String(PRICE));
     orchestrator.setFeeRate(FEE_RATE);
     await until(() => component.preConnectCost() !== null, 'pre-connect cost');
     await connect();
@@ -591,8 +754,8 @@ describe('PlaceBid: the bid names the seller coin', () => {
     const { component, orchestrator, connect, until } = await mount({ ports });
     await connect();
     orchestrator.setTargetCat(target());
-    orchestrator.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    orchestrator.setPriceSats(PRICE);
+    component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    component.onPriceSatsChange(String(PRICE));
     orchestrator.setFeeRate(FEE_RATE);
     await until(() => orchestrator.getSnapshot().failureCode === 'cat-utxo-refused', 'refused');
 
@@ -614,8 +777,8 @@ describe('PlaceBid: the bid names the seller coin', () => {
     const { component, orchestrator, connect, until } = await mount({ ports });
     await connect();
     orchestrator.setTargetCat(target());
-    orchestrator.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    orchestrator.setPriceSats(PRICE);
+    component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    component.onPriceSatsChange(String(PRICE));
     orchestrator.setFeeRate(FEE_RATE);
     await until(() => orchestrator.getSnapshot().failureCode === 'cat-utxo-refused', 'refused');
     expect(component.userMessage()).toContain(component.userMessageCounts()[0]?.label);
@@ -638,8 +801,8 @@ describe('PlaceBid: the bid names the seller coin', () => {
     const { component, orchestrator, connect, until } = await mount({ ports });
     await connect();
     orchestrator.setTargetCat(target());
-    orchestrator.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    orchestrator.setPriceSats(PRICE);
+    component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    component.onPriceSatsChange(String(PRICE));
     orchestrator.setFeeRate(FEE_RATE);
     await until(() => orchestrator.getSnapshot().failureCode === 'outpoint-spent', 'refused as spent');
 

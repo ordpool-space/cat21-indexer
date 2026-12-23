@@ -305,6 +305,9 @@
           [disabled]="orderbookState() === 'signing'"
           [value]="askInput()"
           (input)="onAskInputChange($any($event.target).value)" />
+        @if (askError(); as error) {
+          <p class="c21-error" data-testid="sell-modal-ask-error">{{ error }}</p>
+        }
       </section>
 
       @if (orderbookState() === 'error') {

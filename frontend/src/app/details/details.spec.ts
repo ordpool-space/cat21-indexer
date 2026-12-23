@@ -191,6 +191,20 @@ describe('Details: sell permalink (`generatedPermalink`)', () => {
     expect(component.generatedPermalink()).toBeNull();
   });
 
+  it.each(['21,000', '21.000', '1e6', '21000abc'])('"%s" is no asking price: no link, no listing, and the reason', async (typed) => {
+    const { component } = await setup();
+    component.onAskInputChange(typed);
+    expect([component.askSatsInput(), component.generatedPermalink(), component.canList()]).toEqual([null, null, false]);
+    expect(component.askError()).toBe('Enter whole sats without a comma or a point, for example 21\u00a0000.');
+  });
+
+  it('an asking price with grouping spaces is read whole', async () => {
+    const { component } = await setup();
+    component.onAskInputChange('21\u00a0000');
+    expect(component.askSatsInput()).toBe(21_000);
+    expect(component.generatedPermalink()).toContain('ask=21000');
+  });
+
   it('with a wallet connected, includes payTo=wallet.paymentAddress (the fix) AND ask=<n>', async () => {
     const { component, walletService } = await setup();
     walletService.connectedWalletSubject.next(wallet());

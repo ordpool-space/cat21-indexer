@@ -39,6 +39,7 @@ import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-l
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { OutpointLink } from '../../../shared/outpoint-link';
 import { txStatus } from '../../../shared/tx-status';
+import { parseSatAmountInput } from '../../../shared/typed-sats';
 import { UnsureSend, UnsureSendNotice } from '../../../shared/unsure-send/unsure-send';
 
 @Component({
@@ -176,7 +177,7 @@ export class AcceptBid implements OnInit {
   /** A valid, parsed bid whose coin passes the accept rule, with every item named. */
   readonly canAccept = computed(() =>
     this.unsure.open() === null && this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null
-    && this.snap().assetConsentGiven,
+    && this.snap().assetConsentGiven && this.floorHeld(),
   );
 
   /**
@@ -283,6 +284,18 @@ export class AcceptBid implements OnInit {
   readonly urlCatOutpoint = signal<{ txid: string; vout: number } | null>(null);
 
   readonly floorPriceInput = signal<string>('');
+  private readonly floorRead = computed(() => parseSatAmountInput(this.floorPriceInput()));
+  /** The lowest price in the field. Empty means none, as 0 does; null is text that is no amount, and never "none". */
+  private readonly typedFloor = computed(() => {
+    const read = this.floorRead();
+    return read.kind === 'amount' ? read.sats : read.kind === 'empty' ? 0 : null;
+  });
+  readonly floorError = computed(() => {
+    const read = this.floorRead();
+    return read.kind === 'invalid' ? read.message : null;
+  });
+  /** Whether the field and the SDK's check hold the same lowest price: nothing is accepted otherwise. */
+  private readonly floorHeld = computed(() => this.typedFloor() !== null && this.typedFloor() === this.snap().floorPriceSats);
 
   /** The bid the page was opened with (`?bid=`: an orderbook bid's Accept or the buyer's link), else null. */
   private readonly linkBid = signal<string | null>(null);
@@ -438,21 +451,12 @@ export class AcceptBid implements OnInit {
 
   onFloorPriceChange(value: string): void {
     this.floorPriceInput.set(value);
-    const trimmed = value.trim();
-    // Empty input = "no floor" = accept any positive bid. Same
-    // effect as typing 0. Lets the seller clear the field to lower
-    // their minimum without hunting for the 0 key.
-    if (trimmed === '') {
-      this.orch.setFloorPriceSats(0);
-      return;
-    }
-    const n = Number.parseInt(trimmed, 10);
-    if (Number.isFinite(n) && n >= 0) {
-      this.orch.setFloorPriceSats(n);
-    }
+    const floor = this.typedFloor();
+    if (floor !== null) this.orch.setFloorPriceSats(floor);
   }
 
   async onAcceptClick(): Promise<void> {
+    if (!this.floorHeld()) return;
     // Pass the export/paste bridge unconditionally: injected wallets ignore it,
     // a watch-only (xpub) wallet signs through it. The bridge is
     // Observable-based; the orchestrator wants a Promise, so bridge it. The

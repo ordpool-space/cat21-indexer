@@ -42,6 +42,7 @@ import { RequestLeftOpen } from '../shared/wallet-waiting-notice/request-left-op
 import { WalletWaitingNotice } from '../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { DateTime } from '../shared/date-time';
 import { AddressLink } from '../shared/address-link';
+import { typedPrice, typedPriceError } from '../shared/typed-sats';
 
 /**
  * Per-cat action button state.
@@ -156,11 +157,7 @@ export class Details {
   readonly catVout = input<string | undefined>(undefined);
 
   readonly askSats = computed<number | null>(() => {
-    const raw = this.ask();
-    if (!raw) return null;
-    const n = Number.parseInt(raw, 10);
-    if (!Number.isFinite(n) || n <= 0) return null;
-    return n;
+    return typedPrice(this.ask() ?? '');
   });
 
   catResource = rxResourceFixed({
@@ -504,11 +501,8 @@ export class Details {
    * "Never derive a payment address from an on-chain lookup".
    */
   readonly generatedPermalink = computed<string | null>(() => {
-    const raw = this.askInput().trim();
-    if (!raw) return null;
-    const n = Number.parseInt(raw, 10);
-    if (!Number.isFinite(n) || n <= 0) return null;
-    return this.permalinkFor(n);
+    const sats = this.askSatsInput();
+    return sats === null ? null : this.permalinkFor(sats);
   });
 
   /** The share link for `askSats`: the cat page with the ask, the seller's payment address and the cat's outpoint. */
@@ -539,12 +533,8 @@ export class Details {
   readonly formatSatAmount = formatSatAmount;
 
   /** The asking price as a positive integer, or null while the field holds none. */
-  readonly askSatsInput = computed<number | null>(() => {
-    const raw = this.askInput().trim();
-    if (!/^\d+$/.test(raw)) return null;
-    const n = Number.parseInt(raw, 10);
-    return n > 0 ? n : null;
-  });
+  readonly askSatsInput = computed<number | null>(() => typedPrice(this.askInput()));
+  readonly askError = computed(() => typedPriceError(this.askInput()));
 
   // ---------- Orderbook publish ----------
 
@@ -689,9 +679,8 @@ export class Details {
    * with a descriptive error.
    */
   private publishAsk(): void {
-    const ask = this.askInput().trim();
-    const askSats = Number.parseInt(ask, 10);
-    if (!Number.isFinite(askSats) || askSats <= 0) return;
+    const askSats = this.askSatsInput();
+    if (askSats === null) return;
     const target = this.currentTargetResource.value()?.target;
     if (!target) {
       this.orderbookState.set('error');

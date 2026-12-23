@@ -153,8 +153,8 @@ async function mount(coins: TxnOutput[]) {
     wallets.connectedWalletSubject.next(w);
     await until(() => component.state() === 'ready', 'wallet ready');
     orch.setTargetCat(TARGET);
-    orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    orch.setPriceSats(PRICE);
+    component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    component.onPriceSatsChange(String(PRICE));
     await until(() => spends(first), `spends ${first.value}`);
   }
 

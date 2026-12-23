@@ -92,20 +92,21 @@
           autocomplete="off"
           placeholder="e.g. 42"
           [value]="draft().catNumberInput"
+          [disabled]="fieldsHeld()"
           (input)="onCatNumberChange($any($event.target).value)"
           data-testid="place-bid-cat-number-input" />
         <button
           type="button"
           class="c21-btn c21-btn-secondary"
           (click)="onLookupCatClick()"
-          [disabled]="lookupState() === 'loading' || !draft().catNumberInput.trim()"
+          [disabled]="fieldsHeld() || lookupState() === 'loading' || !draft().catNumberInput.trim()"
           data-testid="place-bid-lookup-cta">
           @if (lookupState() === 'loading') { Looking up… } @else { Look up }
         </button>
       </div>
       @if (lookupState() === 'ready' && resolvedSellerAddress(); as sellerAddr) {
         <p class="c21-reason" data-testid="place-bid-resolved">
-          ✓ Found. Its owner is <app-address-link [address]="sellerAddr" />; the seller's payment address is a different one.
+          ✓ Found. Its owner is <app-address-link [address]="sellerAddr" />@if (sellerAddr !== sellerPaymentAddress()) {; the seller's payment address is a different one}.
         </p>
       } @else if (lookupState() === 'error' && lookupError(); as err) {
         <p class="c21-error" data-testid="place-bid-lookup-error">{{ err }}</p>
@@ -123,11 +124,15 @@
         spellcheck="false"
         placeholder="bc1q…"
         [value]="draft().sellerPaymentAddressInput"
+        [disabled]="fieldsHeld()"
         (input)="onSellerPaymentAddressChange($any($event.target).value)"
         data-testid="place-bid-seller-payment-input" />
       <p class="c21-hint">
-        @if (draft().sellerPaymentAddressInput) { From the seller's link. } @else { Ask the seller for it. }
+        @if (payToFromLink()) { From the seller's link. } @else { Ask the seller for it. }
       </p>
+      @if (payToMalformed()) {
+        <p class="c21-error" data-testid="place-bid-seller-payment-error">This is not a Bitcoin address.</p>
+      }
     </section>
 
     <section class="c21-field">
@@ -139,8 +144,15 @@
         autocomplete="off"
         placeholder="e.g. 100000"
         [value]="draft().priceSatsInput"
+        [disabled]="fieldsHeld()"
         (input)="onPriceSatsChange($any($event.target).value)"
         data-testid="place-bid-price-input" />
+      @if (priceFromLink()) {
+        <p class="c21-hint" data-testid="place-bid-price-from-link">From the seller's link.</p>
+      }
+      @if (priceError(); as error) {
+        <p class="c21-error" data-testid="place-bid-price-error">{{ error }}</p>
+      }
     </section>
 
     <section data-testid="place-bid-fee-section" aria-label="Fee rate">
@@ -157,6 +169,7 @@
           <app-cost-line [estimate]="true" [totalSats]="cost.totalSats" [vsize]="cost.vsize" [rows]="cost.rows" />
         </section>
       }
+      <ng-container [ngTemplateOutlet]="otherPayee" />
       <app-wallet-connect variant="form" [capability]="bidCreateCapability" data-testid="place-bid-cta" />
     } @else if (state() === 'loading-utxos') {
       <p class="c21-reason" aria-live="polite" data-testid="place-bid-loading">Checking your coins…</p>
@@ -200,8 +213,10 @@
       <!-- The line directly above the button: at most one notice or reason.
            A coin the action spends is named by its own data; only while
            nothing is spent does the expert-required warning name the
-           coin the SDK refuses. -->
-      @if (buyerSpentNotice(); as coin) {
+           coin the SDK refuses. While a field holds no value there is no bid,
+           so no coin of one. -->
+      @if (fieldProblem() !== null) {
+      } @else if (buyerSpentNotice(); as coin) {
         <app-funding-notice data-testid="place-bid-asset-notice" [coin]="coin" [status]="resolvedFundingStatus() ?? 'ready'" testidPrefix="place-bid-asset-notice"
                             actionLabel="Choose another coin" (chooseCoin)="openCoinList()" />
       } @else {
@@ -224,12 +239,8 @@
       @if (fundingPreviewRetry(); as hint) {
         <p class="c21-reason" role="status" data-testid="place-bid-funding-preview-retry">{{ hint }}</p>
       }
-      @if (resolvedSellerAddress(); as resolved) {
-        @if (bidCost() && resolved !== sellerPaymentAddress()) {
-          <p class="c21-reason" data-testid="place-bid-address-override-warning">
-            ⚠ The payment goes to an address other than the cat's owner (<app-address-link [address]="resolved" />). Check it is the seller's.
-          </p>
-        }
+      @if (bidCost()) {
+        <ng-container [ngTemplateOutlet]="otherPayee" />
       }
       @if (insufficientFunds(); as shortfall) {
         <app-insufficient-funds data-testid="place-bid-insufficient" [shortfall]="shortfall" />
@@ -241,6 +252,9 @@
       }
 
       <app-wallet-waiting-notice [asking]="askingWallet() && !requestLeftOpen()" />
+      @if (fieldProblem(); as problem) {
+        <p class="c21-reason" data-testid="place-bid-field-problem">{{ problem }}</p>
+      }
       <button
         type="button"
         class="c21-btn"
@@ -250,7 +264,7 @@
         (click)="onCreateBidClick()">
         @if (state() === 'creating') {
           Confirm in your wallet…
-        } @else if (resolvedFundingStatus() === 'scanning') {
+        } @else if (fieldProblem() === null && resolvedFundingStatus() === 'scanning') {
           <!-- A new fee rate, coin or input is being priced; the old price no
                longer holds and the button stays disabled until it does. -->
           Checking…
@@ -281,5 +295,16 @@
     <p class="c21-error" role="alert" data-testid="place-bid-post-orderbook-error">
       Couldn't post to the orderbook: {{ err.detail || err.code }}
     </p>
+  }
+</ng-template>
+
+<!-- Above the button, with or without a wallet: a link names an address as easily as a person does. -->
+<ng-template #otherPayee>
+  @if (resolvedSellerAddress(); as resolved) {
+    @if (sellerPaymentAddress() && resolved !== sellerPaymentAddress()) {
+      <p class="c21-reason" data-testid="place-bid-address-override-warning">
+        ⚠ The payment goes to an address other than the cat's owner (<app-address-link [address]="resolved" />). Check it is the seller's.
+      </p>
+    }
   }
 </ng-template>

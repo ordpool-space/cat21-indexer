@@ -647,6 +647,26 @@ describe('AcceptBid: form actions', () => {
     expect(spies.setFloorPriceSats).not.toHaveBeenCalled();
   });
 
+  it.each(['21,000', '21.000', 'abc'])('the lowest price "%s" is not "no lowest price": the bid cannot be accepted until the field reads', async (typed) => {
+    provider = installFakeCat21Provider();
+    const { component, broadcast, settle } = await sellerReady();
+    component.onPasteChange(buildBidPsbt());
+    await settle();
+    expect(component.canAccept()).toBe(true);
+    component.onFloorPriceChange(typed);
+    expect([component.canAccept(), component.floorError()]).toEqual([false, 'Enter whole sats without a comma or a point, for example 21\u00a0000.']);
+    await component.onAcceptClick();
+    expect(broadcast).not.toHaveBeenCalled();
+    component.onFloorPriceChange('');
+    expect([component.canAccept(), component.floorError()]).toEqual([true, null]);
+  });
+
+  it('a lowest price with grouping spaces is read whole', async () => {
+    const { component } = await setup();
+    component.onFloorPriceChange('21\u00a0000');
+    expect(component.floorPriceSats()).toBe(21_000);
+  });
+
   it('onFloorPriceChange with negative → orchestrator not called', async () => {
     const { component, spies } = await setup();
     spies.setFloorPriceSats.mockClear();

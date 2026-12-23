@@ -152,8 +152,8 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     wallets.connectedWalletSubject.next(w);
     await until(() => component.state() === 'ready', 'wallet ready');
     orch.setTargetCat(TARGET);
-    orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    orch.setPriceSats(PRICE);
+    component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    component.onPriceSatsChange(String(PRICE));
     await until(() => component.buyerFundingRecommendation().status === status, `funding status ${status}`);
   }
 
@@ -176,6 +176,48 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
 
   return { fixture, component, el, orch, wallets, until, connect, q, cta, star, openList };
 }
+
+describe('PlaceBid: what the form says about a seller link, before a wallet is connected', () => {
+  const byId = (el: HTMLElement, id: string) => text(el.querySelector(`[data-testid="${id}"]`));
+  const payToHint = (el: HTMLElement) => text(el.querySelector('[data-testid="place-bid-seller-payment-input"] ~ .c21-hint'));
+
+  it('names the link as the source, until the person edits a field; what is no price or no address is told', async () => {
+    const { fixture, component, el } = await mount({ coins: [] });
+    for (const [key, value] of Object.entries({ catNumber: '42', askPrice: String(PRICE), payTo: SELLER_PAYMENT_ADDRESS })) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('[data-testid="place-bid-price-input"]')?.value).toBe('21000');
+    expect(el.querySelector<HTMLInputElement>('[data-testid="place-bid-seller-payment-input"]')?.value).toBe(SELLER_PAYMENT_ADDRESS);
+    expect(byId(el, 'responding-to-ask-banner')).toBe("You're responding to a seller's ask: the cat and the price come from their link. Change them freely.");
+    expect(byId(el, 'place-bid-price-from-link')).toBe("From the seller's link.");
+    expect(payToHint(el)).toBe("From the seller's link.");
+
+    component.onPriceSatsChange('21,000');
+    component.onSellerPaymentAddressChange('bc1qnope');
+    fixture.detectChanges();
+    expect(byId(el, 'place-bid-price-from-link')).toBeNull();
+    expect(byId(el, 'place-bid-price-error')).toBe('Enter whole sats without a comma or a point, for example 21 000.');
+    expect(payToHint(el)).toBe('Ask the seller for it.');
+    expect(byId(el, 'place-bid-seller-payment-error')).toBe('This is not a Bitcoin address.');
+  });
+
+  it.each([
+    ['another address', SELLER_PAYMENT_ADDRESS, "; the seller's payment address is a different one."],
+    ['the same address', TEST_PAYMENT_ADDRESS, '.'],
+  ])('the owner of the cat beside %s to pay to', async (_name, payTo, ending) => {
+    const { fixture, component, el } = await mount({ coins: [] });
+    component.onSellerPaymentAddressChange(payTo);
+    component.lookupState.set('ready');
+    component.resolvedSellerAddress.set(TEST_PAYMENT_ADDRESS);
+    fixture.detectChanges();
+    const line = byId(el, 'place-bid-resolved') ?? '';
+    expect(line.startsWith('✓ Found. Its owner is ')).toBe(true);
+    expect(line.slice(-ending.length)).toBe(ending);
+    expect(line.includes('different one')).toBe(ending !== '.');
+    const warning = byId(el, 'place-bid-address-override-warning');
+    if (payTo === TEST_PAYMENT_ADDRESS) expect(warning).toBeNull();
+    else expect(warning).toMatch(/^⚠ The payment goes to an address other than the cat's owner \(.+\)\. Check it is the seller's\.$/);
+  });
+});
 
 describe('PlaceBid: what the seller receives', () => {
   it('the sentence names the bid and the sats the cat sits on, the same amounts as the rows, and they add up', async () => {
@@ -211,8 +253,8 @@ describe('PlaceBid: a refusal that counts lists what it counts', () => {
     t.wallets.connectedWalletSubject.next(testWallet());
     await t.until(() => t.component.state() === 'ready', 'wallet ready');
     t.orch.setTargetCat(TARGET);
-    t.orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    t.orch.setPriceSats(PRICE);
+    t.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    t.component.onPriceSatsChange(String(PRICE));
     await t.until(() => t.q('place-bid-error') !== null, 'the refusal');
     const [list] = openCounts(t.q('place-bid-error-counts'), () => t.fixture.detectChanges());
     expect(t.q('place-bid-error')?.textContent).toContain(list.label);
@@ -755,8 +797,8 @@ async function askedPage() {
     refill: async () => {
       await settle();
       m.orch.setTargetCat(TARGET);
-      m.orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-      m.orch.setPriceSats(PRICE);
+      m.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+      m.component.onPriceSatsChange(String(PRICE));
       await m.until(() => m.cta() !== null && !m.cta().disabled, 'an enabled button');
     },
     changeWallet: (w) => m.wallets.connectedWalletSubject.next(w),
@@ -815,6 +857,29 @@ async function postingPage() {
   return { m, signed, posted, settle, connect };
 }
 
+describe('PlaceBid: a field without a value', () => {
+  it('names no coin and checks nothing: the button is off, with the reason above it, until the value is back', async () => {
+    const coin = fundingCoin(200_000, 0xda);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
+    await m.connect(testWallet(), 'asset-notice');
+    await m.until(() => m.q('place-bid-asset-notice') !== null && !m.cta().disabled, 'a bid whose coin is named');
+    m.component.onPriceSatsChange('');
+    m.fixture.detectChanges();
+    expect(m.q('place-bid-field-problem')?.textContent).toBe('Enter your bid.');
+    expect([m.cta().disabled, m.cta().textContent?.trim()]).toEqual([true, 'Place bid']);
+    expect([m.q('place-bid-asset-notice'), m.q('place-bid-summary-section')]).toEqual([null, null]);
+    m.component.onPriceSatsChange(String(PRICE + 1000));
+    m.fixture.detectChanges();
+    expect([m.cta().disabled, m.cta().textContent?.trim()]).toEqual([true, 'Checking…']);
+    await m.until(() => m.q('place-bid-asset-notice') !== null && !m.cta().disabled, 'the bid with its new price');
+    m.component.onSellerPaymentAddressChange('bc1qnope');
+    m.fixture.detectChanges();
+    expect(m.q('place-bid-field-problem')?.textContent).toBe("The seller's payment address is not a Bitcoin address.");
+    expect([m.cta().disabled, m.cta().textContent?.trim()]).toEqual([true, 'Place bid']);
+  });
+});
+
 describe('PlaceBid: the wallet leaves while the post of the finished bid asks it', () => {
   it.each([
     ['disconnected', null, REQUEST_LEFT_OPEN.disconnected],
@@ -842,8 +907,8 @@ describe('PlaceBid: the wallet leaves while the post of the finished bid asks it
     await connect(null);
     await connect(now);
     m.orch.setTargetCat(TARGET);
-    m.orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    m.orch.setPriceSats(PRICE);
+    m.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    m.component.onPriceSatsChange(String(PRICE));
     // Everything the form needs is there; only the open request holds the button.
     await m.until(() => m.orch.getSnapshot().previewUpToDate && m.component.resolvedFundingStatus() === 'ready', 'a priced bid');
     expect(m.component.askingWallet()).toBe(true);
@@ -863,8 +928,8 @@ describe('PlaceBid: the wallet leaves while the post of the finished bid asks it
     expect(m.q('place-bid-success')).toBeNull();
     expect(m.q('place-bid-post-orderbook-success')?.textContent).toContain(`Cat\u00a0#${TARGET.catNumber}`);
     m.orch.setTargetCat(TARGET);
-    m.orch.setSellerPaymentAddress(SELLER_PAYMENT_ADDRESS);
-    m.orch.setPriceSats(PRICE);
+    m.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    m.component.onPriceSatsChange(String(PRICE));
     await m.until(() => !m.cta().disabled, 'an enabled button');
     m.cta().click();
     await m.until(() => m.q('place-bid-success') !== null, 'the next finished bid');

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
@@ -58,6 +58,7 @@ import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish'
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { CoinSentence } from '../../../shared/coin-sentence';
 import { AddressLink } from '../../../shared/address-link';
+import { typedPrice, typedPriceError, typedWholeNumber } from '../../../shared/typed-sats';
 
 interface PlaceBidDraft {
   catNumberInput: string;
@@ -156,7 +157,20 @@ export class PlaceBid {
   readonly catTxidParam = input<string | undefined>(undefined, { alias: 'catTxid' });
   readonly catVoutParam = input<string | undefined>(undefined, { alias: 'catVout' });
 
-  readonly showRespondingToAskBanner = computed(() => this.fromAskParam() === '1');
+  /** What the seller's link carries, by the SDK's canonical parser; a value it refuses is null. */
+  readonly sellerLink = computed(() => parseBidQueryParams({
+    catNumber: this.catNumberParam() ?? null,
+    askPrice: this.askPriceParam() ?? null,
+    fromAsk: this.fromAskParam() ?? null,
+    payTo: this.payToParam() ?? null,
+  }));
+
+  /** The sentence says that the cat and the price come from the link, so the link has to carry both. */
+  readonly showRespondingToAskBanner = computed(() => this.sellerLink().catNumber !== null && this.sellerLink().askSats !== null);
+
+  /** True only while the field still holds what the link brought. */
+  readonly payToFromLink = computed(() => !!this.payToParam() && this.payToParam() === this.draft().sellerPaymentAddressInput);
+  readonly priceFromLink = computed(() => !!this.askPriceParam() && this.askPriceParam() === this.draft().priceSatsInput);
 
   /**
    * Parsed intent-lock outpoint from the URL. Null when either param
@@ -231,8 +245,16 @@ export class PlaceBid {
   readonly bidArtifact = computed(() => this.snap().bid);
   readonly feeRate = computed(() => this.snap().feeRate);
   readonly targetCat = computed(() => this.snap().targetCat);
-  readonly sellerPaymentAddress = computed(() => this.snap().sellerPaymentAddress);
-  readonly priceSats = computed(() => this.snap().priceSats);
+  /** The SDK's address while the field says the same, else null, as `priceSats`. */
+  readonly sellerPaymentAddress = computed(() => {
+    const held = this.snap().sellerPaymentAddress;
+    return held !== null && held === this.draft().sellerPaymentAddressInput.trim() ? held : null;
+  });
+  /** The SDK's price while the field says the same, else null: the SDK keeps its last price when the field holds none, and that one is neither shown nor bid. */
+  readonly priceSats = computed(() => {
+    const typed = typedPrice(this.draft().priceSatsInput);
+    return typed !== null && typed === this.snap().priceSats ? typed : null;
+  });
   readonly buyerReceiveAddress = computed(() => this.snap().buyerReceiveAddress);
 
   /**
@@ -363,7 +385,7 @@ export class PlaceBid {
   readonly bidCost = computed<{ totalSats: number; vsize: number; rows: CostRow[] } | null>(() => {
     const sim = this.simulation();
     const seller = this.sellerReceivesSats();
-    if (!sim || !seller) return null;
+    if (!sim || !seller || !this.sellerPaymentAddress()) return null;
     const funding = this.resolvedFundingUtxo();
     return {
       totalSats: seller.totalSats + sim.feeSats,
@@ -414,6 +436,10 @@ export class PlaceBid {
     priceSatsInput: '',
   });
 
+  readonly priceError = computed(() => typedPriceError(this.draft().priceSatsInput));
+  /** The address field holds text that is no Bitcoin address. */
+  readonly payToMalformed = signal(false);
+
   /** State of the cat-number → on-chain location lookup. */
   readonly lookupState = signal<LookupState>('idle');
   readonly lookupError = signal<string | null>(null);
@@ -422,7 +448,23 @@ export class PlaceBid {
   /** False while the fee field shows the SDK's message (FeesPicker.feeRateValidChange); the action waits for a usable rate. */
   readonly feeRateValid = signal(true);
 
+  /** From the click until the wallet is asked: the SDK reads the coins again first. */
+  readonly building = signal(false);
+  /** The bid is made of the fields as they were at the click, so they stay until the wallet has answered. */
+  readonly fieldsHeld = computed(() => this.building() || this.state() === 'creating');
+
+  /** Why the fields make no bid yet, above the button; null once they do. */
+  readonly fieldProblem = computed<string | null>(() => {
+    const { sellerPaymentAddressInput, priceSatsInput } = this.draft();
+    if (!this.targetCat()) return this.lookupState() === 'loading' ? 'Looking up the cat…' : 'Enter a cat number and look it up.';
+    if (!sellerPaymentAddressInput.trim()) return "Enter the seller's payment address.";
+    if (this.payToMalformed()) return "The seller's payment address is not a Bitcoin address.";
+    if (!priceSatsInput.trim()) return 'Enter your bid.';
+    return this.priceError();
+  });
+
   readonly canCreateBid = computed(() => {
+    if (this.building()) return false;
     if (!this.feeRateValid()) return false;
     if (this.state() !== 'ready') return false;
     // The post of the last bid may still wait for the wallet while the form is
@@ -469,18 +511,20 @@ export class PlaceBid {
   });
 
   /** Audit M5, wallet-swap form reset. See transfer.ts for the rationale. */
-  private lastSeenOrdinalsAddress: string | null = null;
+  private lastSeenAddresses: string | null = null;
 
   /**
-   * Prevents the prefill effect from firing multiple times when the
-   * wallet reconnects on the same catNumber query param. First hit
-   * arms the lookup; subsequent wallet-swap effects handle reset.
+   * The link the form is filled from. The reset below clears it, so the
+   * same link fills the emptied form again.
    */
-  private prefilledFor: string | null = null;
+  private prefilledFor: ReturnType<typeof parseBidQueryParams> | null = null;
 
   constructor() {
     // Bind the orchestrator snapshot to a signal; unsubscribe on destroy.
-    this.destroyRef.onDestroy(this.orch.subscribe((s) => this.snap.set(s)));
+    this.destroyRef.onDestroy(this.orch.subscribe((s) => {
+      this.snap.set(s);
+      if (s.state === 'creating') this.building.set(false); // from here the SDK's state holds the fields
+    }));
 
     // Push the connected wallet into the orchestrator (it fetches funding UTXOs,
     // recomputes, and seeds buyerReceiveAddress from the ordinals address). Async.
@@ -510,59 +554,40 @@ export class PlaceBid {
     // Wallet-swap form reset (audit M5).
     effect(() => {
       const w = this.connectedWallet();
-      const current = w?.ordinalsAddress ?? null;
-      if (this.lastSeenOrdinalsAddress === null) {
-        this.lastSeenOrdinalsAddress = current;
+      const current = w ? `${w.ordinalsAddress} ${w.paymentAddress}` : null;
+      if (this.lastSeenAddresses === null) {
+        this.lastSeenAddresses = current;
+        // The SDK drops the cat, the price and the address with every new
+        // wallet; the form still shows them, so it hands them over again.
+        if (current !== null) untracked(() => this.handOverDraft());
         return;
       }
-      if (this.lastSeenOrdinalsAddress === current) return;
-      this.lastSeenOrdinalsAddress = current;
+      if (this.lastSeenAddresses === current) return;
+      this.lastSeenAddresses = current;
       // Wallet swapped, clear local form fields the orchestrator doesn't own.
       this.resetDraftAndLookup();
       this.lookupRequestId++; // invalidate any in-flight response
       this.prefilledFor = null; // allow the query-param prefill to run again for the new wallet
     });
 
-    // Prefill from query params. Runs once per wallet connection per
-    // catNumber param; on re-visit with the same params the state is
-    // already what we'd set, so no-op. Uses the SDK's canonical parser
-    // so the ask-permalink shape stays in one place (details.ts mints,
-    // this page consumes).
+    // Prefill from the seller's link, with or without a wallet, through the
+    // same handlers as typing. Once per link, and again after the form was
+    // emptied, so an edit by the person is never overwritten.
     effect(() => {
-      const rawCatNumber = this.catNumberParam();
-      const wallet = this.connectedWallet();
-      if (!rawCatNumber || !wallet) return;
-      if (this.prefilledFor === rawCatNumber) return;
-
-      const parsed = parseBidQueryParams({
-        catNumber: rawCatNumber,
-        askPrice: this.askPriceParam() ?? null,
-        fromAsk: this.fromAskParam() ?? null,
-        payTo: this.payToParam() ?? null,
+      const link = this.sellerLink();
+      this.connectedWallet(); // a wallet swap or a disconnect emptied the form: fill it again
+      if (link.catNumber === null || this.prefilledFor === link) return;
+      this.prefilledFor = link;
+      const [askPrice, payTo] = [this.askPriceParam(), this.payToParam()];
+      untracked(() => {
+        this.draft.update((d) => ({ ...d, catNumberInput: String(link.catNumber) }));
+        this.onLookupCatClick();
+        // As the link has them: the fields refuse what is no price and no address, and say so.
+        if (askPrice) this.onPriceSatsChange(askPrice);
+        // The link is the only correct source for this value besides typing,
+        // see SDK HARD RULE "Never derive a payment address from an on-chain lookup".
+        if (payTo) this.onSellerPaymentAddressChange(payTo);
       });
-      if (parsed.catNumber === null) return;
-
-      this.prefilledFor = rawCatNumber;
-      this.draft.update((d) => ({ ...d, catNumberInput: String(parsed.catNumber) }));
-      this.onLookupCatClick();
-
-      if (parsed.askSats !== null) {
-        this.draft.update((d) => ({ ...d, priceSatsInput: String(parsed.askSats) }));
-        this.orch.setPriceSats(parsed.askSats);
-      }
-      if (parsed.sellerPaymentAddress !== null) {
-        // Prefill the seller-payment field from the URL. This is the
-        // only correct source for this value, see SDK HARD RULE
-        // "Never derive a payment address from an on-chain lookup".
-        // The parser already returns a branded PaymentAddress at this
-        // seam, so no cast, the compiler ratifies the URL-ingress
-        // contract end-to-end.
-        this.draft.update((d) => ({
-          ...d,
-          sellerPaymentAddressInput: parsed.sellerPaymentAddress!,
-        }));
-        this.orch.setSellerPaymentAddress(parsed.sellerPaymentAddress);
-      }
     });
   }
 
@@ -586,9 +611,9 @@ export class PlaceBid {
    */
   onLookupCatClick(): void {
     const raw = this.draft().catNumberInput.trim();
-    const n = Number.parseInt(raw, 10);
-    if (!Number.isFinite(n) || n < 0) {
-      this.lookupError.set('Cat number must be a non-negative integer.');
+    const n = typedWholeNumber(raw);
+    if (n === null) {
+      this.lookupError.set('Enter the cat number in digits only.');
       this.lookupState.set('error');
       return;
     }
@@ -645,6 +670,7 @@ export class PlaceBid {
     // Buyer typed this into the form, the toPaymentAddress cast
     // runs assertShape, so an obviously-bad string throws before it
     // reaches the orchestrator. Empty / whitespace → clear the field.
+    this.payToMalformed.set(false);
     const trimmed = value.trim();
     if (!trimmed) {
       this.orch.setSellerPaymentAddress(null);
@@ -653,21 +679,32 @@ export class PlaceBid {
     try {
       this.orch.setSellerPaymentAddress(toPaymentAddress(trimmed));
     } catch {
-      // Malformed address as the buyer's typing, leave the orchestrator
-      // in its previous state; the input's own validation surfaces the
-      // problem to the UI. Don't null the orchestrator on every bad keystroke.
+      // Never keep the address from before the edit: the bid would pay
+      // somewhere else than the field shows.
+      this.payToMalformed.set(true);
+      this.orch.setSellerPaymentAddress(null);
     }
   }
 
   onPriceSatsChange(value: string): void {
     this.draft.update((d) => ({ ...d, priceSatsInput: value }));
-    const n = Number.parseInt(value, 10);
-    if (Number.isFinite(n) && n > 0) {
-      this.orch.setPriceSats(n);
-    }
+    const sats = typedPrice(value);
+    if (sats !== null) this.orch.setPriceSats(sats);
+  }
+
+  /** Give the SDK what the form shows. */
+  private handOverDraft(): void {
+    const { catNumberInput, priceSatsInput, sellerPaymentAddressInput } = this.draft();
+    if (catNumberInput.trim() && this.lookupState() !== 'idle') this.onLookupCatClick();
+    if (priceSatsInput.trim()) this.onPriceSatsChange(priceSatsInput);
+    if (sellerPaymentAddressInput.trim()) this.onSellerPaymentAddressChange(sellerPaymentAddressInput);
   }
 
   async onCreateBidClick(): Promise<void> {
+    // The SDK builds the bid from its own copy of the fields, read in this same
+    // tick. Whatever the button allowed, a copy that differs from what the
+    // fields show is never put before the wallet.
+    if (this.fieldProblem() !== null || this.priceSats() === null || this.sellerPaymentAddress() === null) return;
     // No orchestrator setter between the click and the call below: any setter
     // (even the same fee rate again) marks the preview stale and the SDK
     // refuses the call as preview-stale. The button is gated on the preview
@@ -684,6 +721,7 @@ export class PlaceBid {
     this.fundingPreviewRetry.set(null);
     this.resetPublish();
     const prompt = this.psbtBridge.promptForSignedPsbtWithLabel('Build the bid');
+    this.building.set(true);
     try {
       await this.orch.createBid((unsigned) => firstValueFrom(prompt(unsigned)));
     } catch (err) {
@@ -699,6 +737,8 @@ export class PlaceBid {
       // fundingRecommendation is `expert-required`: the expert-required warning
       // already renders that recommendation's cause and named assets, the same
       // facts the error carries, and the CTA is disabled.
+    } finally {
+      this.building.set(false);
     }
   }
 
@@ -753,6 +793,7 @@ export class PlaceBid {
       sellerPaymentAddressInput: '',
       priceSatsInput: '',
     });
+    this.payToMalformed.set(false);
     this.lookupState.set('idle');
     this.lookupError.set(null);
     this.resolvedSellerAddress.set(null);
