@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { shortenOutpoint } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
 import { ShortenString } from './shorten-string';
@@ -12,9 +13,8 @@ import { ShortenString } from './shorten-string';
  */
 @Component({
   selector: 'app-outpoint-link',
-  template: `<a [href]="href()" target="_blank" rel="noopener" [title]="full()"><code class="short-id" [title]="full()" [attr.data-testid]="testid()">{{ txid() | shortenString }}:{{ vout() }}</code></a>`,
+  template: `<a [href]="href()" target="_blank" rel="noopener" [title]="full()"><code class="short-id" [title]="full()" [attr.data-testid]="testid()">{{ short() }}</code></a>`,
   styles: `a { color: inherit; }`,
-  imports: [ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OutpointLink {
@@ -23,6 +23,7 @@ export class OutpointLink {
   readonly testid = input<string | null>(null);
 
   readonly full = computed(() => `${this.txid()}:${this.vout()}`);
+  readonly short = computed(() => shortenOutpoint(this.full()));
   readonly href = computed(() => `${environment.ordpoolExplorer}/tx/${this.txid()}`);
 }
 

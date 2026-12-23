@@ -104,7 +104,7 @@
         <!-- The pinned coin dropped; the SDK refused the click. What the cost
              line shows now is what the next click confirms. -->
         <p class="c21-reason" data-testid="mint-funding-reconfirm" role="alert">
-          {{ reason }} Nothing was signed. Press Mint again to confirm, or pick another coin.
+          <app-coin-sentence [parts]="reason" /> Nothing was signed. Press Mint again to confirm, or pick another coin.
         </p>
       }
       @if (spentNoticeCoin(); as coin) {

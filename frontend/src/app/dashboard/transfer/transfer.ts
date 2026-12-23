@@ -6,6 +6,7 @@ import {
   LEDGER_LABELS,
   OUTPOINT_SPENT_SENTENCES,
   expertRequiredListDetails,
+  CoinSentenceParts,
   formatSatAmount,
   CandidateFeeRow,
   Cat21Holding,
@@ -49,6 +50,7 @@ import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
+import { CoinSentence } from '../../shared/coin-sentence';
 import { OutpointLink } from '../../shared/short-id-link';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
@@ -56,7 +58,7 @@ const TXID_RE = /^[0-9a-f]{64}$/i;
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
+  imports: [CoinSentence, OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -176,7 +178,7 @@ export class Transfer {
 
   /** Sticky "the coin you picked is gone, confirm again" message on an FSCE
    *  refusal; held here (not the snapshot) because the handler re-reads. */
-  readonly fundingReconfirm = signal<string | null>(null);
+  readonly fundingReconfirm = signal<CoinSentenceParts | null>(null);
   /** Transient "the preview is catching up, try again" hint: the pin is still
    *  valid (execute ran before the simulation resolved the picked coin). */
   readonly fundingPreviewRetry = signal<string | null>(null);

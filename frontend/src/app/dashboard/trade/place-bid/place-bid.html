@@ -131,7 +131,7 @@
     </section>
 
     <section class="c21-field">
-      <label for="place-bid-price">Your bid (sat)</label>
+      <label for="place-bid-price">Your bid (sats)</label>
       <input
         id="place-bid-price"
         type="text"
@@ -217,7 +217,7 @@
       }
       @if (fundingReconfirm(); as reason) {
         <p class="c21-reason" role="alert" data-testid="place-bid-funding-reconfirm">
-          {{ reason }} Nothing was signed. Press the button again to confirm, or pick another coin.
+          <app-coin-sentence [parts]="reason" /> Nothing was signed. Press the button again to confirm, or pick another coin.
         </p>
       }
       @if (fundingPreviewRetry(); as hint) {

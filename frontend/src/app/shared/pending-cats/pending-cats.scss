@@ -14,6 +14,13 @@
   color: inherit;
 }
 
+.pending-incomplete {
+  font-size: var(--fs-sm);
+  margin: 0;
+
+  & + .pending-list { margin-top: 0.5rem; }
+}
+
 .pending-list {
   list-style: none;
   padding: 0;

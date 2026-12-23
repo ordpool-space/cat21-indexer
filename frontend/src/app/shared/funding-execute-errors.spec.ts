@@ -1,4 +1,4 @@
-import { FundingPreviewStaleError } from 'ordpool-sdk';
+import { CoinSentenceParts, FundingPreviewStaleError } from 'ordpool-sdk';
 
 import { handleFundingExecuteError } from './funding-execute-errors';
 
@@ -18,14 +18,19 @@ function makeHandlers() {
     calls,
     releasePin: () => calls.push('releasePin'),
     refresh: () => calls.push('refresh'),
-    onReconfirm: (m: string) => calls.push(`reconfirm:${m}`),
+    onReconfirm: (m: CoinSentenceParts) => calls.push(`reconfirm:${m.before}${m.outpoint.txid}:${m.outpoint.vout}${m.after}`),
     onPreviewRetry: (m: string) => calls.push(`preview:${m}`),
   };
 }
 
 // A FundingSelectionChangedError as it crosses a realm: matched by name + code,
 // not instanceof (the SDK's isFundingSelectionChangedError checks both).
-const fsce = { name: 'FundingSelectionChangedError', code: 'funding-selection-changed', message: 'The selected funding UTXO abcd:0 is no longer available. Confirm a funding UTXO again.' };
+const fsce = {
+  name: 'FundingSelectionChangedError',
+  code: 'funding-selection-changed',
+  message: 'The selected funding UTXO abcd:0 is no longer available. Confirm a funding UTXO again.',
+  messageParts: { before: 'The selected funding UTXO ', outpoint: { txid: 'abcd', vout: 0 }, after: ' is no longer available. Confirm a funding UTXO again.' },
+};
 const stale = new FundingPreviewStaleError({ txid: 'ab'.repeat(32), vout: 1 });
 
 describe('handleFundingExecuteError', () => {

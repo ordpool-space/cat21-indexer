@@ -319,7 +319,7 @@ test('orderbook: an ask published from the Sell modal is a row, and Buy opens pl
     const buy = tr.querySelector('[data-testid="orderbook-row-buy"]');
     if (!sats || !buy) throw new Error('the row has no price or no Buy');
     const shown = sats.textContent;
-    sats.textContent = '2\u00a0100\u00a0000\u00a0000\u00a0sat';
+    sats.textContent = '2\u00a0100\u00a0000\u00a0000\u00a0sats';
     const s = sats.getBoundingClientRect(), b = buy.getBoundingClientRect(), r = tr.getBoundingClientRect();
     sats.textContent = shown;
     return { covered: s.right > b.left && s.bottom > b.top && s.top < b.bottom, insideRow: s.right <= r.right && b.right <= r.right };
@@ -358,7 +358,7 @@ test('bids: real bids render one row each, highest first, with the highest in th
   const panel = page.getByTestId('cat-bids-panel');
   await expect(panel).toBeVisible();
   await expect(panel.locator('.cat-bids-heading')).toContainText('2 bids on this cat');
-  await expect(panel.locator('.cat-bids-heading')).toContainText('(highest 30\u00a0000\u00a0sat)');
+  await expect(panel.locator('.cat-bids-heading')).toContainText('(highest 30\u00a0000\u00a0sats)');
   const prices = page.getByTestId('cat-bids-row-price');
   await expect(prices).toHaveCount(2);
   await expect(prices.nth(0)).toHaveText(/30\u00a0000\u00a0sat/);

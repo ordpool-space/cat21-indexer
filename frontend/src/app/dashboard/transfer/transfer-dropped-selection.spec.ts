@@ -306,7 +306,7 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
     expect(m.cta().disabled).toBe(false);
     // The label carries the price at the new rate.
     const total = m.component.transferCost()!.totalSats;
-    expect(m.cta().textContent?.replace(/\s+/g, ' ').trim()).toBe(`Send cat for ${formatSats(total)} sat`);
+    expect(m.cta().textContent?.replace(/\s+/g, ' ').trim()).toBe(`Send cat for ${formatSats(total)} sats`);
   });
 
   // The SDK's guard refuses a transfer click while a dropped pin is still set,
@@ -323,11 +323,15 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
 
     await m.component.onTransferClick(); // the SDK refuses (FSCE), nothing signed
     expect(m.orch.getSnapshot().selectedFundingUtxo).toBeNull(); // pin released at once
-    // The SDK names the dropped coin shortened: six characters, "...", four.
-    expect(m.component.fundingReconfirm()).toContain(`${SMALL.txid.slice(0, 6)}...${SMALL.txid.slice(-4)}:0`);
-    expect(m.component.fundingReconfirm()).toContain('Confirm a funding UTXO again');
+    expect(m.component.fundingReconfirm()?.outpoint).toEqual({ txid: SMALL.txid, vout: 0 });
+    expect(m.component.fundingReconfirm()?.after).toContain('Confirm a funding UTXO again');
 
     await m.until(() => m.q('transfer-funding-reconfirm') !== null, 'reconfirm banner shown');
+    // The sentence names the dropped coin shortened, as a link that carries the full outpoint.
+    expect(text(m.q('transfer-funding-reconfirm'))).toContain(`The selected funding UTXO ${shortId(SMALL.txid)}:0 `);
+    const coin = m.q('transfer-funding-reconfirm')?.querySelector('a');
+    expect(coin?.title).toBe(`${SMALL.txid}:0`);
+    expect(coin?.getAttribute('href')).toBe(`https://ordpool.space/tx/${SMALL.txid}`);
     await m.until(() => m.spends(LARGE), 'resolves to the large coin after release');
   });
 });

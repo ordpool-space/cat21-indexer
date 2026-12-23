@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import {
   LEDGER_LABELS,
   expertRequiredListDetails,
+  CoinSentenceParts,
   formatSatAmount,
   AUTO_SCAN_MAX_VALUE_SAT,
   CandidateFeeRow,
@@ -57,6 +58,7 @@ import { CoinListRequest } from '../../shared/coin-list-request';
 import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
+import { CoinSentence } from '../../shared/coin-sentence';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
 interface ViableUtxoRow {
@@ -69,7 +71,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [SentenceCounts, WalletWaitingNotice, RequestLeftOpen, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
+  imports: [CoinSentence, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {
@@ -545,7 +547,7 @@ export class Mint {
    * snapshot; the sticky message keeps the refusal readable while the panel moves
    * to the coin that would be spent now. Nulled on a fresh pick or a new attempt.
    */
-  readonly fundingReconfirm = signal<string | null>(null);
+  readonly fundingReconfirm = signal<CoinSentenceParts | null>(null);
   private lastWalletAddress: string | null = null;
 
   // ---------- Lifecycle ----------

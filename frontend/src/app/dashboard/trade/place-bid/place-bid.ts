@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import {
   LEDGER_LABELS,
   expertRequiredListDetails,
+  CoinSentenceParts,
   formatSatAmount,
   buildAcceptBidQueryParams,
   CandidateFeeRow,
@@ -55,6 +56,7 @@ import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts'
 import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-left-open';
 import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
+import { CoinSentence } from '../../../shared/coin-sentence';
 import { AddressLink } from '../../../shared/short-id-link';
 
 interface PlaceBidDraft {
@@ -68,7 +70,7 @@ type LookupState = 'idle' | 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-place-bid',
   templateUrl: './place-bid.html',
-  imports: [AddressLink, NgTemplateOutlet, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, CostLine, FundingNotice, InsufficientFundsMessage],
+  imports: [CoinSentence, AddressLink, NgTemplateOutlet, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, FeesPicker, UtxoPicker, WalletConnect, WalletCapabilityNotice, SingleAddressNote, DroppedSelectionNotice, CostLine, FundingNotice, InsufficientFundsMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceBid {
@@ -222,7 +224,7 @@ export class PlaceBid {
 
   /** Sticky "the coin you picked is gone, confirm again" message on an FSCE
    *  refusal; held here (not the snapshot) because the handler re-reads. */
-  readonly fundingReconfirm = signal<string | null>(null);
+  readonly fundingReconfirm = signal<CoinSentenceParts | null>(null);
   /** Transient "the preview is catching up, try again" hint: the pin is still
    *  valid (execute ran before the simulation resolved the picked coin). */
   readonly fundingPreviewRetry = signal<string | null>(null);

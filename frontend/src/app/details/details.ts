@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, TemplateRef, viewChild, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -41,6 +40,7 @@ import { WalletAsk } from '../shared/wallet-waiting-notice/wallet-ask';
 import { OpenPublish } from '../shared/wallet-waiting-notice/open-publish';
 import { RequestLeftOpen } from '../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../shared/wallet-waiting-notice/wallet-waiting-notice';
+import { DateTime } from '../shared/date-time';
 import { AddressLink } from '../shared/short-id-link';
 
 /**
@@ -106,7 +106,7 @@ async function checkCatCoin(target: { txid: string; vout: number }, scanner: Utx
   selector: 'app-details',
   templateUrl: './details.html',
   styleUrl: './details.scss',
-  imports: [AddressLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, DatePipe, RouterLink, Cat21Viewer, CatSatAssets, WalletConnect],
+  imports: [AddressLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, DateTime, RouterLink, Cat21Viewer, CatSatAssets, WalletConnect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown.ArrowLeft)': 'navigateNewer()',
@@ -368,13 +368,13 @@ export class Details {
   });
   readonly btcUsd = computed(() => this.btcUsdResource.value() ?? null);
 
-  /** The `?ask=` price as `<n> sat (<usd>)`; the USD half is left out while no rate is known. */
+  /** The `?ask=` price as `<n> sats (<usd>)`; the USD half is left out while no rate is known. */
   readonly askPrice = computed(() => {
     const ask = this.askSats();
     return ask === null ? '' : formatSatsWithUsd(ask, this.btcUsd());
   });
 
-  /** The active orderbook ask's ask as `<n> sat (<usd>)`, same shape as the mint price. */
+  /** The active orderbook ask's ask as `<n> sats (<usd>)`, same shape as the mint price. */
   readonly listedPrice = computed(() => {
     const ask = this.activeAsk();
     return ask ? formatSatsWithUsd(ask.askSats, this.btcUsd()) : '';

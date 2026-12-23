@@ -166,7 +166,7 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     it('the four fixtures cover the card states they name', () => {
       // The best-fit hint clears once a coin is picked (the big one is).
       expect(rendered(assetCoin).badge).toBeNull();
-      expect(rendered(assetCoin).feeLine).toBe('Fee\u00a01\u00a0050\u00a0sat, including\u00a0246\u00a0sat of change too small to send back');
+      expect(rendered(assetCoin).feeLine).toBe('Fee\u00a01\u00a0050\u00a0sats, including\u00a0246\u00a0sats of change too small to send back');
       expect(rendered(assetCoin).outpointLine).toBe(`${shortenIdentifier(assetCoin.txid)}:1`);
       expect(rendered(assetCoin).contentLines.map((l) => l.text)).toEqual([`Inscription ${shortenIdentifier(content.inscriptionIds[0])}`, 'Uncommon sat from block\u00a06']);
       expect(textOf(card(assetCoin)?.querySelector('[data-testid="utxo-status"]'))).toBe('Unconfirmed');
@@ -239,14 +239,14 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     it('NORMAL: the fee, then the outpoint; pickable', () => {
       const u = utxo('aa'.repeat(32), 0, 5000);
       const r = fee(u, 300, 0);
-      expect(r.feeLine).toBe('Fee\u00a0300\u00a0sat');
+      expect(r.feeLine).toBe('Fee\u00a0300\u00a0sats');
       expect(r.outpointLine).toBe(`${shortenIdentifier(u.txid)}:0`);
       expect(r.disabled).toBe(false);
     });
 
     it('OVER-PAY: the fee names the change too small to send back', () => {
       const u = utxo('bb'.repeat(32), 0, 700);
-      expect(fee(u, 500, 154).feeLine).toBe('Fee\u00a0500\u00a0sat, including\u00a0154\u00a0sat of change too small to send back');
+      expect(fee(u, 500, 154).feeLine).toBe('Fee\u00a0500\u00a0sats, including\u00a0154\u00a0sats of change too small to send back');
     });
 
     it('UNAVAILABLE: not pickable, the card says why, and offers no Check (a scan does not make it pickable)', () => {
@@ -266,7 +266,7 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     it('OVERPAY-UNKNOWN: the fee, and no claim about change', () => {
       // A null fold is not a zero fold: the coin pays, and nothing is said about over-pay.
       const u = utxo('ee'.repeat(32), 0, 5000);
-      expect(fee(u, 300, null).feeLine).toBe('Fee\u00a0300\u00a0sat');
+      expect(fee(u, 300, null).feeLine).toBe('Fee\u00a0300\u00a0sats');
     });
 
     it('no fee entry for a coin: no fee line, the outpoint line alone', () => {

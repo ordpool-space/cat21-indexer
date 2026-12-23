@@ -319,14 +319,18 @@ describe('Mint: a replaced pick is named (droppedSelection)', () => {
 
     await m.component.mint(); // the SDK refuses this click (FSCE), nothing signed
     expect(m.component.selectedUtxo()).toBeNull(); // the stale pin is released at once
-    // The SDK names the dropped coin shortened: six characters, "...", four.
-    expect(m.component.fundingReconfirm()).toContain(`${SMALL.txid.slice(0, 6)}...${SMALL.txid.slice(-4)}:0`);
-    expect(m.component.fundingReconfirm()).toContain('Confirm a funding UTXO again');
+    expect(m.component.fundingReconfirm()?.outpoint).toEqual({ txid: SMALL.txid, vout: 0 });
+    expect(m.component.fundingReconfirm()?.after).toContain('Confirm a funding UTXO again');
 
     // The pin release re-reads the coins through `loading-utxos`; once it settles
     // the panel shows the coin that would be spent now, and the sticky banner is
     // rendered beside it (what the next click confirms).
     await m.until(() => m.q('mint-funding-reconfirm') !== null, 'reconfirm banner shown');
+    // The sentence names the dropped coin shortened, as a link that carries the full outpoint.
+    expect(text(m.q('mint-funding-reconfirm'))).toContain(`The selected funding UTXO ${shortId(SMALL.txid)}:0 `);
+    const coin = m.q('mint-funding-reconfirm')?.querySelector('a');
+    expect(coin?.title).toBe(`${SMALL.txid}:0`);
+    expect(coin?.getAttribute('href')).toBe(`https://ordpool.space/tx/${SMALL.txid}`);
     await m.until(() => m.spends(LARGE), 'resolves to the large coin after release');
   });
 });

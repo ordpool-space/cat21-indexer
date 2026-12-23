@@ -46,7 +46,7 @@ const wallet = makeWallet;
 const MINT_TXID = 'cd'.repeat(32);
 
 class ApiServiceStub {
-  catsControllerGetCatByNumber = jest.fn((n: number) => of({ catNumber: n, txHash: MINT_TXID } as unknown));
+  catsControllerGetCatByNumber = jest.fn((n: number) => of({ catNumber: n, txHash: MINT_TXID, feeRate: 50.1, mintedAt: '2024-01-04T10:00:00.000Z' } as unknown));
   catsControllerGetStatus = jest.fn(() => of({ lastSyncedCatNumber: 100_000 } as unknown));
 }
 
@@ -450,7 +450,7 @@ describe('Details: catOutpoint intent-lock (stale detection)', () => {
       const { fixture, component, walletService } = await setup({
         realTemplate: true,
         owner: () => of(WALLET_ORDINALS),
-        cat: { catNumber: 68, txHash: MINT_TXID, value, fee: 1386 },
+        cat: { catNumber: 68, txHash: MINT_TXID, value, fee: 1386, feeRate: 9.06, mintedAt: '2024-01-04T10:00:00.000Z' },
       });
       walletService.connectedWalletSubject.next(wallet());
       for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -1256,7 +1256,7 @@ describe('Details: the page outline', () => {
     const { fixture } = await setup({
       realTemplate: true,
       catNumber: 42,
-      cat: { catNumber: 42, value: 546, fee: 40834, feeRate: 231.68, txHash: 'a'.repeat(64), vout: 0, blockHeight: 824_300 },
+      cat: { catNumber: 42, value: 546, fee: 40834, feeRate: 231.68, txHash: 'a'.repeat(64), vout: 0, blockHeight: 824_300, mintedAt: '2024-01-04T10:00:00.000Z' },
     });
     await fixture.whenStable();
     fixture.detectChanges();
@@ -1279,7 +1279,7 @@ describe('Details: the page outline', () => {
     const { fixture } = await setup({
       realTemplate: true,
       catNumber: 42,
-      cat: { catNumber: 42, value: 546, fee: 40834, feeRate: 231.68, txHash: txid, vout: 0, blockHeight: 824_300 },
+      cat: { catNumber: 42, value: 546, fee: 40834, feeRate: 231.68, txHash: txid, vout: 0, blockHeight: 824_300, mintedAt: '2024-01-04T10:00:00.000Z' },
       currentTarget: () => of(targetAt(txid, 0)),
       bids: () => of([bid]),
     });
@@ -1291,8 +1291,8 @@ describe('Details: the page outline', () => {
     expect(el.querySelector('[data-testid="cat-bids-panel"]')).not.toBeNull();
     const o = outline(el);
     expect(o.filter((h) => h.startsWith('H1'))).toEqual(['H1:CAT 42']);
-    expect(o).toContain('H2:1 bid on this cat (highest 21 000 sat)');
-    expect(el.querySelector('[data-testid="cat-bids-row-price"]')?.textContent?.trim()).toBe('21\u00a0000\u00a0sat');
+    expect(o).toContain('H2:1 bid on this cat (highest 21 000 sats)');
+    expect(el.querySelector('[data-testid="cat-bids-row-price"]')?.textContent?.trim()).toBe('21\u00a0000\u00a0sats');
     const levels = o.map((h) => Number(h[1]));
     levels.forEach((l, i) => expect(l).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1));
   });
@@ -1314,18 +1314,18 @@ describe('Details: prices show sats and their USD value', () => {
   const text = (fixture: { nativeElement: HTMLElement }, testid: string) =>
     fixture.nativeElement.querySelector(`[data-testid="${testid}"]`)?.textContent?.trim();
 
-  it('the orderbook ask reads "Listed for 12 582 sat ($12.58)" at 100 000 USD per BTC', async () => {
+  it('the orderbook ask reads "Listed for 12 582 sats ($12.58)" at 100 000 USD per BTC', async () => {
     const { fixture } = await setup({ realTemplate: true, activeAsk: ASK, btcUsd: 100_000 });
-    expect(text(fixture, 'cat-active-ask-price')).toBe('Listed for 12\u00a0582\u00a0sat ($12.58)');
+    expect(text(fixture, 'cat-active-ask-price')).toBe('Listed for 12\u00a0582\u00a0sats ($12.58)');
   });
 
   it('without a rate the USD half is left out, never shown as 0', async () => {
     const { fixture } = await setup({ realTemplate: true, activeAsk: ASK, btcUsd: null });
-    expect(text(fixture, 'cat-active-ask-price')).toBe('Listed for 12\u00a0582\u00a0sat');
+    expect(text(fixture, 'cat-active-ask-price')).toBe('Listed for 12\u00a0582\u00a0sats');
   });
 
   it('the ?ask= banner shows the same shape', async () => {
     const { fixture } = await setup({ realTemplate: true, ask: '21000', btcUsd: 100_000 });
-    expect(text(fixture, 'ask-banner-price')).toBe('This cat is listed for 21\u00a0000\u00a0sat ($21.00).');
+    expect(text(fixture, 'ask-banner-price')).toBe('This cat is listed for 21\u00a0000\u00a0sats ($21.00).');
   });
 });

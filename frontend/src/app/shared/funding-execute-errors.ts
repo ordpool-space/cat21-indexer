@@ -1,5 +1,5 @@
 import { WritableSignal } from '@angular/core';
-import { TxnOutput, isFundingPreviewStaleError, isFundingSelectionChangedError } from 'ordpool-sdk';
+import { CoinSentenceParts, TxnOutput, isFundingPreviewStaleError, isFundingSelectionChangedError } from 'ordpool-sdk';
 
 /**
  * The two execute-path funding errors the SDK's orchestrator guard raises, each
@@ -28,12 +28,12 @@ export function handleFundingExecuteError(
   handlers: {
     releasePin: () => void;
     refresh: () => void;
-    onReconfirm: (message: string) => void;
+    onReconfirm: (sentence: CoinSentenceParts) => void;
     onPreviewRetry?: (message: string) => void;
   },
 ): boolean {
   if (isFundingSelectionChangedError(err)) {
-    handlers.onReconfirm(err.message);
+    handlers.onReconfirm(err.messageParts);
     handlers.releasePin();
     handlers.refresh();
     return true;
@@ -60,7 +60,7 @@ export function handlePinnedFundingExecuteError(
     refreshUtxos(): Promise<void>;
     getSnapshot(): { failureCode: string | null };
   },
-  reconfirm: WritableSignal<string | null>,
+  reconfirm: WritableSignal<CoinSentenceParts | null>,
   previewRetry: WritableSignal<string | null>,
 ): boolean {
   return handleFundingExecuteError(err, {

@@ -13,7 +13,7 @@ import { provideRouter } from '@angular/router';
 import { Start } from './start';
 
 describe('Start', () => {
-  it('prints the Proof of Cat Work in sat, grouped with no-break spaces, and in BTC', async () => {
+  it('prints the Proof of Cat Work in sats, grouped with no-break spaces, and in BTC', async () => {
     TestBed.configureTestingModule({
       imports: [Start],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -26,7 +26,7 @@ describe('Start', () => {
     fixture.detectChanges();
 
     const line = [...(fixture.nativeElement as HTMLElement).querySelectorAll('p')].find((p) => p.textContent?.includes('Proof of Cat Work'));
-    expect(line?.textContent).toContain('468\u00a0402\u00a0609\u00a0sat');
-    expect(line?.textContent).toContain('(4.68\u00a0402\u00a0609\u00a0BTC)');
+    expect(line?.textContent).toContain('468\u00a0402\u00a0609\u00a0sats');
+    expect(line?.textContent).toContain('(4.68402609\u00a0BTC)');
   });
 });

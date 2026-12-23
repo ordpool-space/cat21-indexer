@@ -4,7 +4,7 @@
  * Faked:  the backend's GET /api/v1/asks/:ipp/:page -> HttpTestingController (body shape: the backend's PaginatedAsksDto)
  * Faked:  PriceService.getBtcUsd -> of(rate) (the BTC/USD rate is IO)
  * Proves: the feed asks for the right page (defaults on missing or malformed params), computes the page count, builds the Buy query, renders the error alert with a working Retry, and pages forward;
- *         each row shows thumbnail, cat link, price in sat with its USD value (left out without a rate), date, bundle size and a labelled Buy
+ *         each row shows thumbnail, cat link, price in sats with its USD value (left out without a rate), date, bundle size and a labelled Buy
  */
 import { describe, expect, it, jest } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
@@ -259,7 +259,7 @@ describe('Orderbook: rendered states', () => {
 describe('Orderbook: the ask table', () => {
   const NBSP = '\u00a0';
 
-  it('a row shows the cat (thumbnail, number, link), the price in sat with USD below, the date and Buy', async () => {
+  it('a row shows the cat (thumbnail, number, link), the price in sats with USD below, the date and Buy', async () => {
     const { render, byTestId, httpMock } = await setupRendered(100_000);
     httpMock
       .expectOne((r) => r.url.endsWith('/api/v1/asks/25/1'))
@@ -269,10 +269,10 @@ describe('Orderbook: the ask table', () => {
     expect(byTestId('orderbook-row-cat')?.textContent?.trim()).toBe('Cat #1385');
     expect(byTestId('orderbook-row-cat')?.closest('a')?.getAttribute('href')).toBe('/cat/1385');
     expect(byTestId('orderbook-row')?.querySelector('img.ob-thumb')?.getAttribute('src')).toMatch(/\/api\/cat\/1385\/image\.svg$/);
-    expect(byTestId('orderbook-row-price')?.querySelector('.ob-sats')?.textContent?.trim()).toBe(`12${NBSP}582${NBSP}sat`);
+    expect(byTestId('orderbook-row-price')?.querySelector('.ob-sats')?.textContent?.trim()).toBe(`12${NBSP}582${NBSP}sats`);
     expect(byTestId('orderbook-row-usd')?.textContent?.trim()).toBe('$12.58');
     expect(byTestId('orderbook-row-signed-at')?.textContent?.trim()).toBe('2026-07-18');
-    expect(byTestId('orderbook-row-buy')?.getAttribute('aria-label')).toBe(`Buy cat #1385 for 12${NBSP}582${NBSP}sat`);
+    expect(byTestId('orderbook-row-buy')?.getAttribute('aria-label')).toBe(`Buy cat #1385 for 12${NBSP}582${NBSP}sats`);
     httpMock.verify();
   });
 
@@ -282,7 +282,7 @@ describe('Orderbook: the ask table', () => {
       .expectOne((r) => r.url.endsWith('/api/v1/asks/25/1'))
       .flush({ total: 1, currentPage: 1, itemsPerPage: 25, items: [ask({ askSats: 12_582 })] });
     await render();
-    expect(byTestId('orderbook-row-price')?.textContent?.trim()).toBe(`12${NBSP}582${NBSP}sat`);
+    expect(byTestId('orderbook-row-price')?.textContent?.trim()).toBe(`12${NBSP}582${NBSP}sats`);
     expect(byTestId('orderbook-row-usd')).toBeNull();
   });
 

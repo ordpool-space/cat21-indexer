@@ -153,9 +153,7 @@
                   <app-address-link [address]="bid.buyerOrdinalsAddress" />
                 </td>
                 <td data-testid="cat-bids-row-created">
-                  <time [attr.datetime]="bid.createdAt">
-                    {{ bid.createdAt | date: 'yyyy-MM-dd HH:mm' }}
-                  </time>
+                  <app-date-time [at]="bid.createdAt" />
                 </td>
                 @if (isOwner()) {
                   <td>
@@ -296,7 +294,7 @@
       </div>
     } @else if (catCoinState() !== 'refused') {
       <section class="c21-field">
-        <label for="ask-input">Asking price (sat)</label>
+        <label for="ask-input">Asking price (sats)</label>
         <input
           id="ask-input"
           type="text"

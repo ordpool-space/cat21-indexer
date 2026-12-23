@@ -36,7 +36,7 @@
                 <span class="ob-sub" data-testid="orderbook-row-bundle">bundle of {{ row.cats.length }} cats</span>
               }
               <!-- Phones hide the Listed column; the date moves under the cat. -->
-              <time class="ob-sub ob-date-phone" [attr.datetime]="signedIso(row)">{{ (row.signedAt * 1000) | date: 'yyyy-MM-dd' }}</time>
+              <time class="ob-sub ob-date-phone" [attr.datetime]="signedIso(row)">{{ (row.signedAt * 1000) | day }}</time>
             </td>
             <td class="ob-price" data-testid="orderbook-row-price">
               <span class="ob-sats">{{ p.sats }}</span>
@@ -46,7 +46,7 @@
             </td>
             <td class="ob-signed" data-testid="orderbook-row-signed-at">
               <time [attr.datetime]="signedIso(row)">
-                {{ (row.signedAt * 1000) | date: 'yyyy-MM-dd' }}
+                {{ (row.signedAt * 1000) | day }}
               </time>
             </td>
             <td class="ob-action">

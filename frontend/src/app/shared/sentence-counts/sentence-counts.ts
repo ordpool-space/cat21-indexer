@@ -11,7 +11,9 @@ import { RuneEtchingService } from '../rune-etching.service';
  * sentence's: 12 inscriptions for the miner and 12 for the recipient are two
  * lists. Each opens to the same lines as on a coin card. Where the coin
  * carries more than the scan lists, the page says so at the list. A sentence
- * that names everything has no counts and renders nothing here.
+ * that names everything has no counts and renders nothing here. One asset the
+ * sentence names by its shortened id stands here with the full one, readable on
+ * a phone too.
  */
 @Component({
   selector: 'app-sentence-counts',
@@ -28,6 +30,7 @@ import { RuneEtchingService } from '../rune-etching.service';
   styles: `
     :host { display: block; min-width: 0; font-size: var(--c21-fs-small); }
     :host:empty { display: none; }
+    app-asset-line { overflow-wrap: anywhere; }
     .sentence-count-incomplete { margin: 0; }
   `,
   imports: [AssetLine],
@@ -43,7 +46,10 @@ export class SentenceCounts {
     const runeEtchingTxid = (name: string) => etchings.get(name) ?? null;
     const linkFor = cat21CoinLink(runeEtchingTxid);
     return this.counts().map(({ label, items, complete }) => {
-      const line: CoinCardContentLine = { text: label, title: null, href: null, collapsed: true, items: namedAssetLines(items, { linkFor, runeEtchingTxid }) };
+      const lines = namedAssetLines(items, { linkFor, runeEtchingTxid });
+      // One asset is no list: its own line, with the id in full.
+      if (complete && lines.length === 1) return { line: { ...lines[0], text: items[0].name, parts: undefined }, complete };
+      const line: CoinCardContentLine = { text: label, title: null, href: null, collapsed: true, items: lines };
       return { line, complete };
     });
   });

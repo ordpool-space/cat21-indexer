@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { CandidateFeeRow, COST_LINE_LABELS, formatFiatAmount, formatSatAmount, formatSats, formatSatsWithUsd, LEDGER_LABELS, outpointKey } from 'ordpool-sdk';
+import { CandidateFeeRow, COST_LINE_LABELS, formatCount, formatFiatAmount, formatSatAmount, LEDGER_LABELS, outpointKey } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
 import { OutpointLink } from '../short-id-link';
@@ -28,7 +28,7 @@ export interface CostRow {
  * absorbed (what the fee pays over the chosen rate), a sub-row placed directly
  * under the fee row that already contains it (FORM-CONCEPT afbbcac); `change`
  * is "Change back to you" with the change, or nothing when the change is 0 (no
- * "Change back to you 0 sat"). The SDK's candidate fee row for the coin being
+ * "Change back to you 0 sats"). The SDK's candidate fee row for the coin being
  * spent decides; nothing is derived here.
  */
 export function ledgerRemainder(
@@ -60,7 +60,7 @@ export function transactionRows(
 
 /**
  * The cost of a spending form in one line (HQ FORM-CONCEPT.md "Cost line"):
- * "You pay N sat ($x)", and one "Details" disclosure with the breakdown and
+ * "You pay N sats ($x)", and one "Details" disclosure with the breakdown and
  * the coin it is paid from, whose "Change" opens the coin list. The amounts
  * come from the page's simulation; this component only lays them out.
  */
@@ -82,7 +82,7 @@ export class CostLine {
 
   /**
    * The transaction's size in vbytes, from the SDK's simulation, shown muted
-   * beside the total ("You pay N sat ($x), M vB"). Null when the simulation
+   * beside the total ("You pay N sats ($x), M vB"). Null when the simulation
    * does not report it.
    */
   readonly vsize = input<number | null>(null);
@@ -129,7 +129,7 @@ export class CostLine {
 
   /**
    * The total in two units, so the line can break between them where the
-   * column does not hold it ("You pay 1 311 sat" whole, "($0.79)" whole under
+   * column does not hold it ("You pay 1 311 sats" whole, "($0.79)" whole under
    * it; FORM-CONCEPT point 4). Together they read exactly formatSatsWithUsd.
    */
   readonly totalSatText = computed(() => formatSatAmount(this.totalSats()));
@@ -137,7 +137,7 @@ export class CostLine {
 
   readonly vsizeText = computed(() => {
     const v = this.vsize();
-    return v === null ? null : `${formatSats(v)}\u00a0vB`;
+    return v === null ? null : `${formatCount(v)}\u00a0vB`;
   });
 
   /**
@@ -162,7 +162,7 @@ export class CostLine {
   /**
    * A ledger row's fiat amount at the live rate, "$0.78", exactly the SDK's
    * formatFiatAmount: no parentheses in the ledger, only in the cost line'"'"'s
-   * inline "N sat ($x)" (FORM-CONCEPT after 795434a). Empty without a rate,
+   * inline "N sats ($x)" (FORM-CONCEPT after 795434a). Empty without a rate,
    * never a guessed figure.
    */
   fiatText(sats: number): string {
@@ -170,6 +170,6 @@ export class CostLine {
   }
 
   vbText(vsize: number): string {
-    return `${formatSats(vsize)}\u00a0vB`;
+    return `${formatCount(vsize)}\u00a0vB`;
   }
 }

@@ -52,7 +52,7 @@ describe('CostLine: the ledger table', () => {
     const el = render(null);
     const columns = [...el.querySelectorAll('.cost-row')].map((row) => [...row.children].map((c) => c.className));
     expect(columns).toEqual([['', 'cost-sat', 'cost-vb'], ['', 'cost-sat', 'cost-vb']]);
-    expect(cells(el, 'cost-ledger-sat')).toEqual(['765\u00a0sat', '546\u00a0sat']);
+    expect(cells(el, 'cost-ledger-sat')).toEqual(['765\u00a0sats', '546\u00a0sats']);
     expect(el.querySelectorAll('[data-testid="cost-ledger-fiat-under"]').length).toBe(0);
   });
 
@@ -117,9 +117,9 @@ describe('CostLine: the ledger table', () => {
     expect(read('receive')).toEqual({ lead: 'You receive', shown: 'Details', spoken: 'Proceeds details' });
   });
 
-  it('the total line reads "You pay N sat ($x)" with the size beside it', () => {
+  it('the total line reads "You pay N sats ($x)" with the size beside it', () => {
     const el = render(65_000);
-    expect(el.querySelector('[data-testid="cost-total"]')?.textContent?.trim()).toBe('1\u00a0311\u00a0sat ($0.85)');
+    expect(el.querySelector('[data-testid="cost-total"]')?.textContent?.trim()).toBe('1\u00a0311\u00a0sats ($0.85)');
     expect(el.querySelector('[data-testid="cost-vsize"]')?.textContent?.trim()).toBe('153\u00a0vB');
   });
 });
@@ -184,7 +184,7 @@ describe('CostLine: an estimate says it is one, in the SDK\'s words', () => {
 
   // At 320 px "You pay about" and the total together are wider than the
   // column (the UX capture lane's alignment check), so only an estimate may
-  // break between them; an exact line keeps "You pay 1 311 sat" whole.
+  // break between them; an exact line keeps "You pay 1 311 sats" whole.
   it('an estimate may break between its lead and the total, an exact line may not', () => {
     const between = (el: HTMLElement) => {
       const unit = el.querySelector('.cost-unit') as HTMLElement;

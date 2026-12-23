@@ -188,7 +188,7 @@
       }
       @if (fundingReconfirm(); as reason) {
         <p class="c21-reason" role="alert" data-testid="transfer-funding-reconfirm">
-          {{ reason }} Nothing was signed. Press Send again to confirm, or pick another coin.
+          <app-coin-sentence [parts]="reason" /> Nothing was signed. Press Send again to confirm, or pick another coin.
         </p>
       }
       @if (fundingPreviewRetry(); as hint) {

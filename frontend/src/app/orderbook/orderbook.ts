@@ -1,4 +1,4 @@
-import { DatePipe, NgOptimizedImage } from '@angular/common';
+import { NgOptimizedImage } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -10,6 +10,7 @@ import { buildBidQueryParams, formatSatsWithUsd } from 'ordpool-sdk';
 import { environment } from '../../environments/environment';
 import { PersistedCat21Ask } from '../shared/cat21-ask.service';
 import { catImageLoader } from '../shared/cat-image-loader';
+import { Day } from '../shared/format-pipes';
 import { PriceService } from '../shared/price.service';
 import { rxResourceFixed } from '../shared/rx-resource-fixed';
 
@@ -57,7 +58,7 @@ const DEFAULT_ITEMS_PER_PAGE = 25;
   selector: 'app-orderbook',
   templateUrl: './orderbook.html',
   styleUrl: './orderbook.scss',
-  imports: [DatePipe, NgOptimizedImage, RouterLink],
+  imports: [Day, NgOptimizedImage, RouterLink],
   providers: [catImageLoader],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

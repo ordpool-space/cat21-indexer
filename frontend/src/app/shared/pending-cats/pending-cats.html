@@ -1,16 +1,22 @@
-@if (pendingMints().length > 0) {
-  <div class="pending-cats">
+@let read = reading();
+@if (read.mints.length > 0 || !read.complete) {
+  <div class="pending-cats" data-testid="pending-cats">
     <h3 class="pending-heading">{{ heading() }}</h3>
-    <ul class="pending-list">
-      @for (mint of pendingMints(); track mint.txid) {
-        <li class="pending-item">
-          <a class="pending-link" [href]="txLinkBase + mint.txid" target="_blank" rel="noopener">
-            <code class="short-id pending-txid" [title]="mint.txid">{{ mint.txid | shortenString }}</code>
-          </a>
-          <span class="pending-fee">{{ mint.feeRate | feeRate }}</span>
-          <span class="pending-seen">since {{ mint.seenAt | date: 'yyyy-MM-dd HH:mm' }}</span>
-        </li>
-      }
-    </ul>
+    @if (!read.complete) {
+      <p class="pending-incomplete" role="status" data-testid="pending-cats-incomplete">{{ incompleteSentence }}</p>
+    }
+    @if (read.mints.length > 0) {
+      <ul class="pending-list">
+        @for (mint of read.mints; track mint.txid) {
+          <li class="pending-item" data-testid="pending-cats-item">
+            <a class="pending-link" [href]="txLinkBase + mint.txid" target="_blank" rel="noopener">
+              <code class="short-id pending-txid" [title]="mint.txid">{{ mint.txid | shortenString }}</code>
+            </a>
+            <span class="pending-fee">{{ mint.feeRate | feeRate }}</span>
+            <span class="pending-seen">since <app-date-time [at]="mint.seenAt" /></span>
+          </li>
+        }
+      </ul>
+    }
   </div>
 }

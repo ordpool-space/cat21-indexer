@@ -34,8 +34,7 @@ const SATS_THROUGH_THE_PIPE = /\{\{[^{}|]*sats?\b[^{}|]*\|\s*number/gi;
 const LOCALE_NUMBER = /\.toLocaleString\(|Intl\.NumberFormat/g;
 
 function byHand(source: string): string[] {
-  // `formatBitcoinAmount` returns the number alone, so its unit stands in the text.
-  const units = [...source.matchAll(UNIT_BY_HAND)].filter(([, value]) => !value.includes('formatBitcoinAmount(')).map(([all]) => all);
+  const units = source.match(UNIT_BY_HAND) ?? [];
   // A sat's own number names the sat, it is not an amount.
   const piped = (source.match(SATS_THROUGH_THE_PIPE) ?? []).filter((hit) => !/\{\{\s*sat\(\)/.test(hit));
   return [...units, ...piped, ...(source.match(LOCALE_NUMBER) ?? [])];
@@ -43,15 +42,13 @@ function byHand(source: string): string[] {
 
 /** Angular's number pipe: a count goes through `count`, a rate through `feeRate`, a block height or sat number stands as it is. */
 const NUMBER_PIPE = /\{\{[^{}]*\|\s*number\b/g;
-/** The two date forms: the day, and the day with the time in the reader's zone. */
-const DATE_FORMS = ["'yyyy-MM-dd'", "'yyyy-MM-dd HH:mm'"];
-const DATE_PIPE = /\|\s*date\b(?:\s*:\s*('[^']*'))?/g;
+/** Angular's date pipe and the locale's own forms: a day goes through `day`, a moment through `app-date-time`. */
+const DATE_BY_HAND = /\|\s*date\b(?:\s*:\s*'[^']*')?|\.toLocale(?:Date|Time)String\(|Intl\.DateTimeFormat/g;
 /** An id cut by hand instead of by `shortenIdentifier`. */
 const CUT_BY_HAND = /\.(?:slice|substring|substr)\([^)]*\)\s*\}{1,2}\s*(?:…|\.\.\.|&hellip;)/g;
 
 function otherForms(source: string): string[] {
-  const dates = [...source.matchAll(DATE_PIPE)].filter(([, form]) => !DATE_FORMS.includes(form)).map(([all]) => all);
-  return [...(source.match(NUMBER_PIPE) ?? []), ...dates, ...(source.match(CUT_BY_HAND) ?? [])];
+  return [...(source.match(NUMBER_PIPE) ?? []), ...(source.match(DATE_BY_HAND) ?? []), ...(source.match(CUT_BY_HAND) ?? [])];
 }
 
 describe('counts, rates, dates and ids have one form', () => {
@@ -66,6 +63,8 @@ describe('counts, rates, dates and ids have one form', () => {
     ["{{ at | date: 'medium' }}"],
     ['{{ at | date }}'],
     ["{{ at | date:'HH:mm' }}"],
+    ["{{ at | date: 'yyyy-MM-dd' }}"],
+    ['at.toLocaleDateString()'],
     ['`${addr.slice(0, 8)}…${addr.slice(-6)}`'],
     ['{{ id.slice(0, 12) }}…'],
   ])('finds %s', (source) => {
@@ -75,8 +74,8 @@ describe('counts, rates, dates and ids have one form', () => {
   it.each([
     ['{{ total() | count }} cats'],
     ['{{ rate | feeRate }}'],
-    ["{{ at | date: 'yyyy-MM-dd' }}"],
-    ["{{ at | date: 'yyyy-MM-dd HH:mm' }}"],
+    ['{{ at | day }}'],
+    ['<app-date-time [at]="at" />'],
     ['{{ txid | shortenString }}'],
     ['Block {{ blockHeight() }}'],
   ])('lets %s through', (source) => {
@@ -140,6 +139,7 @@ describe('bitcoin amounts come from the SDK', () => {
     ['{{ fee }}\n    sat'],
     ['`at least ${floor} sats.`'],
     ['{{ priceSats() | number }}'],
+    ['{{ formatBitcoinAmount(btc()) }}&nbsp;BTC'],
     ['new Intl.NumberFormat(locale)'],
   ])('finds %s', (source) => {
     expect(byHand(source)).not.toEqual([]);
@@ -147,7 +147,7 @@ describe('bitcoin amounts come from the SDK', () => {
 
   it.each([
     ['{{ formatSatAmount(bid.bidSats) }}'],
-    ['{{ formatBitcoinAmount(btc()) }}&nbsp;BTC'],
+    ['{{ formatBitcoinAmount(btc()) }}'],
     ['{{ rate | number }} sat/vB'],
     ['Sat {{ sat() | number }}'],
     ['{{ totalCats | number }} cats'],

@@ -865,9 +865,11 @@ describe('Mint: a retry scan on a pinned coin reaches the recommendation', () =>
     // signed or broadcast.
     provider = installFakeCat21Provider();
     await m.fixture.componentInstance.mint();
-    expect(m.fixture.componentInstance.fundingReconfirm()).toBe(
-      `The selected funding UTXO ${flaky.txid.slice(0, 6)}...${flaky.txid.slice(-4)}:${flaky.vout} now carries assets that were not shown when it was selected. Confirm a funding UTXO again.`,
-    );
+    expect(m.fixture.componentInstance.fundingReconfirm()).toEqual({
+      before: 'The selected funding UTXO ',
+      outpoint: { txid: flaky.txid, vout: flaky.vout },
+      after: ' now carries assets that were not shown when it was selected. Confirm a funding UTXO again.',
+    });
     expect(provider.requests).toEqual([]);
     expect(io!.broadcasts).toEqual([]);
   });
