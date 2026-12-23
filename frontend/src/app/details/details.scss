@@ -90,7 +90,7 @@
 }
 
 .cat-bids-panel {
-  max-width: 600px;
+  max-width: 920px;
   margin: 1rem auto 0;
 
   // A section of the cat page, so an h2 under the cat's h1; the size is the
@@ -107,6 +107,35 @@
 
   .cat-bids-table {
     margin-bottom: 0;
+
+    td,
+    th {
+      padding-right: 1rem;
+      white-space: nowrap;
+    }
+
+    td:last-child,
+    th:last-child { padding-right: 0; }
+
+    // Phones and tablets do not hold the columns side by side: the price and the time
+    // stand on one line, the buyer (and the owner's Accept) on the next.
+    @media (max-width: 991.98px) {
+      thead { display: none; }
+
+      tr {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.25rem 1rem;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+      }
+
+      td { padding: 0; border: 0; }
+
+      [data-testid="cat-bids-row-created"] { order: -1; }
+      [data-testid="cat-bids-row-price"] { order: -2; }
+    }
   }
 }
 

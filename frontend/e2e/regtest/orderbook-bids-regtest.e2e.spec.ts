@@ -361,8 +361,8 @@ test('bids: real bids render one row each, highest first, with the highest in th
   await expect(panel.locator('.cat-bids-heading')).toContainText('(highest 30\u00a0000\u00a0sats)');
   const prices = page.getByTestId('cat-bids-row-price');
   await expect(prices).toHaveCount(2);
-  await expect(prices.nth(0)).toHaveText(/30\u00a0000\u00a0sat/);
-  await expect(prices.nth(1)).toHaveText(/21\u00a0000\u00a0sat/);
+  await expect(prices.nth(0)).toHaveText(/30\u00a0000\u00a0sats/);
+  await expect(prices.nth(1)).toHaveText(/21\u00a0000\u00a0sats/);
   // Each row names its buyer shortened, the full address in the title.
   const buyers = page.getByTestId('cat-bids-row-buyer').locator('code');
   for (const [i, bid] of [high, low].entries()) {
@@ -374,6 +374,10 @@ test('bids: real bids render one row each, highest first, with the highest in th
   expect(sizes.measured, 'the bids panel shows its two buyer addresses in code').toBe(2);
   expect(sizes.mismatches).toEqual([]);
   await shot(page, '04-bids-panel');
+  // At 390 px every row, the owner's Accept included, stays within the page.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('cat-bids-row-accept')).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page is wider than the phone').toBeLessThanOrEqual(0);
   await page.close();
 });
 
@@ -395,7 +399,7 @@ test("bids: the owner's Accept on a bid opens the accept page with that bid", as
   await expect(fromUrl).toContainText(`Cat #${listedCat.catNumber}`);
   await expect(fromUrl.locator('code')).toHaveAttribute('title', `${listedCat.txid}:${listedCat.vout}`);
   // And the bid it carried is the highest bid, read as the seller receives it.
-  await expect(page.getByTestId('cost-total')).toHaveText(/^30\s000\ssat/);
+  await expect(page.getByTestId('cost-total')).toHaveText(/^30\s000\ssats/);
   await shot(page, '05-bid-accept-opened');
   await page.close();
 });
