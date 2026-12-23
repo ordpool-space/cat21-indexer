@@ -86,6 +86,27 @@ describe('Cat21SessionService', () => {
     expect(wallet.signMessage).toHaveBeenCalledTimes(1);
   });
 
+  it('a refusal for the time: a saved sign-in is asked for anew, one signed for this very attempt means the clock is wrong', async () => {
+    const wallet = makeWallet();
+    const saved = new Date(Date.now() + 3_600_000).toISOString();
+    localStorage.setItem(KEY, JSON.stringify({ address: ADDR, validUntilIso: saved, signature: 'cached-sig' }));
+    const service = setup(wallet);
+
+    await firstValueFrom(service.headersFor(ADDR));
+    expect(service.timeRefusalSentence(ADDR)).toBe('Your saved sign-in is not valid any more. Try again to sign in once more.');
+    service.clearFor(ADDR);
+    expect(wallet.signMessage).not.toHaveBeenCalled();
+
+    await firstValueFrom(service.headersFor(ADDR));
+    expect(wallet.signMessage).toHaveBeenCalledTimes(1);
+    expect(service.timeRefusalSentence(ADDR)).toBe("Your computer's clock seems to be wrong, so this sign-in was not accepted. Set the clock and try again.");
+
+    // Accepted and used again from the cache: no longer signed for this attempt.
+    await firstValueFrom(service.headersFor(ADDR));
+    expect(wallet.signMessage).toHaveBeenCalledTimes(1);
+    expect(service.timeRefusalSentence(ADDR)).toBe('Your saved sign-in is not valid any more. Try again to sign in once more.');
+  });
+
   it('errors when no wallet is connected', async () => {
     const service = setup(makeWallet({ connectedWallet$: { getValue: () => null } }));
     await expect(firstValueFrom(service.headersFor(ADDR))).rejects.toThrow('wallet-not-connected');

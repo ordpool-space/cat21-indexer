@@ -6,24 +6,37 @@ export interface Cat21HttpError<C extends string = string> {
   detail: string;
 }
 
+/** The guard's codes for a sign-in whose end does not fit the backend's clock. */
+export const SESSION_TIME_CODES: readonly string[] = ['session-expired', 'session-too-far-in-future'];
+
+/** What the mapping needs of `Cat21SessionService`. */
+export interface RefusedSession {
+  clearFor(address: string): void;
+  timeRefusalSentence(address: string): string;
+}
+
 /**
  * Map an HTTP failure into the `{ code, detail }` shape both orderbook
  * services return. The backend sends `{ code, detail }` in the body for
  * BadRequests, so those pass through verbatim. On a 401 (session token
- * rejected by the backend guard) with an address in hand, `clearSession`
- * drops the cached session so the next attempt re-prompts. Anything else
- * collapses to `network-error` with a readable detail.
+ * rejected by the backend guard) with an address in hand, the cached session
+ * is dropped, so the person's next click asks the wallet again; nothing asks
+ * it by itself. A refusal for the time says what the person can do. Anything
+ * else collapses to `network-error` with a readable detail.
  */
 export function mapCat21HttpError<C extends string>(
   err: unknown,
   addressToClearOn401: string | null | undefined,
-  clearSession: (address: string) => void,
+  session: RefusedSession,
 ): Cat21HttpError<C> {
   if (err instanceof HttpErrorResponse) {
-    if (err.status === 401 && addressToClearOn401) {
-      clearSession(addressToClearOn401);
-    }
     const body = err.error as { code?: string; detail?: string } | undefined;
+    if (err.status === 401 && addressToClearOn401) {
+      session.clearFor(addressToClearOn401);
+      if (body?.code && SESSION_TIME_CODES.includes(body.code)) {
+        return { code: body.code as C, detail: session.timeRefusalSentence(addressToClearOn401) };
+      }
+    }
     if (body?.code) {
       return { code: body.code as C, detail: body.detail ?? err.statusText };
     }

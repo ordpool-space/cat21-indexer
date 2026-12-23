@@ -4,6 +4,13 @@ import type { FastifyRequest } from 'fastify';
 import { buildCat21SessionMessage, checkSessionValidity } from 'ordpool-sdk/cat21-session';
 import { verifyBip322Signature } from 'ordpool-sdk/cat21-validation';
 
+/** The code a client gets for each reason the SDK refuses a session's end. */
+const TIME_CODES: Record<NonNullable<ReturnType<typeof checkSessionValidity>>, string> = {
+  'malformed-timestamp': 'session-malformed-timestamp',
+  'session-expired': 'session-expired',
+  'session-too-far-in-future': 'session-too-far-in-future',
+};
+
 /**
  * Session-token capability guard for orderbook mutations.
  *
@@ -52,7 +59,7 @@ export class Cat21SessionGuard implements CanActivate {
     const validity = checkSessionValidity(validUntilIso, Date.now());
     if (validity !== null) {
       throw new UnauthorizedException({
-        code: `session-${validity}`,
+        code: TIME_CODES[validity],
         detail: `X-Cat21-Session-Valid-Until: ${validity} (${validUntilIso}).`,
       });
     }

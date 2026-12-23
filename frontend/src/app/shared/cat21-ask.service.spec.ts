@@ -49,6 +49,7 @@ class Cat21SessionServiceStub {
     }),
   );
   clearFor = jest.fn();
+  timeRefusalSentence = (address: string) => `time refused for ${address}`;
 }
 
 async function setup(): Promise<{
@@ -185,6 +186,9 @@ describe('Cat21AskService.publishAsk', () => {
     await turn();
     httpMock.verify();
     expect((caught as CreateAskError | null)?.code).toBe('session-expired');
+    expect((caught as CreateAskError | null)?.detail).toBe(`time refused for ${WALLET_ORDINALS}`);
+    // One click, one request: nothing signs or sends again by itself.
+    expect(sessionService.headersFor).toHaveBeenCalledTimes(1);
     expect(sessionService.clearFor).toHaveBeenCalledWith(WALLET_ORDINALS);
   });
 });

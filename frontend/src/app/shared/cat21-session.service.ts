@@ -52,9 +52,15 @@ const STORAGE_KEY_PREFIX = 'cat21-session-';
  */
 const CLIENT_REFRESH_GRACE_MS = 60_000;
 
+/** A sign-in made for this very attempt and refused for its time: only the visitor's clock can be off. */
+export const CLOCK_WRONG_SENTENCE = "Your computer's clock seems to be wrong, so this sign-in was not accepted. Set the clock and try again.";
+export const SIGN_IN_AGAIN_SENTENCE = 'Your saved sign-in is not valid any more. Try again to sign in once more.';
+
 @Injectable({ providedIn: 'root' })
 export class Cat21SessionService {
   private walletService = inject(WalletService);
+  /** Addresses whose last headers came from a signature made for that attempt, not from the cache. */
+  private readonly justSigned = new Set<string>();
 
   /**
    * Return headers for a request that must authenticate as
@@ -87,6 +93,11 @@ export class Cat21SessionService {
     }
   }
 
+  /** What to tell when the backend refused the last headers of `address` because of their time. */
+  timeRefusalSentence(address: string): string {
+    return this.justSigned.has(address) ? CLOCK_WRONG_SENTENCE : SIGN_IN_AGAIN_SENTENCE;
+  }
+
   private ensureCachedSession(address: string): Observable<CachedSession> {
     const cached = this.readCache(address);
     const nowMs = Date.now();
@@ -94,6 +105,7 @@ export class Cat21SessionService {
       cached &&
       Date.parse(cached.validUntilIso) - nowMs > CLIENT_REFRESH_GRACE_MS
     ) {
+      this.justSigned.delete(address);
       return of(cached);
     }
     return this.signFreshSession(address, nowMs);
@@ -124,6 +136,7 @@ export class Cat21SessionService {
             validUntilIso,
             signature: result.signature,
           };
+          this.justSigned.add(address);
           this.writeCache(session);
           return of(session);
         }),

@@ -182,6 +182,6 @@ export class Cat21BidsService {
    * `addressToClearOn401` is dropped so the next attempt re-prompts.
    */
   private mapHttpError(err: unknown, addressToClearOn401?: string): BidError {
-    return mapCat21HttpError<BidErrorCode>(err, addressToClearOn401, (a) => this.session.clearFor(a));
+    return mapCat21HttpError<BidErrorCode>(err, addressToClearOn401, this.session);
   }
 }

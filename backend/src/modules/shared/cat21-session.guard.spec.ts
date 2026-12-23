@@ -10,6 +10,8 @@
 import { UnauthorizedException, type ExecutionContext } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { hex } from '@scure/base';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 
@@ -96,8 +98,7 @@ describe('Cat21SessionGuard', () => {
     });
     let thrown: unknown;
     try { guard.canActivate(ctx); } catch (e) { thrown = e; }
-    // guard builds `session-${validity}`; validity for a past stamp is 'session-expired'
-    expect((thrown as UnauthorizedException).getResponse()).toMatchObject({ code: 'session-session-expired' });
+    expect((thrown as UnauthorizedException).getResponse()).toMatchObject({ code: 'session-expired' });
   });
 
   it('rejects a session dated further out than the SDK cap', () => {
@@ -108,7 +109,14 @@ describe('Cat21SessionGuard', () => {
     });
     let thrown: unknown;
     try { guard.canActivate(ctx); } catch (e) { thrown = e; }
-    expect((thrown as UnauthorizedException).getResponse()).toMatchObject({ code: 'session-session-too-far-in-future' });
+    expect((thrown as UnauthorizedException).getResponse()).toMatchObject({ code: 'session-too-far-in-future' });
+  });
+
+  it('the page knows every code of a refused session end', () => {
+    const page = readFileSync(join(__dirname, '../../../../frontend/src/app/shared/cat21-ask.service.ts'), 'utf8');
+    for (const code of ['session-malformed-timestamp', 'session-expired', 'session-too-far-in-future']) expect(page).toContain(`  | '${code}'`);
+    const mapping = readFileSync(join(__dirname, '../../../../frontend/src/app/shared/map-cat21-http-error.ts'), 'utf8');
+    expect(mapping).toContain("['session-expired', 'session-too-far-in-future']");
   });
 
   it('rejects a signature payload the verifier cannot read, surfacing the SDK reason + detail', () => {

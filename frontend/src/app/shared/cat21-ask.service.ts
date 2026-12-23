@@ -180,6 +180,6 @@ export class Cat21AskService {
    * re-prompts.
    */
   private mapHttpError(err: unknown, addressToClearOn401: string | null): CreateAskError {
-    return mapCat21HttpError<CreateAskErrorCode>(err, addressToClearOn401, (a) => this.session.clearFor(a));
+    return mapCat21HttpError<CreateAskErrorCode>(err, addressToClearOn401, this.session);
   }
 }
