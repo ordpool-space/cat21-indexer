@@ -107,7 +107,7 @@ describe('the deployed artifact', () => {
     expect(r.err).toContain(message);
   });
 
-  it('the build workflow carries over and verifies before it deploys, and deploys from stage_prod only', () => {
+  it('the build workflow carries over and verifies before it deploys, and deploys from the two stage branches only', () => {
     const workflow = readFileSync(join(ROOT, '..', '.github', 'workflows', 'build-cat21-frontend.yml'), 'utf8');
     const at = [
       'cp -R functions dist/browser/functions',
@@ -115,8 +115,9 @@ describe('the deployed artifact', () => {
       'run: |\n        previous=',
       'node pages-artifact.mjs carry-over dist/browser "$previous"',
       'node pages-artifact.mjs verify dist/browser',
-      "if: github.ref == 'refs/heads/stage_prod'",
+      "if: github.ref == 'refs/heads/stage_prod' || github.ref == 'refs/heads/stage_test'\n",
       'npx angular-cli-ghpages',
+      '--branch=${{ github.ref_name }}',
       // Without it the deploy tool writes a 404.html of its own: a copy of the start page.
       '--no-notfound',
     ].map((s) => workflow.indexOf(s));

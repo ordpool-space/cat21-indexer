@@ -3,7 +3,8 @@ name: Build Cat21 Frontend
 on:
   workflow_dispatch:
   push:
-    branches: [ stage_prod ]
+    # stage_prod is cat21.space, stage_test its preview on Cloudflare Pages.
+    branches: [ stage_prod, stage_test ]
     paths:
       - 'frontend/**'
       - '.github/workflows/build-cat21-frontend.yml'
@@ -53,14 +54,20 @@ jobs:
     - name: Carry over the scripts and styles of the previous build
       env:
         DROP_PREVIOUS_BUILD: ${{ vars.DROP_PREVIOUS_BUILD }}
+        ARTIFACT_REPO: https://github.com/ordpool-space/cat21-frontend-build.git
       working-directory: frontend
       run: |
         previous="$RUNNER_TEMP/previous-build"
+        # Fails when GitHub does not answer; empty when the branch has no artifact yet.
+        artifact=$(git ls-remote --heads "$ARTIFACT_REPO" "$GITHUB_REF_NAME")
         if [ "$DROP_PREVIOUS_BUILD" = "true" ]; then
           echo "DROP_PREVIOUS_BUILD is set: nothing is carried over"
           mkdir "$previous"
+        elif [ -z "$artifact" ]; then
+          echo "$GITHUB_REF_NAME has no artifact yet"
+          mkdir "$previous"
         else
-          git clone --quiet --depth 1 --branch stage_prod https://github.com/ordpool-space/cat21-frontend-build.git "$previous"
+          git clone --quiet --depth 1 --branch "$GITHUB_REF_NAME" "$ARTIFACT_REPO" "$previous"
         fi
         node pages-artifact.mjs carry-over dist/browser "$previous"
 
@@ -70,17 +77,17 @@ jobs:
 
     - name: Deploy to ordpool-space/cat21-frontend-build
       # A run started by hand on another branch builds and verifies, and deploys nothing.
-      if: github.ref == 'refs/heads/stage_prod'
+      if: github.ref == 'refs/heads/stage_prod' || github.ref == 'refs/heads/stage_test'
       env:
         GH_TOKEN: ${{ secrets.GH_TOKEN }}
       working-directory: frontend
-      # Artifact branch is `stage_prod` (underscore) — same convention as
-      # all other build pipelines in the org. Cloudflare Pages serves
-      # cat21.space from this branch.
+      # The artifact branch is named after the source branch, as in all other
+      # build pipelines in the org. Cloudflare Pages serves cat21.space from
+      # stage_prod and builds a preview from stage_test.
       run: |
         npx angular-cli-ghpages \
           --repo=https://github.com/ordpool-space/cat21-frontend-build.git \
-          --branch=stage_prod \
+          --branch=${{ github.ref_name }} \
           --dir=dist/browser \
           --name="The Buildbot" \
           --email=noreply@haushoppe.art \
