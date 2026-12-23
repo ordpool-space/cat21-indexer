@@ -59,10 +59,16 @@ function ownWallet(): OwnWallet {
   return { name, accountKey, addresses: [next(), next()] };
 }
 
-/** Sign what the page exported, as Sparrow or Electrum would: every input of this wallet, nothing sent. */
-function signFile(wallet: OwnWallet, file: Buffer): Buffer {
+/**
+ * How the wallet hands its signature back: as a signature field of the PSBT
+ * (BIP-174 Signer), or already as the final witness (BIP-174 Finalizer).
+ */
+type Handover = 'signed' | 'finalized';
+
+/** Sign what the page exported, outside the browser: every input of this wallet, nothing sent. */
+function signFile(wallet: OwnWallet, file: Buffer, handover: Handover): Buffer {
   const { psbt } = JSON.parse(
-    rpc(`-rpcwallet=${wallet.name}`, '-named', 'walletprocesspsbt', `psbt=${file.toString('base64')}`, 'sign=true', 'finalize=false'),
+    rpc(`-rpcwallet=${wallet.name}`, '-named', 'walletprocesspsbt', `psbt=${file.toString('base64')}`, 'sign=true', `finalize=${handover === 'finalized'}`),
   ) as { psbt: string };
   return Buffer.from(psbt, 'base64');
 }
@@ -104,7 +110,7 @@ function anotherSignedFile(wallet: OwnWallet): Buffer {
   const { psbt } = JSON.parse(
     rpc(`-rpcwallet=${wallet.name}`, 'walletcreatefundedpsbt', '[]', JSON.stringify([{ [wallet.addresses[0]]: 0.0001 }]), '0', JSON.stringify({ fee_rate: 1 })),
   ) as { psbt: string };
-  return signFile(wallet, Buffer.from(psbt, 'base64'));
+  return signFile(wallet, Buffer.from(psbt, 'base64'), 'signed');
 }
 
 /**
@@ -112,7 +118,7 @@ function anotherSignedFile(wallet: OwnWallet): Buffer {
  * unsigned one and one of another transaction (named, button off, nothing
  * sent), then the signed one.
  */
-async function signInOwnWallet(page: Page, wallet: OwnWallet, action: string, label: string): Promise<void> {
+async function signInOwnWallet(page: Page, wallet: OwnWallet, action: string, label: string, handover: Handover = 'signed'): Promise<void> {
   const win = page.getByTestId('psbt-export-bridge').locator('xpath=ancestor::ngb-modal-window');
   await expect(win).toBeVisible();
   const submit = win.getByTestId('psbt-submit');
@@ -131,7 +137,7 @@ async function signInOwnWallet(page: Page, wallet: OwnWallet, action: string, la
   await expect(submit).toBeDisabled();
   expect(sent).toHaveLength(before);
 
-  await upload(win, `cat21-${action}-signed.psbt`, signFile(wallet, unsigned));
+  await upload(win, `cat21-${action}-signed.psbt`, signFile(wallet, unsigned, handover));
   await expect(win.getByTestId('psbt-signed-file')).toHaveText(`✓ Signedcat21-${action}-signed.psbt`);
   await expect(win.getByTestId('psbt-problem')).toHaveCount(0);
   await page.screenshot({ path: path.join(RESULTS_DIR, `watch-only-${action}-signed.png`) });
@@ -221,55 +227,57 @@ test('transfer: the uploaded signed file moves the cat to the typed address, at 
   expect(output(tx, 0)).toEqual({ sats: 9_000, address: recipient });
 });
 
-test('bid and accept: the bid is built from one uploaded file, and settled with the other', async () => {
-  const PRICE = 12_000;
-  const CAT_SATS = 9_000;
-  const buyer = ownWallet();
-  const seller = ownWallet();
-  await fundCommonSats(buyer.addresses[0], 0.00045);
-  await fundCommonSats(seller.addresses[0], 0.0002);
-  const cat = await seedListedCat({ ordinalsAddress: seller.addresses[1], valueSats: CAT_SATS });
-  await expect.poll(
-    async () => (await fetch(`${BACKEND_URL}/api/cat/${cat.catNumber}`)).status,
-    { message: `backend never served /api/cat/${cat.catNumber}` },
-  ).toBe(200);
+for (const handover of ['signed', 'finalized'] as const) {
+  test(`bid and accept: the bid is built from one uploaded file, and settled with the other (seller's wallet returns it ${handover})`, async () => {
+    const PRICE = 12_000;
+    const CAT_SATS = 9_000;
+    const buyer = ownWallet();
+    const seller = ownWallet();
+    await fundCommonSats(buyer.addresses[0], 0.00045);
+    await fundCommonSats(seller.addresses[0], 0.0002);
+    const cat = await seedListedCat({ ordinalsAddress: seller.addresses[1], valueSats: CAT_SATS });
+    await expect.poll(
+      async () => (await fetch(`${BACKEND_URL}/api/cat/${cat.catNumber}`)).status,
+      { message: `backend never served /api/cat/${cat.catNumber}` },
+    ).toBe(200);
 
-  await page.goto(`${FRONTEND_URL}/dashboard/trade/make`, { waitUntil: 'domcontentloaded' });
-  await connect(page, buyer);
-  await page.getByTestId('place-bid-cat-number-input').fill(String(cat.catNumber));
-  await page.getByTestId('place-bid-lookup-cta').click();
-  await expect(page.getByTestId('place-bid-resolved')).toBeVisible();
-  await page.getByTestId('place-bid-seller-payment-input').fill(seller.addresses[0]);
-  await page.getByTestId('place-bid-price-input').fill(String(PRICE));
-  await useFeeRate(page, '1');
-  const bid = page.locator('button[data-testid="place-bid-cta"]');
-  await expect(bid).toBeEnabled();
-  await bid.click();
-  await signInOwnWallet(page, buyer, 'bid', 'Build the bid');
-  await expect(page.getByTestId('place-bid-success')).toBeVisible();
-  // A bid is only built: the seller sends the transaction.
-  expect(sent).toHaveLength(0);
-  await page.getByTestId('place-bid-raw-bid-summary').click();
-  const bidPsbt = (await page.getByTestId('place-bid-artifact-textarea').inputValue()).trim();
+    await page.goto(`${FRONTEND_URL}/dashboard/trade/make`, { waitUntil: 'domcontentloaded' });
+    await connect(page, buyer);
+    await page.getByTestId('place-bid-cat-number-input').fill(String(cat.catNumber));
+    await page.getByTestId('place-bid-lookup-cta').click();
+    await expect(page.getByTestId('place-bid-resolved')).toBeVisible();
+    await page.getByTestId('place-bid-seller-payment-input').fill(seller.addresses[0]);
+    await page.getByTestId('place-bid-price-input').fill(String(PRICE));
+    await useFeeRate(page, '1');
+    const bid = page.locator('button[data-testid="place-bid-cta"]');
+    await expect(bid).toBeEnabled();
+    await bid.click();
+    await signInOwnWallet(page, buyer, 'bid', 'Build the bid');
+    await expect(page.getByTestId('place-bid-success')).toBeVisible();
+    // A bid is only built: the seller sends the transaction.
+    expect(sent).toHaveLength(0);
+    await page.getByTestId('place-bid-raw-bid-summary').click();
+    const bidPsbt = (await page.getByTestId('place-bid-artifact-textarea').inputValue()).trim();
 
-  await page.evaluate(() => localStorage.clear());
-  const accept = new URL(`${FRONTEND_URL}/dashboard/trade/accept`);
-  accept.searchParams.set('bid', bidPsbt);
-  accept.searchParams.set('catTxid', cat.txid);
-  accept.searchParams.set('catVout', String(cat.vout));
-  await page.goto(accept.toString(), { waitUntil: 'domcontentloaded' });
-  await connect(page, seller);
-  await expect(page.getByTestId('accept-bid-cat-from-url')).toBeVisible();
-  const sign = page.getByTestId('accept-bid-sign-cta');
-  await expect(sign).toBeEnabled();
-  await sign.click();
-  await signInOwnWallet(page, seller, 'accept', 'Send transaction');
+    await page.evaluate(() => localStorage.clear());
+    const accept = new URL(`${FRONTEND_URL}/dashboard/trade/accept`);
+    accept.searchParams.set('bid', bidPsbt);
+    accept.searchParams.set('catTxid', cat.txid);
+    accept.searchParams.set('catVout', String(cat.vout));
+    await page.goto(accept.toString(), { waitUntil: 'domcontentloaded' });
+    await connect(page, seller);
+    await expect(page.getByTestId('accept-bid-cat-from-url')).toBeVisible();
+    const sign = page.getByTestId('accept-bid-sign-cta');
+    await expect(sign).toBeEnabled();
+    await sign.click();
+    await signInOwnWallet(page, seller, `accept-${handover}`, 'Send transaction', handover);
 
-  const txid = await sentTxid(page.getByTestId('accept-bid-success'));
-  expect(sent).toHaveLength(1);
-  const tx = await confirmed(txid);
-  expect(tx.vin[0]).toMatchObject({ txid: cat.txid, vout: cat.vout });
-  // The cat keeps its size; the seller gets the bid plus the sats the cat sat on.
-  expect(output(tx, 0)).toEqual({ sats: CAT_SATS, address: buyer.addresses[0] });
-  expect(output(tx, 1)).toEqual({ sats: PRICE + CAT_SATS, address: seller.addresses[0] });
-});
+    const txid = await sentTxid(page.getByTestId('accept-bid-success'));
+    expect(sent).toHaveLength(1);
+    const tx = await confirmed(txid);
+    expect(tx.vin[0]).toMatchObject({ txid: cat.txid, vout: cat.vout });
+    // The cat keeps its size; the seller gets the bid plus the sats the cat sat on.
+    expect(output(tx, 0)).toEqual({ sats: CAT_SATS, address: buyer.addresses[0] });
+    expect(output(tx, 1)).toEqual({ sats: PRICE + CAT_SATS, address: seller.addresses[0] });
+  });
+}
