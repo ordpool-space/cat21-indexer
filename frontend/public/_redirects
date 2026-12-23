@@ -1,0 +1,50 @@
+# Cloudflare Pages: the pages of cat21.space.
+#
+# 404.html at the top level answers every address that is neither a file nor
+# listed here, so a missing script is a 404 and never the start page under the
+# name of the script. Each Angular route therefore needs its two lines: without
+# and with a slash at the end. A route without them is a 404 when it is opened
+# directly; src/app/redirects.spec.ts compares this list with the routes.
+#
+# /cat/<number> is answered by functions/cat/[number].js, to which these rules
+# do not apply. Its lines count when Pages serves the site without Functions.
+#
+# Cloudflare wants the lines without a placeholder first.
+/search / 200
+/search/ / 200
+/debug/colors / 200
+/debug/colors/ / 200
+/about / 200
+/about/ / 200
+/orderbook / 200
+/orderbook/ / 200
+/dashboard / 200
+/dashboard/ / 200
+/dashboard/cats / 200
+/dashboard/cats/ / 200
+/dashboard/mint / 200
+/dashboard/mint/ / 200
+/dashboard/transfer / 200
+/dashboard/transfer/ / 200
+/dashboard/trade / 200
+/dashboard/trade/ / 200
+/dashboard/trade/make / 200
+/dashboard/trade/make/ / 200
+/dashboard/trade/accept / 200
+/dashboard/trade/accept/ / 200
+/cats/:itemsPerPage/:currentPage / 200
+/cats/:itemsPerPage/:currentPage/ / 200
+/cat/:catNumber / 200
+/cat/:catNumber/ / 200
+/address/:address / 200
+/address/:address/ / 200
+/block/:blockHeight / 200
+/block/:blockHeight/ / 200
+/block/:blockHeight/:page / 200
+/block/:blockHeight/:page/ / 200
+/sat/:sat / 200
+/sat/:sat/ / 200
+/search/:currentPage / 200
+/search/:currentPage/ / 200
+/orderbook/:itemsPerPage/:currentPage / 200
+/orderbook/:itemsPerPage/:currentPage/ / 200

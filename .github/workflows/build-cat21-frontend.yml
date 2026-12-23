@@ -46,7 +46,31 @@ jobs:
         echo "staged Pages Functions:"; ls -R dist/browser/functions
         echo "staged _routes.json:"; cat dist/browser/_routes.json
 
+    # A page that is still open asks for the scripts of the build it came from.
+    # The artifact therefore carries the scripts and styles of the build before
+    # this one. For a deploy that must take them offline (a security fix), set
+    # the repository variable DROP_PREVIOUS_BUILD to true, and delete it after.
+    - name: Carry over the scripts and styles of the previous build
+      env:
+        DROP_PREVIOUS_BUILD: ${{ vars.DROP_PREVIOUS_BUILD }}
+      working-directory: frontend
+      run: |
+        previous="$RUNNER_TEMP/previous-build"
+        if [ "$DROP_PREVIOUS_BUILD" = "true" ]; then
+          echo "DROP_PREVIOUS_BUILD is set: nothing is carried over"
+          mkdir "$previous"
+        else
+          git clone --quiet --depth 1 --branch stage_prod https://github.com/ordpool-space/cat21-frontend-build.git "$previous"
+        fi
+        node pages-artifact.mjs carry-over dist/browser "$previous"
+
+    - name: Verify that a missing file is a 404
+      working-directory: frontend
+      run: node pages-artifact.mjs verify dist/browser
+
     - name: Deploy to ordpool-space/cat21-frontend-build
+      # A run started by hand on another branch builds and verifies, and deploys nothing.
+      if: github.ref == 'refs/heads/stage_prod'
       env:
         GH_TOKEN: ${{ secrets.GH_TOKEN }}
       working-directory: frontend
