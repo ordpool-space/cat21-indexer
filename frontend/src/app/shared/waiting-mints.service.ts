@@ -26,6 +26,7 @@ import { catchError, combineLatest, concat, defer, exhaustMap, forkJoin, from, m
 import { esploraApiBase } from './esplora-base';
 import { OrdApiService } from './ord-api.service';
 import { cat21Config } from './sdk-tokens';
+import { KeptWord } from './unsure-send/unsure-send';
 import { walletHistory } from './wallet-history';
 
 /** How often the node is asked about the kept mints, the rhythm of the SDK's mempool feed. */
@@ -121,6 +122,17 @@ export class WaitingMintsService {
     return defer(() => resendFromWalletHistory(this.stores, txid, this.node, this.transport)).pipe(
       tap((result) => this.changed.next(this.read(result))),
       map(({ failure }) => failure?.userMessage ?? null),
+    );
+  }
+
+  /** The SDK's check of one kept mint: who spent its coins, and whether Bitcoin Core would take it. Null when it is not kept. */
+  check(txid: string): Observable<KeptWord | null> {
+    return defer(() => refreshWalletHistory(this.stores, this.node)).pipe(
+      map(({ entries, checked }) => {
+        const entry = entries.find((e) => historyEntryTxid(e) === txid);
+        const finding = checked[txid]?.finding;
+        return entry && finding ? { finding, sentence: historySentence(entry, finding).sentence } : null;
+      }),
     );
   }
 

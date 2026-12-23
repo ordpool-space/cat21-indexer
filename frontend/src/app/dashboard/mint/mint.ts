@@ -59,7 +59,7 @@ import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
 import { CoinSentence } from '../../shared/coin-sentence';
-import { UnsureSend, UnsureSendNotice } from '../../shared/unsure-send/unsure-send';
+import { KeptTransaction, UnsureSend, UnsureSendNotice } from '../../shared/unsure-send/unsure-send';
 import { WaitingMintsService } from '../../shared/waiting-mints.service';
 import { walletHistory } from '../../shared/wallet-history';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
@@ -120,9 +120,11 @@ export class Mint {
   private snap = signal<MintSnapshot>(this.orch.getSnapshot());
 
   private readonly injector = inject(Injector);
-  /** Sends the kept mint again; null when this browser could not keep it. */
-  protected readonly sendAgain = computed(() =>
-    this.snap().historyError === null ? (txid: string) => this.injector.get(WaitingMintsService).sendAgain(txid) : null);
+  /** The signed mint in this browser's history. */
+  protected readonly kept: KeptTransaction = {
+    check: (txid) => this.injector.get(WaitingMintsService).check(txid),
+    sendAgain: (txid) => this.injector.get(WaitingMintsService).sendAgain(txid),
+  };
 
   /** Where successfully minted tx ids link out (ordpool owns the tx-detail page). */
   readonly txLinkBase = 'https://ordpool.space/tx/';

@@ -9,10 +9,10 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastNotSentError, BroadcastOutcomeUnknownError, TxChainStatus } from 'ordpool-sdk';
-import { Observable, of, Subject } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 
 import { txStatus } from '../tx-status';
-import { ASK_AGAIN_MS, PROBABLY_NOT_SENT_MS, UnsureSend, UnsureSendNotice } from './unsure-send';
+import { ASK_AGAIN_MS, KeptWord, PROBABLY_NOT_SENT_MS, UnsureSend, UnsureSendNotice } from './unsure-send';
 
 const TXID = '6f'.repeat(32);
 
@@ -98,10 +98,10 @@ describe('app-unsure-send', () => {
 
   const ROUNDS = PROBABLY_NOT_SENT_MS / ASK_AGAIN_MS;
   const NOT_SENT = 'Our node still does not know this transaction, so it was probably not sent. Check your wallet activity. '
-    + 'If it is not there either, reload this page to start again.';
+    + 'If it is not there either, reload this page to start again. We will keep asking.';
   const notSent = () => q('unsure-send-probably-not-sent')?.textContent?.trim() ?? null;
 
-  it('two minutes of "not known" in a row: the way out is told as well, and goes once the node knows the transaction', async () => {
+  it('two minutes of "not known" in a row: the way out is told instead of "not known yet", and goes once the node knows the transaction', async () => {
     answers = [...Array<TxChainStatus>(ROUNDS + 1).fill('missing'), 'mempool'];
     await show(TXID);
     for (let i = 1; i < ROUNDS; i++) await pass(ASK_AGAIN_MS);
@@ -111,7 +111,6 @@ describe('app-unsure-send', () => {
     expect(words()).toEqual([
       BROADCAST_OUTCOME_UNKNOWN_LEAD,
       `The transaction: ${TXID}`,
-      'Our node does not know this transaction yet. We will ask again.',
       NOT_SENT,
     ]);
 
@@ -120,20 +119,58 @@ describe('app-unsure-send', () => {
   });
 
   describe('a page that keeps the transaction', () => {
-    async function waitedTwoMinutes(sendAgain: (txid: string) => Observable<string | null>): Promise<void> {
-      answers = [...Array<TxChainStatus>(ROUNDS + 1).fill('missing'), 'mempool'];
-      fixture.componentRef.setInput('sendAgain', sendAgain);
+    const MISSING: KeptWord = { finding: 'missing', sentence: 'unused' };
+    const REPLACED: KeptWord = { finding: 'replaced-unconfirmed', sentence: 'Another transaction spends the same coin.' };
+    const YET = 'Our node does not know this transaction yet. We will ask again.';
+    const AGAIN = 'Our node still does not know this transaction, so it was probably not sent. '
+      + 'You can send the same signed transaction again. Your wallet is not asked, and the fee stays the same. We will keep asking.';
+    let checks: string[];
+    /** Two minutes of `missing`, then `after`. The check finds `words` in turn, the last one from then on. */
+    async function waitedTwoMinutes(found: (KeptWord | null | Error)[], sendAgain: (txid: string) => Observable<string | null> = () => of(null), after: TxChainStatus[] = ['mempool']): Promise<void> {
+      answers = [...Array<TxChainStatus>(ROUNDS + 1).fill('missing'), ...after];
+      checks = [];
+      const check = (txid: string): Observable<KeptWord | null> => {
+        checks.push(txid);
+        const word = found.length > 1 ? found.shift()! : found[0];
+        return word instanceof Error ? throwError(() => word) : of(word);
+      };
+      fixture.componentRef.setInput('kept', { check, sendAgain });
       await show(TXID);
+      for (let i = 1; i < ROUNDS; i++) await pass(ASK_AGAIN_MS);
+      expect(checks).toEqual([]);
       expect(q('unsure-send-again')).toBeNull();
-      for (let i = 0; i < ROUNDS; i++) await pass(ASK_AGAIN_MS);
+      await pass(ASK_AGAIN_MS);
+      expect(checks).toEqual([TXID]);
     }
+
+    it.each([['the check has no answer', { finding: 'unavailable', sentence: 'unused' } as KeptWord], ['the check fails', new Error('offline')]])(
+      '%s: nothing is claimed, and it is asked again', async (_, first) => {
+        await waitedTwoMinutes([first, MISSING], undefined, ['missing']);
+        expect(notSent()).toBeNull();
+        expect(q('unsure-send-again')).toBeNull();
+        expect(words()).toContain(YET);
+        await pass(ASK_AGAIN_MS);
+        expect(checks).toEqual([TXID, TXID]);
+        expect(notSent()).toBe(AGAIN);
+        expect(words()).not.toContain(YET);
+      });
+
+    it('the history does not hold it: told as on a page that keeps none, with nothing to send again', async () => {
+      await waitedTwoMinutes([null]);
+      expect(notSent()).toBe(NOT_SENT);
+      expect(q('unsure-send-again')).toBeNull();
+    });
+
+    it('another transaction spends the coin: that is said, and there is nothing to send again', async () => {
+      await waitedTwoMinutes([REPLACED]);
+      expect(words()).toEqual([BROADCAST_OUTCOME_UNKNOWN_LEAD, `The transaction: ${TXID}`, REPLACED.sentence]);
+    });
 
     it('offers to send the same one again instead of starting over, once per click', async () => {
       const result = new Subject<string | null>();
       const sent: string[] = [];
-      await waitedTwoMinutes((txid) => { sent.push(txid); return result; });
-      expect(notSent()).toBe('Our node still does not know this transaction, so it was probably not sent. '
-        + 'You can send the same signed transaction again. Your wallet is not asked, and the fee stays the same.');
+      await waitedTwoMinutes([MISSING], (txid) => { sent.push(txid); return result; });
+      expect(notSent()).toBe(AGAIN);
       expect(sent).toEqual([]);
       q('unsure-send-again')!.click();
       q('unsure-send-again')!.click();
@@ -147,7 +184,7 @@ describe('app-unsure-send', () => {
     });
 
     it('says why the node did not take it, and can be pressed again', async () => {
-      await waitedTwoMinutes(() => of('The fee is too low.'));
+      await waitedTwoMinutes([MISSING], () => of('The fee is too low.'));
       q('unsure-send-again')!.click();
       await pass(0);
       expect(q('unsure-send-refused')?.textContent).toBe('The fee is too low.');
@@ -173,10 +210,10 @@ describe('app-unsure-send', () => {
     expect(notSent()).toBe(NOT_SENT);
   });
 
-  it('without a txid the sentence stands alone and the node is not asked', async () => {
+  it('without a txid the way out is told at once, and the node is not asked', async () => {
     answers = [];
     await show(null);
-    expect(words()).toEqual([BROADCAST_OUTCOME_UNKNOWN_LEAD]);
+    expect(words()).toEqual([BROADCAST_OUTCOME_UNKNOWN_LEAD, 'If it is not there, reload this page to start again.']);
     expect(asked).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastOutcomeUnknownError, HISTORY_ACTION_LABELS, historySentence, TxChainStatus } from 'ordpool-sdk';
-import { catchError, defer, exhaustMap, finalize, Observable, of, scan, startWith, switchMap, takeWhile, timer } from 'rxjs';
+import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastOutcomeUnknownError, HISTORY_ACTION_LABELS, HistoryFinding, historySentence, TxChainStatus } from 'ordpool-sdk';
+import { catchError, defer, exhaustMap, finalize, map, Observable, of, startWith, switchMap, takeWhile, tap, timer } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { txStatus } from '../tx-status';
@@ -34,11 +34,26 @@ export class UnsureSend {
 
 type Answer = TxChainStatus | 'asking' | 'unavailable';
 
-/** The node's latest answer, when it came, and for how long the node has been saying `missing`. */
+/** What the SDK finds out about a kept transaction, and its sentence for that. */
+export interface KeptWord {
+  finding: HistoryFinding;
+  sentence: string;
+}
+
+/** The transaction in this browser's history: a page that keeps it can have it looked into and sent again. */
+export interface KeptTransaction {
+  /** Asks the index who spent its coins, and Bitcoin Core whether it would take it. Null when the history does not hold it. */
+  check(txid: string): Observable<KeptWord | null>;
+  /** Sends the same signed transaction again. Emits why it did not go out, null once the node has it. */
+  sendAgain(txid: string): Observable<string | null>;
+}
+
+/** The node's latest answer, when it came, for how long the node has been saying `missing`, and what a check of the kept transaction then found. */
 interface Heard {
   answer: Answer;
   at: number;
   missingMs: number;
+  word?: KeptWord | null;
 }
 
 const ASKING: Heard = { answer: 'asking', at: 0, missingMs: 0 };
@@ -55,6 +70,8 @@ function hear(before: Heard, answer: Answer): Heard {
   return { answer, at, missingMs: before.missingMs + (before.answer === 'missing' ? at - before.at : 0) };
 }
 
+const isMissingLong = ({ answer, missingMs }: Heard): boolean => answer === 'missing' && missingMs >= PROBABLY_NOT_SENT_MS;
+
 /**
  * Says that a transaction may have been sent, names it, and asks our node for
  * it until a block has it. Once the node knows it, the page can start over.
@@ -69,11 +86,8 @@ export class UnsureSendNotice {
   private readonly ask = inject(txStatus);
 
   readonly txid = input.required<string | null>();
-  /**
-   * Sends the same signed transaction again and emits why it did not go out,
-   * null once the node has it. Only a page that keeps the transaction has one.
-   */
-  readonly sendAgain = input<((txid: string) => Observable<string | null>) | null>(null);
+  /** Null on a page that never keeps its transaction. */
+  readonly kept = input<KeptTransaction | null>(null);
   /** The transaction is out and the person wants to go on. */
   readonly startOver = output<void>();
 
@@ -85,7 +99,19 @@ export class UnsureSendNotice {
     { initialValue: ASKING },
   );
   protected readonly answer = computed(() => this.heard().answer);
-  protected readonly probablyNotSent = computed(() => this.answer() === 'missing' && this.heard().missingMs >= PROBABLY_NOT_SENT_MS);
+  private readonly missingLong = computed(() => isMissingLong(this.heard()));
+  /** False too when the check did not find it in the history: a full or blocked browser storage takes no entry. */
+  protected readonly isKept = computed(() => this.kept() !== null && this.heard().word !== null);
+  /**
+   * Around a block the index can miss a transaction that is out. A kept one is
+   * therefore called not sent only once the SDK's check says so too.
+   */
+  protected readonly probablyNotSent = computed(() => this.missingLong() && (!this.isKept() || this.heard().word?.finding === 'missing'));
+  /** Another transaction spends a coin of the kept one: the SDK's sentence. */
+  protected readonly replaced = computed(() => {
+    const word = this.heard().word;
+    return this.missingLong() && (word?.finding === 'replaced-unconfirmed' || word?.finding === 'replaced-confirmed') ? word.sentence : null;
+  });
   protected readonly sent = computed(() => this.answer() === 'mempool' || this.answer() === 'confirmed');
   protected readonly sendAgainLabel = HISTORY_ACTION_LABELS.resend;
   protected readonly sending = signal(false);
@@ -93,22 +119,36 @@ export class UnsureSendNotice {
   protected readonly href = computed(() => `${environment.ordpoolExplorer}/tx/${this.txid()}`);
 
   protected send(txid: string): void {
-    const again = this.sendAgain();
-    if (!again || this.sending()) return;
+    const kept = this.kept();
+    if (!kept || this.sending()) return;
     this.sending.set(true);
     this.refused.set(null);
-    again(txid).pipe(finalize(() => this.sending.set(false))).subscribe({
+    kept.sendAgain(txid).pipe(finalize(() => this.sending.set(false))).subscribe({
       next: (why) => this.refused.set(why),
       error: () => this.refused.set(this.unavailable),
     });
   }
 
-  private answers(txid: string) {
-    return timer(0, ASK_AGAIN_MS).pipe(
-      exhaustMap(() => defer(() => this.ask(txid)).pipe(catchError(() => of<Answer>('unavailable')))),
-      takeWhile((answer) => answer !== 'confirmed', true),
-      scan(hear, ASKING),
-      startWith(ASKING),
-    );
+  private answers(txid: string): Observable<Heard> {
+    return defer(() => {
+      let before = ASKING;
+      return timer(0, ASK_AGAIN_MS).pipe(
+        exhaustMap(() => defer(() => this.ask(txid)).pipe(
+          catchError(() => of<Answer>('unavailable')),
+          map((answer) => hear(before, answer)),
+          switchMap((heard) => this.lookedInto(txid, heard)),
+        )),
+        tap((heard) => { before = heard; }),
+        takeWhile(({ answer }) => answer !== 'confirmed', true),
+        startWith(ASKING),
+      );
+    });
+  }
+
+  /** A check that fails says nothing: the next round asks again. */
+  private lookedInto(txid: string, heard: Heard): Observable<Heard> {
+    const kept = this.kept();
+    if (!kept || !isMissingLong(heard)) return of(heard);
+    return defer(() => kept.check(txid)).pipe(map((word) => ({ ...heard, word })), catchError(() => of(heard)));
   }
 }

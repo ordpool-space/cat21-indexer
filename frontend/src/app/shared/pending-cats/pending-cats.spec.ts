@@ -20,11 +20,11 @@ import {
   Cat21Service, CatMintHistoryEntry, CoinSpender, HistoryNodePorts, pageQueue, PENDING_MINTS_INCOMPLETE_SENTENCE, PendingMint,
   PendingMintsReading, WalletHistoryEntry,
 } from 'ordpool-sdk';
-import { Observable, Subject } from 'rxjs';
+import { firstValueFrom, Observable, Subject } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { shortId } from '../../testing/short-id';
-import { ASK_NODE_MS, historyNode, historyTransport } from '../waiting-mints.service';
+import { ASK_NODE_MS, historyNode, historyTransport, WaitingMintsService } from '../waiting-mints.service';
 import { walletHistory } from '../wallet-history';
 import { PendingCats } from './pending-cats';
 
@@ -49,7 +49,7 @@ describe('app-pending-cats', () => {
   let asked: string[][];
   let stored: WalletHistoryEntry[];
   let blocked: boolean;
-  let node: { status: Record<string, 'missing' | 'mempool' | 'confirmed' | 'down'>; spender: CoinSpender; sent: string[]; takes: boolean };
+  let node: { status: Record<string, 'missing' | 'mempool' | 'confirmed' | 'down'>; spender: CoinSpender; sent: string[]; takes: boolean; refusal: string | null };
   let fixture: ComponentFixture<PendingCats>;
 
   beforeEach(() => {
@@ -58,7 +58,7 @@ describe('app-pending-cats', () => {
     asked = [];
     stored = [];
     blocked = false;
-    node = { status: {}, spender: { by: null }, sent: [], takes: true };
+    node = { status: {}, spender: { by: null }, sent: [], takes: true, refusal: null };
     const ports: HistoryNodePorts = {
       txStatus: async (txid) => {
         const status = node.status[txid] ?? 'missing';
@@ -68,6 +68,7 @@ describe('app-pending-cats', () => {
       spenderOf: async () => node.spender,
       txHex: async () => { throw new Error('not asked for a mint'); },
       tipHeight: async () => 900_000,
+      refusalOf: async () => node.refusal,
       sendTransaction: async (signed) => {
         node.sent.push(signed);
         const { id } = btc.Transaction.fromRaw(hex.decode(signed));
@@ -160,6 +161,22 @@ describe('app-pending-cats', () => {
     await read({ mints: [seen(mint.tx.txid), MINT], complete: true });
     expect(q('pending-cats-item').map((e) => e.dataset['txid']).sort()).toEqual([mint.tx.txid, MINT.txid].sort());
     expect(q('pending-cats-item').find((e) => e.dataset['txid'] === mint.tx.txid)?.textContent).toMatch(/sent\s+today/);
+  });
+
+  it.each([
+    ['Bitcoin Core would take it', null, { by: null }, 'missing'],
+    ['Bitcoin Core has it already, the index does not show it', 'txn-already-known', { by: null }, 'unavailable'],
+    ['Bitcoin Core has it in the mempool, the index does not show it', 'txn-already-in-mempool', { by: null }, 'unavailable'],
+    ['its coin is gone, the index does not say to whom', 'missing-inputs', { by: null }, 'unavailable'],
+    ['another unconfirmed transaction spends its coin', null, { by: 'ee'.repeat(32), height: null }, 'replaced-unconfirmed'],
+  ])('a kept mint the index does not know, %s', async (_, refusal, spender, finding) => {
+    const mint = sentMint('a1');
+    stored = [mint];
+    node.refusal = refusal;
+    node.spender = spender as CoinSpender;
+    const word = firstValueFrom(TestBed.inject(WaitingMintsService).check(mint.tx.txid));
+    expect((await word)?.finding).toBe(finding);
+    expect(await firstValueFrom(TestBed.inject(WaitingMintsService).check('77'.repeat(32)))).toBeNull();
   });
 
   it('the mempool has a mint the node did not find a moment earlier: it waits, and is not offered to be sent again', async () => {

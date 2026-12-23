@@ -13,28 +13,33 @@
     <p>{{ lead }}</p>
     @if (txid(); as id) {
       <p>The transaction: <code class="unsure-send-txid" data-testid="unsure-send-txid">{{ id }}</code></p>
-      <p data-testid="unsure-send-answer">
-        @switch (answer()) {
-          @case ('missing') { Our node does not know this transaction yet. We will ask again. }
-          @case ('unavailable') { {{ unavailable }} }
-          @default { Asking our node… }
-        }
-      </p>
       @if (probablyNotSent()) {
         <p data-testid="unsure-send-probably-not-sent">
-          @if (sendAgain()) {
-            Our node still does not know this transaction, so it was probably not sent. You can send the same signed transaction again. Your wallet is not asked, and the fee stays the same.
+          @if (isKept()) {
+            Our node still does not know this transaction, so it was probably not sent. You can send the same signed transaction again. Your wallet is not asked, and the fee stays the same. We will keep asking.
           } @else {
-            Our node still does not know this transaction, so it was probably not sent. Check your wallet activity. If it is not there either, reload this page to start again.
+            Our node still does not know this transaction, so it was probably not sent. Check your wallet activity. If it is not there either, reload this page to start again. We will keep asking.
           }
         </p>
-        @if (sendAgain()) {
+        @if (isKept()) {
           <button type="button" class="c21-link unsure-send-start-over" [disabled]="sending()" (click)="send(id)" data-testid="unsure-send-again">{{ sending() ? 'Sending…' : sendAgainLabel }}</button>
           @if (refused(); as why) {
             <p role="alert" data-testid="unsure-send-refused">{{ why }}</p>
           }
         }
+      } @else if (replaced(); as why) {
+        <p data-testid="unsure-send-replaced">{{ why }}</p>
+      } @else {
+        <p data-testid="unsure-send-answer">
+          @switch (answer()) {
+            @case ('missing') { Our node does not know this transaction yet. We will ask again. }
+            @case ('unavailable') { {{ unavailable }} }
+            @default { Asking our node… }
+          }
+        </p>
       }
+    } @else {
+      <p data-testid="unsure-send-no-txid">If it is not there, reload this page to start again.</p>
     }
   }
 </div>

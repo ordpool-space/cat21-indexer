@@ -22,6 +22,8 @@
 import { jest, describe, it, expect, afterEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { firstValueFrom } from 'rxjs';
+import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
@@ -31,6 +33,8 @@ import { Cat21MintOrchestrator, cat21OrdKeyOfCat, Cat21Service, ContentScanPort,
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
+import { walletHistory } from '../../shared/wallet-history';
+import { UnsureSendNotice } from '../../shared/unsure-send/unsure-send';
 import { Mint } from './mint';
 import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, coinAnswers, installFundingFetch } from '../../testing/funding-fetch.fixtures';
@@ -108,6 +112,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
       { provide: UtxoContentScanner, useValue: scanner },
       { provide: WalletService, useValue: wallets },
       { provide: Cat21MintOrchestrator, useValue: orch },
+      { provide: walletHistory, useValue: history },
     ],
   }).compileComponents();
 
@@ -1260,7 +1265,7 @@ describe('Mint: the wallet disconnects while the signed mint is on its way', () 
  * our node for the transaction instead.
  */
 describe('Mint: a send without a clear answer', () => {
-  async function unclear(carries: 'nothing' | 'an inscription' = 'nothing') {
+  async function unclear(carries: 'nothing' | 'an inscription' = 'nothing', browserKeeps = true) {
     const coin = fundingCoin(30_000, 0x7b);
     const m = await mount({ coins: [coin] });
     if (carries === 'nothing') io!.setOutput(outpointKey(coin), cleanOutputFixture());
@@ -1269,6 +1274,7 @@ describe('Mint: a send without a clear answer', () => {
     await m.connect(testWallet(), carries === 'nothing' ? 'auto' : 'asset-notice');
     await m.until(() => !m.cta().disabled, 'an enabled button');
     expect(m.q('mint-asset-notice') !== null).toBe(carries === 'an inscription');
+    if (!browserKeeps) m.history.storage.save = () => { throw new DOMException('full', 'QuotaExceededError'); };
     io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
     m.cta().click();
     await m.until(() => m.q('unsure-send') !== null, 'the notice');
@@ -1291,6 +1297,21 @@ describe('Mint: a send without a clear answer', () => {
       kind: 'cat-mint', status: 'pending', payer: testWallet().paymentAddress, recipients: [testWallet().ordinalsAddress], tx: { txid: m.txid, hex: io!.broadcasts[0] },
     })]);
     expect(io!.broadcasts).toHaveLength(1);
+  });
+
+  const keptBy = (m: { fixture: ComponentFixture<Mint> }) =>
+    (m.fixture.debugElement.query(By.directive(UnsureSendNotice)).componentInstance as UnsureSendNotice).kept();
+
+  it('the notice can have the signed mint looked into, because this browser keeps it', async () => {
+    const m = await unclear();
+    const kept = keptBy(m)!;
+    expect(await firstValueFrom(kept.check(m.txid))).not.toBeNull();
+    expect(await firstValueFrom(kept.check('77'.repeat(32)))).toBeNull();
+  });
+
+  it('a mint the browser could not keep is not found, so it is not offered to be sent again', async () => {
+    const m = await unclear('nothing', false);
+    expect(await firstValueFrom(keptBy(m)!.check(m.txid))).toBeNull();
   });
 
   it('once started over, the button is back', async () => {

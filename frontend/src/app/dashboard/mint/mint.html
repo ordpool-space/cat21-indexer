@@ -77,7 +77,7 @@
 
     @if (unsure.open(); as open) {
       <!-- A signed transaction may be out: nothing is left to decide about its coin. -->
-      <app-unsure-send [txid]="open.txid" [sendAgain]="sendAgain()" (startOver)="mintAnother()" />
+      <app-unsure-send [txid]="open.txid" [kept]="kept" (startOver)="mintAnother()" />
     } @else {
       <!-- The line directly above the button: at most one notice or reason.
            Only while no coin is chosen does the expert-required warning name
