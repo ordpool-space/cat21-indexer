@@ -128,6 +128,10 @@
     @media (max-width: 991.98px) {
       thead { display: none; }
 
+      // Rows that are no table rows take the full width only in a block.
+      &,
+      tbody { display: block; }
+
       tr {
         display: flex;
         flex-wrap: wrap;
@@ -141,6 +145,23 @@
 
       [data-testid="cat-bids-row-created"] { order: -1; }
       [data-testid="cat-bids-row-price"] { order: -2; }
+    }
+
+    // The time stands at the same place in every row, whatever the price: at the right
+    // edge on a tablet, on its own line on a phone, which has no room beside a large price.
+    @media (min-width: 576px) and (max-width: 991.98px) {
+      tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+      }
+
+      // The time, and the owner's Accept below it, at their own width.
+      [data-testid="cat-bids-row-created"],
+      td:last-child { justify-self: end; }
+    }
+    @media (max-width: 575.98px) {
+      [data-testid="cat-bids-row-created"],
+      [data-testid="cat-bids-row-price"] { flex-basis: 100%; }
     }
   }
 }
