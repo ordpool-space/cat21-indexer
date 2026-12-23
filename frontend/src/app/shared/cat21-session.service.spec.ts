@@ -62,9 +62,20 @@ describe('Cat21SessionService', () => {
     });
   });
 
-  it('reuses a still-valid cached session without prompting the wallet', async () => {
+  it('signs a session for 23 hours, an hour below what the backend accepts', async () => {
+    const before = Date.now();
+    const headers = await firstValueFrom(setup(makeWallet()).headersFor(ADDR));
+    const lasts = Date.parse(headers['X-Cat21-Session-Valid-Until']) - before;
+    expect(lasts).toBeGreaterThanOrEqual(23 * 3_600_000);
+    expect(lasts).toBeLessThan(23 * 3_600_000 + 60_000);
+  });
+
+  it.each([
+    ['with an hour left', 1],
+    ['signed for 24 hours a moment ago', 24],
+  ])('reuses a cached session %s without prompting the wallet', async (_label, hours) => {
     const wallet = makeWallet();
-    const validUntilIso = new Date(Date.now() + 3_600_000).toISOString();
+    const validUntilIso = new Date(Date.now() + hours * 3_600_000).toISOString();
     localStorage.setItem(KEY, JSON.stringify({ address: ADDR, validUntilIso, signature: 'cached-sig' }));
     const service = setup(wallet);
 
