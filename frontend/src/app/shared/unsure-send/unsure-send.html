@@ -22,8 +22,18 @@
       </p>
       @if (probablyNotSent()) {
         <p data-testid="unsure-send-probably-not-sent">
-          Our node still does not know this transaction, so it was probably not sent. Check your wallet activity. If it is not there either, reload this page to start again.
+          @if (sendAgain()) {
+            Our node still does not know this transaction, so it was probably not sent. You can send the same signed transaction again. Your wallet is not asked, and the fee stays the same.
+          } @else {
+            Our node still does not know this transaction, so it was probably not sent. Check your wallet activity. If it is not there either, reload this page to start again.
+          }
         </p>
+        @if (sendAgain()) {
+          <button type="button" class="c21-link unsure-send-start-over" [disabled]="sending()" (click)="send(id)" data-testid="unsure-send-again">{{ sending() ? 'Sending…' : sendAgainLabel }}</button>
+          @if (refused(); as why) {
+            <p role="alert" data-testid="unsure-send-refused">{{ why }}</p>
+          }
+        }
       }
     }
   }

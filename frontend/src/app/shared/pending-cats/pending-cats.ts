@@ -1,61 +1,105 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { of, switchMap } from 'rxjs';
-import { Cat21Service, PENDING_MINTS_INCOMPLETE_SENTENCE, PendingMintsReading } from 'ordpool-sdk';
+import { RouterLink } from '@angular/router';
+import { HISTORY_ACTION_LABELS, PENDING_MINTS_INCOMPLETE_SENTENCE } from 'ordpool-sdk';
+import { distinctUntilChanged, finalize, Observable, of, switchMap } from 'rxjs';
 
+import { environment } from '../../../environments/environment';
 import { DateTime } from '../date-time';
-import { FeeRate } from '../format-pipes';
 import { ShortenString } from '../shorten-string';
+import { WaitingMint, WaitingMints, WaitingMintsService, WaitingState, WalletAddresses } from '../waiting-mints.service';
 
-/** Without an address there is nothing to read. */
-const NOTHING_WAITS: PendingMintsReading = { mints: [], complete: true };
+const NOTHING_WAITS: WaitingMints = { mints: [], complete: true, unreadable: 0 };
+
+const TITLES: Record<WaitingState, string> = {
+  'waiting': 'Waiting for a block',
+  'unavailable': 'Not checked',
+  'missing': 'Not found',
+  'replaced-unconfirmed': 'Not found',
+  'replaced-confirmed': 'Cannot be confirmed',
+  'confirmed': 'Confirmed',
+};
+
+/** The sleeping cat stands for a mint that may still get its block; nothing is claimed about how the cat will look. */
+const PICTURES: Record<WaitingState, 'cat' | 'none' | 'done'> = {
+  'waiting': 'cat',
+  'unavailable': 'cat',
+  'missing': 'none',
+  'replaced-unconfirmed': 'none',
+  'replaced-confirmed': 'none',
+  'confirmed': 'done',
+};
 
 /**
- * Lists CAT-21 mints currently sitting in the mempool addressed to
- * one of the supplied wallet addresses. Used in:
- *   - the wallet popover (passes [ordinalsAddress, paymentAddress])
- *   - /dashboard/cats above the confirmed-cats gallery (passes
- *     [ordinalsAddress])
+ * The wallet's mints that are not among its cats yet, each with where it
+ * stands. On "My cats" with what the person can do; `compact` in the wallet
+ * menu, where a row that needs a decision leads to that page.
  *
- * Subscribes to the SDK's polled feed for as long as this component
- * is mounted with at least one address; unmount or empty-array input
- * stops the polling chain.
- *
- * With nothing waiting it shows nothing, but only while the reading is
- * complete: when an address could not be read, the SDK's sentence says so,
- * above the mints of the last reading if there are any.
+ * With nothing on its way it shows nothing, but only while everything could be
+ * read: otherwise the SDK's sentence says so.
  */
 @Component({
   selector: 'app-pending-cats',
   templateUrl: './pending-cats.html',
   styleUrl: './pending-cats.scss',
-  imports: [DateTime, FeeRate, ShortenString],
+  imports: [DateTime, RouterLink, ShortenString],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.compact]': 'compact()' },
 })
 export class PendingCats {
-  private cat21 = inject(Cat21Service);
+  private readonly waiting = inject(WaitingMintsService);
 
-  readonly addresses = input<string[]>([]);
-
-  /** Header text the consumer can override (default fits the wallet-popover voice). */
-  readonly heading = input<string>('Your pending cats');
-
-  /** Where on cat21.space a mint's txid links. ordpool.space owns the tx-detail page. */
-  readonly txLinkBase = 'https://ordpool.space/tx/';
+  readonly wallet = input.required<WalletAddresses | null>();
+  readonly compact = input(false);
+  /** The cats listed below this list, as cat21-ord names them (`<txid>i0`); null where no such list follows. */
+  readonly listed = input<readonly string[] | null>(null);
 
   protected readonly incompleteSentence = PENDING_MINTS_INCOMPLETE_SENTENCE;
+  protected readonly labels = HISTORY_ACTION_LABELS;
+  protected readonly titles = TITLES;
+  protected readonly pictures = PICTURES;
+  protected readonly txLinkBase = `${environment.ordpoolExplorer}/tx/`;
 
-  // toObservable bridges the addresses input signal to an observable
-  // stream; switchMap stops the previous polling chain and starts a
-  // fresh one whenever the address set changes (e.g. when the user
-  // disconnects + reconnects with a different wallet, that's the
-  // semantic the user explicitly called out).
-  readonly reading = toSignal(
-    toObservable(this.addresses).pipe(
-      switchMap((addresses) =>
-        addresses.length === 0 ? of(NOTHING_WAITS) : this.cat21.pendingMints$(addresses),
-      ),
+  /** The mint being sent again or taken off the list. */
+  protected readonly busy = signal<string | null>(null);
+  protected readonly problem = signal<{ txid: string; text: string } | null>(null);
+  /** The last id a person wanted to copy; where the browser did not copy it, the full id is shown. */
+  protected readonly copied = signal<{ txid: string; ok: boolean } | null>(null);
+
+  private readonly read = toSignal(
+    toObservable(this.wallet).pipe(
+      distinctUntilChanged((a, b) => a?.ordinalsAddress === b?.ordinalsAddress && a?.paymentAddress === b?.paymentAddress),
+      switchMap((wallet) => (wallet ? this.waiting.of(wallet) : of(NOTHING_WAITS))),
     ),
     { initialValue: NOTHING_WAITS },
   );
+  protected readonly reading = computed(() => {
+    const read = this.read();
+    return { ...read, mints: read.mints.filter((mint) => !this.arrived(mint)) };
+  });
+
+  /** The cat has its place: in the list below, with somebody else, or, where no list follows, in cat21-ord. */
+  private arrived({ txid, state, holder }: WaitingMint): boolean {
+    const listed = this.listed();
+    if (listed?.includes(`${txid}i0`)) return true;
+    if (state !== 'confirmed' || holder === undefined) return false;
+    return listed === null || holder !== this.wallet()?.ordinalsAddress;
+  }
+
+  protected act({ txid, action }: WaitingMint): void {
+    if (this.busy() !== null) return;
+    this.busy.set(txid);
+    this.problem.set(null);
+    const work: Observable<string | null> = action === 'resend' ? this.waiting.sendAgain(txid) : this.waiting.remove(txid);
+    work.pipe(finalize(() => this.busy.set(null))).subscribe({
+      next: (text) => { if (text) this.problem.set({ txid, text }); },
+      error: () => this.problem.set({ txid, text: this.incompleteSentence }),
+    });
+  }
+
+  protected copy(txid: string): void {
+    // Without a secure page there is no clipboard, and a browser may refuse.
+    const written = navigator.clipboard?.writeText(txid) ?? Promise.reject(new Error('no clipboard'));
+    written.then(() => this.copied.set({ txid, ok: true }), () => this.copied.set({ txid, ok: false }));
+  }
 }

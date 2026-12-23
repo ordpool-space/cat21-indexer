@@ -6,7 +6,8 @@
  *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
  * Proves: a watch-only wallet mints, sends, bids and accepts a bid with the file it downloaded, signed elsewhere and uploaded
- *         again; the unsigned file and a signed file of another transaction are named, and nothing is sent with them
+ *         again; the unsigned file and a signed file of another transaction are named, and nothing is sent with them;
+ *         an unconfirmed mint stands in "My cats" until the cat does, and one the node never got is sent again unchanged
  */
 import { test, expect, BrowserContext, Locator, Page } from '@playwright/test';
 import * as fs from 'node:fs';
@@ -200,6 +201,77 @@ test('mint: the uploaded signed file is sent, and the cat is minted', async () =
   expect(sent).toHaveLength(1);
   const tx = await confirmed(txid);
   // The mint definition, not a builder detail.
+  expect(tx.locktime).toBe(21);
+  expect(output(tx, 0)).toEqual({ sats: 546, address: own.addresses[0] });
+});
+
+/** From the header to "My cats", as a person walks. */
+async function openMyCats(): Promise<Locator> {
+  await page.getByTestId('wallet-connected-btn').click();
+  await page.getByRole('link', { name: 'Open dashboard →' }).click();
+  await page.getByTestId('dashboard-card-my-cats').click();
+  await expect(page.getByTestId('my-cats-heading')).toBeVisible();
+  return page.getByTestId('pending-cats-item');
+}
+
+test('a mint on its way stands on top of "My cats" until a block has it, then the cat takes its place', async () => {
+  const own = ownWallet();
+  await fundCommonSats(own.addresses[0], 0.00045);
+  // The page asks the node every 30 seconds; its clock is moved on below instead of waiting for that.
+  await page.clock.install();
+  await page.goto(`${FRONTEND_URL}/dashboard/mint`, { waitUntil: 'domcontentloaded' });
+  await connect(page, own);
+  await useFeeRate(page, '1');
+  await expect(page.getByTestId('mint-btn')).toBeEnabled();
+  await page.getByTestId('mint-btn').click();
+  await signInOwnWallet(page, own, 'mint', 'Send transaction');
+  await expect(page.getByTestId('mint-waiting-cat')).toBeVisible();
+  const txid = await sentTxid(page.getByTestId('mint-success'));
+
+  const rows = await openMyCats();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAttribute('data-txid', txid);
+  await expect(rows.getByTestId('pending-cats-state')).toHaveText('Waiting for a block');
+  await expect(page.getByTestId('my-cats-count')).toHaveText('You hold 0 cats');
+  await page.screenshot({ path: path.join(RESULTS_DIR, 'on-their-way-waiting.png') });
+
+  // Nothing is asked between the block and the moment every index has read it.
+  await page.clock.pauseAt(Date.now() + 1_000);
+  await confirmed(txid);
+  await expect.poll(async () => (await fetch(`${BACKEND_URL}/api/tx/${txid}`)).status).toBe(200);
+  await page.clock.runFor(31_000);
+  await page.clock.resume();
+  await expect(page.getByTestId('my-cats-count')).toHaveText('You hold 1 cats');
+  await expect(page.locator('[data-testid^="gallery-link-cat-"]')).toHaveCount(1);
+  await expect(rows).toHaveCount(0);
+});
+
+test('a mint that never reached the node is sent again from "My cats": the same transaction, no second signature', async () => {
+  const own = ownWallet();
+  await fundCommonSats(own.addresses[0], 0.00045);
+  browserErrorGuard.expectBrowserError(/Failed to load resource: net::ERR_FAILED/, 'the spec aborts the first POST /api/tx');
+  browserErrorGuard.expectBrowserError(/Failed to load resource: the server responded with a status of 404/, 'the node is asked for the mint it never got');
+  await page.route('**/api/tx', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await page.goto(`${FRONTEND_URL}/dashboard/mint`, { waitUntil: 'domcontentloaded' });
+  await connect(page, own);
+  await useFeeRate(page, '1');
+  await expect(page.getByTestId('mint-btn')).toBeEnabled();
+  await page.getByTestId('mint-btn').click();
+  await signInOwnWallet(page, own, 'mint', 'Send transaction');
+  await expect(page.getByTestId('unsure-send')).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await page.unroute('**/api/tx');
+
+  const rows = await openMyCats();
+  await expect(rows.getByTestId('pending-cats-state')).toHaveText('Not found');
+  await page.screenshot({ path: path.join(RESULTS_DIR, 'on-their-way-not-found.png') });
+  expect(sent).toHaveLength(1);
+  await rows.getByTestId('pending-cats-resend').click();
+  await expect(rows.getByTestId('pending-cats-state')).toHaveText('Waiting for a block');
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toBe(sent[0]);
+
+  const tx = await confirmed((await rows.getAttribute('data-txid'))!);
   expect(tx.locktime).toBe(21);
   expect(output(tx, 0)).toEqual({ sats: 546, address: own.addresses[0] });
 });

@@ -180,7 +180,7 @@
       <span class="visually-hidden" data-testid="wallet-payment-address-full">{{ wallet.paymentAddress }}</span>
       <button type="button" class="copy-btn" (click)="copyToClipboard(wallet.paymentAddress)" title="Copy">copy</button>
     </div>
-    <app-pending-cats [addresses]="[wallet.ordinalsAddress, wallet.paymentAddress]" />
+    <app-pending-cats [wallet]="wallet" [compact]="true" />
     <a routerLink="/dashboard" class="pop-link" (click)="walletPopover.close()">Open dashboard →</a>
     <button type="button" class="disconnect-btn" (click)="disconnect(walletPopover)">Disconnect</button>
   </ng-template>

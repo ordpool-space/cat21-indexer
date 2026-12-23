@@ -9,6 +9,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastNotSentError, BroadcastOutcomeUnknownError, TxChainStatus } from 'ordpool-sdk';
+import { Observable, of, Subject } from 'rxjs';
 
 import { txStatus } from '../tx-status';
 import { ASK_AGAIN_MS, PROBABLY_NOT_SENT_MS, UnsureSend, UnsureSendNotice } from './unsure-send';
@@ -116,6 +117,42 @@ describe('app-unsure-send', () => {
 
     await pass(ASK_AGAIN_MS);
     expect(words()).toEqual(['✓ Your transaction was sent. Waiting for a block.', TXID, 'Start over']);
+  });
+
+  describe('a page that keeps the transaction', () => {
+    async function waitedTwoMinutes(sendAgain: (txid: string) => Observable<string | null>): Promise<void> {
+      answers = [...Array<TxChainStatus>(ROUNDS + 1).fill('missing'), 'mempool'];
+      fixture.componentRef.setInput('sendAgain', sendAgain);
+      await show(TXID);
+      expect(q('unsure-send-again')).toBeNull();
+      for (let i = 0; i < ROUNDS; i++) await pass(ASK_AGAIN_MS);
+    }
+
+    it('offers to send the same one again instead of starting over, once per click', async () => {
+      const result = new Subject<string | null>();
+      const sent: string[] = [];
+      await waitedTwoMinutes((txid) => { sent.push(txid); return result; });
+      expect(notSent()).toBe('Our node still does not know this transaction, so it was probably not sent. '
+        + 'You can send the same signed transaction again. Your wallet is not asked, and the fee stays the same.');
+      expect(sent).toEqual([]);
+      q('unsure-send-again')!.click();
+      q('unsure-send-again')!.click();
+      await pass(0);
+      expect(sent).toEqual([TXID]);
+      expect(q('unsure-send-again')?.textContent?.trim()).toBe('Sending…');
+      result.next(null);
+      result.complete();
+      await pass(ASK_AGAIN_MS);
+      expect(words()).toEqual(['✓ Your transaction was sent. Waiting for a block.', TXID, 'Start over']);
+    });
+
+    it('says why the node did not take it, and can be pressed again', async () => {
+      await waitedTwoMinutes(() => of('The fee is too low.'));
+      q('unsure-send-again')!.click();
+      await pass(0);
+      expect(q('unsure-send-refused')?.textContent).toBe('The fee is too low.');
+      expect((q('unsure-send-again') as HTMLButtonElement).disabled).toBe(false);
+    });
   });
 
   it('while the node cannot be asked the time stands still, and nothing is claimed', async () => {

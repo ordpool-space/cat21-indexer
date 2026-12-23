@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastOutcomeUnknownError, historySentence, TxChainStatus } from 'ordpool-sdk';
-import { catchError, defer, exhaustMap, of, scan, startWith, switchMap, takeWhile, timer } from 'rxjs';
+import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastOutcomeUnknownError, HISTORY_ACTION_LABELS, historySentence, TxChainStatus } from 'ordpool-sdk';
+import { catchError, defer, exhaustMap, finalize, Observable, of, scan, startWith, switchMap, takeWhile, timer } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { txStatus } from '../tx-status';
@@ -69,6 +69,11 @@ export class UnsureSendNotice {
   private readonly ask = inject(txStatus);
 
   readonly txid = input.required<string | null>();
+  /**
+   * Sends the same signed transaction again and emits why it did not go out,
+   * null once the node has it. Only a page that keeps the transaction has one.
+   */
+  readonly sendAgain = input<((txid: string) => Observable<string | null>) | null>(null);
   /** The transaction is out and the person wants to go on. */
   readonly startOver = output<void>();
 
@@ -82,7 +87,21 @@ export class UnsureSendNotice {
   protected readonly answer = computed(() => this.heard().answer);
   protected readonly probablyNotSent = computed(() => this.answer() === 'missing' && this.heard().missingMs >= PROBABLY_NOT_SENT_MS);
   protected readonly sent = computed(() => this.answer() === 'mempool' || this.answer() === 'confirmed');
+  protected readonly sendAgainLabel = HISTORY_ACTION_LABELS.resend;
+  protected readonly sending = signal(false);
+  protected readonly refused = signal<string | null>(null);
   protected readonly href = computed(() => `${environment.ordpoolExplorer}/tx/${this.txid()}`);
+
+  protected send(txid: string): void {
+    const again = this.sendAgain();
+    if (!again || this.sending()) return;
+    this.sending.set(true);
+    this.refused.set(null);
+    again(txid).pipe(finalize(() => this.sending.set(false))).subscribe({
+      next: (why) => this.refused.set(why),
+      error: () => this.refused.set(this.unavailable),
+    });
+  }
 
   private answers(txid: string) {
     return timer(0, ASK_AGAIN_MS).pipe(

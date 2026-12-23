@@ -25,8 +25,8 @@ import { MyCats } from './my-cats';
 
 @Component({ selector: 'app-pending-cats', template: '' })
 class PendingCatsStub {
-  readonly addresses = input<string[]>([]);
-  readonly heading = input<string>('');
+  readonly wallet = input<unknown>(null);
+  readonly listed = input<readonly string[] | null>(null);
 }
 
 describe('MyCats: a refused or busy /address', () => {

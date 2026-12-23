@@ -1,22 +1,62 @@
 @let read = reading();
-@if (read.mints.length > 0 || !read.complete) {
-  <div class="pending-cats" data-testid="pending-cats">
-    <h3 class="pending-heading">{{ heading() }}</h3>
+@if (read.mints.length > 0 || !read.complete || read.unreadable > 0) {
+  <section class="pending-cats" data-testid="pending-cats" aria-labelledby="pending-cats-title">
+    @if (compact()) {
+      <h3 id="pending-cats-title" class="pending-heading">On their way</h3>
+    } @else {
+      <h2 id="pending-cats-title">On their way</h2>
+    }
     @if (!read.complete) {
-      <p class="pending-incomplete" role="status" data-testid="pending-cats-incomplete">{{ incompleteSentence }}</p>
+      <p class="pending-note" role="status" data-testid="pending-cats-incomplete">{{ incompleteSentence }}</p>
+    }
+    @if (read.unreadable > 0) {
+      <p class="pending-note" data-testid="pending-cats-unreadable">Some mints saved in this browser could not be read. They stay saved.</p>
     }
     @if (read.mints.length > 0) {
       <ul class="pending-list">
         @for (mint of read.mints; track mint.txid) {
-          <li class="pending-item" data-testid="pending-cats-item">
-            <a class="pending-link" [href]="txLinkBase + mint.txid" target="_blank" rel="noopener">
-              <code class="short-id pending-txid" [title]="mint.txid">{{ mint.txid | shortenString }}</code>
-            </a>
-            <span class="pending-fee">{{ mint.feeRate | feeRate }}</span>
-            <span class="pending-seen">since <app-date-time [at]="mint.seenAt" /></span>
+          <li class="pending-item" data-testid="pending-cats-item" [attr.data-state]="mint.state" [attr.data-txid]="mint.txid">
+            @switch (pictures[mint.state]) {
+              @case ('cat') { <img class="pending-picture" src="/waiting-cat.svg" width="44" height="44" alt="Sleeping cat, the mint is not confirmed yet" /> }
+              @case ('done') { <span class="pending-picture pending-picture-done" aria-hidden="true">✓</span> }
+              @default { <span class="pending-picture pending-picture-none" aria-hidden="true">–</span> }
+            }
+            <div class="pending-body">
+              <p class="pending-title" data-testid="pending-cats-state">{{ titles[mint.state] }}</p>
+              @if (!compact()) {
+                @if (mint.state === 'confirmed') {
+                  <p>Your cat joins the list below in a moment.</p>
+                } @else if (mint.state !== 'waiting') {
+                  <p data-testid="pending-cats-sentence">{{ mint.sentence }}</p>
+                }
+                @if (mint.action; as action) {
+                  <button type="button" [class]="action === 'resend' ? 'pending-send' : 'c21-link'" [disabled]="busy() !== null" (click)="act(mint)" [attr.data-testid]="'pending-cats-' + action">
+                    {{ action === 'resend' && busy() === mint.txid ? 'Sending…' : labels[action] }}
+                  </button>
+                }
+                @if (problem()?.txid === mint.txid) {
+                  <p role="alert" data-testid="pending-cats-problem">{{ problem()?.text }}</p>
+                }
+              } @else if (mint.action) {
+                <a routerLink="/dashboard/cats" data-testid="pending-cats-open">Open my cats →</a>
+              }
+              <p class="pending-meta">{{ mint.kept ? 'sent' : 'seen' }} <app-date-time [at]="mint.at" /></p>
+              <p class="pending-meta">
+                @if (pictures[mint.state] === 'none') {
+                  @if (copied()?.txid === mint.txid && !copied()?.ok) {
+                    <span class="pending-full-id" data-testid="pending-cats-full-id">{{ mint.txid }}</span>
+                  } @else {
+                    <span class="short-id" [title]="mint.txid">{{ mint.txid | shortenString }}</span>
+                    <button type="button" class="c21-link copy-btn" (click)="copy(mint.txid)" data-testid="pending-cats-copy">{{ copied()?.txid === mint.txid ? 'Copied' : 'Copy' }}</button>
+                  }
+                } @else {
+                  <a class="short-id" [href]="txLinkBase + mint.txid" [title]="mint.txid" target="_blank" rel="noopener">{{ mint.txid | shortenString }}</a>
+                }
+              </p>
+            </div>
           </li>
         }
       </ul>
     }
-  </div>
+  </section>
 }

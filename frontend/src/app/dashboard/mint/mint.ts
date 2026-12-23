@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
@@ -60,6 +60,7 @@ import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
 import { CoinSentence } from '../../shared/coin-sentence';
 import { UnsureSend, UnsureSendNotice } from '../../shared/unsure-send/unsure-send';
+import { WaitingMintsService } from '../../shared/waiting-mints.service';
 import { walletHistory } from '../../shared/wallet-history';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 
@@ -117,6 +118,11 @@ export class Mint {
 
   /** Reactive mirror of the orchestrator's snapshot; bound once in the constructor. */
   private snap = signal<MintSnapshot>(this.orch.getSnapshot());
+
+  private readonly injector = inject(Injector);
+  /** Sends the kept mint again; null when this browser could not keep it. */
+  protected readonly sendAgain = computed(() =>
+    this.snap().historyError === null ? (txid: string) => this.injector.get(WaitingMintsService).sendAgain(txid) : null);
 
   /** Where successfully minted tx ids link out (ordpool owns the tx-detail page). */
   readonly txLinkBase = 'https://ordpool.space/tx/';

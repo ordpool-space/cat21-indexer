@@ -37,9 +37,8 @@ export class MyCats {
   readonly ordinalsAddress = computed<string | null>(() => this.wallet()?.ordinalsAddress ?? null);
 
   // getAddressPolled re-fetches every 30s so a cat that confirms while
-  // the user is on this page surfaces without a manual reload. Pairs
-  // with the pending-feed panel above the gallery, the pending tx
-  // drops out of the mempool feed as the gallery picks the new cat up.
+  // the user is on this page surfaces without a manual reload. "On their
+  // way" above the gallery drops a mint once this answer lists its cat.
   catsResource = rxResourceFixed({
     params: () => ({ address: this.ordinalsAddress() }),
     stream: ({ params }) =>

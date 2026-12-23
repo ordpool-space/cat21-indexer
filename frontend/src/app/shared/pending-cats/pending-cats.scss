@@ -1,63 +1,89 @@
-.pending-cats {
-  border: 2px solid white;
-  padding: 0.6rem 0.75rem;
-  margin-bottom: 1rem;
-  background: rgba(0, 0, 0, 0.05);
-}
+:host { display: block; }
 
-.pending-heading {
-  font-family: "Public Pixel", sans-serif;
-  font-size: var(--fs-base);
-  margin: 0 0 0.5rem 0;
-  // Surface-aware: this component renders on the dark popover (white) AND the
-  // orange my-cats page (dark). Inherit so it's readable on both.
-  color: inherit;
-}
+.pending-cats { margin-bottom: 2rem; }
 
-.pending-incomplete {
-  font-size: var(--fs-sm);
-  margin: 0;
+p { margin: 0; }
 
-  & + .pending-list { margin-top: 0.5rem; }
-}
+.pending-note { margin-bottom: 0.75rem; }
 
 .pending-list {
   list-style: none;
-  padding: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  // The page's ground shows between the rows.
+  gap: 2px;
 }
 
 .pending-item {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 0.7rem;
+  padding: 0.8rem 0.9rem;
+  background: var(--c21-surface);
+  color: var(--c21-ink);
+}
+
+.pending-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  justify-items: start;
+  font-size: var(--fs-sm);
+}
+
+.pending-title { font-size: var(--fs-base); }
+
+// The parser's drawing is 22 squares wide: only multiples of 22 px stay sharp.
+.pending-picture {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.pending-picture-none { border: 2px dashed currentColor; }
+
+.pending-picture-done {
+  background: var(--c21-ink);
+  color: #fff;
+}
+
+.pending-send {
+  padding: 0.6rem 1rem;
+  border: 0;
+  background: var(--c21-ink);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+
+  &:disabled { opacity: var(--c21-disabled-opacity); cursor: not-allowed; }
+}
+
+.pending-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.8rem;
-  font-family: monospace;
-  font-size: var(--fs-sm);
-  padding: 0.25rem 0;
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.35);
+  gap: 0 0.6rem;
+  color: #6b5a40;
 
-  &:last-child { border-bottom: 0; }
+  a { color: inherit; }
 }
 
-.pending-link {
-  color: inherit;
-  text-decoration: underline;
+.pending-full-id { overflow-wrap: anywhere; user-select: all; }
 
-  &:hover { opacity: 0.85; }
-}
+// In the wallet menu the rows stand on its dark surface.
+:host(.compact) {
+  .pending-cats { margin: 0.75rem 0; }
+  .pending-heading { font-size: var(--fs-base); margin: 0 0 0.5rem; }
 
-.pending-txid {
-  font-size: var(--fs-base);
-  background: rgba(0, 0, 0, 0.2);
-  padding: 0.1rem 0.3rem;
-}
+  .pending-item {
+    padding: 0.3rem 0;
+    background: transparent;
+    color: inherit;
+  }
 
-.pending-fee,
-.pending-seen {
-  font-size: var(--fs-sm);
-  opacity: 0.85;
+  .pending-meta { color: rgba(255, 255, 255, 0.8); }
+  .pending-picture-done { background: #fff; color: var(--c21-ink); }
+  a { color: #fff; }
 }

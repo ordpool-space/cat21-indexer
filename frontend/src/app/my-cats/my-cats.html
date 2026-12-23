@@ -10,9 +10,7 @@
     </a>
   </p>
 
-  <app-pending-cats
-    [addresses]="[connectedWallet.ordinalsAddress]"
-    heading="Pending cats, not yet confirmed" />
+  <app-pending-cats [wallet]="connectedWallet" [listed]="catsResource.value()?.cats ?? []" />
 
   @if (catsResource.value(); as data) {
     <h2 data-testid="my-cats-count">You hold {{ catNumbers().length }} cats</h2>
