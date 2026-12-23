@@ -20,9 +20,9 @@ import {
   regtestServiceUrls,
   regtestWallet,
   rpc,
-  seedListedCat,
   waitForTxConfirmed,
 } from 'ordpool-sdk/e2e';
+import { seedListedCat } from './lib/seed-coins';
 
 const FRONTEND_URL = regtestServiceUrls().app;
 const BACKEND_URL = regtestServiceUrls().appBackend;
