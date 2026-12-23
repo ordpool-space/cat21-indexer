@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { WalletService } from 'ordpool-sdk';
 
 import { WalletConnect } from '../shared/wallet-connect/wallet-connect';
-import { AddressLink } from '../shared/short-id-link';
+import { AddressLink } from '../shared/address-link';
 
 interface DashboardCard {
   title: string;

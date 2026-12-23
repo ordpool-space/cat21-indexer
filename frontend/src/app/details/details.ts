@@ -41,7 +41,7 @@ import { OpenPublish } from '../shared/wallet-waiting-notice/open-publish';
 import { RequestLeftOpen } from '../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { DateTime } from '../shared/date-time';
-import { AddressLink } from '../shared/short-id-link';
+import { AddressLink } from '../shared/address-link';
 
 /**
  * Per-cat action button state.

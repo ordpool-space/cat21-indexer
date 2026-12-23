@@ -57,7 +57,7 @@ import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-l
 import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { CoinSentence } from '../../../shared/coin-sentence';
-import { AddressLink } from '../../../shared/short-id-link';
+import { AddressLink } from '../../../shared/address-link';
 
 interface PlaceBidDraft {
   catNumberInput: string;

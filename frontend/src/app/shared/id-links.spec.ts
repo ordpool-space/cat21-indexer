@@ -10,7 +10,8 @@ import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach } from '@jest/globals';
 
 import { environment } from '../../environments/environment';
-import { AddressLink, OutpointLink } from './short-id-link';
+import { AddressLink } from './address-link';
+import { OutpointLink } from './outpoint-link';
 
 /** The mint of cat #0. */
 const TXID = '98316dcb21daaa221865208fe0323616ee6dd84e6020b78bc6908e914ac03892';

@@ -37,7 +37,7 @@ import { SentenceCounts } from '../../../shared/sentence-counts/sentence-counts'
 import { WalletAsk } from '../../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/wallet-waiting-notice';
-import { OutpointLink } from '../../../shared/short-id-link';
+import { OutpointLink } from '../../../shared/outpoint-link';
 
 @Component({
   selector: 'app-accept-bid',

@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { CandidateFeeRow, COST_LINE_LABELS, formatCount, formatFiatAmount, formatSatAmount, LEDGER_LABELS, outpointKey } from 'ordpool-sdk';
 
 import { PriceService } from '../price.service';
-import { OutpointLink } from '../short-id-link';
+import { OutpointLink } from '../outpoint-link';
 
 /** One line of the breakdown under "Details". */
 export interface CostRow {

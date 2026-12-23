@@ -51,7 +51,7 @@ import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
 import { CoinSentence } from '../../shared/coin-sentence';
-import { OutpointLink } from '../../shared/short-id-link';
+import { OutpointLink } from '../../shared/outpoint-link';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { CoinSentenceParts } from 'ordpool-sdk';
 
-import { OutpointLink } from './short-id-link';
+import { OutpointLink } from './outpoint-link';
 
 /** An SDK sentence that names one coin, with the coin as a link that carries its full outpoint. */
 @Component({
