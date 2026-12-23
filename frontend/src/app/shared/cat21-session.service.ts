@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, from, of, switchMap, throwError } from 'rxjs';
 
 import {
-  buildCat21SessionMessage,
+  buildCat21SessionMessageV1,
   CAT21_SESSION_VALIDITY_MS,
   WalletService,
 } from 'ordpool-sdk';
@@ -122,7 +122,7 @@ export class Cat21SessionService {
       );
     }
     const validUntilIso = new Date(nowMs + CAT21_SESSION_VALIDITY_MS).toISOString();
-    const message = buildCat21SessionMessage({ address, validUntilIso });
+    const message = buildCat21SessionMessageV1({ address, validUntilIso });
     return this.walletService
       .signMessage({
         address,

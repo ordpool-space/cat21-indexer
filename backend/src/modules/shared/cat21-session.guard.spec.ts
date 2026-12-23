@@ -1,6 +1,6 @@
 /**
  * @test-kind unit
- * Real:   Cat21SessionGuard, buildCat21SessionMessage + checkSessionValidity (ordpool-sdk/cat21-session),
+ * Real:   Cat21SessionGuard, buildCat21SessionMessageV1 + checkSessionValidity (ordpool-sdk/cat21-session),
  *         verifyBip322Signature (ordpool-sdk/cat21-validation); BIP-322 "simple" signatures from the SDK's
  *         signTestBip322Message (ordpool-sdk/testing) with a fixed test key (taproot key path, SIGHASH_DEFAULT)
  * Faked:  nothing
@@ -12,7 +12,7 @@ import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { hex } from '@scure/base';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
+import { buildCat21SessionMessageV1 } from 'ordpool-sdk/cat21-session';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 
 import { Cat21SessionAddress, Cat21SessionGuard } from './cat21-session.guard';
@@ -112,6 +112,32 @@ describe('Cat21SessionGuard', () => {
     expect((thrown as UnauthorizedException).getResponse()).toMatchObject({ code: 'session-too-far-in-future' });
   });
 
+  // The visitor's clock is off by `offset`: the page dates the session on that clock, the guard reads its own.
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  it.each([
+    ['23 h, clock right', 23 * HOUR, 0, null],
+    ['23 h, 4 minutes ahead', 23 * HOUR, 4 * MIN, null],
+    ['23 h, 6 minutes ahead', 23 * HOUR, 6 * MIN, null],
+    ['23 h, 70 minutes ahead', 23 * HOUR, 70 * MIN, 'session-too-far-in-future'],
+    ['23 h, a day ahead', 23 * HOUR, 24 * HOUR, 'session-too-far-in-future'],
+    ['23 h, a day behind', 23 * HOUR, -24 * HOUR, 'session-expired'],
+    ['24 h as the CAT-21 wallet signs it in agent mode, and as browsers keep it, clock right', 24 * HOUR, 0, null],
+    ['24 h, 4 minutes ahead', 24 * HOUR, 4 * MIN, null],
+    ['24 h, 6 minutes ahead', 24 * HOUR, 6 * MIN, 'session-too-far-in-future'],
+  ])('a session signed for %s', (_label, validity, offset, code) => {
+    const validUntilIso = futureIso(validity + offset);
+    const { ctx, req } = ctxWith({
+      'x-cat21-session-address': ADDR,
+      'x-cat21-session-valid-until': validUntilIso,
+      'x-cat21-session-signature': signSession(`Cat21 session: I control ${ADDR}, valid until ${validUntilIso}`),
+    });
+    let thrown: unknown = null;
+    try { expect(guard.canActivate(ctx)).toBe(true); } catch (e) { thrown = e; }
+    expect(thrown === null ? null : ((thrown as UnauthorizedException).getResponse() as { code: string }).code).toBe(code);
+    expect(req.cat21SessionAddress).toBe(code === null ? ADDR : undefined);
+  });
+
   it('the page knows every code of a refused session end', () => {
     const page = readFileSync(join(__dirname, '../../../../frontend/src/app/shared/cat21-ask.service.ts'), 'utf8');
     for (const code of ['session-malformed-timestamp', 'session-expired', 'session-too-far-in-future']) expect(page).toContain(`  | '${code}'`);
@@ -140,7 +166,7 @@ describe('Cat21SessionGuard', () => {
     const validUntilIso = futureIso();
     // Signed by the right key, but for a session that expires an hour later:
     // the guard verifies the message it rebuilds from the headers, so this fails.
-    const signature = signSession(buildCat21SessionMessage({ address: ADDR, validUntilIso: futureIso(2 * 60 * 60 * 1000) }));
+    const signature = signSession(buildCat21SessionMessageV1({ address: ADDR, validUntilIso: futureIso(2 * 60 * 60 * 1000) }));
     const { ctx, req } = ctxWith({
       'x-cat21-session-address': ADDR,
       'x-cat21-session-valid-until': validUntilIso,
@@ -174,7 +200,7 @@ describe('Cat21SessionGuard', () => {
 
   it('rejects a real signature presented for another address', () => {
     const validUntilIso = futureIso();
-    const signature = signSession(buildCat21SessionMessage({ address: OTHER_ADDR, validUntilIso }));
+    const signature = signSession(buildCat21SessionMessageV1({ address: OTHER_ADDR, validUntilIso }));
     const { ctx, req } = ctxWith({
       'x-cat21-session-address': OTHER_ADDR,
       'x-cat21-session-valid-until': validUntilIso,
@@ -191,7 +217,7 @@ describe('Cat21SessionGuard', () => {
     const { ctx, req } = ctxWith({
       'x-cat21-session-address': ADDR,
       'x-cat21-session-valid-until': validUntilIso,
-      'x-cat21-session-signature': signSession(buildCat21SessionMessage({ address: ADDR, validUntilIso })),
+      'x-cat21-session-signature': signSession(buildCat21SessionMessageV1({ address: ADDR, validUntilIso })),
     });
     expect(guard.canActivate(ctx)).toBe(true);
     expect(req.cat21SessionAddress).toBe(ADDR);
@@ -202,7 +228,7 @@ describe('Cat21SessionGuard', () => {
     const { ctx, req } = ctxWith({
       'x-cat21-session-address': [ADDR, 'second-ignored'],
       'x-cat21-session-valid-until': validUntilIso,
-      'x-cat21-session-signature': signSession(buildCat21SessionMessage({ address: ADDR, validUntilIso })),
+      'x-cat21-session-signature': signSession(buildCat21SessionMessageV1({ address: ADDR, validUntilIso })),
     });
     expect(guard.canActivate(ctx)).toBe(true);
     expect(req.cat21SessionAddress).toBe(ADDR);

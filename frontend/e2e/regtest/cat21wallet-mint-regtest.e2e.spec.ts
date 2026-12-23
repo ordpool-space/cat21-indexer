@@ -51,7 +51,7 @@ import {
 import { Network } from 'ordpool-sdk/core';
 import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { routeRealCatUtxo } from './lib/real-cat-utxo';
-import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
+import { buildCat21SessionMessageV1 } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress, preciseFeesFixture } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
@@ -67,7 +67,7 @@ const BID_BUYER_ORDINALS_KEY = hex.decode('43'.repeat(32));
 /** Session-token headers for `address`, BIP-322-signed with `BID_BUYER_ORDINALS_KEY`. */
 function bidSessionHeaders(address: string): Record<string, string> {
   const validUntilIso = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-  const message = buildCat21SessionMessage({ address, validUntilIso });
+  const message = buildCat21SessionMessageV1({ address, validUntilIso });
   const signature = signTestBip322Message({ privateKey: BID_BUYER_ORDINALS_KEY, message, network: Network.Regtest });
   return {
     'X-Cat21-Session-Address': address,

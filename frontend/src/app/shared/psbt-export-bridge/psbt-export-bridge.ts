@@ -2,9 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { readSignedPsbt, SignedPsbtReading } from 'ordpool-sdk';
 
-/** Stands for a file with nothing in it or one the browser cannot open; the SDK names both "not a PSBT". */
-const NO_PSBT = Uint8Array.of(0);
-
 const EMPTY_READING: SignedPsbtReading = { text: '', problem: null };
 
 /**
@@ -59,7 +56,8 @@ export class PsbtExportBridge {
     const file = input.files?.[0];
     if (!file) return;
     const mine = ++this.latest;
-    const bytes = await file.arrayBuffer().then((b) => (b.byteLength > 0 ? new Uint8Array(b) : NO_PSBT), () => NO_PSBT);
+    // A file the browser cannot open reads like an empty one, which the SDK calls "not a PSBT".
+    const bytes = await file.arrayBuffer().then((b) => new Uint8Array(b), () => new Uint8Array());
     // The same file, signed and saved again, has to raise a change event too.
     input.value = '';
     if (mine !== this.latest) return;

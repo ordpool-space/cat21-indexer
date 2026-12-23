@@ -35,7 +35,7 @@ import {
 } from 'ordpool-sdk/e2e';
 
 import { buildCat21BidPsbt, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
-import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
+import { buildCat21SessionMessageV1 } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
@@ -58,7 +58,7 @@ function nextBuyerOrdinalsKey(): Uint8Array {
 /** Session-token headers for `address`, BIP-322-signed with `key`. */
 function sessionHeadersFor(address: string, key: Uint8Array): Record<string, string> {
   const validUntilIso = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-  const message = buildCat21SessionMessage({ address, validUntilIso });
+  const message = buildCat21SessionMessageV1({ address, validUntilIso });
   const signature = signTestBip322Message({ privateKey: key, message, network: Network.Regtest });
   return {
     'X-Cat21-Session-Address': address,

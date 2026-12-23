@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, Logger, UnauthorizedException, applyDecorators, createParamDecorator } from '@nestjs/common';
 import { ApiHeader } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
-import { buildCat21SessionMessage, checkSessionValidity } from 'ordpool-sdk/cat21-session';
+import { buildCat21SessionMessageV1, checkSessionValidity } from 'ordpool-sdk/cat21-session';
 import { verifyBip322Signature } from 'ordpool-sdk/cat21-validation';
 
 /** The code a client gets for each reason the SDK refuses a session's end. */
@@ -64,7 +64,7 @@ export class Cat21SessionGuard implements CanActivate {
       });
     }
 
-    const message = buildCat21SessionMessage({ address, validUntilIso });
+    const message = buildCat21SessionMessageV1({ address, validUntilIso });
     const result = verifyBip322Signature({ address, message, signatureBase64 });
     if (!result.ok) {
       throw new UnauthorizedException({
