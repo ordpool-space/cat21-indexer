@@ -663,6 +663,33 @@ test('broadcast failure surfaces as an error on CAT-21 wallet (not a fake succes
   const errorAlert = page.getByTestId('mint-error');
   await expect(errorAlert).toBeVisible();
   await expect(page.getByTestId('mint-success')).toHaveCount(0);
+  await page.close();
+
+  // The node never got the mint, so it answers 404 for it until it is sent again.
+  browserErrorGuard.expectBrowserError(
+    /Failed to load resource: the server responded with a status of 404/,
+    'My cats asks the node about the mint whose broadcast this test refused',
+  );
+  const myCats = await context.newPage();
+  await myCats.goto(`${FRONTEND_URL}/dashboard/cats`, { waitUntil: 'domcontentloaded' });
+  const missing = myCats.locator('[data-testid="pending-cats-item"][data-state="missing"]');
+  await expect(missing).toHaveCount(1);
+  const txid = await missing.getAttribute('data-txid');
+  if (!txid) throw new Error('the row names its transaction');
+  const row = myCats.locator(`[data-testid="pending-cats-item"][data-txid="${txid}"]`);
+  await expect(row.getByTestId('pending-cats-state')).toHaveText('Not found');
+  await shot(myCats, 'pending-01-not-found');
+
+  // The same signed bytes, without the wallet: the node takes them, and the cat is mined.
+  const knownBeforeResend = context.pages().length;
+  await row.getByTestId('pending-cats-resend').click();
+  await expect(row).toHaveAttribute('data-state', 'waiting');
+  expect(context.pages()).toHaveLength(knownBeforeResend);
+  await shot(myCats, 'pending-02-sent-again');
+  await myCats.close();
+  mineBlocks(1);
+  const mined = await waitForTxConfirmed(txid);
+  expect(mined.locktime).toBe(21);
 });
 
 // ============================================================
