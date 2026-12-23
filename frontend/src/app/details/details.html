@@ -73,8 +73,7 @@
            below takes its place) and for the owner, disabled only for
            a real block (owner lookup down, stale link). -->
       <div class="cat-ask" role="status" data-testid="cat-active-ask-badge">
-        <strong data-testid="cat-active-ask-price">Listed for {{ listedPrice() }}</strong>
-        on the CAT-21 orderbook.
+        <span class="cat-ask-line"><strong data-testid="cat-active-ask-price">Listed for {{ listedPrice() }}</strong> on the CAT-21 orderbook.</span>
         @if (ask.cats && ask.cats.length > 1) {
           <span class="cat-bundle-note" data-testid="cat-active-ask-bundle">
             (bundle of {{ ask.cats.length }} cats: #{{ ask.cats.join(', #') }})

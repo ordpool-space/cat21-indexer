@@ -34,6 +34,9 @@
   gap: 0.5rem 1rem;
 }
 
+// One sentence, however many lines it takes.
+.cat-ask-line { text-align: center; }
+
 .cat-ask-buy,
 .cat-bid-accept {
   width: auto;
@@ -97,6 +100,8 @@
   // body size it has always had.
   .cat-bids-heading {
     font-size: var(--fs-base);
+    // With the highest bid in dollars it takes several lines on a phone.
+    line-height: 1.5;
     margin-bottom: 0.5rem;
   }
 
