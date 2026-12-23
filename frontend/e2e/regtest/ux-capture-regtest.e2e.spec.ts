@@ -1037,7 +1037,7 @@ test('leftover to the miners: an indented sub-row under the network fee', async 
   const first = await openMint();
   await openCoinList(first, 'mint-expert');
   const feeCell = first.getByTestId('cost-ledger-sat').first();
-  await expect(feeCell).toHaveText(/^\d[\d\u00a0]*\u00a0sat$/);
+  await expect(feeCell).toHaveText(/^\d[\d\u00a0]*\u00a0sats$/);
   const feeWithChange = Number(((await feeCell.textContent()) ?? '').replace(/\D/g, ''));
   expect(feeWithChange, 'the fee with a change output, read from the ledger').toBeGreaterThan(0);
   await first.close();

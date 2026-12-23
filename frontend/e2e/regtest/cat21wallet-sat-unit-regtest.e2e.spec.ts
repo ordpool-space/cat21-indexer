@@ -372,7 +372,7 @@ test('accept: a coin with only its cat keeps Accept enabled and shows no refusal
   const page = await openAccept(bid, cat);
   const cta = page.getByTestId('accept-bid-sign-cta');
   await expect(cta).toBeEnabled();
-  await expect(cta).toHaveText('Accept for 21 000 sat');
+  await expect(cta).toHaveText('Accept for 21 000 sats');
   await expect(page.getByTestId('accept-bid-error')).toHaveCount(0);
   await shotAroundCta(page, cta, 'accept-lone-cat');
   await page.close();

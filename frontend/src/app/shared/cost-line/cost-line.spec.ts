@@ -182,17 +182,16 @@ describe('CostLine: an estimate says it is one, in the SDK\'s words', () => {
     expect(note(el)).toBe(COST_LINE_LABELS.claimedNote);
   });
 
-  // At 320 px "You pay about" and the total together are wider than the
-  // column (the UX capture lane's alignment check), so only an estimate may
-  // break between them; an exact line keeps "You pay 1 311 sats" whole.
-  it('an estimate may break between its lead and the total, an exact line may not', () => {
-    const between = (el: HTMLElement) => {
-      const unit = el.querySelector('.cost-unit') as HTMLElement;
-      return (unit.textContent ?? '').slice(unit.querySelector('.cost-keep')!.textContent!.length, -(unit.querySelector('.cost-total')!.textContent!.length));
-    };
-    expect(between(render(true, 'pay'))).toBe(' ');
-    TestBed.resetTestingModule();
-    expect(between(render(false, 'pay'))).toBe('\u00a0');
+  // Lead and total can be wider than the 288 px column of a 320 px phone
+  // ("You receive 21 000 sats", "You pay 10 000 000 sats"), so the line may
+  // break between them, and the browser does so only where they do not fit.
+  // The lead and the amount themselves never break.
+  it.each([[true, 'pay'], [true, 'receive'], [false, 'pay'], [false, 'receive']] as const)('the line may break between its lead and the total, never inside either (estimate %s, %s)', (estimate, direction) => {
+    const el = render(estimate, direction);
+    const unit = el.querySelector('.cost-unit') as HTMLElement;
+    const [leadPart, amount] = [...unit.querySelectorAll('.cost-keep')].map((part) => part.textContent!);
+    expect(unit.textContent!.slice(leadPart.length).startsWith(` ${amount}`)).toBe(true);
+    expect(amount).toBe('1\u00a0311\u00a0sats');
   });
 
   it('an exact line keeps its lead and has no note', () => {

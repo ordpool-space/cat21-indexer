@@ -292,7 +292,7 @@ test('orderbook: an ask published from the Sell modal is a row, and Buy opens pl
 
   // List publishes: the page asks the wallet to sign the session message,
   // then posts the ask.
-  await expect(page.getByTestId('sell-modal-list')).toHaveText(/^\s*List for 21\s000\ssat\s*$/);
+  await expect(page.getByTestId('sell-modal-list')).toHaveText(/^\s*List for 21\s000\ssats\s*$/);
   await shot(page, '02-sell-modal');
   const knownBeforeSign = new Set(context.pages());
   await page.getByTestId('sell-modal-list').click();
@@ -307,7 +307,7 @@ test('orderbook: an ask published from the Sell modal is a row, and Buy opens pl
   await expect(row).toHaveCount(1);
   await expect(row.getByTestId('orderbook-row-cat')).toHaveText(new RegExp(`Cat #${N}\\b`));
   // The SDK money shape: sats grouped with no-break spaces (\s matches them), the USD value of the lane's rate below.
-  await expect(row.getByTestId('orderbook-row-price')).toHaveText(/^21\s000\ssat\s*\$\d+\.\d{2}$/);
+  await expect(row.getByTestId('orderbook-row-price')).toHaveText(/^21\s000\ssats\s*\$\d+\.\d{2}$/);
   await shot(book, '03-book-with-ask');
 
   // At 320 px a price of 21 BTC, one unbreakable run, stays clear of Buy. The amount is written into the real row:

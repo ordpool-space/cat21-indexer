@@ -762,7 +762,7 @@ test('/cat/N: three action buttons + Sell modal generates the shareable permalin
   // One button lists: the wallet signs the ownership message, then the link
   // to share appears for the listed price.
   const list = page.getByTestId('sell-modal-list');
-  await expect(list).toHaveText(/^\s*List for 21\s000\ssat\s*$/);
+  await expect(list).toHaveText(/^\s*List for 21\s000\ssats\s*$/);
   await expect(page.getByTestId('sell-modal-permalink')).toHaveCount(0);
   const knownBeforeSign = new Set(context.pages());
   await list.click();
@@ -792,7 +792,7 @@ test('/cat/N?ask=X: owner-variant ask banner is visible on the seller\'s own lin
   const banner = page.getByTestId('ask-banner');
   await expect(banner).toBeVisible();
   // The SDK money shape: sats grouped with no-break spaces (\s matches them), then the USD value of the lane's rate.
-  await expect(banner).toContainText(/your ask for this cat is 21\s000\ssat \(\$\d+\.\d{2}\)\./i);
+  await expect(banner).toContainText(/your ask for this cat is 21\s000\ssats \(\$\d+\.\d{2}\)\./i);
   await shot(page, 'detail-03-ask-banner-owner');
   await page.close();
 });
