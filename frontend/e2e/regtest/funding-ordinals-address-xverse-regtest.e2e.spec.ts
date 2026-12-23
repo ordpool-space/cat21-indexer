@@ -31,11 +31,10 @@ import {
   regtestServiceUrls,
   regtestWallet,
   rpc,
-  seedInscribedCoin,
-  seedListedCat,
   unlockXverse,
 } from 'ordpool-sdk/e2e';
 import { openCoinList } from './lib/open-coin-list';
+import { seedInscribedCoin, seedListedCat } from './lib/seed-coins';
 
 const FRONTEND_URL = regtestServiceUrls().app;
 const BACKEND_URL = regtestServiceUrls().appBackend;

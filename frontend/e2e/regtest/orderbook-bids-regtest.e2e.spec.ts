@@ -18,7 +18,6 @@ import * as fs from 'node:fs';
 
 import {
   onboardCat21Wallet,
-  seedListedCat,
   SeededListedCat,
   rpc,
   mineBlocks,
@@ -41,6 +40,7 @@ import { hex } from '@scure/base';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 import { shortId } from './lib/short-id';
 import { measureCodeSizes } from './lib/code-size';
+import { seedListedCat } from './lib/seed-coins';
 
 // A DISTINCT buyer-ordinals key per bid. The bid upsert key includes
 // buyer_ordinals_address, so two bids sharing one address collapse to a single

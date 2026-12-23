@@ -33,14 +33,11 @@ import {
   regtestServiceUrls,
   regtestWallet,
   rpc,
-  seedDirtyCoin,
-  seedListedCat,
   SeededListedCat,
   waitForApprovalPopup,
   waitForElectrsSync,
   waitForOrdStockSync,
   waitForOrdSync,
-  seedRuneCoin,
   getStockOrdOutput,
   getUtxos,
 } from 'ordpool-sdk/e2e';
@@ -50,6 +47,7 @@ import { measuredTextContrast } from './lib/measured-text-contrast';
 import { AlignmentReport, measureDialogAlignment, measureFormAlignment, measurePaidFrom } from './lib/form-alignment';
 import { openCoinList } from './lib/open-coin-list';
 import { measureCodeSizes } from './lib/code-size';
+import { seedDirtyCoin, seedListedCat, seedRuneCoin } from './lib/seed-coins';
 
 /**
  * E2E (regtest): the UX capture lane.

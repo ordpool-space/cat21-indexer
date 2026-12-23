@@ -25,15 +25,13 @@ import {
   regtestServiceUrls,
   regtestWallet,
   rpc,
-  seedDirtyCoin,
-  seedInscribedCoin,
-  seedListedCat,
 } from 'ordpool-sdk/e2e';
 import { expectAbove } from './lib/above';
 import { landingRareInSentence } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
+import { seedDirtyCoin, seedInscribedCoin, seedListedCat } from './lib/seed-coins';
 
 /**
  * E2E (regtest): the one-address BLOCK on cat21.space's three funding pages

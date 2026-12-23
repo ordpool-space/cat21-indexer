@@ -19,7 +19,6 @@ import * as fs from 'node:fs';
 
 import {
   onboardCat21Wallet,
-  seedListedCat,
   rpc,
   installContextErrorGuard,
   launchWalletContext,
@@ -33,6 +32,7 @@ import {
   regtestWallet,
 } from 'ordpool-sdk/e2e';
 import { measureCodeSizes } from './lib/code-size';
+import { seedListedCat } from './lib/seed-coins';
 
 
 /**

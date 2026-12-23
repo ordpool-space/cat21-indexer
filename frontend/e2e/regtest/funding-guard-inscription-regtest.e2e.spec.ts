@@ -21,7 +21,6 @@ import * as fs from 'node:fs';
 import {
   approveXverseSignPopup,
   mineBlocks,
-  seedInscribedCoin,
   installContextErrorGuard,
   installXverseOfflineRoutes,
   rpc,
@@ -36,6 +35,7 @@ import { expectFitsPhone } from './lib/fits-phone';
 import { landingRareInSentence, rareSatsOnCoin } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { openCoinList } from './lib/open-coin-list';
+import { seedInscribedCoin } from './lib/seed-coins';
 
 /**
  * E2E (regtest) — cat21.space funding-safety guard, proven REAL, no /output mock.

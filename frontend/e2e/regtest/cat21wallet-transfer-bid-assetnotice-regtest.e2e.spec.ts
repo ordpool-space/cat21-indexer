@@ -16,8 +16,6 @@ import * as fs from 'node:fs';
 
 import {
   onboardCat21Wallet,
-  seedListedCat,
-  seedDirtyCoin,
   rpc,
   installContextErrorGuard,
   approveCat21WalletConnectPopup,
@@ -32,6 +30,7 @@ import {
 
 import { measuredTextContrast } from './lib/measured-text-contrast';
 import { openCoinList } from './lib/open-coin-list';
+import { seedDirtyCoin, seedListedCat } from './lib/seed-coins';
 
 /**
  * E2E (regtest) — cat21.space TRANSFER + PLACE-BID asset-notice path, END TO END

@@ -22,8 +22,6 @@ import * as fs from 'node:fs';
 import {
   onboardCat21Wallet,
   getStockOrdOutput,
-  seedDirtyCoin,
-  seedRareSatCoin,
   DirtyCoinAsset,
   rpc,
   installContextErrorGuard,
@@ -41,6 +39,7 @@ import { CAT21_POSTAGE_SATS, keepNumbersOnOneLine } from 'ordpool-sdk/core';
 import { landingRareInSentence, rareInSentenceAt } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
+import { seedDirtyCoin, seedRareSatCoin } from './lib/seed-coins';
 
 /**
  * E2E (regtest) — cat21.space MINT asset-notice path, END TO END in cat21.space's

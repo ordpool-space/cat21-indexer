@@ -44,7 +44,6 @@ import {
   mineBlocks,
   onboardCat21Wallet,
   regtestServiceUrls,
-  seedListedCat,
   regtestWallet,
   rpc,
   waitForElectrsSync,
@@ -57,6 +56,7 @@ import { buildCat21BidPsbt, keepNumbersOnOneLine, KnownOrdinalWalletType, Networ
 import { readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-fixtures';
 import { shortId } from './lib/short-id';
 import { expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
+import { seedListedCat } from './lib/seed-coins';
 
 const FRONTEND_URL = regtestServiceUrls().app;
 const BACKEND_URL = regtestServiceUrls().appBackend;

@@ -16,7 +16,6 @@ import { openCoinList } from './lib/open-coin-list';
 
 import {
   onboardCat21Wallet,
-  seedDirtyCoin,
   fundCommonSats,
   rpc,
   installContextErrorGuard,
@@ -28,6 +27,7 @@ import {
   closeCat21WalletPage,
   regtestServiceUrls,
 } from 'ordpool-sdk/e2e';
+import { seedDirtyCoin } from './lib/seed-coins';
 
 /**
  * E2E (regtest) — capture the cat21.space MINT funding-state screenshots the

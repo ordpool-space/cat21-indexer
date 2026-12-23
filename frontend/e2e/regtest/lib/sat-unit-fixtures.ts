@@ -41,14 +41,13 @@ import {
   postTx,
   regtestServiceUrls,
   rpc,
-  seedInscribedCoin,
-  seedListedCat,
   waitForElectrsSync,
   waitForOrdStockSync,
   waitForOrdSync,
   waitForTxConfirmed,
   writeOrdStockFile,
 } from 'ordpool-sdk/e2e';
+import { seedInscribedCoin, seedListedCat } from './seed-coins';
 
 const NET = Network.Regtest;
 const SCURE = toScureNetwork(NET);

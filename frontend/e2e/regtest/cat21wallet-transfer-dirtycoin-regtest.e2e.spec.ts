@@ -15,8 +15,6 @@ import * as fs from 'node:fs';
 
 import {
   onboardCat21Wallet,
-  seedListedCat,
-  seedDirtyCoin,
   DirtyCoinAsset,
   fundCommonSats,
   mineBlocks,
@@ -33,6 +31,7 @@ import {
   regtestServiceUrls,
   regtestWallet,
 } from 'ordpool-sdk/e2e';
+import { seedDirtyCoin, seedListedCat } from './lib/seed-coins';
 
 
 /**

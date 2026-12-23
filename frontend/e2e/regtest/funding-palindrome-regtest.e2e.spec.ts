@@ -23,11 +23,11 @@ import {
   launchWalletContext,
   regtestServiceUrls,
   rpc,
-  seedPalindromeCoin,
   unlockXverse,
 } from 'ordpool-sdk/e2e';
 import { landingRareInSentence, rareSatsOnCoin } from './lib/landing-rare-sat';
 import { openCoinList } from './lib/open-coin-list';
+import { seedPalindromeCoin } from './lib/seed-coins';
 
 /**
  * E2E (regtest): rare palindrome sats on cat21.space, with the check on.
