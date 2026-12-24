@@ -243,6 +243,31 @@ describe('Details: sell permalink (`generatedPermalink`)', () => {
   });
 });
 
+describe('Details: the coin of the cat in the address', () => {
+  it('the next cat\'s link names no coin until that cat\'s own is known', async () => {
+    const next = new Subject<{ target: BidTargetCat; sellerAddress: string }>();
+    const { fixture, component } = await setup({ currentTarget: (n) => (n === 42 ? of(targetAt('a'.repeat(64), 0)) : next) });
+    const coin = () => new URL(component.generatedPermalink() ?? '').searchParams.get('catTxid');
+    component.onAskInputChange('21000');
+    expect(coin()).toBe('a'.repeat(64));
+
+    fixture.componentRef.setInput('catNumber', 43);
+    component.onAskInputChange('21000');
+    expect(coin()).toBeNull();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    component.onAskInputChange('21000');
+    expect(coin()).toBeNull();
+
+    const own = targetAt('b'.repeat(64), 1);
+    next.next({ ...own, target: { ...own.target, catNumber: 43 } });
+    await settle();
+    fixture.detectChanges();
+    expect(coin()).toBe('b'.repeat(64));
+  });
+});
+
 describe('Details: buyQueryParams (forward payTo from URL to place-bid)', () => {
 
   it('URL carries payTo → buyQueryParams forwards sellerPaymentAddress', async () => {

@@ -197,6 +197,18 @@ export class Details {
 
   readonly activeAsk = computed<PersistedCat21Ask | null>(() => this.askResource.value() ?? null);
 
+  /** Where the cat in the address is now. The resource keeps its last value while it loads the next, which is another cat's. */
+  private readonly currentTarget = computed(() => {
+    const target = this.currentTargetResource.value()?.target;
+    return target?.catNumber === this.catNumber() ? target : null;
+  });
+
+  /** The cat's current outpoint, or null until `currentTargetResource` resolves. */
+  private readonly currentOutpoint = computed<{ txid: string; vout: number } | null>(() => {
+    const target = this.currentTarget();
+    return target ? { txid: target.txid, vout: target.vout } : null;
+  });
+
   /**
    * All active bids on the cat's CURRENT UTXO. Only fetched once the
    * current outpoint has resolved (bids are keyed on outpoint, not
@@ -205,12 +217,6 @@ export class Details {
    * resolved yet, when no bids exist, or on error (fail-quiet so a
    * bids-service outage doesn't break the details page).
    */
-  /** The cat's current outpoint, or null until `currentTargetResource` resolves. */
-  private readonly currentOutpoint = computed<{ txid: string; vout: number } | null>(() => {
-    const target = this.currentTargetResource.value()?.target;
-    return target ? { txid: target.txid, vout: target.vout } : null;
-  });
-
   bidsResource = rxResourceFixed({
     params: () => this.currentOutpoint() as { txid: string; vout: number },
     stream: ({ params }) => {
@@ -288,8 +294,10 @@ export class Details {
   currentTargetResource = rxResourceFixed({
     params: () => {
       const cat = this.catResource.value();
-      if (!cat) return null as unknown as { catNumber: number; txHash: string };
-      return { catNumber: cat.catNumber, txHash: cat.txHash };
+      const catNumber = this.catNumber();
+      // The cat in the address: while another one is still loaded, there is no target.
+      if (cat?.catNumber !== catNumber) return null as unknown as { catNumber: number; txHash: string };
+      return { catNumber, txHash: cat.txHash };
     },
     stream: ({ params }) => {
       if (!params) return EMPTY;
@@ -458,9 +466,9 @@ export class Details {
   readonly isStaleBid = computed<boolean>(() => {
     const linked = this.linkedOutpoint();
     if (!linked) return false;
-    const target = this.currentTargetResource.value();
+    const target = this.currentTarget();
     if (!target) return false;
-    return target.target.txid !== linked.txid || target.target.vout !== linked.vout;
+    return target.txid !== linked.txid || target.vout !== linked.vout;
   });
 
   /**
@@ -531,7 +539,7 @@ export class Details {
     // the seller's intent to a specific UTXO. If the cat moves after
     // the link is shared, the buyer's page detects the mismatch and
     // refuses to build a PSBT (see SDK `AskQueryArgs.catOutpoint`).
-    const currentTarget = this.currentTargetResource.value()?.target;
+    const currentTarget = this.currentTarget();
     const args: Parameters<typeof buildAskQueryParams>[0] = { askSats: n };
     if (paymentAddress) args.sellerPaymentAddress = paymentAddress;
     if (currentTarget) args.catOutpoint = { txid: currentTarget.txid, vout: currentTarget.vout };
@@ -697,7 +705,7 @@ export class Details {
   private publishAsk(): void {
     const askSats = this.askSatsInput();
     if (askSats === null) return;
-    const target = this.currentTargetResource.value()?.target;
+    const target = this.currentTarget();
     if (!target) {
       this.orderbookState.set('error');
       this.orderbookError.set({
