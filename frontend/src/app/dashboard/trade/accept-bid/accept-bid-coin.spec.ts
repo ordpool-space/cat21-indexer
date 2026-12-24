@@ -101,7 +101,7 @@ const before = (a: Element | null, b: Element | null): boolean =>
 
 describe('AcceptBid: the lowest price', () => {
   it('shows its dollar value under the field while it is typed, and none for what is no amount', async () => {
-    const { q, component, fixture } = await seller(async (outpoint) => oneCatUtxo(outpoint));
+    const { q, component, fixture } = await seller(async (outpoint) => oneCatUtxo(outpoint, HOLDING.catNumber));
     const typed = (text: string) => { component.onFloorPriceChange(text); fixture.detectChanges(); return q('typed-sats-usd')?.textContent ?? null; };
     expect([typed('21000'), typed('210000'), typed('21,000'), typed('')]).toEqual(['$21.00', '$210.00', null, null]);
   });
@@ -110,11 +110,19 @@ describe('AcceptBid: the lowest price', () => {
 describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
 
   it('a plain cat coin: no refusal, the button names the price and is enabled', async () => {
-    const { cta, q } = await seller(async (o) => oneCatUtxo(o));
+    const { cta, q } = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
     expect(q('accept-bid-error')).toBeNull();
     expect(q('accept-bid-invalid')).toBeNull();
     expect(cta().disabled).toBe(false);
     expect(cta().textContent?.replace(/[ \t\n]+/g, ' ').trim()).toBe(`Accept for ${formatSatAmount(21_000)}`);
+  });
+
+  it('a coin that does not carry the chosen cat: the page says so, above a disabled button', async () => {
+    const { cta, q } = await seller(async (o) => oneCatUtxo(o, 43));
+    const said = q('accept-bid-cat-not-on-coin');
+    expect(said?.textContent?.replace(/\u00a0/g, ' ').trim()).toBe('Cat #42 is not on this coin. Reload the page and choose your cat again.');
+    expect(cta().disabled).toBe(true);
+    expect(before(said, cta())).toBe(true);
   });
 
   it('a coin carrying an inscription away from the cat\'s sat: the refusal names it, above a disabled button', async () => {
@@ -128,8 +136,8 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
 
   it('a refusal that counts twelve inscriptions lists each of them beside the sentence', async () => {
     const { fixture, q, orchestrator } = await seller(async (o) => ({
-      ...oneCatUtxo(o),
-      assets: [...oneCatUtxo(o).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: `${o}:100`, sat: 1_000_100 }))],
+      ...oneCatUtxo(o, HOLDING.catNumber),
+      assets: [...oneCatUtxo(o, HOLDING.catNumber).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: `${o}:100`, sat: 1_000_100 }))],
     }));
     expect(orchestrator.getSnapshot().acceptRefusal).not.toBeNull();
     const [list] = openCounts(q('accept-bid-error-counts'), () => fixture.detectChanges());
@@ -158,7 +166,7 @@ describe('AcceptBid: a coin already spent', () => {
   afterEach(() => { provider?.restore(); provider = null; });
 
   it('the SDK\'s sentence above a disabled button that names no price', async () => {
-    const { cta, q } = await seller(async (o) => ({ ...oneCatUtxo(o), spent: true }));
+    const { cta, q } = await seller(async (o) => ({ ...oneCatUtxo(o, HOLDING.catNumber), spent: true }));
     const refusal = q('accept-bid-error');
     expect(refusal?.textContent?.trim()).toBe(SPENT);
     expect(cta().disabled).toBe(true);
@@ -169,7 +177,7 @@ describe('AcceptBid: a coin already spent', () => {
   it('spent between the preview and the click: the sentence, and the wallet is never asked', async () => {
     provider = installFakeCat21Provider();
     let spent = false;
-    const { cta, q, settle, component, broadcast } = await seller(async (o) => ({ ...oneCatUtxo(o), spent }));
+    const { cta, q, settle, component, broadcast } = await seller(async (o) => ({ ...oneCatUtxo(o, HOLDING.catNumber), spent }));
     expect(cta().disabled).toBe(false);
     spent = true;
     await component.onAcceptClick();
@@ -293,7 +301,7 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
 
 describe('AcceptBid: a wallet that does not answer', () => {
   it('the SDK sentence stands before the button', async () => {
-    const m = await seller(async (o) => oneCatUtxo(o));
+    const m = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
     const wallet = silentWallet();
     m.fixture.detectChanges();
     expectWaitingBefore(m.el, m.cta());
@@ -301,7 +309,7 @@ describe('AcceptBid: a wallet that does not answer', () => {
   });
 
   it('while the wallet is asked, the page holds and says that only the wallet can cancel', async () => {
-    const m = await seller(async (o) => oneCatUtxo(o));
+    const m = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
     expect(m.component.askingWallet()).toBe(false);
     m.component['snap'].update((snap) => ({ ...snap, state: 'accepting' }));
     m.fixture.detectChanges();
@@ -323,7 +331,7 @@ describe('AcceptBid: the wallet leaves while it is asked to sign', () => {
   async function askedPage() {
     provider = installFakeCat21Provider();
     const sign = provider.hold();
-    const m = await seller(async (o) => oneCatUtxo(o));
+    const m = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
     m.cta().click();
     await m.settle();
     expect(provider.requests).toHaveLength(1);
@@ -375,7 +383,7 @@ describe('AcceptBid: a send without a clear answer', () => {
   it('names the transaction and offers no button, not even with the bid pasted again', async () => {
     const provider = installFakeCat21Provider();
     try {
-      const { cta, q, bid, broadcast, settle, component } = await seller(async (o) => oneCatUtxo(o));
+      const { cta, q, bid, broadcast, settle, component } = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
       const txid = '6f'.repeat(32);
       broadcast.mockRejectedValueOnce(new BroadcastOutcomeUnknownError('broadcast HTTP 502', { signedTx: { txid, hex: '00' } }));
       cta().click();
@@ -398,7 +406,7 @@ describe('AcceptBid: a send without a clear answer', () => {
   it('the wallet disconnects afterwards: the page still says that the sale may be out', async () => {
     const provider = installFakeCat21Provider();
     try {
-      const { cta, q, broadcast, settle, wallets, component } = await seller(async (o) => oneCatUtxo(o));
+      const { cta, q, broadcast, settle, wallets, component } = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
       broadcast.mockRejectedValueOnce(new BroadcastOutcomeUnknownError('broadcast HTTP 502', { signedTx: { txid: '6f'.repeat(32), hex: '00' } }));
       cta().click();
       await settle();

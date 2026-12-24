@@ -23,6 +23,7 @@ import {
 
 import { AssetConsent, CatCoinConsent } from '../../../shared/asset-consent/asset-consent';
 import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
+import { coinCarriesCat } from '../../../shared/coin-carries-cat';
 import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork } from '../../../shared/sdk-tokens';
 
@@ -181,7 +182,7 @@ export class AcceptBid implements OnInit {
   /** A valid, parsed bid whose coin passes the accept rule, with every item named. */
   readonly canAccept = computed(() =>
     this.unsure.open() === null && this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null
-    && this.snap().assetConsentGiven && this.floorHeld(),
+    && this.snap().assetConsentGiven && this.floorHeld() && this.catNotOnCoin() === null,
   );
 
   /**
@@ -270,12 +271,19 @@ export class AcceptBid implements OnInit {
   );
 
   /**
-   * The cat the list shows as chosen: the seller's own pick, else the cat
-   * from the buyer's link once it resolves to a holding (the same precedence
-   * as the expected cat below), so the list never reads "Choose a cat" while
-   * a cat is in use.
+   * The one cat the page shows and the bid is checked against: the seller's
+   * own pick, else the cat from the buyer's link once it resolves to a holding.
    */
-  readonly catPickValue = computed(() => this.selectedCatId() ?? this.urlCatHolding()?.catId ?? '');
+  readonly chosenCat = computed<MyCatHolding | null>(() => (this.selectedCatId() ? this.selectedHolding() : this.urlCatHolding()));
+
+  /** The cat the list shows as chosen, so it never reads "Choose a cat" while a cat is in use. */
+  readonly catPickValue = computed(() => this.chosenCat()?.catId ?? '');
+
+  /** The number of the chosen cat when the coin, as last read, does not carry it; else null. */
+  readonly catNotOnCoin = computed<{ catNumber: number } | null>(() => {
+    const cat = this.chosenCat();
+    return cat && coinCarriesCat(this.catUtxoContent(), cat, cat.catNumber) === false ? { catNumber: cat.catNumber } : null;
+  });
 
   /**
    * Cat outpoint the URL-shareable accept link supplied. When the
@@ -362,8 +370,7 @@ export class AcceptBid implements OnInit {
     // which is where the cat lives and where the funds come back to
     // (per the ord-style offer protocol).
     effect(() => {
-      const fromPicker = this.selectedHolding();
-      const fromUrl = this.urlCatHolding();
+      const chosen = this.chosenCat();
       const wallet = this.walletSignal();
       // Picker takes precedence when the seller has actively picked
       // a cat. The URL-supplied outpoint is the fallback so a one-click
@@ -372,13 +379,7 @@ export class AcceptBid implements OnInit {
       // (`urlCatHolding`); a link naming an outpoint this wallet does not
       // hold yields null here, so the expected cat is never set from
       // untrusted link data (audit A14).
-      if (fromPicker) {
-        this.orch.setExpectedCatUtxo({ txid: fromPicker.txid, vout: fromPicker.vout });
-      } else if (fromUrl) {
-        this.orch.setExpectedCatUtxo({ txid: fromUrl.txid, vout: fromUrl.vout });
-      } else {
-        this.orch.setExpectedCatUtxo(null);
-      }
+      this.orch.setExpectedCatUtxo(chosen ? { txid: chosen.txid, vout: chosen.vout } : null);
       if (wallet) {
         // Seller's "payment" output goes to whichever address the
         // seller wants their BTC. Default to their connected wallet's

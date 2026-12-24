@@ -97,7 +97,7 @@ async function setup(queryParams: Record<string, string> = {}, catUtxo?: (outpoi
     broadcast,
     txStatus: async () => 'missing',
     network: Network.Mainnet,
-    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (catUtxo ?? oneCatUtxo)(outpoint) },
+    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (catUtxo ?? ((o) => oneCatUtxo(o, CAT_HOLDING.catNumber)))(outpoint) },
   });
   // Spies call through: the orchestrator keeps its real behaviour, the spec
   // only reads what the component asked of it.

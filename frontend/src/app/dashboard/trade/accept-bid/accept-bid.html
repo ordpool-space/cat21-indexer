@@ -177,6 +177,9 @@
         <!-- A signed transaction may be out: nothing is left to decide about its coin. -->
         <app-unsure-send [txid]="open.txid" (startOver)="onResetClick()" />
       } @else {
+        @if (catNotOnCoin(); as missing) {
+          <p class="c21-error" role="alert" data-testid="accept-bid-cat-not-on-coin">Cat&nbsp;#{{ missing.catNumber }} is not on this coin. Reload the page and choose your cat again.</p>
+        }
         @if (errorLine(); as err) {
           <p class="c21-error" role="alert" data-testid="accept-bid-error">{{ err.text }}</p>
           <app-sentence-counts [counts]="err.counts" data-testid="accept-bid-error-counts" />
