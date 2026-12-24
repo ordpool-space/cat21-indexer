@@ -5,9 +5,9 @@
  *         OrdClientService, AsksService, ElectrsClientService -> jest.fn() (hand-written; the
  *         TxIo shape is the one getTxIo reduces the captured test/fixtures/esplora answers to)
  * Proves: an ask is archived when its cat left the signed outpoint, as `sold` with price and block
- *         for a sale to its payTo, `spent` for any other spend, `unknown` when electrs still reports
- *         the outpoint unspent, each spend only once it has two confirmations; it stays open on a
- *         shallower or unconfirmed spend, an unknown tip, an ord failure or an electrs blip
+ *         for a sale to its payTo, `spent` for any other spend, each only once it has two
+ *         confirmations; it stays open on a shallower or unconfirmed spend, an outpoint electrs reports
+ *         unspent, an unknown tip, an ord failure or an electrs blip
  */
 import type { TxIo } from '../sync/electrs-client.service';
 import { AsksArchiver } from './asks.archiver';
@@ -140,19 +140,14 @@ describe('AsksArchiver.runArchive', () => {
     });
   });
 
-  it('archives as `unknown` when ord has no location for the cat but electrs reports the outpoint unspent', async () => {
+  it('leaves the ask open when ord has no location for the cat but electrs reports the outpoint unspent', async () => {
     const r = row({ id: 'uuid-3', signedAt: 333 });
     const drizzle = drizzleWithRows([r]);
     const ord = { getCatCurrentLocation: jest.fn().mockResolvedValue(null) };
     const asks = asksSvc();
     const archiver = new AsksArchiver(drizzle as never, ord as never, asks as never, electrsWith({ spent: false }) as never);
     await archiver.runArchive();
-    expect(asks.archiveByIdIfUnchanged).toHaveBeenCalledWith('uuid-3', 333, {
-      reason: 'unknown',
-      settleTxid: null,
-      saleSats: null,
-      settleBlock: null,
-    });
+    expect(asks.archiveByIdIfUnchanged).not.toHaveBeenCalled();
   });
 
   it('leaves a moved ask open when electrs cannot say how the outpoint was spent (retry next tick)', async () => {

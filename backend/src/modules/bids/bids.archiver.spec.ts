@@ -10,7 +10,7 @@
  *         this PSBT, `spent` otherwise, `cats-drift` for a changed bundle) or the buyer's funding input is spent
  *         (`funding-spent`), or a funding tx recorded unconfirmed was replaced (`funding-replaced`), each only once
  *         the deciding spend has two confirmations; it stays open on a shallower or
- *         unconfirmed spend, an unknown funding tx, an unknown tip, an ord or electrs failure, and archive runs
+ *         unconfirmed spend, a cat UTXO electrs reports unspent, an unknown funding tx, an unknown tip, an ord or electrs failure, and archive runs
  *         batch without re-entering
  */
 import { base64, hex } from '@scure/base';
@@ -266,6 +266,20 @@ describe('BidsArchiver.runArchive — seller-side (cat UTXO drift)', () => {
     // One outpoint, one spend lookup for both bids.
     expect(electrs.getSpendingTx).toHaveBeenCalledTimes(1);
   });
+
+  it.each([['no output', null], ['an output without cats', []]])(
+    'leaves the bids open when ord reports %s and electrs reports the UTXO unspent',
+    async (_, live) => {
+      const drizzle = drizzleWithRows([row()]);
+      const ord = { getCatsAtOutput: jest.fn().mockResolvedValue(live) };
+      const electrs = createElectrsMock({}, { spending: { spent: false } });
+      const bidsSvc = createBidsSvc();
+      const archiver = new BidsArchiver(drizzle as never, ord as never, electrs as never, bidsSvc as never);
+      await archiver.runArchive();
+      expect(electrs.getSpendingTx).toHaveBeenCalledTimes(1);
+      expect(archived(bidsSvc)).toEqual([]);
+    },
+  );
 
   it('leaves the bids on a spent UTXO open when electrs cannot say how it was spent (retry next tick)', async () => {
     const drizzle = drizzleWithRows([row()]);

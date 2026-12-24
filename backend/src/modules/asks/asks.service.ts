@@ -279,6 +279,9 @@ export class AsksService {
       .select()
       .from(asks)
       .where(eq(asks.catNumber, catNumber))
+      // An ask of an earlier holder can still be open; posting one requires
+      // holding the cat, so the newest is the current one.
+      .orderBy(desc(asks.signedAt), desc(asks.createdAt))
       .limit(1);
     if (rows.length === 0) return null;
     return this.rowToDto(rows[0]);
@@ -339,21 +342,22 @@ export class AsksService {
   }
 
   /**
-   * Ownership-scoped cancel used by the public DELETE route: archives the
-   * row as `cancelled` iff its `ordinalsAddress` matches the caller's
-   * session-verified address. Returns `true` if a row was closed, `false`
-   * if no matching row existed (already closed, wrong address, or wrong cat).
+   * Ownership-scoped cancel used by the public DELETE route: archives every
+   * open ask for the cat whose `ordinalsAddress` is the caller's
+   * session-verified address as `cancelled`. Returns `true` if one was closed,
+   * `false` if none matched (already closed, wrong address, or wrong cat).
    */
   async cancelByCatNumberIfOwnedBy(catNumber: number, ordinalsAddress: string): Promise<boolean> {
-    const [existing] = await this.drizzle.db
-      .select({ id: asks.id, ordinalsAddress: asks.ordinalsAddress })
+    // Every open ask of this owner for the cat, whichever coin it names. The ids
+    // are read first: no index covers cat_number, so a locking read by cat
+    // number would lock the whole table.
+    const own = await this.drizzle.db
+      .select({ id: asks.id })
       .from(asks)
-      .where(eq(asks.catNumber, catNumber))
-      .limit(1);
-    if (!existing) return false;
-    if (existing.ordinalsAddress !== ordinalsAddress) return false;
+      .where(and(eq(asks.catNumber, catNumber), eq(asks.ordinalsAddress, ordinalsAddress)));
+    if (own.length === 0) return false;
     return this.archiveWhere(
-      and(eq(asks.id, existing.id), eq(asks.ordinalsAddress, ordinalsAddress)),
+      and(inArray(asks.id, own.map((r) => r.id)), eq(asks.ordinalsAddress, ordinalsAddress)),
       CANCELLED,
     );
   }

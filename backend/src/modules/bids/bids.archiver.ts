@@ -173,6 +173,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     let archivedBuyerSide = 0;
     let ordErrors = 0;
     let electrsDeferred = 0;
+    let disagreed = 0;
     for (const [outpoint, group] of grouped) {
       const [txid, voutStr] = outpoint.split(':');
       const vout = Number(voutStr);
@@ -196,12 +197,14 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
           electrsDeferred += group.length;
           continue;
         }
+        if (read.kind === 'unspent') {
+          disagreed += group.length;
+          this.logger.warn(`Archive: ord lists no cat on ${outpoint}, electrs says it is unspent; bids left open`);
+          continue;
+        }
         for (const row of group) {
           checked++;
-          const closure =
-            read.kind === 'unspent'
-              ? closureWithoutSettle('cats-drift')
-              : settleClosure(read.spend, spendSettlesBid(row.psbtBase64, read.spend) ? row.bidSats : null);
+          const closure = settleClosure(read.spend, spendSettlesBid(row.psbtBase64, read.spend) ? row.bidSats : null);
           await this.archiveRow(failures, row, closure, `seller-side: signed=[${row.catsOnUtxo.join(',')}], live=[]`);
           archivedSellerSide++;
         }
@@ -261,7 +264,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     this.logger.log(
       `Archive: checked=${checked} archivedSellerSide=${archivedSellerSide} ` +
         `archivedBuyerSide=${archivedBuyerSide} ordErrors=${ordErrors} ` +
-        `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`,
+        `electrsDeferred=${electrsDeferred} disagreed=${disagreed} failed=${failures.count} in ${Date.now() - started}ms`,
     );
     failures.throwIfAny(this.logger, 'Bids archive');
   }

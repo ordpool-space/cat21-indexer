@@ -16,6 +16,13 @@ const BATCH_SIZE = 50;
 const MINT_VALUE_BACKFILL_PAGE = 200;
 const MINT_VALUE_BACKFILL_CONCURRENCY = 8;
 
+/**
+ * What a sync run stopped on, as the public health answer names it. The full
+ * message goes to the log only: it can hold internal URLs and SQL.
+ */
+export const SYNC_ERROR_CODES = ['ord-unavailable', 'database-error', 'unexpected'] as const;
+export type SyncErrorCode = (typeof SYNC_ERROR_CODES)[number];
+
 /** A cat as ord reports it, plus the value of its mint transaction's first output. */
 interface SyncedCat {
   detail: OrdCatDetail;
@@ -35,7 +42,7 @@ export class SyncService implements OnModuleInit {
 
   private lastSuccessAt: Date | null = null;
   private lastErrorAt: Date | null = null;
-  private lastError: string | null = null;
+  private lastError: SyncErrorCode | null = null;
 
   constructor(
     private readonly drizzle: DrizzleService,
@@ -44,7 +51,7 @@ export class SyncService implements OnModuleInit {
     private readonly cache: CacheService,
   ) {}
 
-  getSyncHealth(): { lastSuccessAt: Date | null; lastErrorAt: Date | null; lastError: string | null } {
+  getSyncHealth(): { lastSuccessAt: Date | null; lastErrorAt: Date | null; lastError: SyncErrorCode | null } {
     return {
       lastSuccessAt: this.lastSuccessAt,
       lastErrorAt: this.lastErrorAt,
@@ -216,6 +223,8 @@ export class SyncService implements OnModuleInit {
     }
 
     this.syncing = true;
+    // What the step now running fails with.
+    let failsWith: SyncErrorCode = 'database-error';
 
     try {
       // 1. On first run, check DB. After that, use cached localMax (saves a query per tick).
@@ -227,7 +236,9 @@ export class SyncService implements OnModuleInit {
       }
 
       // 2. Check what ord has (HTTP call, no DB query)
+      failsWith = 'ord-unavailable';
       const remoteMax = await this.ordClient.getLatestCatNumber();
+      failsWith = 'unexpected';
 
       if (remoteMax <= this.localMax) {
         this.logger.debug(`Already up to date (local: #${this.localMax}, remote: #${remoteMax})`);
@@ -342,7 +353,9 @@ export class SyncService implements OnModuleInit {
           };
         });
 
+        failsWith = 'database-error';
         await this.drizzle.db.insert(cats).ignore().values(rows);
+        failsWith = 'unexpected';
 
         // Notify cache after each batch so paginated requests see progress during
         // long initial syncs (minutes-long on fresh deployments).
@@ -374,9 +387,11 @@ export class SyncService implements OnModuleInit {
       this.cache.onNewCatsSynced(this.localMax);
 
       // Refresh Proof of Cat Work from DB (authoritative)
+      failsWith = 'database-error';
       const [sumResult] = await this.drizzle.db
         .select({ proofOfCatWork: sum(cats.fee) })
         .from(cats);
+      failsWith = 'unexpected';
       this.cache.setProofOfCatWork(Number(sumResult.proofOfCatWork ?? 0));
 
       if (firstMissing !== null) {
@@ -402,7 +417,7 @@ export class SyncService implements OnModuleInit {
       }
     } catch (error) {
       this.lastErrorAt = new Date();
-      this.lastError = error instanceof Error ? error.message : String(error);
+      this.lastError = failsWith;
       this.logger.error('Sync failed', error);
     } finally {
       this.syncing = false;

@@ -100,7 +100,9 @@ export function closesOrder(tx: TxIo, tip: number): boolean {
  * How the cat UTXO a row pinned has been spent, as far as electrs can say:
  *
  * - `{ kind: 'spent', spend }`: the spending tx, read in full.
- * - `{ kind: 'unspent' }`: electrs still reports the outpoint unspent.
+ * - `{ kind: 'unspent' }`: electrs still reports the outpoint unspent. An
+ *   archiver asks this only when ord says the cat left, so the two indexes
+ *   disagree. That proves no spend, and the archiver leaves the row open.
  * - `'defer'`: electrs could not answer (a blip, or a spend whose tx is
  *   not yet readable), or the spend is not yet confirmed deep enough
  *   (`closesOrder` at `tip`). The archiver leaves the row open and asks again

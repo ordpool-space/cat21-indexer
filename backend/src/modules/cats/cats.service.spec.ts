@@ -7,6 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Logger } from '@nestjs/common';
 import type { SQL } from 'drizzle-orm';
 import { MySqlDialect } from 'drizzle-orm/mysql-core';
 import { drizzle as mysqlDrizzle } from 'drizzle-orm/mysql2';
@@ -325,7 +326,7 @@ describe('CatsService', () => {
       const result = await service.getExtendedHealth();
       expect(result.status).toBe('down');
       expect(result.database.reachable).toBe(false);
-      expect(result.database.error).toContain('compute time exhausted');
+      expect(result.database.error).toBe('database-error');
       expect(result.database.latencyMs).toBeNull();
     });
 
@@ -359,25 +360,29 @@ describe('CatsService', () => {
       const sync = createMockSync({
         lastSuccessAt: new Date(),
         lastErrorAt: new Date(Date.now() - 30_000),
-        lastError: 'ECONNRESET while fetching cat #42',
+        lastError: 'ord-unavailable',
       });
       const service = new CatsService(drizzle as any, new CacheService(), sync as any);
 
       const result = await service.getExtendedHealth();
       expect(result.status).toBe('ok');
-      expect(result.sync.lastError).toBe('ECONNRESET while fetching cat #42');
+      expect(result.sync.lastError).toBe('ord-unavailable');
       expect(result.sync.lastErrorAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     });
 
-    it('should truncate long DB error messages to 200 chars', async () => {
-      const longMsg = 'x'.repeat(500);
+    it('names a failed DB ping by a fixed code and keeps the driver message in the log', async () => {
+      const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const driverError = new Error('connect ECONNREFUSED 10.0.0.5:3306');
       const drizzle = createMockDrizzle({
-        execute: jest.fn().mockRejectedValue(new Error(longMsg)),
+        execute: jest.fn().mockRejectedValue(driverError),
       });
       const service = new CatsService(drizzle as any, new CacheService(), createMockSync() as any);
 
       const result = await service.getExtendedHealth();
-      expect(result.database.error!.length).toBe(200);
+      expect(result.database).toEqual({ reachable: false, latencyMs: null, error: 'database-error' });
+      expect(JSON.stringify(result)).not.toContain('ECONNREFUSED');
+      expect(log).toHaveBeenCalledWith(expect.any(String), driverError);
+      log.mockRestore();
     });
   });
 

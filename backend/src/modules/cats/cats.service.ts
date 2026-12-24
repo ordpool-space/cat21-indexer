@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { and, count, desc, eq, inArray, lte, max, sql, sum, type SQL } from 'drizzle-orm';
 import { type MySqlColumn } from 'drizzle-orm/mysql-core';
 import { Cat21ParserService } from 'ordpool-parser';
@@ -89,6 +89,7 @@ interface SearchSummary {
 
 @Injectable()
 export class CatsService {
+  private readonly logger = new Logger(CatsService.name);
   private readonly startedAt = Date.now();
   // Total and facets depend on the filters only; the page also on sort and position.
   private readonly searchSummaries: ExpiringCache<string, SearchSummary>;
@@ -119,13 +120,14 @@ export class CatsService {
     const pingStart = Date.now();
     let reachable = false;
     let latencyMs: number | null = null;
-    let dbError: string | null = null;
+    let dbError: 'database-error' | null = null;
     try {
       await this.drizzle.db.execute(sql`SELECT 1`);
       reachable = true;
       latencyMs = Date.now() - pingStart;
     } catch (e) {
-      dbError = e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200);
+      dbError = 'database-error';
+      this.logger.error('Health check: database ping failed', e);
     }
 
     const syncHealth = this.sync.getSyncHealth();

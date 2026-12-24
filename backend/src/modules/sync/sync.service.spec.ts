@@ -8,6 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Logger } from '@nestjs/common';
 import { deriveCategory } from '../shared/categories';
 import { parseTxIo } from './electrs-client.service';
 import { SyncService } from './sync.service';
@@ -438,6 +439,26 @@ describe('SyncService', () => {
       const health = service.getSyncHealth();
       expect(health.lastSuccessAt).toBeInstanceOf(Date);
       expect(health.lastError).toBeNull();
+    });
+  });
+
+  describe('getSyncHealth after a failed sync', () => {
+    it.each([
+      ['ord does not answer', 'ord-unavailable', (m: ReturnType<typeof createMocks>) =>
+        jest.spyOn((m.service as unknown as { ordClient: { getLatestCatNumber(): Promise<number> } }).ordClient, 'getLatestCatNumber')
+          .mockRejectedValue(new Error('ord API error: 502 for http://127.0.0.1:8080/cats'))],
+      ['the insert fails', 'database-error', (m: ReturnType<typeof createMocks>) =>
+        m.insertMock.mockImplementation(() => { throw new Error('Failed query: insert into `cats` values (?)'); })],
+    ])('names a fixed code when %s and logs the message', async (_, code, fail) => {
+      const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const mocks = createMocks(9, 10);
+      fail(mocks);
+      await mocks.service.sync();
+      const health = mocks.service.getSyncHealth();
+      expect(health.lastError).toBe(code);
+      expect(health.lastErrorAt).toBeInstanceOf(Date);
+      expect(log).toHaveBeenCalledWith('Sync failed', expect.any(Error));
+      log.mockRestore();
     });
   });
 

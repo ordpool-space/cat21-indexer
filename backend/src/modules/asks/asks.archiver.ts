@@ -3,7 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { asks } from '../shared/drizzle/schema/asks';
-import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
+import { OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
 import { beginArchiveRun, askSaleSats, readCatUtxoSpend, settleClosure } from '../shared/orderbook-settle';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
@@ -126,6 +126,7 @@ export class AsksArchiver implements OnModuleInit, OnModuleDestroy {
     let archived = 0;
     let ordErrors = 0;
     let electrsDeferred = 0;
+    let disagreed = 0;
     for (const row of allAsks) {
       checked++;
       let current;
@@ -151,6 +152,13 @@ export class AsksArchiver implements OnModuleInit, OnModuleDestroy {
           electrsDeferred++;
           return;
         }
+        if (closure === 'disagree') {
+          disagreed++;
+          this.logger.warn(
+            `Archive: ord says cat #${row.catNumber} left ${row.catTxid}:${row.catVout}, electrs says it is unspent; left open`,
+          );
+          return;
+        }
         const where = current ? `${current.txid}:${current.vout}` : 'no current location on ord';
         await this.archiveIfUnchanged(row, closure, `cat left ${row.catTxid}:${row.catVout} (${where})`);
         archived++;
@@ -158,7 +166,7 @@ export class AsksArchiver implements OnModuleInit, OnModuleDestroy {
     }
     this.logger.log(
       `Archive: checked=${checked} archived=${archived} ordErrors=${ordErrors} ` +
-        `electrsDeferred=${electrsDeferred} failed=${failures.count} in ${Date.now() - started}ms`,
+        `electrsDeferred=${electrsDeferred} disagreed=${disagreed} failed=${failures.count} in ${Date.now() - started}ms`,
     );
     failures.throwIfAny(this.logger, 'Asks archive');
   }
@@ -167,14 +175,15 @@ export class AsksArchiver implements OnModuleInit, OnModuleDestroy {
    * How an ask whose cat left its outpoint ended. `sold` with the price
    * when the spending tx has the shape of a sale to this ask's `payTo`
    * (`askSaleSats`), `spent` with the spending txid for any other spend,
-   * `unknown` when electrs still reports the outpoint unspent, and `'defer'`
+   * `'disagree'` when electrs reports the outpoint unspent, which contradicts
+   * ord and proves no spend, and `'defer'`
    * when electrs cannot answer this run or the spend is not yet confirmed
    * deep enough (`ORDERBOOK_CLOSE_CONFIRMATIONS`).
    */
-  private async closureFor(row: typeof asks.$inferSelect, tip: number): Promise<OrderbookClosure | 'defer'> {
+  private async closureFor(row: typeof asks.$inferSelect, tip: number): Promise<OrderbookClosure | 'defer' | 'disagree'> {
     const read = await readCatUtxoSpend(this.electrsClient, row.catTxid, row.catVout, tip);
     if (read === 'defer') return 'defer';
-    if (read.kind === 'unspent') return closureWithoutSettle('unknown');
+    if (read.kind === 'unspent') return 'disagree';
     return settleClosure(read.spend, askSaleSats(row, read.spend));
   }
 

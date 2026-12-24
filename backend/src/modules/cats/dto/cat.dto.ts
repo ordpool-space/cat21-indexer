@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { CATEGORY_VALUES } from '../../shared/categories';
+import { SYNC_ERROR_CODES, type SyncErrorCode } from '../../sync/sync.service';
 
 // Per-field max length on the comma-separated value list. The longest legit
 // trait name we accept ("Whitepaper") is 10 chars; even a full list of every
@@ -426,8 +427,8 @@ export class DatabaseHealthDto {
   @ApiProperty({ description: 'DB round-trip time in ms for the SELECT 1 ping. Null when the ping failed.', example: 12, nullable: true })
   latencyMs!: number | null;
 
-  @ApiProperty({ description: 'Short error message from the database driver when unreachable (truncated to 200 chars). Null when reachable.', example: null, nullable: true })
-  error!: string | null;
+  @ApiProperty({ description: '"database-error" when the ping failed, null when reachable. The driver message is in the server log only.', example: null, enum: ['database-error'], nullable: true })
+  error!: 'database-error' | null;
 }
 
 export class SyncHealthDto {
@@ -437,8 +438,8 @@ export class SyncHealthDto {
   @ApiProperty({ description: 'ISO timestamp of the last sync cycle that threw. Null when no sync has errored since startup.', example: null, nullable: true })
   lastErrorAt!: string | null;
 
-  @ApiProperty({ description: 'Short message of the last sync error. Null when no sync has errored since startup.', example: null, nullable: true })
-  lastError!: string | null;
+  @ApiProperty({ description: 'What the last failed sync cycle stopped on: "ord-unavailable", "database-error" or "unexpected". The full message is in the server log only. Null when no sync has errored since startup.', example: null, enum: SYNC_ERROR_CODES, nullable: true })
+  lastError!: SyncErrorCode | null;
 
   @ApiProperty({ description: 'Seconds since the last successful sync cycle. Null until the first successful cycle.', example: 42, nullable: true })
   secondsSinceLastSuccess!: number | null;

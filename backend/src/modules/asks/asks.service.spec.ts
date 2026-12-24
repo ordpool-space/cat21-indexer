@@ -587,29 +587,36 @@ describe('AsksService.findPaginated — happy path', () => {
 });
 
 describe('AsksService.cancelByCatNumberIfOwnedBy (ownership-scoped withdraw)', () => {
-  it('returns false and archives nothing when no row exists for the cat', async () => {
-    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([]) });
+  /** Answers the id read with `own`; the lock then reads through the same chain. */
+  const ownedIds = (own: { id: string }[]) => {
+    const where = jest.fn().mockResolvedValueOnce(own);
+    return where;
+  };
+
+  it('returns false and archives nothing when the caller has no open ask for the cat', async () => {
+    const drizzle = createDrizzleMock({ where: ownedIds([]) });
     const service = new AsksService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
     expect(await service.cancelByCatNumberIfOwnedBy(42, ORD_ADDR)).toBe(false);
     expect(drizzle.db.transaction).not.toHaveBeenCalled();
   });
 
-  it('returns false and archives nothing when the row is owned by a different address', async () => {
-    const drizzle = createDrizzleMock({
-      limit: jest.fn().mockResolvedValue([{ id: 'row-x', ordinalsAddress: 'bc1p-a-different-owner' }]),
-    });
+  it('looks only for asks of the session owner, so an ask of a different address is never found', async () => {
+    const where = ownedIds([]);
+    const drizzle = createDrizzleMock({ where });
     const service = new AsksService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
     expect(await service.cancelByCatNumberIfOwnedBy(42, ORD_ADDR)).toBe(false);
     // the security guarantee: a valid session for the wrong address closes nothing
+    const { sql, params } = new MySqlDialect().sqlToQuery(where.mock.calls[0][0] as SQL);
+    expect(sql).toBe('(`asks`.`cat_number` = ? and `asks`.`ordinals_address` = ?)');
+    expect(params).toEqual([42, ORD_ADDR]);
     expect(drizzle.db.transaction).not.toHaveBeenCalled();
     expect(drizzle.db.delete).not.toHaveBeenCalled();
   });
 
   it('archives the owner\'s ask as `cancelled`, locked by row id AND owner, and returns true', async () => {
-    const lockWhere = jest.fn().mockReturnThis();
+    const lockWhere = ownedIds([{ id: 'row-1' }]).mockReturnThis();
     const values = jest.fn().mockReturnThis();
     const drizzle = createDrizzleMock({
-      limit: jest.fn().mockResolvedValue([{ id: 'row-1', ordinalsAddress: ORD_ADDR }]),
       for: jest.fn().mockResolvedValue([persistedRow({ id: 'row-1' })]),
       values,
       delete: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),

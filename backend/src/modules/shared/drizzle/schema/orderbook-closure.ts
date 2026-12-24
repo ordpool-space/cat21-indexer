@@ -23,8 +23,8 @@ import { bigint, datetime, int, varchar } from 'drizzle-orm/mysql-core';
  * - `cancelled`: the seller or buyer withdrew the row.
  * - `superseded`: the same seller or buyer re-posted on the same key; the new
  *   row is the open one.
- * - `unknown`: ord says the cat left the outpoint, but electrs reports the
- *   outpoint unspent. No reason is claimed.
+ * - `unknown`: an archive row that claims no reason. No path writes it: when ord
+ *   says the cat left and electrs reports the outpoint unspent, the row stays open.
  */
 export const ORDERBOOK_CLOSE_REASONS = [
   'sold',
