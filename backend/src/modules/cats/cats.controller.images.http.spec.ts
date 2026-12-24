@@ -106,6 +106,12 @@ describe('image routes: canonical URL redirect and in-process cache', () => {
     expect(sharpCalls()).toBe(rendersAfterFirst);
   });
 
+  it('the art is read for the block the answer is kept under', async () => {
+    getCatByNumber.mockResolvedValue(cat(7, { blockHash: 'cc'.repeat(32) }));
+    await get('/api/cat/7/image.svg');
+    expect(getCatSvg.mock.calls).toEqual([[7, 'cc'.repeat(32)]]);
+  });
+
   it('social.png is composed once for two requests', async () => {
     await get('/api/cat/7/social.png');
     const rendersAfterFirst = sharpCalls();

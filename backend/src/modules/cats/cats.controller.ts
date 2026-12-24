@@ -250,7 +250,7 @@ export class CatsController implements OnModuleInit {
   /** The cat's SVG, or a NotFoundException. */
   private catSvg(cat: CatDto): Promise<string> {
     return this.svgs.getOrLoad(imageKey(cat), async () => {
-      const svg = await this.catsService.getCatSvg(cat.catNumber);
+      const svg = await this.catsService.getCatSvg(cat.catNumber, cat.blockHash);
       if (!svg) throw new NotFoundException(`Cat #${cat.catNumber} not found`);
       return svg;
     });

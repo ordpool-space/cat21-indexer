@@ -80,6 +80,9 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
   private proofOfCatWork = 0;
   private proofOfCatWorkKnown = false;
 
+  // How often stored cats were replaced (onCatsReplaced); see readAndKeep.
+  private replacements = 0;
+
   private memoryCheckTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -129,6 +132,19 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
     return this.txHashToNumber.get(txHash);
   }
 
+  /**
+   * Run a read of the database and hand its answer to `keep`, which stores it
+   * here. An answer that was asked for before stored cats were replaced can hold
+   * the old ones: the caller still gets it, but it is not kept.
+   */
+  async readAndKeep<T>(read: () => PromiseLike<T>, keep: (answer: T) => void): Promise<T> {
+    const before = this.replacements;
+    const answer = await read();
+    if (this.replacements === before) keep(answer);
+    return answer;
+  }
+
+  /** Reads from the database store what they found inside `readAndKeep`. */
   setCachedCat(cat: CatDto): void {
     // Auto-bump: if this cat is newer than we knew about, shift the newest pin range.
     if (cat.catNumber > this.lastSyncedCatNumber) {
@@ -223,9 +239,10 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
   /**
    * Called by SyncService after it replaced the stored cats from `from` on:
    * drops them from the cache and takes over the new maximum, which can be
-   * lower than the one before.
+   * lower than the one before. Reads still on their way keep nothing.
    */
   onCatsReplaced(from: number, newMax: number): void {
+    this.replacements++;
     for (let n = from; n <= this.lastSyncedCatNumber; n++) this.invalidateCat(n);
     this.setTotals(newMax + 1, newMax);
   }

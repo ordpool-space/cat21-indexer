@@ -199,16 +199,7 @@ export class CatsService {
     const cached = this.cache.getCachedCat(catNumber);
     if (cached) return cached;
 
-    const [result] = await this.drizzle.db
-      .select()
-      .from(cats)
-      .where(eq(cats.catNumber, catNumber));
-
-    if (!result) return null;
-
-    const dto = this.mapToDto(result);
-    this.cache.setCachedCat(dto);
-    return dto;
+    return this.readCat(eq(cats.catNumber, catNumber));
   }
 
   async getCatByTxHash(txHash: string): Promise<CatDto | null> {
@@ -220,16 +211,21 @@ export class CatsService {
       if (cached) return cached;
     }
 
-    const [result] = await this.drizzle.db
-      .select()
-      .from(cats)
-      .where(eq(cats.txHash, txHash));
+    return this.readCat(eq(cats.txHash, txHash));
+  }
 
-    if (!result) return null;
+  /** The one cat `where` names, from the database, kept in the cache. */
+  private async readCat(where: SQL): Promise<CatDto | null> {
+    const [cat] = await this.readCats(where);
+    return cat ?? null;
+  }
 
-    const dto = this.mapToDto(result);
-    this.cache.setCachedCat(dto);
-    return dto;
+  /** The cats `where` names, from the database, kept in the cache. */
+  private readCats(where: SQL): Promise<CatDto[]> {
+    return this.cache.readAndKeep(
+      async () => (await this.drizzle.db.select().from(cats).where(where)).map((row) => this.mapToDto(row)),
+      (found) => found.forEach((cat) => this.cache.setCachedCat(cat)),
+    );
   }
 
   async getCats(
@@ -260,16 +256,7 @@ export class CatsService {
 
     // Batch-fetch ONLY misses.
     if (missingNumbers.length > 0) {
-      const rows = await this.drizzle.db
-        .select()
-        .from(cats)
-        .where(inArray(cats.catNumber, missingNumbers));
-
-      for (const row of rows) {
-        const dto = this.mapToDto(row);
-        this.cache.setCachedCat(dto);
-        catsFromCache.set(dto.catNumber, dto);
-      }
+      for (const cat of await this.readCats(inArray(cats.catNumber, missingNumbers))) catsFromCache.set(cat.catNumber, cat);
     }
 
     // Assemble in page order (DESC by catNumber, as given by computeCatNumbersForPage).
@@ -522,16 +509,19 @@ export class CatsService {
   }
 
   private async primeTotals(): Promise<void> {
-    const [result] = await this.drizzle.db
-      .select({
-        totalCats: count(),
-        lastSyncedCatNumber: max(cats.catNumber),
-        proofOfCatWork: sum(cats.fee),
-      })
-      .from(cats);
-
-    this.cache.setTotals(result.totalCats, result.lastSyncedCatNumber ?? -1);
-    this.cache.setProofOfCatWork(Number(result.proofOfCatWork ?? 0));
+    await this.cache.readAndKeep(
+      () => this.drizzle.db
+        .select({
+          totalCats: count(),
+          lastSyncedCatNumber: max(cats.catNumber),
+          proofOfCatWork: sum(cats.fee),
+        })
+        .from(cats),
+      ([result]) => {
+        this.cache.setTotals(result.totalCats, result.lastSyncedCatNumber ?? -1);
+        this.cache.setProofOfCatWork(Number(result.proofOfCatWork ?? 0));
+      },
+    );
   }
 
   /**
@@ -570,7 +560,12 @@ export class CatsService {
     return rates.map((feeRate, i) => ({ feeRate, catNumber: nearest.get(i)?.catNumber ?? null }));
   }
 
-  async getCatSvg(catNumber: number): Promise<string | null> {
+  /**
+   * The SVG of the cat with this number and block, or null when the database
+   * holds no such cat (any more): a caller that keeps the image under the block
+   * never gets the art of another one.
+   */
+  async getCatSvg(catNumber: number, blockHash: string): Promise<string | null> {
     // SVGs are cached at Cloudflare edge (1 year, immutable).
     // No in-memory cache needed here.
     const [row] = await this.drizzle.db
@@ -581,7 +576,7 @@ export class CatsService {
         blockHash: cats.blockHash,
       })
       .from(cats)
-      .where(eq(cats.catNumber, catNumber));
+      .where(and(eq(cats.catNumber, catNumber), eq(cats.blockHash, blockHash)));
 
     if (!row) return null;
 

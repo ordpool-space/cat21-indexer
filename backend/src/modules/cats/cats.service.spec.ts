@@ -240,7 +240,7 @@ describe('CatsService', () => {
       });
       const service = new CatsService(drizzle as any, new CacheService(), createMockSync() as any);
 
-      const result = await service.getCatSvg(999999);
+      const result = await service.getCatSvg(999999, GENESIS_ROW.blockHash);
       expect(result).toBeNull();
     });
 
@@ -255,9 +255,83 @@ describe('CatsService', () => {
       });
       const service = new CatsService(drizzle as any, new CacheService(), createMockSync() as any);
 
-      const result = await service.getCatSvg(0);
+      const result = await service.getCatSvg(0, GENESIS_ROW.blockHash);
       expect(result).not.toBeNull();
       expect(result).toContain('<svg');
+    });
+
+    it('asks for the cat by its number and its block', async () => {
+      const where = jest.fn().mockResolvedValue([]);
+      const service = new CatsService(createMockDrizzle({ where }) as any, new CacheService(), createMockSync() as any);
+
+      await service.getCatSvg(7, 'ab'.repeat(32));
+      const asked = new MySqlDialect().sqlToQuery(where.mock.calls[0][0] as SQL);
+      expect(asked).toEqual(expect.objectContaining({
+        sql: '(`cats`.`cat_number` = ? and `cats`.`block_hash` = ?)',
+        params: [7, 'ab'.repeat(32)],
+      }));
+    });
+  });
+
+  describe('a read that is on its way while stored cats are replaced', () => {
+    const before = { ...GENESIS_ROW, catNumber: 101, txHash: 'a1'.repeat(32), blockHash: 'b1'.repeat(32) };
+    const after = { ...before, txHash: 'a2'.repeat(32), blockHash: 'b2'.repeat(32) };
+
+    /** A service whose first cat query answers when `answer` is called; the next ones answer `after`. */
+    function withHeldQuery() {
+      let answer!: (rows: unknown[]) => void;
+      const where = jest.fn()
+        .mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }))
+        .mockResolvedValue([after]);
+      const cache = new CacheService();
+      cache.setTotals(102, 101);
+      const service = new CatsService(createMockDrizzle({ where }) as any, cache, createMockSync() as any);
+      return { service, cache, where, answer: (rows: unknown[]) => answer(rows) };
+    }
+
+    it.each([
+      ['getCatByNumber', (s: CatsService) => s.getCatByNumber(101)],
+      ['getCatByTxHash', (s: CatsService) => s.getCatByTxHash(before.txHash)],
+      ['getCats', (s: CatsService) => s.getCats(1, 1)],
+    ])('%s: the next request reads the cat again and the totals stay', async (_name, read) => {
+      const { service, cache, where, answer } = withHeldQuery();
+      const held = read(service);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(where).toHaveBeenCalledTimes(1);
+
+      cache.onCatsReplaced(100, 100);
+      answer([before]);
+      await held;
+
+      expect([cache.getLastSyncedCatNumber(), cache.getTotalCatCount()]).toEqual([100, 101]);
+      expect(await service.getCatByNumber(101)).toEqual(expect.objectContaining({ blockHash: after.blockHash }));
+      expect(where).toHaveBeenCalledTimes(2);
+    });
+
+    it('nothing replaced: the answer is kept', async () => {
+      const { service, where, answer } = withHeldQuery();
+      const held = service.getCatByNumber(101);
+      await new Promise((resolve) => setImmediate(resolve));
+      answer([before]);
+      await held;
+
+      expect(await service.getCatByNumber(101)).toEqual(expect.objectContaining({ blockHash: before.blockHash }));
+      expect(where).toHaveBeenCalledTimes(1);
+    });
+
+    it('the totals of the replacement stay', async () => {
+      let answer!: (rows: unknown[]) => void;
+      const cache = new CacheService();
+      const from = jest.fn().mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      const service = new CatsService(createMockDrizzle({ from }) as any, cache, createMockSync() as any);
+      const status = service.getStatus();
+      await new Promise((resolve) => setImmediate(resolve));
+
+      cache.onCatsReplaced(100, 100);
+      cache.setProofOfCatWork(7);
+      answer([{ totalCats: 102, lastSyncedCatNumber: 101, proofOfCatWork: '9' }]);
+
+      expect(await status).toEqual({ totalCats: 101, lastSyncedCatNumber: 100, proofOfCatWork: 7 });
     });
   });
 
@@ -277,7 +351,7 @@ describe('CatsService', () => {
         'utf8',
       );
 
-      expect(await service.getCatSvg(0)).toBe(reference);
+      expect(await service.getCatSvg(0, GENESIS_ROW.blockHash)).toBe(reference);
     });
   });
 
