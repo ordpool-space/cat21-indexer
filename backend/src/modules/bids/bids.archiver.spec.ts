@@ -315,13 +315,22 @@ describe('BidsArchiver.runArchive — seller-side (cat UTXO drift)', () => {
 
   it('archives as `cats-drift` when the live cats bundle differs from the signed one', async () => {
     const drizzle = drizzleWithRows([row({ catsOnUtxo: [42] })]);
-    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42, 99]) };
+    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42, 99]), getBlockHeight: jest.fn().mockResolvedValue(TIP) };
     const electrs = createElectrsMock();
     const bidsSvc = createBidsSvc();
     const archiver = new BidsArchiver(drizzle as never, ord as never, electrs as never, bidsSvc as never);
     await archiver.runArchive();
     expect(archived(bidsSvc)).toEqual([['uuid-x', 'cats-drift']]);
     expect(electrs.getSpendingTx).not.toHaveBeenCalled();
+  });
+
+  it.each([TIP - 1, TIP + 1, 'unknown'])('leaves the bid open when ord names other cats at height %s and electrs is at another', async (height) => {
+    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42, 99]), getBlockHeight: jest.fn().mockResolvedValue(height) };
+    const bidsSvc = createBidsSvc();
+    const archiver = new BidsArchiver(drizzleWithRows([row({ catsOnUtxo: [42] })]) as never, ord as never, createElectrsMock() as never, bidsSvc as never);
+    await archiver.runArchive();
+    expect(ord.getCatsAtOutput).toHaveBeenCalledTimes(1);
+    expect(archived(bidsSvc)).toEqual([]);
   });
 
   it('does NOT close a bid when the ord lookup errors (transient — retry next tick)', async () => {

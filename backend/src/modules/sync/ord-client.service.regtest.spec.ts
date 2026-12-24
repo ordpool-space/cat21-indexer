@@ -63,4 +63,13 @@ describe('OrdClientService against a REAL regtest cat21-ord (no mock)', () => {
     expect(await svc.getCatsAtOutput(UNKNOWN_TXID, 0)).toBeNull();
     await expect(svc.getCatsAtOutput('not-a-txid', 0)).rejects.toThrow('not-a-txid is not a txid');
   });
+
+  it('getBlockHeight and getBlockHash: the indexed height, the hash of a cat\'s own block, and unknown above the tip', async () => {
+    const svc = realService();
+    const height = await svc.getBlockHeight();
+    expect(height).toEqual(expect.any(Number));
+    const cat = await svc.getCat(await svc.getLatestCatNumber());
+    expect(await svc.getBlockHash(cat!.height)).toBe(cat!.block_hash);
+    expect(await svc.getBlockHash((height as number) + 1_000)).toBe('unknown');
+  });
 });

@@ -3,8 +3,8 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { asks } from '../shared/drizzle/schema/asks';
-import { OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
-import { beginArchiveRun, askSaleSats, readCatUtxoSpend, settleClosure } from '../shared/orderbook-settle';
+import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
+import { beginArchiveRun, askSaleSats, readCatUtxoSpend, sameCats, settleClosure } from '../shared/orderbook-settle';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { AsksService } from './asks.service';
@@ -153,6 +153,11 @@ export class AsksArchiver implements OnModuleInit, OnModuleDestroy {
           return;
         }
         if (closure === 'disagree') {
+          if (await this.holdsOtherCats(row, tip)) {
+            await this.archiveIfUnchanged(row, closureWithoutSettle('cats-drift'), `other cats on ${row.catTxid}:${row.catVout}`);
+            archived++;
+            return;
+          }
           disagreed++;
           this.logger.warn(
             `Archive: ord says cat #${row.catNumber} left ${row.catTxid}:${row.catVout}, electrs says it is unspent; left open`,
@@ -185,6 +190,17 @@ export class AsksArchiver implements OnModuleInit, OnModuleDestroy {
     if (read === 'defer') return 'defer';
     if (read.kind === 'unspent') return 'disagree';
     return settleClosure(read.spend, askSaleSats(row, read.spend));
+  }
+
+  /**
+   * Whether cat21-ord names other cats on the ask's unspent coin, at the same
+   * height as electrs. That happens when a replaced block gave the cat another
+   * number. An empty list, a failed lookup or another height proves nothing.
+   */
+  private async holdsOtherCats(row: typeof asks.$inferSelect, tip: number): Promise<boolean> {
+    if ((await this.ordClient.getBlockHeight()) !== tip) return false;
+    const live = await this.ordClient.getCatsAtOutput(row.catTxid, row.catVout);
+    return live !== null && live.length > 0 && !sameCats(row.catsOnUtxo, live);
   }
 
   /**

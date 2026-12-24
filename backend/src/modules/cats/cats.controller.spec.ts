@@ -62,6 +62,17 @@ describe('CatsController', () => {
   });
 
   describe('getCatByNumber', () => {
+    it.each([
+      [23, 'public, max-age=60, s-maxage=300'],
+      [25, 'public, max-age=86400, s-maxage=31536000, immutable'],
+    ])('a fully computed cat minted %i hours ago gets %s', async (hours, cacheControl) => {
+      const mintedAt = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+      (service.getCatByNumber as jest.Mock).mockResolvedValue({ ...mockCat, category: 'sub1', rarityRank: 1, rarityCategoryTotal: 1, value: 546, mintedAt });
+      const reply = createMockReply();
+      await controller.getCatByNumber(0, reply);
+      expect(reply.header).toHaveBeenCalledWith('Cache-Control', cacheControl);
+    });
+
     it('should return a cat and set immutable cache header', async () => {
       (service.getCatByNumber as jest.Mock).mockResolvedValue(mockCat);
       const reply = createMockReply();
@@ -185,6 +196,7 @@ describe('CatsController', () => {
     });
 
     it('should send SVG with correct headers', async () => {
+      (service.getCatByNumber as jest.Mock).mockResolvedValue(mockCat);
       (service.getCatSvg as jest.Mock).mockResolvedValue('<svg>test</svg>');
       const reply = createMockReply();
 
@@ -211,6 +223,7 @@ describe('CatsController', () => {
     });
 
     it('should send WebP with correct headers for valid cat', async () => {
+      (service.getCatByNumber as jest.Mock).mockResolvedValue(mockCat);
       (service.getCatSvg as jest.Mock).mockResolvedValue(
         '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"><rect width="22" height="22" fill="red"/></svg>',
       );
@@ -226,6 +239,7 @@ describe('CatsController', () => {
     });
 
     it('should throw InternalServerErrorException for invalid SVG', async () => {
+      (service.getCatByNumber as jest.Mock).mockResolvedValue(mockCat);
       (service.getCatSvg as jest.Mock).mockResolvedValue('not-valid-svg');
       const reply = createMockReply();
 
@@ -305,7 +319,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
   function make(svc: Partial<CatsService> = {}) {
     const service = {
       getExtendedHealth: jest.fn(),
-      getCatByNumber: jest.fn(),
+      getCatByNumber: jest.fn().mockResolvedValue(mockCat),
       getCatSvg: jest.fn(),
       getCats: jest.fn(),
       getCatNumbers: jest.fn(),
@@ -383,7 +397,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
   describe('getCatSocialCard', () => {
     it('composites a 1200x630 PNG card and sends it', async () => {
       const { controller } = make({
-        getCatByNumber: jest.fn().mockResolvedValue({ backgroundColors: ['#123456'] }),
+        getCatByNumber: jest.fn().mockResolvedValue({ ...mockCat, backgroundColors: ['#123456'] }),
         getCatSvg: jest.fn().mockResolvedValue(VALID_SVG),
       });
       const reply = createMockReply();
@@ -406,7 +420,7 @@ describe('CatsController — extended health, image endpoints, pagination clamps
 
     it('500s with no-store when the art cannot be rendered', async () => {
       const { controller } = make({
-        getCatByNumber: jest.fn().mockResolvedValue({ backgroundColors: ['#123456'] }),
+        getCatByNumber: jest.fn().mockResolvedValue({ ...mockCat, backgroundColors: ['#123456'] }),
         getCatSvg: jest.fn().mockResolvedValue('not valid svg'),
       });
       const reply = createMockReply();

@@ -53,6 +53,8 @@ The SDK sends the rest on the frontend's behalf, and its own list covers them: `
 | cat21-ord `GET /cat/<n>` | `OrdClientService.getCat` | 200 | 404 `null` | below zero: 404 `null`; no number: 400 text | known: `sync.service.mint-value.regtest.spec.ts`; unknown, invalid: `ord-client.service.regtest.spec.ts` |
 | cat21-ord `GET /inscription/<key>` | `OrdClientService.getCatCurrentLocation` | 200 | 404 `null` | 404 `null` | known: `ord-client.service.regtest.spec.ts`, archiver specs; unknown, invalid: never asked, `/cat/<n>` answers first (`ord-client.service.regtest.spec.ts`) |
 | cat21-ord `GET /output/<outpoint>` | `OrdClientService.getCatsAtOutput` | 200 | 404 text | 400 text | known, unknown: `ord-client.service.regtest.spec.ts`; invalid: never asked, the SDK refuses the txid (`ord-client.service.regtest.spec.ts`) |
+| cat21-ord `GET /r/blockheight` | `OrdClientService.getBlockHeight` | 200 | does not apply | does not apply | known: `ord-client.service.regtest.spec.ts` |
+| cat21-ord `GET /r/blockhash/<height>` | `OrdClientService.getBlockHash` | 200 | 404 text, read as `'unknown'` | never asked, the height comes from the table | known, unknown: `ord-client.service.regtest.spec.ts` |
 | Esplora `GET /tx/<txid>/outspend/<n>` | `ElectrsClientService.getOutpointStatus`, `getSpendingTx` | 200 | see above | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only) |
 | Esplora `GET /tx/<txid>` | `ElectrsClientService.getTxIo`, `getPrevout`, `txExists` | 200 | 404 text | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only) |
 | Esplora `GET /blocks/tip/height` | `ElectrsClientService.getTipHeight` | not read | does not apply | does not apply | known: archiver specs |

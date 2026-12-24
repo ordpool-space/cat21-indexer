@@ -102,26 +102,28 @@ describe('SyncService', () => {
 
   function createMocks(localMax: number | null = null, remoteMax = 5) {
     const insertMock = jest.fn().mockReturnValue({
-      ignore: jest.fn().mockReturnValue({
-        values: jest.fn().mockResolvedValue(undefined),
-      }),
+      values: jest.fn().mockResolvedValue(undefined),
     });
 
     const drizzle = {
       db: {
         select: jest.fn().mockReturnValue({
-          from: jest.fn().mockResolvedValue([{ maxCatNumber: localMax }]),
+          // The table's maxima; the blocks of its newest cats all match (none listed).
+          from: jest.fn(() => Object.assign(Promise.resolve([{ maxCatNumber: localMax, height: localMax === null ? null : 800000 + localMax }]), {
+            where: () => ({ groupBy: async () => [], orderBy: () => ({ limit: async () => [] }) }),
+          })),
         }),
         insert: insertMock,
       },
     };
 
     const ordClient = {
+      getBlockHeight: jest.fn().mockResolvedValue(900000),
       getLatestCatNumber: jest.fn().mockResolvedValue(remoteMax),
       getCat: jest.fn().mockImplementation((n: number) => Promise.resolve(makeCat(n))),
     };
 
-    const cache = { onNewCatsSynced: jest.fn() };
+    const cache = { onNewCatsSynced: jest.fn(), setProofOfCatWork: jest.fn() };
     // electrs answers each mint txid with a first output of 546 + the cat
     // number, so a row's `value` shows which tx it was read from.
     const electrsClient = {
@@ -213,7 +215,7 @@ describe('SyncService', () => {
 
     // Only cat 0 gets inserted — the contiguous prefix before the gap.
     expect(insertMock).toHaveBeenCalledTimes(1);
-    const insertedValues = insertMock.mock.results[0].value.ignore.mock.results[0].value.values.mock.calls[0][0];
+    const insertedValues = insertMock.mock.results[0].value.values.mock.calls[0][0];
     expect(insertedValues).toHaveLength(1);
     expect(insertedValues[0].catNumber).toBe(0);
   });
@@ -232,7 +234,7 @@ describe('SyncService', () => {
     await service.sync();
 
     // Only 0 and 1 get inserted; cache should reflect localMax = 1.
-    const inserted = insertMock.mock.results[0].value.ignore.mock.results[0].value.values.mock.calls[0][0];
+    const inserted = insertMock.mock.results[0].value.values.mock.calls[0][0];
     expect(inserted).toHaveLength(2);
     expect(inserted.map((r: { catNumber: number }) => r.catNumber)).toEqual([0, 1]);
     expect(cache.onNewCatsSynced).toHaveBeenCalledWith(1);
@@ -291,7 +293,7 @@ describe('SyncService', () => {
     await service.sync();
 
     const insertedValues =
-      insertMock.mock.results[0].value.ignore.mock.results[0].value.values.mock.calls[0][0];
+      insertMock.mock.results[0].value.values.mock.calls[0][0];
     expect(insertedValues).toHaveLength(1);
     expect(insertedValues[0].catNumber).toBe(0);
   });
@@ -299,7 +301,7 @@ describe('SyncService', () => {
   // --- Mint value (cat21 mapping IDX-03) ---
 
   function insertedRows(insertMock: jest.Mock) {
-    return insertMock.mock.results[0].value.ignore.mock.results[0].value.values.mock.calls[0][0];
+    return insertMock.mock.results[0].value.values.mock.calls[0][0];
   }
 
   it('stores the mint output value, not the value of the output the cat sits on now (cat #68)', async () => {

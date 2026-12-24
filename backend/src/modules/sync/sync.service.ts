@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
-import { and, asc, eq, gt, inArray, isNull, max, sum } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, max, sum } from 'drizzle-orm';
 import { Cat21ParserService, getCatColorCategory, RarityToken, scoreAndRank } from 'ordpool-parser';
 import { CacheService } from '../shared/cache/cache.service';
 import { CATEGORIES, deriveCategory } from '../shared/categories';
@@ -8,6 +8,7 @@ import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { cats } from '../shared/drizzle/schema/cats';
 import { ElectrsClientService } from './electrs-client.service';
 import { OrdCatDetail, OrdClientService } from './ord-client.service';
+import { findReplacedCats, readBlockHash, SyncErrorCode, SyncStop } from './replaced-blocks';
 import { readSyncIntervalMsFromEnv } from './sync-interval';
 
 const BATCH_SIZE = 50;
@@ -15,13 +16,6 @@ const BATCH_SIZE = 50;
 /** Rows per mint-value backfill page, and electrs lookups in flight at once. */
 const MINT_VALUE_BACKFILL_PAGE = 200;
 const MINT_VALUE_BACKFILL_CONCURRENCY = 8;
-
-/**
- * What a sync run stopped on, as the public health answer names it. The full
- * message goes to the log only: it can hold internal URLs and SQL.
- */
-export const SYNC_ERROR_CODES = ['ord-unavailable', 'database-error', 'unexpected'] as const;
-export type SyncErrorCode = (typeof SYNC_ERROR_CODES)[number];
 
 /** A cat as ord reports it, plus the value of its mint transaction's first output. */
 interface SyncedCat {
@@ -117,6 +111,66 @@ export class SyncService implements OnModuleInit {
     const detail = await this.ordClient.getCat(n);
     if (!detail) return null;
     return { detail, mintValue: await this.readMintOutputValue(mintTxidOf(detail)) };
+  }
+
+  /** The `cats` row of a cat: ord's fields, its mint value, and what the parser renders from them. */
+  private toRow({ detail, mintValue }: SyncedCat): typeof cats.$inferInsert {
+    // ord serves block_hash inline on /cat/<n>, and always has a header
+    // for an indexed inscription, so a missing hash means a malformed
+    // response. Fail the pass instead of storing a cat that cannot be
+    // rendered: cat numbering is contiguous, so skipping past one would
+    // leave a hole nothing backfills. The next tick retries this cat.
+    const blockHash = detail.block_hash;
+    if (!blockHash) {
+      throw new Error(`Cat #${detail.number} has no block_hash`);
+    }
+    const txid = mintTxidOf(detail);
+
+    const parsed = Cat21ParserService.parse({
+      txid,
+      locktime: 21,
+      weight: detail.weight,
+      fee: detail.fee,
+      status: { block_hash: blockHash },
+    });
+
+    const traits = parsed?.getTraits();
+    const feeRate = detail.fee / (detail.weight / 4);
+    // 'black'/'white' for genesis cats, 'fire'/'saturated' for the fee-rate
+    // easter eggs, else one of red/orange/yellow/green/blue/purple/pink.
+    // Never null: the column is nullable only so un-backfilled rows read null.
+    const dominantColorCategory = getCatColorCategory(txid, blockHash, feeRate);
+
+    return {
+      catNumber: detail.number,
+      txHash: txid,
+      blockHash,
+      blockHeight: detail.height,
+      mintedAt: new Date(detail.timestamp * 1000),
+      mintedBy: detail.minted_by,
+      fee: detail.fee,
+      weight: detail.weight,
+      size: detail.size,
+      feeRate,
+      sat: detail.sat,
+      value: mintValue,
+      category: deriveCategory(detail.number),
+      genesis: traits?.genesis ?? false,
+      catColors: traits?.catColors ?? [],
+      gender: traits?.gender ?? '',
+      designIndex: traits?.designIndex,
+      designPose: traits?.designPose,
+      designExpression: traits?.designExpression,
+      designPattern: traits?.designPattern,
+      designFacing: traits?.designFacing,
+      laserEyes: traits?.laserEyes,
+      background: traits?.background,
+      backgroundColors: traits?.backgroundColors ?? [],
+      crown: traits?.crown,
+      glasses: traits?.glasses,
+      glassesColors: traits?.glassesColors ?? [],
+      dominantColorCategory,
+    };
   }
 
   /**
@@ -235,7 +289,11 @@ export class SyncService implements OnModuleInit {
         this.localMax = result.maxCatNumber ?? -1;
       }
 
-      // 2. Check what ord has (HTTP call, no DB query)
+      // 2. Cats of a block that is no longer in the chain come first: the
+      // numbers above them can only be right once they are.
+      await this.repairReplacedCats();
+
+      // 3. Check what ord has (HTTP call, no DB query)
       failsWith = 'ord-unavailable';
       const remoteMax = await this.ordClient.getLatestCatNumber();
       failsWith = 'unexpected';
@@ -293,68 +351,12 @@ export class SyncService implements OnModuleInit {
 
         if (details.length === 0) break;
 
-        // Process and insert
-        const rows = details.map(({ detail, mintValue }) => {
-          // ord serves block_hash inline on /cat/<n>, and always has a header
-          // for an indexed inscription, so a missing hash means a malformed
-          // response. Fail the pass instead of storing a cat that cannot be
-          // rendered: cat numbering is contiguous, so skipping past one would
-          // leave a hole nothing backfills. The next tick retries this cat.
-          const blockHash = detail.block_hash;
-          if (!blockHash) {
-            throw new Error(`Cat #${detail.number} has no block_hash`);
-          }
-          const txid = mintTxidOf(detail);
-
-          const parsed = Cat21ParserService.parse({
-            txid,
-            locktime: 21,
-            weight: detail.weight,
-            fee: detail.fee,
-            status: { block_hash: blockHash },
-          });
-
-          const traits = parsed?.getTraits();
-          const feeRate = detail.fee / (detail.weight / 4);
-          // 'black'/'white' for genesis cats, 'fire'/'saturated' for the fee-rate
-          // easter eggs, else one of red/orange/yellow/green/blue/purple/pink.
-          // Never null: the column is nullable only so un-backfilled rows read null.
-          const dominantColorCategory = getCatColorCategory(txid, blockHash, feeRate);
-
-          return {
-            catNumber: detail.number,
-            txHash: txid,
-            blockHash,
-            blockHeight: detail.height,
-            mintedAt: new Date(detail.timestamp * 1000),
-            mintedBy: detail.minted_by,
-            fee: detail.fee,
-            weight: detail.weight,
-            size: detail.size,
-            feeRate,
-            sat: detail.sat,
-            value: mintValue,
-            category: deriveCategory(detail.number),
-            genesis: traits?.genesis ?? false,
-            catColors: traits?.catColors ?? [],
-            gender: traits?.gender ?? '',
-            designIndex: traits?.designIndex,
-            designPose: traits?.designPose,
-            designExpression: traits?.designExpression,
-            designPattern: traits?.designPattern,
-            designFacing: traits?.designFacing,
-            laserEyes: traits?.laserEyes,
-            background: traits?.background,
-            backgroundColors: traits?.backgroundColors ?? [],
-            crown: traits?.crown,
-            glasses: traits?.glasses,
-            glassesColors: traits?.glassesColors ?? [],
-            dominantColorCategory,
-          };
-        });
+        const rows = details.map((cat) => this.toRow(cat));
 
         failsWith = 'database-error';
-        await this.drizzle.db.insert(cats).ignore().values(rows);
+        // No IGNORE: a cat whose number or mint tx is already stored under
+        // another one must stop the run, not go missing.
+        await this.drizzle.db.insert(cats).values(rows);
         failsWith = 'unexpected';
 
         // Notify cache after each batch so paginated requests see progress during
@@ -386,13 +388,9 @@ export class SyncService implements OnModuleInit {
       this.localMax = nextCatNumber - 1;
       this.cache.onNewCatsSynced(this.localMax);
 
-      // Refresh Proof of Cat Work from DB (authoritative)
       failsWith = 'database-error';
-      const [sumResult] = await this.drizzle.db
-        .select({ proofOfCatWork: sum(cats.fee) })
-        .from(cats);
+      await this.refreshProofOfCatWork();
       failsWith = 'unexpected';
-      this.cache.setProofOfCatWork(Number(sumResult.proofOfCatWork ?? 0));
 
       if (firstMissing !== null) {
         this.logger.warn(
@@ -404,24 +402,94 @@ export class SyncService implements OnModuleInit {
       }
       this.lastSuccessAt = new Date();
 
-      // After new cats arrive, the categories they fell into need re-
-      // ranking (their frequency tables shifted). Cheap on closed
-      // categories (no-op) because we recompute everything and the cats
-      // stay in the same order. Simpler than tracking dirty categories.
-      if (insertedCount > 0) {
-        await this.recomputeRarityForAllCategories().catch((e) => {
-          this.logger.warn(
-            `Rarity recompute after sync failed: ${e instanceof Error ? e.message : String(e)}`,
-          );
-        });
-      }
+      if (insertedCount > 0) await this.rerankAfterSync();
     } catch (error) {
       this.lastErrorAt = new Date();
-      this.lastError = failsWith;
+      this.lastError = error instanceof SyncStop ? error.code : failsWith;
+      // An insert can be stored although its answer was lost; the next run
+      // reads the maximum from the table again.
+      this.localMax = -1;
       this.logger.error('Sync failed', error);
     } finally {
       this.syncing = false;
     }
+  }
+
+  /**
+   * Replace the stored cats of blocks that are no longer in the chain, up to
+   * `CHECKED_HEIGHTS` below the newest one, with what cat21-ord lists now.
+   *
+   * Everything is read before anything is written, and the hashes of the first
+   * replaced block and of the tip are read again after it: when either changed
+   * meanwhile, or a cat cannot be read, nothing is written and the next run
+   * starts over. The old rows go and the new ones come in one transaction, so
+   * no visitor sees a gap.
+   *
+   * Asks and bids are not touched: they name a coin, which the archivers check.
+   */
+  private async repairReplacedCats(): Promise<void> {
+    const replaced = await findReplacedCats(this.drizzle, this.ordClient);
+    if (!replaced) return;
+    const { from, height, hash, floor } = replaced;
+
+    const tip = await this.ordClient.getBlockHeight();
+    if (tip === 'unknown') throw new SyncStop('ord-unavailable', 'cat21-ord names no block height');
+    const tipHash = await readBlockHash(this.ordClient, tip);
+    const newMax = await this.readFromOrd(() => this.ordClient.getLatestCatNumber());
+    // The cats below `from` are unchanged, so cat21-ord lists at least those.
+    if (newMax < from - 1) throw new SyncStop('ord-unavailable', `cat21-ord lists cats up to #${newMax}, expected at least #${from - 1}`);
+    const rows: (typeof cats.$inferInsert)[] = [];
+    for (let first = from; first <= newMax; first += BATCH_SIZE) {
+      const numbers = Array.from({ length: Math.min(BATCH_SIZE, newMax - first + 1) }, (_, i) => first + i);
+      for (const cat of await this.readFromOrd(() => Promise.all(numbers.map((n) => this.fetchCat(n))))) {
+        if (!cat) throw new SyncStop('ord-unavailable', `cat21-ord lists cats up to #${newMax} but not every one from #${from}`);
+        rows.push(this.toRow(cat));
+      }
+    }
+    if ((await readBlockHash(this.ordClient, height)) !== hash || (await readBlockHash(this.ordClient, tip)) !== tipHash) {
+      throw new SyncStop('ord-unavailable', 'the chain changed while the replaced cats were read');
+    }
+
+    const removed = await this.drizzle.db.transaction(async (tx) => {
+      const [result] = await tx.delete(cats).where(and(gte(cats.catNumber, from), gt(cats.blockHeight, floor)));
+      for (let i = 0; i < rows.length; i += BATCH_SIZE) await tx.insert(cats).values(rows.slice(i, i + BATCH_SIZE));
+      return result.affectedRows;
+    });
+    this.localMax = newMax;
+    this.cache.onCatsReplaced(from, this.localMax);
+    this.logger.warn(`Blocks from height ${height} on were replaced: ${removed} stored cats from #${from} on removed, ${rows.length} stored anew`);
+    await this.refreshProofOfCatWork();
+    await this.rerankAfterSync();
+  }
+
+  /** Run a read of cat21-ord or electrs; its failure ends the run as `ord-unavailable`. */
+  private async readFromOrd<T>(read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (err) {
+      throw new SyncStop('ord-unavailable', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** The Proof of Cat Work is the sum of all stored mint fees. */
+  private async refreshProofOfCatWork(): Promise<void> {
+    const [sumResult] = await this.drizzle.db
+      .select({ proofOfCatWork: sum(cats.fee) })
+      .from(cats);
+    this.cache.setProofOfCatWork(Number(sumResult.proofOfCatWork ?? 0));
+  }
+
+  /**
+   * New cats shift the frequency tables of the categories they fall into, so
+   * the ranks are computed again. A failure leaves the ranks as they are until
+   * the next new cat and does not fail the sync.
+   */
+  private async rerankAfterSync(): Promise<void> {
+    await this.recomputeRarityForAllCategories().catch((e) => {
+      this.logger.warn(
+        `Rarity recompute after sync failed: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    });
   }
 
   /**

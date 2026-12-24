@@ -143,11 +143,44 @@ describe('AsksArchiver.runArchive', () => {
   it('leaves the ask open when ord has no location for the cat but electrs reports the outpoint unspent', async () => {
     const r = row({ id: 'uuid-3', signedAt: 333 });
     const drizzle = drizzleWithRows([r]);
-    const ord = { getCatCurrentLocation: jest.fn().mockResolvedValue(null) };
+    const ord = { getCatCurrentLocation: jest.fn().mockResolvedValue(null), getBlockHeight: jest.fn().mockResolvedValue(TIP), getCatsAtOutput: jest.fn().mockResolvedValue([]) };
     const asks = asksSvc();
     const archiver = new AsksArchiver(drizzle as never, ord as never, asks as never, electrsWith({ spent: false }) as never);
     await archiver.runArchive();
     expect(asks.archiveByIdIfUnchanged).not.toHaveBeenCalled();
+  });
+
+  describe('ord has the cat elsewhere while its outpoint is unspent', () => {
+    const run = async (live: number[] | null | Error, ordHeight: number | 'unknown') => {
+      const r = row({ id: 'uuid-3', signedAt: 333, catsOnUtxo: [42] });
+      const ord = {
+        getCatCurrentLocation: jest.fn().mockResolvedValue({ txid: OTHER_TXID, vout: 0, ordinalsAddress: ORD_ADDR }),
+        getBlockHeight: jest.fn().mockResolvedValue(ordHeight),
+        getCatsAtOutput: jest.fn(async () => { if (live instanceof Error) throw live; return live; }),
+      };
+      const svc = asksSvc();
+      const archiver = new AsksArchiver(drizzleWithRows([r]) as never, ord as never, svc as never, electrsWith({ spent: false }) as never);
+      await archiver.runArchive().catch(() => {});
+      return svc.archiveByIdIfUnchanged.mock.calls;
+    };
+
+    it.each([[[43]], [[42, 43]]])('ord names the cats %j on it, at electrs\' height: closes as cats-drift', async (live) => {
+      const calls = await run(live, TIP);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toEqual(expect.arrayContaining(['uuid-3', 333, expect.objectContaining({ reason: 'cats-drift' })]));
+    });
+
+    it.each<[string, number[] | null | Error, number | 'unknown']>([
+      ['ord is one block behind electrs', [43], TIP - 1],
+      ['ord is one block ahead of electrs', [43], TIP + 1],
+      ['ord names no height', [43], 'unknown'],
+      ['ord names no cats on it', [], TIP],
+      ['ord does not know the outpoint', null, TIP],
+      ['ord does not answer', new Error('timeout'), TIP],
+      ['ord names the same cats on it', [42], TIP],
+    ])('%s: the ask stays open', async (_name, live, ordHeight) => {
+      expect(await run(live, ordHeight)).toEqual([]);
+    });
   });
 
   it('leaves a moved ask open when electrs cannot say how the outpoint was spent (retry next tick)', async () => {

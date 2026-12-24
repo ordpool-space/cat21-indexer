@@ -36,6 +36,12 @@ const sharpCalls = (): number => (require('sharp') as jest.Mock).mock.calls.leng
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#ff9900"/></svg>';
 const IMMUTABLE = 'public, max-age=86400, s-maxage=31536000, immutable';
 
+/** What the image routes read of a cat; minted long ago and in block `aa…` unless told otherwise. */
+const cat = (catNumber: number, over: object = {}) => ({
+  catNumber, txHash: String(catNumber).padStart(64, '0'), blockHash: 'aa'.repeat(32), mintedAt: '2024-01-03T00:00:00.000Z',
+  backgroundColors: ['#123456'], ...over,
+});
+
 describe('image routes: canonical URL redirect and in-process cache', () => {
   let app: INestApplication & NestFastifyApplication;
   let getCatSvg: jest.Mock;
@@ -45,7 +51,7 @@ describe('image routes: canonical URL redirect and in-process cache', () => {
     (jest.requireMock('sharp') as jest.Mock).mockClear();
     fontsReady().mockResolvedValue(true);
     getCatSvg = jest.fn().mockResolvedValue(SVG);
-    getCatByNumber = jest.fn().mockResolvedValue({ backgroundColors: ['#123456'] });
+    getCatByNumber = jest.fn(async (catNumber: number) => cat(catNumber));
     const module = await Test.createTestingModule({
       imports: [ThrottlerModule.forRoot(THROTTLER_OPTIONS)],
       controllers: [CatsController],
@@ -100,10 +106,34 @@ describe('image routes: canonical URL redirect and in-process cache', () => {
     expect(sharpCalls()).toBe(rendersAfterFirst);
   });
 
-  it('social.png reads the cat once for two requests', async () => {
+  it('social.png is composed once for two requests', async () => {
     await get('/api/cat/7/social.png');
+    const rendersAfterFirst = sharpCalls();
+    expect(rendersAfterFirst).toBeGreaterThan(0);
     await get('/api/cat/7/social.png');
-    expect(getCatByNumber).toHaveBeenCalledTimes(1);
+    expect(sharpCalls()).toBe(rendersAfterFirst);
+  });
+
+  it.each(['image.svg', 'image.webp', 'social.png'])('%s of a cat minted within the last day is kept for minutes only', async (file) => {
+    getCatByNumber.mockResolvedValue(cat(7, { mintedAt: new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString() }));
+    const res = await get(`/api/cat/7/${file}`);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=60, s-maxage=300');
+  });
+
+  it.each([
+    ['image.svg', { blockHash: 'bb'.repeat(32) }],
+    ['image.webp', { blockHash: 'bb'.repeat(32) }],
+    ['social.png', { blockHash: 'bb'.repeat(32) }],
+    ['image.svg', { txHash: 'cc'.repeat(32) }],
+  ])('%s is rendered anew when the number stands for %j', async (file, over) => {
+    const first = await get(`/api/cat/7/${file}`);
+    getCatByNumber.mockResolvedValue(cat(7, over));
+    getCatSvg.mockResolvedValue(SVG.replace(/#[0-9a-f]{6}|red|blue|green/i, '#00ff7f'));
+    const second = await get(`/api/cat/7/${file}`);
+    expect(second.statusCode).toBe(200);
+    expect(getCatSvg).toHaveBeenCalledTimes(2);
+    expect(second.rawPayload.equals(first.rawPayload)).toBe(false);
   });
 
   it('concurrent requests for one thumbnail share one render', async () => {

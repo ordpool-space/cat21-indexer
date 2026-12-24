@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { CATEGORY_VALUES } from '../../shared/categories';
-import { SYNC_ERROR_CODES, type SyncErrorCode } from '../../sync/sync.service';
+import { SYNC_ERROR_CODES, type SyncErrorCode } from '../../sync/replaced-blocks';
 
 // Per-field max length on the comma-separated value list. The longest legit
 // trait name we accept ("Whitepaper") is 10 chars; even a full list of every
@@ -438,7 +438,7 @@ export class SyncHealthDto {
   @ApiProperty({ description: 'ISO timestamp of the last sync cycle that threw. Null when no sync has errored since startup.', example: null, nullable: true })
   lastErrorAt!: string | null;
 
-  @ApiProperty({ description: 'What the last failed sync cycle stopped on: "ord-unavailable", "database-error" or "unexpected". The full message is in the server log only. Null when no sync has errored since startup.', example: null, enum: SYNC_ERROR_CODES, nullable: true })
+  @ApiProperty({ description: 'What the last failed sync cycle stopped on: "ord-unavailable", "database-error", "reorg-too-deep" (blocks deeper than the sync repairs were replaced; it stands still) or "unexpected". The full message is in the server log only. Null when no sync has errored since startup.', example: null, enum: SYNC_ERROR_CODES, nullable: true })
   lastError!: SyncErrorCode | null;
 
   @ApiProperty({ description: 'Seconds since the last successful sync cycle. Null until the first successful cycle.', example: 42, nullable: true })

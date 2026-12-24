@@ -35,6 +35,34 @@ describe('OrdClientService', () => {
     jest.restoreAllMocks();
   });
 
+  describe('getBlockHeight and getBlockHash', () => {
+    const HASH = '000000000000000000010538edbfd2d5b809a33dd83f284aeea41c6d0d96968a';
+    const answer = (status: number, body: string) =>
+      jest.spyOn(global, 'fetch').mockResolvedValue(new Response(body, { status }));
+
+    it('read the height and the hash as cat21-ord writes them', async () => {
+      answer(200, '981472');
+      expect(await service.getBlockHeight()).toBe(981472);
+      expect(fetch).toHaveBeenCalledWith(`${BASE_URL}/r/blockheight`, expect.anything());
+      answer(200, `"${HASH}"`);
+      expect(await service.getBlockHash(900000)).toBe(HASH);
+      expect(fetch).toHaveBeenLastCalledWith(`${BASE_URL}/r/blockhash/900000`, expect.anything());
+    });
+
+    it.each<[string, () => unknown]>([
+      ['a 404', () => answer(404, 'blockhash not found')],
+      ['a 500', () => answer(500, 'oops')],
+      ['a page instead of the value', () => answer(200, '<html></html>')],
+      ['another value', () => answer(200, '"abc"')],
+      ['a timeout', () => jest.spyOn(global, 'fetch').mockRejectedValue(new DOMException('timed out', 'TimeoutError'))],
+    ])('%s is unknown, not an error and not a value', async (_name, arrange) => {
+      arrange();
+      expect(await service.getBlockHash(5)).toBe('unknown');
+      arrange();
+      expect(await service.getBlockHeight()).toBe('unknown');
+    });
+  });
+
   describe('getCat', () => {
     it('should return cat detail for a valid cat number', async () => {
       const mockCat = {

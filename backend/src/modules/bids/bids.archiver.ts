@@ -6,7 +6,7 @@ import * as btc from '@scure/btc-signer';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
 import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
-import { beginArchiveRun, closesOrder, readCatUtxoSpend, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
+import { beginArchiveRun, closesOrder, readCatUtxoSpend, sameCats, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
 import { ArchiveFailures } from '../shared/archive-failures';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
@@ -213,7 +213,13 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
 
       for (const row of group) {
         checked++;
-        if (!bidCatsMatchLive(row.catsOnUtxo, live)) {
+        if (!sameCats(row.catsOnUtxo, live)) {
+          // Only at electrs' height does ord's list say anything about now.
+          if ((await this.ordClient.getBlockHeight()) !== tip) {
+            disagreed++;
+            this.logger.warn(`Archive: ord lists other cats on ${outpoint} but is not at electrs' height ${tip}; bid ${row.id} left open`);
+            continue;
+          }
           await this.archiveRow(
             failures,
             row,
@@ -374,17 +380,4 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
       }
     });
   }
-}
-
-/**
- * Set-equality on cats arrays. Both sides are ascending-deduped per
- * insert-time canonicalization, but sort on read too to guard
- * against a JSON-storage round-trip that preserves insertion order
- * from an older schema.
- */
-function bidCatsMatchLive(signed: number[], live: number[]): boolean {
-  if (signed.length !== live.length) return false;
-  const sa = [...signed].sort((a, b) => a - b);
-  const sb = [...live].sort((a, b) => a - b);
-  return sa.every((v, i) => v === sb[i]);
 }

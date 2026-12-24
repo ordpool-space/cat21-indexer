@@ -124,6 +124,13 @@ export async function readCatUtxoSpend(
   return { kind: 'spent', spend };
 }
 
+/** Whether both lists name the same cats, in any order. Both are free of duplicates. */
+export function sameCats(signed: number[], live: number[]): boolean {
+  if (signed.length !== live.length) return false;
+  const listed = new Set(live);
+  return signed.every((n) => listed.has(n));
+}
+
 /**
  * The closure of a row whose cat UTXO `spend` spent: `sold` with `saleSats`
  * when the caller matched the spend to the row, `spent` otherwise. Both carry

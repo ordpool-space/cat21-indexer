@@ -11,8 +11,8 @@ import { bigint, datetime, int, varchar } from 'drizzle-orm/mysql-core';
  * - `spent`: the cat UTXO was spent by a transaction that does not match the
  *   row's settlement shape. `settleTxid` names the spending tx; `saleSats` is
  *   null, because nothing on-chain says what was paid.
- * - `cats-drift` (bids): the UTXO is unspent but carries a different cat set
- *   than the buyer signed for.
+ * - `cats-drift`: the UTXO is unspent but carries a different cat set than the
+ *   row names.
  * - `funding-spent` (bids): a buyer funding input was spent elsewhere, so the
  *   PSBT can no longer be broadcast.
  * - `funding-replaced` (bids): a buyer funding tx that was unconfirmed at bid

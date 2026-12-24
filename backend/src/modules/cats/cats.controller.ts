@@ -35,17 +35,36 @@ import { CATEGORY_RANGES } from '../shared/categories';
 import { CatsService, type SearchFilters } from './cats.service';
 import { CatDto, CatNumbersPaginatedResultDto, CatSearchQueryDto, CatSearchResultDto, CatsPaginatedResultDto, ExtendedHealthDto, FeeRateSampleDto, HealthDto, StatusDto } from './dto/cat.dto';
 
-// Used for cat IMAGES (SVG/WebP) — the rendered art is truly
-// immutable, so a year-long edge cache is fine. Also used for cat
-// detail responses whose category is fully-minted (closed) — at
-// that point rarity is frozen and the whole row stops changing.
+// Used for the images of settled cats (see `isSettled`): the art follows from
+// the mint tx and its block, so a year-long edge cache is fine. Also used for
+// the detail of a settled cat whose category is fully minted (closed): at that
+// point rarity is frozen and the whole row stops changing.
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000, immutable';
 
-// Used for cat DETAIL JSON responses whose category is still open.
-// The rarity fields (rarityRank/rarityBits/rarityCategoryTotal) shift
-// each time a new cat mints into the same category. Short edge cache
-// absorbs traffic bursts; rarity updates propagate within minutes.
-const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
+// Used for the detail of a cat whose category is still open, and for
+// everything about a cat that is not settled yet. The rarity fields
+// (rarityRank/rarityBits/rarityCategoryTotal) shift each time a new cat mints
+// into the same category. Short edge cache absorbs traffic bursts; changes
+// propagate within minutes.
+const SHORT_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
+
+/**
+ * How long after its block a cat counts as settled. Until then its block can
+ * still be replaced, which changes its image and can change its number, and a
+ * copy in a browser cannot be taken back. The sync follows replaced blocks 20
+ * heights down (`CHECKED_HEIGHTS`), about 3.5 hours; a day leaves room for slow
+ * blocks and for the up to two hours a block's time may be ahead.
+ */
+const SETTLED_AFTER_MS = 24 * 60 * 60 * 1000;
+
+function isSettled(cat: Pick<CatDto, 'mintedAt'>): boolean {
+  return Date.now() - Date.parse(cat.mintedAt) >= SETTLED_AFTER_MS;
+}
+
+/** Cache-Control of a cat's images. */
+function imageCacheControl(cat: CatDto): string {
+  return isSettled(cat) ? IMMUTABLE_CACHE_CONTROL : SHORT_CACHE_CONTROL;
+}
 
 /**
  * Images kept in memory per kind (LRU). An SVG is 38 kB on average and 93 kB
@@ -56,6 +75,11 @@ const CAT_DETAIL_CACHE_CONTROL = 'public, max-age=60, s-maxage=300';
  * WebP is there for links from elsewhere.
  */
 export const IMAGE_CACHE_ENTRIES = { svg: 1_000, webp: 200, social: 200 } as const;
+
+/** What fixes a cat's art: its mint tx and block. The number is in the file name only. */
+function imageKey(cat: CatDto): string {
+  return `${cat.txHash}:${cat.blockHash}`;
+}
 
 /**
  * Answer 308 with the canonical image URL when this request spelled the cat
@@ -98,20 +122,21 @@ export const MAX_SAMPLE_RATES = 100;
 export const SAMPLE_REQUESTS_PER_MINUTE = 30;
 
 /**
- * Pick the right Cache-Control for a cat detail response. Cats whose
+ * Pick the right Cache-Control for a cat detail response. Settled cats whose
  * category is closed AND whose rarity and mint value have been computed
- * are fully frozen — immutable. Everything else gets the short TTL so
+ * are fully frozen: immutable. Everything else gets the short TTL so
  * rarity updates and the mint-value backfill propagate.
  */
 function cacheControlFor(cat: CatDto): string {
   const range = CATEGORY_RANGES[cat.category];
   const closed =
+    isSettled(cat) &&
     cat.value !== null &&
     cat.rarityRank !== null &&
     cat.rarityCategoryTotal !== null &&
     range !== undefined &&
     cat.rarityCategoryTotal >= range[2];
-  return closed ? IMMUTABLE_CACHE_CONTROL : CAT_DETAIL_CACHE_CONTROL;
+  return closed ? IMMUTABLE_CACHE_CONTROL : SHORT_CACHE_CONTROL;
 }
 
 @ApiTags('api')
@@ -206,19 +231,27 @@ export class CatsController implements OnModuleInit {
     return cat;
   }
 
-  // Rendered images per cat, kept in memory once made: the art is fixed per
-  // cat, so an entry never goes stale. Each map is bounded (LRU), concurrent
+  // Rendered images, kept in memory once made. The key names the mint tx and
+  // its block (`imageKey`), and the art is fixed by both, so an entry never goes
+  // stale. Each map is bounded (LRU), concurrent
   // requests for one image share one render, and a 404 or a failed render
   // is never kept (a cat that syncs later must appear).
-  private readonly svgs = new ExpiringCache<number, string>(Infinity, IMAGE_CACHE_ENTRIES.svg);
-  private readonly webps = new ExpiringCache<number, Buffer>(Infinity, IMAGE_CACHE_ENTRIES.webp);
-  private readonly socialCards = new ExpiringCache<number, Buffer>(Infinity, IMAGE_CACHE_ENTRIES.social);
+  private readonly svgs = new ExpiringCache<string, string>(Infinity, IMAGE_CACHE_ENTRIES.svg);
+  private readonly webps = new ExpiringCache<string, Buffer>(Infinity, IMAGE_CACHE_ENTRIES.webp);
+  private readonly socialCards = new ExpiringCache<string, Buffer>(Infinity, IMAGE_CACHE_ENTRIES.social);
+
+  /** The cat whose image was asked for, or a NotFoundException. */
+  private async imageCat(catNumber: number): Promise<CatDto> {
+    const cat = await this.catsService.getCatByNumber(catNumber);
+    if (!cat) throw new NotFoundException(`Cat #${catNumber} not found`);
+    return cat;
+  }
 
   /** The cat's SVG, or a NotFoundException. */
-  private catSvg(catNumber: number): Promise<string> {
-    return this.svgs.getOrLoad(catNumber, async () => {
-      const svg = await this.catsService.getCatSvg(catNumber);
-      if (!svg) throw new NotFoundException(`Cat #${catNumber} not found`);
+  private catSvg(cat: CatDto): Promise<string> {
+    return this.svgs.getOrLoad(imageKey(cat), async () => {
+      const svg = await this.catsService.getCatSvg(cat.catNumber);
+      if (!svg) throw new NotFoundException(`Cat #${cat.catNumber} not found`);
       return svg;
     });
   }
@@ -236,9 +269,10 @@ export class CatsController implements OnModuleInit {
     @Res() reply: FastifyReply,
   ) {
     if (redirectToCanonical(request, reply, catNumber, 'image.svg')) return;
-    const svg = await noStoreOnError(reply, this.catSvg(catNumber));
+    const cat = await noStoreOnError(reply, this.imageCat(catNumber));
+    const svg = await noStoreOnError(reply, this.catSvg(cat));
     return reply
-      .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+      .header('Cache-Control', imageCacheControl(cat))
       .header('Content-Type', 'image/svg+xml')
       .header('Content-Disposition', `inline; filename="cat21-${catNumber}.svg"`)
       .send(svg);
@@ -258,9 +292,10 @@ export class CatsController implements OnModuleInit {
     @Res() reply: FastifyReply,
   ) {
     if (redirectToCanonical(request, reply, catNumber, 'image.webp')) return;
-    const webp = await noStoreOnError(reply, this.webps.getOrLoad(catNumber, async () => {
+    const cat = await noStoreOnError(reply, this.imageCat(catNumber));
+    const webp = await noStoreOnError(reply, this.webps.getOrLoad(imageKey(cat), async () => {
       await this.assertRenderFonts();
-      const svg = await this.catSvg(catNumber);
+      const svg = await this.catSvg(cat);
       try {
         return await sharp(Buffer.from(svg))
           .resize(440, 440)
@@ -271,7 +306,7 @@ export class CatsController implements OnModuleInit {
       }
     }));
     return reply
-      .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+      .header('Cache-Control', imageCacheControl(cat))
       .header('Content-Type', 'image/webp')
       .header('Content-Disposition', `inline; filename="cat21-${catNumber}.webp"`)
       .send(webp);
@@ -295,11 +330,10 @@ export class CatsController implements OnModuleInit {
     @Res() reply: FastifyReply,
   ) {
     if (redirectToCanonical(request, reply, catNumber, 'social.png')) return;
-    const card = await noStoreOnError(reply, this.socialCards.getOrLoad(catNumber, async () => {
-      const cat = await this.catsService.getCatByNumber(catNumber);
-      if (!cat) throw new NotFoundException(`Cat #${catNumber} not found`);
+    const cat = await noStoreOnError(reply, this.imageCat(catNumber));
+    const card = await noStoreOnError(reply, this.socialCards.getOrLoad(imageKey(cat), async () => {
       await this.assertRenderFonts();
-      const svg = await this.catSvg(catNumber);
+      const svg = await this.catSvg(cat);
 
       // og:image spec target — the 1.91:1 card platforms render at large size.
       const CARD_WIDTH = 1200;
@@ -328,7 +362,7 @@ export class CatsController implements OnModuleInit {
       }
     }));
     return reply
-      .header('Cache-Control', IMMUTABLE_CACHE_CONTROL)
+      .header('Cache-Control', imageCacheControl(cat))
       .header('Content-Type', 'image/png')
       .header('Content-Disposition', `inline; filename="cat21-${catNumber}-social.png"`)
       .send(card);

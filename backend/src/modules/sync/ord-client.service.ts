@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { cat21OrdFetchReader, getCatsAtOutput } from 'ordpool-sdk/cat21-validation';
 
@@ -44,6 +44,7 @@ export interface CatCurrentLocation {
 
 @Injectable()
 export class OrdClientService {
+  private readonly logger = new Logger(OrdClientService.name);
   private readonly baseUrl: string;
 
   constructor(configService: ConfigService) {
@@ -108,6 +109,27 @@ export class OrdClientService {
   async getCatsAtOutput(txid: string, vout: number): Promise<number[] | null> {
     const reader = cat21OrdFetchReader(this.baseUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     return getCatsAtOutput(reader, txid, vout);
+  }
+
+  /** The height cat21-ord has indexed; `'unknown'` when it cannot be read. */
+  async getBlockHeight(): Promise<number | 'unknown'> {
+    const height = await this.readOrUnknown<number>('/r/blockheight');
+    return typeof height === 'number' && Number.isSafeInteger(height) ? height : 'unknown';
+  }
+
+  /** The hash of the block cat21-ord has indexed at `height`; `'unknown'` for a 404, an error or a timeout. */
+  async getBlockHash(height: number): Promise<string | 'unknown'> {
+    const hash = await this.readOrUnknown<string>(`/r/blockhash/${height}`);
+    return typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) ? hash : 'unknown';
+  }
+
+  private async readOrUnknown<T>(path: string): Promise<T | 'unknown'> {
+    try {
+      return await this.fetchJson<T>(`${this.baseUrl}${path}`);
+    } catch (err) {
+      this.logger.warn(`cat21-ord ${path} could not be read: ${err instanceof Error ? err.message : err}`);
+      return 'unknown';
+    }
   }
 
   private async fetchJson<T>(url: string, allow404: true): Promise<T | null>;

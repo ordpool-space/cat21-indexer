@@ -215,6 +215,16 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
     this.totalsKnown = true;
   }
 
+  /**
+   * Called by SyncService after it replaced the stored cats from `from` on:
+   * drops them from the cache and takes over the new maximum, which can be
+   * lower than the one before.
+   */
+  onCatsReplaced(from: number, newMax: number): void {
+    for (let n = from; n <= this.lastSyncedCatNumber; n++) this.invalidateCat(n);
+    this.setTotals(newMax + 1, newMax);
+  }
+
   // --- Memory monitoring ---
 
   private getMemoryInfo() {
