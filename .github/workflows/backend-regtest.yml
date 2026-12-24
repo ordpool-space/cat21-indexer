@@ -10,17 +10,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'backend/src/modules/sync/**'
-      - 'backend/src/modules/asks/**'
-      - 'backend/src/modules/bids/**'
-      - 'backend/src/modules/shared/drizzle/**'
-      # Every other shared file the regtest specs reach through their imports.
-      - 'backend/src/modules/shared/array-utils.ts'
-      - 'backend/src/modules/shared/backend-network.ts'
-      - 'backend/src/modules/shared/orderbook-errors.ts'
-      - 'backend/src/modules/shared/orderbook-settle.ts'
-      - 'backend/src/modules/shared/pagination.ts'
-      - 'backend/src/modules/shared/archive-failures.ts'
+      # The specs start the real app, so any backend source can change their result.
+      - 'backend/src/**'
       # The specs apply every migration to a fresh database.
       - 'backend/migrations/**'
       - 'backend/jest.regtest.config.ts'
