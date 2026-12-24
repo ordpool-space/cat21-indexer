@@ -29,7 +29,7 @@ import { THROTTLER_OPTIONS } from '../shared/throttle-tracker';
 import { SyncService } from '../sync/sync.service';
 import { GENESIS_ROW } from './__fixtures__/genesis-cat';
 import { CatsController } from './cats.controller';
-import { CatsService } from './cats.service';
+import { CatsService, SEARCH_QUERY_SLOTS } from './cats.service';
 
 // A database of its own: "no cats at all" cannot be shown in the one the other specs share.
 const DATABASE = 'cat21_http_spec';
@@ -216,6 +216,30 @@ describe('the cat endpoints over HTTP against a REAL MariaDB (no mock)', () => {
         ...Array.from({ length: 20 }, () => get('/api/cats/numbers/2/1')),
       ]);
       expect(answers.map((a) => a.statusCode)).toEqual(Array(23).fill(200));
+    });
+
+    it('while many different searches run, at most SEARCH_QUERY_SLOTS connections serve them, and every other request is answered', async () => {
+      const db = app.get(DrizzleService).db;
+      const running = async () => {
+        const [rows] = (await db.execute(sql`SELECT COUNT(*) AS n FROM information_schema.PROCESSLIST
+          WHERE DB = ${DATABASE} AND COMMAND = 'Query' AND ID <> CONNECTION_ID()`)) as unknown as [{ n: number }[]];
+        return Number(rows[0].n);
+      };
+      // While the table is locked for writing, every search query that has a connection stands still on it.
+      const lock = await createConnection(`${SERVER_URL}/${DATABASE}`);
+      await lock.query('LOCK TABLES cats WRITE');
+      let searches: ReturnType<typeof get>[] = [];
+      try {
+        searches = Array.from({ length: 15 }, (_, i) => get(`/api/cats/search/${i + 10}/1?pose=${['Standing', 'Sleeping', 'Pouncing', 'Stalking'][i % 4]}&eyes=${['Red', 'Blue', 'Green'][i % 3]}&background=${i < 12 ? 'Block9' : 'Cyberpunk'}`));
+        let seen = 0;
+        while (seen < SEARCH_QUERY_SLOTS) seen = await running();
+        // A read of another table and one without a table still get their connections, at once.
+        for (let i = 0; i < 20; i++) expect(await running()).toBe(SEARCH_QUERY_SLOTS);
+      } finally {
+        await lock.query('UNLOCK TABLES');
+        await lock.end();
+      }
+      expect((await Promise.all(searches)).map((r) => r.statusCode)).toEqual(Array(15).fill(200));
     });
 
     it.each(['image.svg', 'image.webp'])('GET /api/cat/abc/%s: 400, never cached', async (file) => {

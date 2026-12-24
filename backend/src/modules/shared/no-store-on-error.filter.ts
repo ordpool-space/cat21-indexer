@@ -1,6 +1,8 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 
+import { DatabaseBusyError } from './query-slots';
+
 /**
  * Attach `Cache-Control: no-store` to EVERY error response, then let
  * Nest's built-in error rendering run.
@@ -33,12 +35,13 @@ export const DB_BUSY_RETRY_AFTER_SECONDS = 5;
 
 /**
  * Whether `exception` (or the error drizzle wrapped in it as `cause`) is the
- * database refusing work under load: mysql2's pool queue is full, or MariaDB
- * aborted a statement at `max_statement_time` (see DrizzleService).
+ * database refusing work under load: mysql2's pool queue is full, MariaDB
+ * aborted a statement at `max_statement_time` (see DrizzleService), or too many
+ * queries of one kind wait for a slot (see QuerySlots).
  */
 export function isDatabaseBusy(exception: unknown): boolean {
   for (let e: unknown = exception, depth = 0; e instanceof Error && depth < 3; e = (e as { cause?: unknown }).cause, depth++) {
-    if (e.message === 'Queue limit reached.') return true;
+    if (e.message === 'Queue limit reached.' || e instanceof DatabaseBusyError) return true;
     // MariaDB ER_STATEMENT_TIMEOUT. mysql2 has no name for this MariaDB-only
     // number and leaves `code` unset, so the number is what identifies it.
     if ((e as { errno?: unknown }).errno === MARIADB_ER_STATEMENT_TIMEOUT) return true;

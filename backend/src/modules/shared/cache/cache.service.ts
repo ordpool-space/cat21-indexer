@@ -184,6 +184,11 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
     return this.lastSyncedCatNumber;
   }
 
+  /** Whether the totals were read (DB or sync). A single cached cat moves them, but does not make them known. */
+  hasTotals(): boolean {
+    return this.totalsKnown;
+  }
+
   setTotals(total: number, lastSynced: number): void {
     this.totalCatCount = total;
     this.lastSyncedCatNumber = lastSynced;

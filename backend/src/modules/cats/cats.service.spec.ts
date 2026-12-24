@@ -190,6 +190,34 @@ describe('CatsService', () => {
       expect(cache.getLastSyncedCatNumber()).toBe(0); // primed
     });
 
+    it('requests that arrive together before the totals are known share one totals query, and a failed one is asked again', async () => {
+      const cache = new CacheService();
+      const drizzle = createMockDrizzle();
+      const from = jest.fn()
+        .mockRejectedValueOnce(new Error('db down'))
+        .mockResolvedValue([{ totalCats: 63_795, lastSyncedCatNumber: 63_794, proofOfCatWork: '1' }]);
+      drizzle.db.from = from as any;
+      const service = new CatsService(drizzle as any, cache, createMockSync() as any);
+      const pastTheEnd = () => service.getCats(12, 9_999); // no cats on that page, so the totals are its only query
+
+      const failed = await Promise.allSettled([pastTheEnd(), pastTheEnd()]);
+      expect(failed.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+      expect(from).toHaveBeenCalledTimes(1);
+
+      const answers = await Promise.all([pastTheEnd(), pastTheEnd(), pastTheEnd()]);
+      expect(answers.map((a) => a.total)).toEqual([63_795, 63_795, 63_795]);
+      expect(from).toHaveBeenCalledTimes(2);
+    });
+
+    it('a single cat in the cache does not stand in for the totals', async () => {
+      const cache = new CacheService();
+      cache.setCachedCat({ ...GENESIS_DTO });
+      const drizzle = createMockDrizzle();
+      drizzle.db.from = jest.fn().mockResolvedValue([{ totalCats: 63_795, lastSyncedCatNumber: 63_794, proofOfCatWork: '1' }]) as any;
+      const service = new CatsService(drizzle as any, cache, createMockSync() as any);
+      expect((await service.getCats(12, 9_999)).total).toBe(63_795);
+    });
+
     it('should skip DB fetch when all cats already cached', async () => {
       const cache = new CacheService();
       cache.setTotals(1, 0);

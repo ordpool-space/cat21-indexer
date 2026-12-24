@@ -9,6 +9,7 @@ import { ExpiringCache } from '../shared/cache/expiring-cache';
 import { CATEGORY_RANGES } from '../shared/categories';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { cats } from '../shared/drizzle/schema/cats';
+import { QuerySlots } from '../shared/query-slots';
 import { SyncService } from '../sync/sync.service';
 import { CAT_SORT_VALUES, CatDto, CatNumbersPaginatedResultDto, CatSearchResultDto, CatsPaginatedResultDto, CatSort, ExtendedHealthDto, FacetCounts, HealthDto, StatusDto } from './dto/cat.dto';
 
@@ -87,6 +88,15 @@ interface SearchSummary {
   facets: FacetCounts;
 }
 
+/**
+ * How many queries all searches together run at a time. The rest of the pool
+ * (`DB_CONNECTION_LIMIT`) stays free for the sync, the orderbook and every other
+ * read, however many searches arrive.
+ */
+export const SEARCH_QUERY_SLOTS = 6;
+/** Search queries that may wait for a slot, about 20 uncached searches; beyond that a search is answered with 503. */
+export const SEARCH_QUERIES_WAITING = 300;
+
 @Injectable()
 export class CatsService {
   private readonly logger = new Logger(CatsService.name);
@@ -94,6 +104,8 @@ export class CatsService {
   // Total and facets depend on the filters only; the page also on sort and position.
   private readonly searchSummaries: ExpiringCache<string, SearchSummary>;
   private readonly searchPages: ExpiringCache<string, number[]>;
+  private readonly searchSlots = new QuerySlots(SEARCH_QUERY_SLOTS, SEARCH_QUERIES_WAITING);
+  private priming: Promise<void> | undefined;
 
   constructor(
     private readonly drizzle: DrizzleService,
@@ -360,25 +372,25 @@ export class CatsService {
       : [desc(cats.catNumber)] as const;
 
     // Summary (total + facets) and page in parallel, each from its own
-    // cache. Facets fan out into one query per dimension, all dispatched
-    // together; see searchFacets for the per-dimension shape.
+    // cache. Facets fan out into one query per dimension; see searchFacets
+    // for the per-dimension shape.
     const [summary, catNumbers] = await Promise.all([
       this.searchSummaries.getOrLoad(filtersKey, async () => {
         const [[totalRow], facets] = await Promise.all([
-          this.drizzle.db.select({ count: count() }).from(cats).where(where),
+          this.searchSlots.run(() => this.drizzle.db.select({ count: count() }).from(cats).where(where)),
           this.searchFacets(filters),
         ]);
         return { total: totalRow.count, facets };
       }),
       this.searchPages.getOrLoad(`${filtersKey}|${sort}|${itemsPerPage}|${currentPage}`, async () => {
         if (offset >= this.cache.getTotalCatCount()) return [];
-        const rows = await this.drizzle.db
+        const rows = await this.searchSlots.run(() => this.drizzle.db
           .select({ catNumber: cats.catNumber })
           .from(cats)
           .where(where)
           .orderBy(...orderClause)
           .limit(itemsPerPage)
-          .offset(offset);
+          .offset(offset));
         return rows.map((r) => r.catNumber);
       }),
     ]);
@@ -408,8 +420,8 @@ export class CatsService {
    * other color chips, but it DOES filter every other dimension to
    * cats that match color=red.
    *
-   * Dispatched as one query per dimension in parallel. With indexes on
-   * every filtered column this is ~50ms total on the live dataset.
+   * One query per dimension, as many at a time as the search has slots
+   * (`SEARCH_QUERY_SLOTS`).
    */
   async searchFacets(filters: SearchFilters): Promise<FacetCounts> {
     const columnFacets: { key: keyof SearchFilters; column: MySqlColumn }[] = [
@@ -427,11 +439,11 @@ export class CatsService {
 
     const columnPromises = columnFacets.map(async ({ key, column }) => {
       const where = buildSearchWhere({ ...filters, [key]: undefined });
-      const rows = await this.drizzle.db
+      const rows = await this.searchSlots.run(() => this.drizzle.db
         .select({ value: column, count: count() })
         .from(cats)
         .where(where)
-        .groupBy(column);
+        .groupBy(column));
       const counts: Record<string, number> = {};
       for (const r of rows) {
         if (r.value !== null && r.value !== '') counts[r.value as string] = r.count;
@@ -442,11 +454,11 @@ export class CatsService {
     // genesis: two boolean groups, mapped back to the URL values.
     const genesisPromise = (async (): Promise<readonly [string, Record<string, number>]> => {
       const where = buildSearchWhere({ ...filters, genesis: undefined });
-      const rows = await this.drizzle.db
+      const rows = await this.searchSlots.run(() => this.drizzle.db
         .select({ value: cats.genesis, count: count() })
         .from(cats)
         .where(where)
-        .groupBy(cats.genesis);
+        .groupBy(cats.genesis));
       const counts: Record<string, number> = {};
       for (const r of rows) counts[r.value ? 'genesis' : 'normal'] = r.count;
       return ['genesis', counts] as const;
@@ -461,10 +473,10 @@ export class CatsService {
           const clause = baseWhere
             ? and(baseWhere, lte(cats.rarityRank, threshold))
             : lte(cats.rarityRank, threshold);
-          const [row] = await this.drizzle.db
+          const [row] = await this.searchSlots.run(() => this.drizzle.db
             .select({ count: count() })
             .from(cats)
-            .where(clause);
+            .where(clause));
           return [label, row?.count ?? 0] as const;
         }),
       );
@@ -483,28 +495,33 @@ export class CatsService {
    */
   async randomCatNumber(filters: SearchFilters): Promise<number | null> {
     const where = buildSearchWhere(filters);
-    const [countRow] = await this.drizzle.db
+    const [countRow] = await this.searchSlots.run(() => this.drizzle.db
       .select({ count: count() })
       .from(cats)
-      .where(where);
+      .where(where));
     if (countRow.count === 0) return null;
     const offset = Math.floor(Math.random() * countRow.count);
-    const [row] = await this.drizzle.db
+    const [row] = await this.searchSlots.run(() => this.drizzle.db
       .select({ catNumber: cats.catNumber })
       .from(cats)
       .where(where)
       .limit(1)
-      .offset(offset);
+      .offset(offset));
     return row?.catNumber ?? null;
   }
 
   /**
-   * On cold start, one DB query primes totals and Proof of Cat Work.
+   * On cold start, one DB query primes totals and Proof of Cat Work, shared by
+   * every request that arrives meanwhile.
    * Subsequent calls use cached values (maintained by sync notifications).
    */
-  private async ensureTotalsPrimed(): Promise<void> {
-    if (this.cache.getLastSyncedCatNumber() >= 0) return;
+  private ensureTotalsPrimed(): Promise<void> {
+    if (this.cache.hasTotals()) return Promise.resolve();
+    this.priming ??= this.primeTotals().finally(() => { this.priming = undefined; });
+    return this.priming;
+  }
 
+  private async primeTotals(): Promise<void> {
     const [result] = await this.drizzle.db
       .select({
         totalCats: count(),

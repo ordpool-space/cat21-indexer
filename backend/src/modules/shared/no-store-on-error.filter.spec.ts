@@ -3,13 +3,14 @@
  * Real:   NoStoreOnErrorFilter
  * Faked:  HttpAdapterHost -> { setHeader, reply: jest.fn() } (hand-written adapter surface)
  * Proves: every HttpException, a ThrottlerException and an unknown error get Cache-Control: no-store before the reply;
- *         a busy database (statement timeout, full pool queue) gets 503 with Retry-After, any other SQL error 500
+ *         a busy database (statement timeout, full pool queue, no free query slot) gets 503 with Retry-After, any other SQL error 500
  */
 import { ArgumentsHost, BadRequestException, HttpException } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { ThrottlerException } from '@nestjs/throttler';
 
 import { DB_BUSY_RETRY_AFTER_SECONDS, NoStoreOnErrorFilter } from './no-store-on-error.filter';
+import { DatabaseBusyError } from './query-slots';
 
 /**
  * The filter's contract: attach `Cache-Control: no-store` to every
@@ -96,6 +97,7 @@ describe('NoStoreOnErrorFilter', () => {
   it.each([
     ['a statement aborted at max_statement_time', statementTimeout],
     ['a full pool queue', queueFull],
+    ['a query beyond the waiting ones of its kind', new DatabaseBusyError()],
   ])('answers %s with 503, Retry-After and no-store', (_label, err) => {
     const { host, adapterHost, setHeader, reply, response } = createHostAndAdapter();
     new NoStoreOnErrorFilter(adapterHost).catch(err, host);
