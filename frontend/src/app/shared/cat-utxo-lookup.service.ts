@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { catchError, forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { hex } from '@scure/base';
-import { BidTargetCat, Cat21Holding, catIdOfCat21OrdKey, parseCatId, type CatId } from 'ordpool-sdk';
+import { BidTargetCat, Cat21Holding, CatOutpoint, catIdOfCat21OrdKey, parseCatId, type CatId } from 'ordpool-sdk';
 
 import { cat21Config } from './sdk-tokens';
 
@@ -174,7 +174,8 @@ export class CatUtxoLookupService {
    * compromise of one does not silently affect the other.
    *
    * `null` here means "resolved but rejected" (cat not found, at
-   * OP_RETURN, or an oracle mismatch). A transport/network error on any
+   * OP_RETURN, an oracle mismatch, or a mint that ord knows under another
+   * number than the one asked for). A transport/network error on any
    * of the round-trips PROPAGATES instead (the observable errors), so
    * the place-bid page can distinguish "no such offerable cat" from
    * "couldn't reach the indexers, retry" rather than mislabelling an
@@ -208,6 +209,9 @@ export class CatUtxoLookupService {
   } | null> {
     return this.ordApi.getCat(parseCatId(txHash.toLowerCase())).pipe(
       switchMap<OrdInscriptionResponse, Observable<{ target: BidTargetCat; sellerAddress: string } | null>>((insc) => {
+        // The number is what the person asked for, the mint what the indexer
+        // named for it: ord has to know the two as one cat.
+        if (insc.number !== catNumber) return of(null);
         if (!insc.address) return of(null);
         const parsed = parseSatpoint(insc.satpoint);
         if (!parsed) return of(null);
@@ -268,7 +272,7 @@ export class CatUtxoLookupService {
 
   /**
    * Resolve a single cat outpoint (from an untrusted deep-link
-   * `?catTxid=&catVout=`) into an orchestrator-ready `Cat21Holding`, but
+   * `?catTxid=&catVout=`) into the coin with its value, but
    * only when the outpoint is demonstrably held by `ownerAddress` (the
    * connected wallet's ordinals address). The UTXO's REAL value and its
    * owning scriptPubKey address both come from electrs, our Bitcoin Core
@@ -286,23 +290,22 @@ export class CatUtxoLookupService {
    * held by a DIFFERENT address than `ownerAddress`, fail closed, so an
    * attacker-crafted link to someone else's cat never becomes the transfer
    * target. A lookup that fails is an error: it says nothing about who holds
-   * the coin. `catNumber` is display-only (not part of the tx signing surface).
+   * the coin. Which cat sits on it is not known here: the SDK's coin read says so.
    */
   getOwnedHoldingByOutpoint(
     txid: string,
     vout: number,
-    catNumber: number,
     ownerAddress: string,
-  ): Observable<Cat21Holding | null> {
+  ): Observable<(CatOutpoint & { value: number }) | null> {
     return this.fetchEsploraTx(txid).pipe(
-      map<EsploraTxResponse, Cat21Holding | null>((tx) => {
+      map<EsploraTxResponse, (CatOutpoint & { value: number }) | null>((tx) => {
         const out = tx.vout?.[vout];
         if (!out) return null;
         // Fail closed on ownership: the outpoint must sit on the connected
         // wallet's own ordinals address. electrs omits the address field for
         // non-standard scripts; a missing address is treated as not-owned.
         if (out.scriptpubkey_address !== ownerAddress) return null;
-        return { catNumber, txid, vout, value: out.value };
+        return { txid, vout, value: out.value };
       }),
       catchError((err: unknown) => {
         if (err instanceof HttpErrorResponse && err.status === 404) return of(null);

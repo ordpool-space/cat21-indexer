@@ -276,15 +276,19 @@ test('a mint that never reached the node is sent again from "My cats": the same 
   expect(output(tx, 0)).toEqual({ sats: 546, address: own.addresses[0] });
 });
 
-test('transfer: the uploaded signed file moves the cat to the typed address, at its size', async () => {
+test('transfer: the signed transaction spends the coin the page shows, to the typed address, at its size', async () => {
   const own = ownWallet();
   await fundCommonSats(own.addresses[0], 0.00045);
+  const otherCat = await seedListedCat({ ordinalsAddress: own.addresses[1], valueSats: 8_000 });
   const cat = await seedListedCat({ ordinalsAddress: own.addresses[1], valueSats: 9_000 });
+  expect(otherCat.catNumber).not.toBe(cat.catNumber);
   const recipient = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
 
   await page.goto(`${FRONTEND_URL}/dashboard/transfer?catNumber=${cat.catNumber}&catTxid=${cat.txid}&catVout=${cat.vout}`, { waitUntil: 'domcontentloaded' });
   await connect(page, own);
-  await expect(page.getByTestId('transfer-cat-from-url')).toBeVisible();
+  const shown = page.getByTestId('transfer-cat-from-url');
+  await expect(shown).toContainText(`#${cat.catNumber}, at`);
+  const shownCoin = await shown.getByRole('link').getAttribute('title');
   await page.getByTestId('transfer-recipient-input').fill(recipient);
   await useFeeRate(page, '1');
   const send = page.locator('button[data-testid="transfer-cta"]');
@@ -295,8 +299,19 @@ test('transfer: the uploaded signed file moves the cat to the typed address, at 
   const txid = await sentTxid(page.getByTestId('transfer-success'));
   expect(sent).toHaveLength(1);
   const tx = await confirmed(txid);
+  expect(`${tx.vin[0].txid}:${tx.vin[0].vout}`).toBe(shownCoin);
   expect(tx.vin[0]).toMatchObject({ txid: cat.txid, vout: cat.vout });
   expect(output(tx, 0)).toEqual({ sats: 9_000, address: recipient });
+});
+
+test('transfer: a link whose number is not on its coin is refused, and nothing is sent', async () => {
+  const own = ownWallet();
+  const cat = await seedListedCat({ ordinalsAddress: own.addresses[1], valueSats: 9_000 });
+  await page.goto(`${FRONTEND_URL}/dashboard/transfer?catNumber=${cat.catNumber + 1_000_000}&catTxid=${cat.txid}&catVout=${cat.vout}`, { waitUntil: 'domcontentloaded' });
+  await connect(page, own);
+  await expect(page.getByTestId('transfer-cat-url-other-cat')).toContainText('but that cat is not on');
+  await expect(page.locator('button[data-testid="transfer-cta"]')).toBeDisabled();
+  expect(sent).toHaveLength(0);
 });
 
 test('transfer: a link to a transaction nobody sent, the page says the wallet does not hold the cat, and sends nothing', async () => {

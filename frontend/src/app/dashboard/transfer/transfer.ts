@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { EMPTY, Observable, catchError, defer, firstValueFrom, map, of, switchMap } from 'rxjs';
 import * as btc from '@scure/btc-signer';
 import {
@@ -10,6 +11,8 @@ import {
   formatSatAmount,
   CandidateFeeRow,
   Cat21Holding,
+  CatOutpoint,
+  CatUtxoContent,
   Cat21Service,
   Cat21TransferOrchestrator,
   TransferSnapshot,
@@ -27,6 +30,7 @@ import {
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
+import { changedCat, coinCarriesCat } from '../../shared/coin-carries-cat';
 import { spentCoinNotice } from '../../shared/spent-coin-notice';
 import { handlePinnedFundingExecuteError } from '../../shared/funding-execute-errors';
 import { FeesPicker } from '../../shared/fees-picker/fees-picker';
@@ -56,10 +60,16 @@ import { OutpointLink } from '../../shared/outpoint-link';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
+/** The coin a link names, on this wallet's address, with the SDK's read of it; `content` is null when the read failed. */
+interface LinkedCoin {
+  coin: CatOutpoint & { value: number };
+  content: CatUtxoContent | null;
+}
+
 @Component({
   selector: 'app-transfer',
   templateUrl: './transfer.html',
-  imports: [CoinSentence, UnsureSendNotice, OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
+  imports: [RouterLink, CoinSentence, UnsureSendNotice, OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -120,10 +130,11 @@ export class Transfer {
   /**
    * Query param `?catNumber=<n>` from a "Send" click on
    * `/cat/:catNumber`. Pre-selects the cat in the picker once the
-   * connected wallet's holdings resolve. If the wallet doesn't hold
-   * this cat, we ignore the param, form works as today.
+   * connected wallet's holdings resolve. A cat the wallet doesn't hold
+   * selects nothing. Beside an outpoint the number selects nothing either:
+   * then the link is about that coin, and the number has to be on it.
    */
-  readonly catNumberParam = input<string | undefined>(undefined, { alias: 'catNumber' });
+  readonly catNumberParam = input<string | string[] | undefined>(undefined, { alias: 'catNumber' });
 
   /**
    * Query params `?catTxid=<txid>&catVout=<n>`, direct override for
@@ -135,8 +146,8 @@ export class Transfer {
    * is unreachable and the picker would otherwise be empty (electrs
    * stays reachable, so the value lookup still resolves).
    */
-  readonly catTxidParam = input<string | undefined>(undefined, { alias: 'catTxid' });
-  readonly catVoutParam = input<string | undefined>(undefined, { alias: 'catVout' });
+  readonly catTxidParam = input<string | string[] | undefined>(undefined, { alias: 'catTxid' });
+  readonly catVoutParam = input<string | string[] | undefined>(undefined, { alias: 'catVout' });
 
   /**
    * Network the frontend is configured against (injected via
@@ -400,7 +411,7 @@ export class Transfer {
     if (this.state() !== 'ready') return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
     if (!this.snap().previewUpToDate) return false;
-    if (!this.catUtxo()) return false;
+    if (!this.catUtxo() || this.catNotOnCoin() || this.checkingCoin()) return false;
     if (!this.recipientAddress()) return false;
     if (this.recipientStatus() !== 'valid') return false;
     if (!this.feeRate()) return false;
@@ -441,15 +452,9 @@ export class Transfer {
       );
     });
 
-    // Push the cat the user means to transfer to the orchestrator. Both
-    // sources are ownership-backed: the dropdown pick comes from the wallet's
-    // own holdings and takes precedence; the deep-link falls back to
-    // `urlCatHolding`, which only resolves once electrs confirms the outpoint
-    // sits on the connected wallet's ordinals address (fail closed while that
-    // lookup is in flight). So an unowned `?catTxid/catVout` never becomes the
-    // transfer target.
+    // The cat the page shows is the cat the orchestrator gets (`chosenCat`).
     effect(() => {
-      const holding = this.selectedHolding() ?? this.urlCatHolding();
+      const holding = this.chosenCat();
       if (holding) {
         this.orch.setCatUtxo({
           catNumber: holding.catNumber,
@@ -484,47 +489,48 @@ export class Transfer {
     // holdings to resolve. If the connected wallet doesn't hold that
     // cat, the param is silently ignored, form works normally.
     effect(() => {
-      const catNumberRaw = this.catNumberParam();
+      const { catNumber, catOutpoint } = this.link();
       const holdings = this.myHoldings();
-      if (!catNumberRaw || holdings.length === 0) return;
-      if (this.prefilledFor === catNumberRaw) return;
-      const n = Number.parseInt(catNumberRaw, 10);
-      if (!Number.isFinite(n) || n < 0) return;
-      const match = holdings.find((h) => h.catNumber === n);
+      if (catNumber === null || catOutpoint || this.linkUnreadable() || holdings.length === 0) return;
+      if (this.prefilledFor === catNumber) return;
+      const match = holdings.find((h) => h.catNumber === catNumber);
       if (!match) return; // wallet doesn't hold this cat
-      this.prefilledFor = catNumberRaw;
+      this.prefilledFor = catNumber;
       this.selectedCatId.set(match.catId);
     });
   }
 
   /** See catNumberParam JSDoc: guards the prefill effect from re-running. */
-  private prefilledFor: string | null = null;
+  private prefilledFor: number | null = null;
 
   /**
-   * Cat outpoint parsed from `?catTxid=&catVout=` query params. Returns
-   * null when either param is missing or malformed. Carries only the
-   * outpoint + display cat number; it is untrusted and only acted on once
-   * {@link urlCatHolding} confirms the wallet holds that outpoint.
+   * What the link carries, by the SDK's `parseTransferQueryParams`, the
+   * canonical parser for the URL shape `buildTransferQueryParams` mints; a
+   * value it refuses is null. The params arrive through the router's
+   * `withComponentInputBinding()`, which hands over a list for a value the
+   * link carries more than once: no single value, so null.
    */
-  readonly urlCatOutpoint = computed<{ txid: string; vout: number; catNumber: number | null } | null>(() => {
-    // Router's `withComponentInputBinding()` delivers the params via
-    // input signals (catNumberParam, catTxidParam, catVoutParam). Feed
-    // them to the SDK's `parseTransferQueryParams`, the canonical
-    // parser for the same URL shape `buildTransferQueryParams` mints.
-    const parsed = parseTransferQueryParams({
-      catNumber: this.catNumberParam() ?? null,
-      catTxid: this.catTxidParam() ?? null,
-      catVout: this.catVoutParam() ?? null,
+  private readonly link = computed(() => {
+    const single = (value: string | string[] | undefined) => (typeof value === 'string' ? value : null);
+    return parseTransferQueryParams({
+      catNumber: single(this.catNumberParam()),
+      catTxid: single(this.catTxidParam()),
+      catVout: single(this.catVoutParam()),
     });
-    if (!parsed.catOutpoint) return null;
-    // catNumber is display-only (not part of the tx signing surface). A link
-    // without a readable one stays null, and the page then names no number.
-    return {
-      catNumber: parsed.catNumber,
-      txid: parsed.catOutpoint.txid,
-      vout: parsed.catOutpoint.vout,
-    };
   });
+
+  /**
+   * The link carries a number or a coin that does not read as one. Such a link
+   * is not followed at all: what is left of it could mean another cat.
+   */
+  readonly linkUnreadable = computed(() => {
+    const { catNumber, catOutpoint } = this.link();
+    return (this.catNumberParam() !== undefined && catNumber === null)
+      || ((this.catTxidParam() !== undefined || this.catVoutParam() !== undefined) && !catOutpoint);
+  });
+
+  /** The coin the link names. Untrusted: only {@link urlCatHolding} acts on it. */
+  readonly urlCatOutpoint = computed<CatOutpoint | null>(() => (this.linkUnreadable() ? null : this.link().catOutpoint));
 
   /**
    * The URL-asserted outpoint, resolved against electrs and gated on
@@ -547,34 +553,51 @@ export class Transfer {
         ? this.lookup.getOwnedHoldingByOutpoint(
             params.outpoint.txid,
             params.outpoint.vout,
-            // A holding needs a number; the page shows it only when the link carried one.
-            params.outpoint.catNumber ?? 0,
             params.ownerAddress,
-          ).pipe(switchMap((holding) => (holding ? this.withSpent(holding) : of(null))))
+          ).pipe(switchMap((coin) => (coin ? this.withContent(coin) : of(null))))
         : EMPTY,
   });
 
   /**
    * electrs shows an output of a transaction for ever, so the owner check
    * alone also passes for a cat that has left: the SDK's coin read says
-   * whether it is spent, in a block or in the mempool. After a read that
-   * fails the page says the coin is unchecked (`spent: null`); the SDK reads
-   * it again before it asks the wallet. A coin it then knows to be spent always
-   * ends the transfer. One that still cannot be read ends it too, unless the
-   * person confirmed that its content is unchecked: then the wallet is asked.
+   * whether it is spent, in a block or in the mempool, and which cats sit on
+   * it. After a read that fails the page says the coin is unchecked
+   * (`content: null`); the SDK reads it again before it asks the wallet. A
+   * coin it then knows to be spent always ends the transfer. One that still
+   * cannot be read ends it too, unless the person confirmed that its content
+   * is unchecked: then the wallet is asked.
    */
-  private withSpent(holding: Cat21Holding): Observable<{ holding: Cat21Holding; spent: boolean | null }> {
-    return defer(() => this.scanner.inspectCatUtxo(`${holding.txid}:${holding.vout}`)).pipe(
-      map((content) => ({ holding, spent: content.spent })),
-      catchError(() => of({ holding, spent: null })),
+  private withContent(coin: LinkedCoin['coin']): Observable<LinkedCoin> {
+    return defer(() => this.scanner.inspectCatUtxo(`${coin.txid}:${coin.vout}`)).pipe(
+      map((content) => ({ coin, content })),
+      catchError(() => of({ coin, content: null })),
     );
   }
 
+  /** The linked coin once it is read. The resource keeps its last value while it loads the next, which is another coin. */
+  private readonly linkedCoin = computed<LinkedCoin | null>(() =>
+    this.urlCatOwnedResource.isLoading() ? null : this.urlCatOwnedResource.value() ?? null,
+  );
+
   /** The linked coin was this wallet's and is spent: the cat is not there any more. */
-  readonly urlCatSpent = computed(() => this.urlCatOwnedResource.value()?.spent ?? false);
+  readonly urlCatSpent = computed(() => this.linkedCoin()?.content?.spent ?? false);
 
   /** Whether the linked coin is spent could not be read. */
-  readonly urlCatUnchecked = computed(() => this.urlCatOwnedResource.value()?.spent === null);
+  readonly urlCatUnchecked = computed(() => this.linkedCoin()?.content === null);
+
+  /** Whether the cat number in the link is on the linked coin; null when the link names none or nothing says. */
+  private readonly linkNumberOnCoin = computed<boolean | null>(() => {
+    const { catNumber } = this.link();
+    const linked = this.linkedCoin();
+    return linked && catNumber !== null ? coinCarriesCat(linked.content, linked.coin, catNumber) : null;
+  });
+
+  /** The number in the link when the linked coin does not carry that cat, else null. */
+  readonly urlCatOtherNumber = computed(() => (this.linkNumberOnCoin() === false ? this.link().catNumber : null));
+
+  /** The number of the linked cat, once the coin was read and carries it. */
+  readonly urlCatNumber = computed(() => (this.linkNumberOnCoin() ? this.link().catNumber : null));
 
   /** The confirmation the SDK asks for already says that this coin could not be checked, so the page does not say it twice. */
   readonly urlCatUncheckedToldBySdk = computed(() => {
@@ -585,10 +608,86 @@ export class Transfer {
 
   readonly spentSentence = OUTPOINT_SPENT_SENTENCES.transfer;
 
+  /** The linked coin as the cat to send: this wallet's, not spent, and carrying the cat the link names. */
   readonly urlCatHolding = computed<Cat21Holding | null>(() => {
-    const owned = this.urlCatOwnedResource.value();
-    return owned && !owned.spent ? owned.holding : null;
+    const linked = this.linkedCoin();
+    if (!linked || linked.content?.spent || this.urlCatOtherNumber() !== null) return null;
+    // `Cat21Holding` wants a number; the page shows `urlCatNumber`, which can be unknown.
+    return { ...linked.coin, catNumber: this.urlCatNumber() ?? 0 };
   });
+
+  /** The link leads to nothing that can be sent. */
+  readonly linkRefused = computed(() =>
+    this.linkUnreadable() || (!!this.urlCatOutpoint() && !this.urlCatOwnedResource.isLoading() && !this.urlCatHolding()),
+  );
+
+  /**
+   * The one cat the page shows and the transfer sends. A link that names a
+   * coin decides alone; without one it is the cat picked from the list. Both
+   * are this wallet's: the list comes from its holdings, the linked coin only
+   * resolves once electrs confirms it sits on the wallet's ordinals address.
+   */
+  readonly chosenCat = computed<Cat21Holding | null>(() => {
+    if (this.linkUnreadable()) return null;
+    return this.urlCatOutpoint() ? this.urlCatHolding() : this.selectedHolding();
+  });
+
+  /** What the page lists as moving: the SDK's read for the preview, before that the read of the linked coin. */
+  readonly movingContent = computed(() => this.catUtxoContent() ?? (this.urlCatHolding() ? this.linkedCoin()?.content ?? null : null));
+
+  /** The coin is read once more between the click and the wallet. */
+  readonly checkingCoin = signal(false);
+
+  /** What that last read found changed, and on which coin. */
+  private readonly changedAtClick = signal<{ outpoint: string; catNumber: number | null } | null>(null);
+
+  /**
+   * The coin to send does not carry the cats the page shows, by the preview's
+   * read or by the one at the click; else null. `catNumber` is the cat that is
+   * missing, null when only a cat the page did not show is there.
+   */
+  readonly catNotOnCoin = computed<{ catNumber: number | null } | null>(() => {
+    const coin = this.catUtxo();
+    const changed = this.changedAtClick();
+    if (coin && changed?.outpoint === outpointKey(coin)) return changed;
+    const cat = this.chosenCat();
+    const catNumber = this.urlCatOutpoint() ? this.link().catNumber : cat?.catNumber ?? null;
+    return cat && catNumber !== null && coinCarriesCat(this.catUtxoContent(), cat, catNumber) === false ? { catNumber } : null;
+  });
+
+  /**
+   * Reads the coin once more and compares it with what the page shows: the
+   * same outpoint, the same cats. True when the wallet may be asked. A read
+   * that fails is the SDK's to judge: it reads the coin again itself and asks
+   * for a confirmation of a coin it cannot check.
+   */
+  private async coinIsAsShown(): Promise<boolean> {
+    const { catUtxo: coin, catUtxoContent: shown, simulation, previewUpToDate } = this.snap();
+    // The SDK refuses such a call by itself, with its sentence.
+    if (!coin || !previewUpToDate) return true;
+    const outpoint = outpointKey(coin);
+    const chosen = this.chosenCat();
+    if (chosen && outpointKey(chosen) !== outpoint) {
+      this.changedAtClick.set({ outpoint, catNumber: this.urlCatOutpoint() ? this.link().catNumber : chosen.catNumber });
+      return false;
+    }
+    if (!shown?.indexed) return true;
+    this.checkingCoin.set(true);
+    try {
+      const now = await this.scanner.inspectCatUtxo(outpoint);
+      const changed = now.indexed && !now.spent ? changedCat(shown, now, coin) : null;
+      if (changed) {
+        this.changedAtClick.set({ outpoint, catNumber: changed.catNumber });
+        return false;
+      }
+    } catch {
+      // Left to the SDK, see above.
+    } finally {
+      this.checkingCoin.set(false);
+    }
+    // The click was for the preview it was made on; another one needs its own.
+    return this.snap().simulation === simulation;
+  }
 
   // ---------- Commands ----------
 
@@ -614,6 +713,7 @@ export class Transfer {
   }
 
   async onTransferClick(): Promise<void> {
+    if (this.checkingCoin() || !(await this.coinIsAsShown())) return;
     // No orchestrator setter between the click and the call below: any setter
     // (even the same fee rate again) marks the preview stale and the SDK
     // refuses the call as preview-stale. The button is gated on the preview
@@ -646,10 +746,12 @@ export class Transfer {
 
   onResetClick(): void {
     this.unsure.clear();
+    this.changedAtClick.set(null);
     this.orch.reset();
     this.selectedCatId.set(null);
     this.recipientInput.set('');
     this.holdingsResource.reload();
+    this.urlCatOwnedResource.reload();
   }
 
   /** FeesPicker's feeRateChange forwarded into the transfer orchestrator. */

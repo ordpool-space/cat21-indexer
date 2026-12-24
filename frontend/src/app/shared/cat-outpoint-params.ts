@@ -14,7 +14,7 @@ export function parseCatOutpointFromParams(
 ): CatOutpoint | null {
   if (!txid || !voutRaw) return null;
   if (!/^[0-9a-f]{64}$/i.test(txid)) return null;
-  const vout = Number.parseInt(voutRaw, 10);
-  if (!Number.isInteger(vout) || vout < 0) return null;
+  const vout = Number(voutRaw);
+  if (!/^\d+$/.test(voutRaw) || !Number.isSafeInteger(vout)) return null;
   return { txid: txid.toLowerCase(), vout };
 }

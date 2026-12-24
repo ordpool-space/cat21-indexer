@@ -94,7 +94,7 @@ function contentOfVerdict(outpoint: string, verdict: UtxoClassification): CatUtx
   };
 }
 
-export function fakePorts(coins: TxnOutput[] = []): FakePorts {
+export function fakePorts(coins: TxnOutput[] = [], catNumber = 1): FakePorts {
   let current = coins;
   let catUtxo: CatUtxoContent | Error | null = null;
   let fundingFromVerdicts = false;
@@ -123,7 +123,7 @@ export function fakePorts(coins: TxnOutput[] = []): FakePorts {
           return contentOfVerdict(outpoint, v);
         }
         if (catUtxo instanceof Error) throw catUtxo;
-        return catUtxo ?? oneCatUtxo(outpoint);
+        return catUtxo ?? oneCatUtxo(outpoint, catNumber);
       }),
     },
     // Answers the txid of the transaction it was handed, as electrs' POST /tx does.

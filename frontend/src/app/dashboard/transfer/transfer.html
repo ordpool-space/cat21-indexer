@@ -35,7 +35,12 @@
   } @else {
     <section class="c21-field" data-testid="transfer-cat-section">
       <label for="transfer-cat">Cat</label>
-      @if (!connectedWallet()) {
+      @if (linkUnreadable()) {
+        <p class="c21-error" role="alert" data-testid="transfer-link-unreadable">
+          This link is damaged, so it does not say which cat to send.
+          <a routerLink="/dashboard/transfer" data-testid="transfer-choose-own-cat">Choose one of your cats</a>
+        </p>
+      } @else if (!connectedWallet()) {
         <!-- The cats come from the wallet: until one is connected the field
              shows the cat the link names, or says where the cats come from. A
              missing wallet never shows as a disabled control. -->
@@ -46,20 +51,15 @@
         } @else {
           <p class="c21-reason" data-testid="transfer-cat-picker-empty">Your cats show here once a wallet is connected.</p>
         }
-      } @else if (holdingsResource.isLoading() || state() === 'loading-utxos') {
-        <p class="c21-reason" aria-live="polite" data-testid="transfer-loading">Checking your cats and coins…</p>
-      } @else if (holdingsResource.error(); as err) {
-        <!-- A failed lookup is not an empty wallet, and it does not show that
-             the linked cat is not yours: say why. -->
-        <app-ord-address-notice [error]="err" testidPrefix="transfer-holdings-error" (retry)="holdingsResource.reload()" />
       } @else if (urlCatOutpoint(); as fromUrl) {
-        <!-- Deep-link supplied the cat outpoint, but it is untrusted: only
-             pre-select it once the wallet's holdings confirm you hold it. A
-             link to a cat you don't hold must SAY so rather than leave the
-             button silently disabled. -->
+        <!-- The link names a coin, and that coin alone is what is sent. It is
+             untrusted: it counts once electrs says it is this wallet's, and
+             the number shown is the one the coin carries. A link that leads
+             to nothing says why rather than leave the button silently
+             disabled. -->
         @if (urlCatHolding(); as held) {
           <p class="c21-reason" data-testid="transfer-cat-from-url">
-            @if (fromUrl.catNumber !== null) { Cat&nbsp;#{{ held.catNumber }}, at } @else { Your cat at } <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />
+            @if (urlCatNumber() !== null) { Cat&nbsp;#{{ urlCatNumber() }}, at } @else { Your cat at } <app-outpoint-link [txid]="held.txid" [vout]="held.vout" />
           </p>
           @if (urlCatUnchecked() && !urlCatUncheckedToldBySdk()) {
             <p class="c21-reason" role="status" data-testid="transfer-cat-url-unchecked">We could not check this coin just now.</p>
@@ -73,6 +73,11 @@
             <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />
           </p>
           <p class="c21-error" role="alert" data-testid="transfer-cat-url-spent">{{ spentSentence }}</p>
+        } @else if (urlCatOtherNumber() !== null) {
+          <p class="c21-error" role="alert" data-testid="transfer-cat-url-other-cat">
+            This link says Cat&nbsp;#{{ urlCatOtherNumber() }}, but that cat is not on <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />.
+            <a routerLink="/dashboard/transfer" data-testid="transfer-choose-own-cat">Choose one of your cats</a>
+          </p>
         } @else if (urlCatOwnedResource.error()) {
           <p class="c21-reason" role="alert" data-testid="transfer-cat-url-failed">
             We could not check <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" /> just now.
@@ -83,6 +88,12 @@
             Your wallet does not hold the cat at <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />.
           </p>
         }
+      } @else if (holdingsResource.isLoading() || state() === 'loading-utxos') {
+        <p class="c21-reason" aria-live="polite" data-testid="transfer-loading">Checking your cats and coins…</p>
+      } @else if (holdingsResource.error(); as err) {
+        <!-- A failed lookup is not an empty wallet, and it does not show that
+             the linked cat is not yours: say why. -->
+        <app-ord-address-notice [error]="err" testidPrefix="transfer-holdings-error" (retry)="holdingsResource.reload()" />
       } @else if (myHoldings().length === 0) {
         <p class="c21-reason" data-testid="transfer-no-cats">
           No cats at this wallet's ordinals address. Mint one first, or connect another wallet.
@@ -106,7 +117,7 @@
       }
     </section>
 
-    <app-cat-sat-assets [content]="catUtxoContent()" lead="Everything on this coin moves together to the recipient:" testidPrefix="transfer" />
+    <app-cat-sat-assets [content]="movingContent()" lead="Everything on this coin moves together to the recipient:" testidPrefix="transfer" />
 
     <section class="c21-field" data-testid="transfer-recipient-section">
       <label for="transfer-recipient">Recipient address</label>
@@ -207,6 +218,9 @@
           <app-insufficient-funds data-testid="transfer-insufficient" [shortfall]="shortfall" />
         }
 
+        @if (catNotOnCoin(); as missing) {
+          <p class="c21-error" role="alert" data-testid="transfer-cat-not-on-coin">@if (missing.catNumber !== null) { Cat&nbsp;#{{ missing.catNumber }} is not on this coin. } @else { The cats on this coin are not the ones shown here. } Reload the page and choose your cat again.</p>
+        }
         @if (userMessage(); as err) {
           <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
           <app-sentence-counts [counts]="userMessageCounts()" data-testid="transfer-error-counts" />
@@ -227,11 +241,11 @@
           class="c21-btn"
           data-testid="transfer-cta"
           [disabled]="!canTransfer() || state() === 'transferring'"
-          [attr.aria-busy]="state() === 'transferring'"
+          [attr.aria-busy]="state() === 'transferring' || checkingCoin()"
           (click)="onTransferClick()">
           @if (state() === 'transferring') {
             {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
-          } @else if (resolvedFundingStatus() === 'scanning' && !urlCatSpent()) {
+          } @else if (checkingCoin() || (resolvedFundingStatus() === 'scanning' && !linkRefused())) {
             <!-- A new fee rate, coin or input is being priced; the old price no
                  longer holds and the button stays disabled until it does. -->
             Checking…

@@ -327,6 +327,12 @@ describe('CatUtxoLookupService', () => {
       expect(result!.target.value).toBe(1000);
     });
 
+    it('is no target when ord knows the mint under another number', async () => {
+      setupHappyPath(43);
+      expect(await firstValueFrom(service.getTargetByNumber(42))).toBeNull();
+      expect(ordApi.getOutput).not.toHaveBeenCalled();
+    });
+
     it('fails closed when esplora reports a different scriptPubKey than ord (oracle disagreement: audit C1)', async () => {
       const { currentTxid } = setupHappyPath(42);
       http.get.mockReturnValue(of({
@@ -425,8 +431,8 @@ describe('CatUtxoLookupService', () => {
           { scriptpubkey: '5120' + 'a'.repeat(64), value: 3210, scriptpubkey_address: OWNER },
         ],
       }));
-      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint(txid, 1, 42, OWNER));
-      expect(result).toEqual({ catNumber: 42, txid, vout: 1, value: 3210 });
+      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint(txid, 1, OWNER));
+      expect(result).toEqual({ txid, vout: 1, value: 3210 });
     });
 
     it('returns null (fail closed) when the outpoint is held by a DIFFERENT address', async () => {
@@ -435,7 +441,7 @@ describe('CatUtxoLookupService', () => {
         txid,
         vout: [{ scriptpubkey: '5120' + 'a'.repeat(64), value: 3210, scriptpubkey_address: 'bcrt1psomeoneelse' }],
       }));
-      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint(txid, 0, 42, OWNER));
+      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint(txid, 0, OWNER));
       expect(result).toBeNull();
     });
 
@@ -445,26 +451,26 @@ describe('CatUtxoLookupService', () => {
         txid,
         vout: [{ scriptpubkey: '6a', value: 3210 }],
       }));
-      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint(txid, 0, 42, OWNER));
+      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint(txid, 0, OWNER));
       expect(result).toBeNull();
     });
 
     it('returns null when the vout does not exist at that tx', async () => {
       const txid = 'b'.repeat(64);
       http.get.mockReturnValue(of({ txid, vout: [] }));
-      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint(txid, 0, 7, OWNER));
+      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint(txid, 0, OWNER));
       expect(result).toBeNull();
     });
 
     it('returns null when electrs does not know the transaction', async () => {
       http.get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404, error: 'Transaction not found' })));
-      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint('c'.repeat(64), 0, 9, OWNER));
+      const result = await firstValueFrom(service.getOwnedHoldingByOutpoint('c'.repeat(64), 0, OWNER));
       expect(result).toBeNull();
     });
 
     it.each([[503, 'busy'], [0, 'no connection']])('a failed lookup (%i, %s) is an error, never "not yours"', async (status) => {
       http.get.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
-      await expect(firstValueFrom(service.getOwnedHoldingByOutpoint('c'.repeat(64), 0, 9, OWNER))).rejects.toMatchObject({ status });
+      await expect(firstValueFrom(service.getOwnedHoldingByOutpoint('c'.repeat(64), 0, OWNER))).rejects.toMatchObject({ status });
     });
   });
 });

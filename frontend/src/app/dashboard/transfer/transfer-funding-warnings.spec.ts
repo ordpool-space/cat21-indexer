@@ -32,7 +32,7 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import { BROADCAST_OUTCOME_UNKNOWN_LEAD, Cat21Service, Cat21TransferOrchestrator, CatUtxoContent, ContentScanPort, COST_LINE_LABELS, estimateTransferBeforeConnect, formatSatAmount, isFundingBlockedError, LEDGER_LABELS, Network, normalizeInscriptionId, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BROADCAST_OUTCOME_UNKNOWN_LEAD, Cat21Service, Cat21TransferOrchestrator, CatUtxoContent, ContentScanPort, COST_LINE_LABELS, estimateTransferBeforeConnect, formatSatAmount, isFundingBlockedError, LEDGER_LABELS, Network, normalizeInscriptionId, outpointKey, parseCatId, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { OUTSPEND_ANSWERS, TEST_BID_STRANGER_ADDRESS, cleanOutputFixture, inscribedOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
@@ -62,6 +62,9 @@ const CAT = { catNumber: 7, txid: 'c7'.repeat(32), vout: 0, value: 546 };
 
 /** Collapse template whitespace so a sentence compares as one line. */
 const text = (el: Element | null): string | null => el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+
+/** The indexes' answers for the coin of `CAT`, the same cat `oneCatUtxo` names. */
+const catCoinAnswers = coinAnswers(CAT, { offset: 0, cats: [{ catId: parseCatId('a'.repeat(64)), number: CAT.catNumber }] });
 
 type ScanWiring = 'scanner' | 'bare-has-assets' | 'empty-detail';
 
@@ -104,7 +107,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
     scan: ports[opts.scan ?? 'scanner'],
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
-    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (opts.catCoin ?? oneCatUtxo)(outpoint) },
+    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (opts.catCoin ?? ((o) => oneCatUtxo(o, CAT.catNumber)))(outpoint) },
   });
   const wallets = new WalletServiceStub();
 
@@ -623,6 +626,7 @@ describe('Transfer: the asset notice proceeds to a transfer funded by the notice
   it('a separate-address wallet whose only cover carries a named inscription transfers after the notice, funded by that coin', async () => {
     const coin = fundingCoin(30_000, 0x7b);
     const t = await mount({ coins: [coin] });
+    io!.setCoinAnswers(catCoinAnswers);
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     provider = installFakeCat21Provider();
     await t.connect(testWallet(), 'asset-notice');
@@ -654,13 +658,13 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
   const before = (a: Element | null, b: Element | null): boolean =>
     !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
-    ...oneCatUtxo(outpoint),
+    ...oneCatUtxo(outpoint, CAT.catNumber),
     runeNames: ['UNCOMMON•GOODS'],
     runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },
   });
   const withInscriptions = (satpoint: (outpoint: string) => string | null) => (outpoint: string): CatUtxoContent => ({
-    ...oneCatUtxo(outpoint),
-    assets: [...oneCatUtxo(outpoint).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: satpoint(outpoint), sat: null }))],
+    ...oneCatUtxo(outpoint, CAT.catNumber),
+    assets: [...oneCatUtxo(outpoint, CAT.catNumber).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: satpoint(outpoint), sat: null }))],
   });
   type Mounted = Awaited<ReturnType<typeof mount>>;
   async function toStranger(t: Mounted): Promise<void> {
@@ -779,7 +783,7 @@ describe('Transfer: the list of what moves speaks of the coin', () => {
     const t = await mount({
       coins: [coin],
       catCoin: (o) => {
-        const cat = oneCatUtxo(o);
+        const cat = oneCatUtxo(o, CAT.catNumber);
         return { ...cat, assets: [...cat.assets, { kind: 'inscription', inscriptionId, number: 7, satpoint: `${o}:100`, sat: 1_000_100 }] };
       },
     });
@@ -797,11 +801,73 @@ describe('Transfer: the list of what moves speaks of the coin', () => {
  * Seam to the SDK's spent-coin refusal (`outpoint-spent`): the SDK proves it
  * refuses, this proves the page says it and the wallet is never asked.
  */
+describe('Transfer: the coin at the click', () => {
+  const other = parseCatId('b8'.repeat(32));
+  const shown = oneCatUtxo(outpointKey(CAT), CAT.catNumber);
+  const addCat = { ...shown, assets: [...shown.assets, { kind: 'cat' as const, catId: other, number: 8, satpoint: `${outpointKey(CAT)}:0`, sat: 1_000_000 }] };
+  const otherCat = { ...shown, assets: [{ ...addCat.assets[1] }] };
+
+  it.each([
+    ['another cat instead', otherCat, 'Cat #7 is not on this coin. Reload the page and choose your cat again.'],
+    ['one more cat', addCat, 'The cats on this coin are not the ones shown here. Reload the page and choose your cat again.'],
+  ])('carries %s than the page shows: said, button off, the wallet is not asked', async (_what, now, said) => {
+    const coin = fundingCoin(200_000, 0xce);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'button free');
+    provider = installFakeCat21Provider();
+    const read = jest.spyOn(TestBed.inject(UtxoContentScanner), 'inspectCatUtxo').mockResolvedValue(now);
+    t.cta().click();
+    await t.until(() => t.q('transfer-cat-not-on-coin') !== null, 'the refusal');
+    expect(read).toHaveBeenCalledWith(outpointKey(CAT));
+    expect(text(t.q('transfer-cat-not-on-coin'))?.replace(/\u00a0/g, ' ')).toBe(said);
+    expect(t.cta().disabled).toBe(true);
+    expect(provider.requests).toHaveLength(0);
+  });
+
+  it('is another one than the page shows: said, and the wallet is not asked', async () => {
+    const coin = fundingCoin(200_000, 0xcd);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    io!.setCoinAnswers(catCoinAnswers);
+    const wallet = testWallet();
+    for (const [name, value] of Object.entries({ catNumber: '7', catTxid: CAT.txid, catVout: String(CAT.vout) })) t.fixture.componentRef.setInput(name, value);
+    t.wallets.connectedWalletSubject.next(wallet);
+    t.fixture.detectChanges();
+    t.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`).flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    t.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`)).flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
+    t.component.onRecipientChange(TEST_ORDINALS_ADDRESS);
+    await t.until(() => !t.cta().disabled, 'button free');
+    provider = installFakeCat21Provider();
+    t.orch.setCatUtxo({ ...CAT, txid: 'd8'.repeat(32) });
+    await t.until(() => !t.cta().disabled, 'button free for the other coin');
+    t.cta().click();
+    await t.until(() => t.q('transfer-cat-not-on-coin') !== null, 'the refusal');
+    expect(text(t.q('transfer-cat-not-on-coin'))?.replace(/\u00a0/g, ' ')).toBe('Cat #7 is not on this coin. Reload the page and choose your cat again.');
+    expect(t.cta().disabled).toBe(true);
+    expect(provider.requests).toHaveLength(0);
+  });
+
+  it('carries the cats the page shows: the wallet is asked', async () => {
+    const coin = fundingCoin(200_000, 0xcf);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'button free');
+    provider = installFakeCat21Provider();
+    jest.spyOn(TestBed.inject(UtxoContentScanner), 'inspectCatUtxo').mockResolvedValue(shown);
+    t.cta().click();
+    await t.until(() => provider!.requests.length > 0, 'the wallet request');
+    expect(t.q('transfer-cat-not-on-coin')).toBeNull();
+  });
+});
+
 describe('Transfer: a cat coin already spent', () => {
   it('spent after the preview: the click shows the SDK sentence, the button is off, nothing is signed or sent', async () => {
     const coin = fundingCoin(200_000, 0xc9);
     let spent = false;
-    const t = await mount({ coins: [coin], catCoin: (o) => ({ ...oneCatUtxo(o), spent }) });
+    const t = await mount({ coins: [coin], catCoin: (o) => ({ ...oneCatUtxo(o, CAT.catNumber), spent }) });
     io!.setOutput(outpointKey(coin), cleanOutputFixture());
     await t.connect(testWallet(), 'auto');
     await t.until(() => !t.cta().disabled, 'button free');
@@ -822,6 +888,7 @@ describe('Transfer: a node refusal is one plain sentence above the button', () =
   it('electrs passes on Core v30.2 "min relay fee not met": the page shows the SDK sentence, never the raw text', async () => {
     const coin = fundingCoin(30_000, 0x7c);
     const t = await mount({ coins: [coin] });
+    io!.setCoinAnswers(catCoinAnswers);
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     provider = installFakeCat21Provider();
     await t.connect(testWallet(), 'asset-notice');
@@ -934,9 +1001,10 @@ describe('Transfer: a failed holdings lookup is not an empty wallet', () => {
 });
 
 describe('Transfer: the cat a link points at', () => {
+  const CAT_ID = parseCatId('a7'.repeat(32));
   async function openLink(catNumber?: string, spentBy?: Record<string, unknown>, unreadable = false): Promise<string> {
     const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
-    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0 }));
+    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT_ID, number: Number(catNumber ?? CAT.catNumber) }] }));
     if (spentBy) io?.setOutspend(`${CAT.txid}:${CAT.vout}`, spentBy);
     // How rbitcoin answers the outspend of a transaction it does not hold.
     if (unreadable) io?.setOutspend(`${CAT.txid}:${CAT.vout}`, 'not-found');
@@ -964,7 +1032,7 @@ describe('Transfer: the cat a link points at', () => {
     return text(m.q('transfer-cat-from-url')) ?? '';
   }
 
-  it('names the number the link carries', async () => {
+  it('names the number the link carries, once the coin says the same', async () => {
     expect((await openLink('7')).replace(/\u00a0/g, ' ')).toMatch(/^Cat #7, at c7c7/);
   });
 
@@ -976,8 +1044,8 @@ describe('Transfer: the cat a link points at', () => {
     expect((await openLink('0')).replace(/\u00a0/g, ' ')).toMatch(/^Cat #0, at c7c7/);
   });
 
-  it('a coin that cannot be read is still named, and said to be unchecked', async () => {
-    expect((await openLink('7', undefined, true)).replace(/\u00a0/g, ' ')).toMatch(/^Cat #7, at c7c7/);
+  it('a coin that cannot be read is named without a number, and said to be unchecked', async () => {
+    expect(await openLink('7', undefined, true)).toMatch(/^Your cat at c7c7/);
   });
 
   it.each([
@@ -1035,6 +1103,74 @@ describe('Transfer: the cat a link points at', () => {
     askedTx().flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
     await m.until(() => m.q('transfer-cat-from-url') !== null, 'the linked cat after a second try');
     expect(m.q(shown)).toBeNull();
+  });
+
+  it('a cat number the coin does not carry: the page says so, sends nothing and offers the own cats', async () => {
+    const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
+    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT_ID, number: 7 }] }));
+    const wallet = testWallet();
+    for (const [name, value] of Object.entries({ catNumber: '4242', catTxid: CAT.txid, catVout: String(CAT.vout) })) m.fixture.componentRef.setInput(name, value);
+    m.wallets.connectedWalletSubject.next(wallet);
+    m.fixture.detectChanges();
+    m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`).flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`)).flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
+    await m.until(() => m.q('transfer-cat-url-other-cat') !== null, 'the refusal');
+    expect(text(m.q('transfer-cat-url-other-cat'))?.replace(/\u00a0/g, ' ')).toMatch(/^This link says Cat #4242, but that cat is not on c7c7.*:0\. Choose one of your cats$/);
+    expect(m.q('transfer-choose-own-cat')?.getAttribute('href')).toBe('/dashboard/transfer');
+    expect(m.q('transfer-cat-from-url')).toBeNull();
+    expect(m.orch.getSnapshot().catUtxo).toBeNull();
+    expect([text(m.cta()), m.cta().disabled]).toEqual(['Send cat', true]);
+  });
+
+  it.each([
+    ['a number that is none', { catNumber: '7x', catTxid: CAT.txid, catVout: '0' }],
+    ['a number that is none, without a coin', { catNumber: '7x' }],
+    ['a txid that is none', { catNumber: '7', catTxid: 'c7c7', catVout: '0' }],
+    ['a vout that is none', { catNumber: '7', catTxid: CAT.txid, catVout: '0x' }],
+    ['a txid without a vout', { catTxid: CAT.txid }],
+    ['an empty number', { catNumber: '', catTxid: CAT.txid, catVout: '0' }],
+    ['two numbers', { catNumber: ['7', '7'], catTxid: CAT.txid, catVout: '0' }],
+    ['two txids', { catNumber: '7', catTxid: [CAT.txid, CAT.txid], catVout: '0' }],
+    ['two vouts', { catNumber: '7', catTxid: CAT.txid, catVout: ['0', '0'] }],
+  ])('a link with %s is not followed, with and without a wallet', async (_what, params) => {
+    const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
+    for (const [name, value] of Object.entries(params)) m.fixture.componentRef.setInput(name, value);
+    m.fixture.detectChanges();
+    const said = 'This link is damaged, so it does not say which cat to send. Choose one of your cats';
+    expect(text(m.q('transfer-link-unreadable'))).toBe(said);
+    m.wallets.connectedWalletSubject.next(testWallet());
+    m.fixture.detectChanges();
+    expect(text(m.q('transfer-link-unreadable'))).toBe(said);
+    m.http.expectNone((r) => r.url.includes('/tx/'));
+    expect(m.orch.getSnapshot().catUtxo).toBeNull();
+    expect([text(m.cta()), m.cta().disabled]).toEqual(['Send cat', true]);
+  });
+
+  it('every cat on the linked coin is listed, before a recipient is typed', async () => {
+    const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
+    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT_ID, number: 7 }, { catId: parseCatId('b8'.repeat(32)), number: 4242 }] }));
+    const wallet = testWallet();
+    for (const [name, value] of Object.entries({ catNumber: '7', catTxid: CAT.txid, catVout: String(CAT.vout) })) m.fixture.componentRef.setInput(name, value);
+    m.wallets.connectedWalletSubject.next(wallet);
+    m.fixture.detectChanges();
+    m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`).flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`)).flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
+    await m.until(() => m.q('transfer-sat-assets') !== null, 'the list');
+    expect([...m.el.querySelectorAll('[data-testid="transfer-sat-asset-cat"] a')].map((a) => a.getAttribute('href')).sort()).toEqual(['/cat/4242', '/cat/7']);
+  });
+
+  it('the own cats cannot be listed: the linked coin is still shown', async () => {
+    const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
+    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT_ID, number: 7 }] }));
+    const wallet = testWallet();
+    for (const [name, value] of Object.entries({ catNumber: '7', catTxid: CAT.txid, catVout: String(CAT.vout) })) m.fixture.componentRef.setInput(name, value);
+    m.wallets.connectedWalletSubject.next(wallet);
+    m.fixture.detectChanges();
+    m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`).flush('busy', { status: 503, statusText: 'Error' });
+    m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`)).flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
+    await m.until(() => m.orch.getSnapshot().catUtxo !== null, 'the cat to send');
+    expect(m.orch.getSnapshot().catUtxo).toMatchObject({ catNumber: 7, txid: CAT.txid, vout: CAT.vout });
+    expect(text(m.q('transfer-cat-from-url'))?.replace(/\u00a0/g, ' ')).toMatch(/^Cat #7, at c7c7/);
   });
 
   it.each([['the mempool', OUTSPEND_ANSWERS.mempool], ['a block', OUTSPEND_ANSWERS.block]])(
