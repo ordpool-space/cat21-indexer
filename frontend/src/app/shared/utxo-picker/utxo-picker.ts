@@ -18,6 +18,7 @@ import {
   UtxoScanState,
 } from 'ordpool-sdk';
 
+import { AmountText } from '../amount-text/amount-text';
 import { AssetLine } from '../asset-line/asset-line';
 import { cat21CoinLink } from '../coin-links';
 import { PriceService } from '../price.service';
@@ -30,8 +31,6 @@ export interface UtxoPickerCard {
   bucket: UtxoScanBucket;
   /** Every visible string of the card, from the SDK's `coinCardView`, rendered verbatim. */
   view: CoinCardView;
-  /** `view.amountLabel` in its two halves, the only place where the line may break. */
-  amount: { sats: string; fiat: string };
   /** The SDK's reading of the coin's fee row (`classifyCandidateFee`), for the card's `data-fee-state`; null without a fee row. */
   feeState: CandidateFeeState | null;
 }
@@ -52,7 +51,7 @@ export interface UtxoPickerCard {
   selector: 'app-utxo-picker',
   templateUrl: './utxo-picker.html',
   styleUrl: './utxo-picker.scss',
-  imports: [OutpointLink, AssetLine],
+  imports: [AmountText, OutpointLink, AssetLine],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UtxoPicker {
@@ -149,9 +148,7 @@ export class UtxoPicker {
           },
           { ...options, fee },
         );
-        const fiatAt = view.amountLabel.indexOf('(');
-        const amount = fiatAt < 0 ? { sats: view.amountLabel, fiat: '' } : { sats: view.amountLabel.slice(0, fiatAt), fiat: view.amountLabel.slice(fiatAt) };
-        return { utxo, bucket, view, amount, feeState: fee ? classifyCandidateFee(fee) : null };
+        return { utxo, bucket, view, feeState: fee ? classifyCandidateFee(fee) : null };
       });
   });
 

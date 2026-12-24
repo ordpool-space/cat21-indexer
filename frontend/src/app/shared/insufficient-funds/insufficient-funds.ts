@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input
 import { toSignal } from '@angular/core/rxjs-interop';
 import { InsufficientFunds, sentenceWithFiat } from 'ordpool-sdk';
 
+import { AmountText } from '../amount-text/amount-text';
 import { PriceService } from '../price.service';
 
 /**
@@ -13,8 +14,9 @@ import { PriceService } from '../price.service';
  */
 @Component({
   selector: 'app-insufficient-funds',
+  imports: [AmountText],
   template: `
-    <p class="c21-reason" data-testid="insufficient-funds-message">{{ parts().before }}@if (parts().address; as address) {<code class="c21-address insufficient-funds-address">{{ address }}</code>}{{ parts().after }}</p>
+    <p class="c21-reason" data-testid="insufficient-funds-message"><app-amount-text [text]="parts().before" />@if (parts().address; as address) {<code class="c21-address insufficient-funds-address">{{ address }}</code>}<app-amount-text [text]="parts().after" /></p>
     <button type="button" class="c21-link" (click)="copy()" data-testid="insufficient-funds-copy">{{ copied() ? '✓ Copied' : 'Copy address' }}</button>
   `,
   styles: `

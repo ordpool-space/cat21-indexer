@@ -20,8 +20,7 @@
                [disabled]="card.view.disabledReason !== null"
                (click)="onPick(card)"
                [attr.data-testid]="(card.bucket === 'assets' ? 'utxo-pick-override-' : 'utxo-pick-') + card.utxo.txid">
-        <!-- <wbr>: on a narrow card the line may break before the dollars, and nowhere else. -->
-        <span class="coin-amount" data-testid="utxo-amount"><span>{{ card.amount.sats }}</span><wbr><span>{{ card.amount.fiat }}</span></span>
+        <span class="coin-amount" data-testid="utxo-amount"><app-amount-text [text]="card.view.amountLabel" /></span>
         @if (card.view.badge; as badge) {
           <span class="coin-recommended"
                 [attr.data-testid]="badge === 'Recommended' ? 'utxo-recommended' : 'utxo-best-fit'">{{ badge }}</span>
@@ -29,7 +28,7 @@
       </label>
 
       @if (card.view.feeLine; as feeLine) {
-        <p class="coin-line coin-muted" data-testid="utxo-fee">{{ feeLine }}</p>
+        <p class="coin-line coin-muted" data-testid="utxo-fee"><app-amount-text [text]="feeLine" /></p>
       }
       <p class="coin-line coin-muted" data-testid="utxo-outpoint"><app-outpoint-link [txid]="card.utxo.txid" [vout]="card.utxo.vout" /></p>
 
@@ -42,7 +41,7 @@
       }
 
       @if (card.view.disabledReason; as reason) {
-        <p class="coin-line coin-muted" data-testid="utxo-disabled-reason">{{ reason }}</p>
+        <p class="coin-line coin-muted" data-testid="utxo-disabled-reason"><app-amount-text [text]="reason" /></p>
       }
 
       @for (note of card.view.statusNotes; track note) {

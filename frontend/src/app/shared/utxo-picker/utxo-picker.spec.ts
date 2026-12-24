@@ -125,11 +125,10 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       fixture.detectChanges();
     });
 
-    it('the amount has its dollars once there is a rate, and may break before them only', () => {
-      const amount = () => { fixture.detectChanges(); return card(big)?.querySelector('[data-testid="utxo-amount"]')?.innerHTML.replace(/<!--.*?-->| _ngcontent[^=]*="[^"]*"/g, ''); };
-      expect(amount()).toBe('<span>200&nbsp;000&nbsp;sats</span><wbr><span></span>');
+    it('the amount has its dollars once there is a rate', () => {
       rate.next(65_000);
-      expect(amount()).toBe('<span>200&nbsp;000&nbsp;sats&nbsp;</span><wbr><span>($130.00)</span>');
+      fixture.detectChanges();
+      expect(rendered(big).amountLabel).toBe('200\u00a0000\u00a0sats\u00a0($130.00)');
     });
 
     for (const [name, coin] of [['clean', big], ['named assets, unconfirmed, over-pay', assetCoin], ['scan failed', failedCoin], ['too small at this rate', tiny]] as const) {
