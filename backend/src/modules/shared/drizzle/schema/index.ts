@@ -1,3 +1,4 @@
+export * from './bid-funding';
 export * from './bids';
 export * from './cats';
 export * from './asks';

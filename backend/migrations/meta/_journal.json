@@ -134,6 +134,13 @@
       "when": 1797458726212,
       "tag": "0018_rename_listings_to_asks",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1798143011764,
+      "tag": "0019_bid_funding",
+      "breakpoints": true
     }
   ]
 }

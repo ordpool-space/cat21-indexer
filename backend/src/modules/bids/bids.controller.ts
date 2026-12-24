@@ -61,8 +61,10 @@ export class BidsController {
       "buyer's SIGHASH_ALL signatures on inputs 1..N, verified cryptographically against the " +
       'chain prevouts. ' +
       "One bid per (network, cat_txid, cat_vout, buyer_ordinals_address); a buyer re-bidding at a " +
-      'new price overwrites their previous row atomically. Different buyers coexist on the same ' +
-      'UTXO: that\'s the FOMO channel where competing bids drive the price up.\n\n' +
+      'new price overwrites their previous row atomically. A buyer coin backs one bid per cat UTXO: ' +
+      'a newer bid spending it replaces the older one, whatever buyer address that names. ' +
+      'The PSBT is stored without unknown, vendor and key-origin fields. ' +
+      'Different buyers coexist on the same UTXO: that\'s the FOMO channel where competing bids drive the price up.\n\n' +
       'Rate-limited to 5/min/IP.',
   })
   @ApiTooManyRequestsResponse({ description: 'Exceeded 5 bid posts per minute per IP.' })
@@ -74,7 +76,8 @@ export class BidsController {
       '- `headline-not-in-bundle`: headlineCatNumber isn\'t a member of cats\n' +
       '- `bid-below-orderbook-floor`: bidSats below the spam floor\n' +
       '- `psbt-malformed`: base64 decode or PSBT parse failed\n' +
-      '- `psbt-shape-invalid`: wrong input/output count, missing scripts, wrong postage\n' +
+      '- `psbt-shape-invalid`: wrong input/output count, more than 20 buyer coins, a coin named twice\n' +
+      '- `funding-too-many-inputs`: the buyer\'s unconfirmed funding txs spend more than 100 outpoints together; bid again once they are confirmed\n' +
       '- `psbt-input0-mismatch`: PSBT input 0 outpoint doesn\'t match DTO cat_txid/cat_vout\n' +
       '- `psbt-output0-mismatch`: PSBT output 0 address doesn\'t match buyerOrdinalsAddress\n' +
       '- `psbt-output1-mismatch`: PSBT output 1 address doesn\'t match sellerPaymentAddress\n' +

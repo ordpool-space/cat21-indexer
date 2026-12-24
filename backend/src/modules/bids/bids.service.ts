@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
+
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { and, count, desc, eq, inArray, isNotNull, isNull, SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, SQL, sql } from 'drizzle-orm';
 import { validateCat21BidPsbt, verifyBidInputSignatures } from 'ordpool-sdk/cat21-validation';
 
 import { catsArraysEqual } from '../shared/array-utils';
@@ -13,6 +15,8 @@ import {
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { readLiveCatsOrThrow } from '../shared/orderbook-errors';
 import { paginationOffset } from '../shared/pagination';
+import { retryOnDeadlock } from '../shared/drizzle/retry-on-deadlock';
+import { bidFunding } from '../shared/drizzle/schema/bid-funding';
 import { bids, UnconfirmedFunding } from '../shared/drizzle/schema/bids';
 import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
 import {
@@ -23,6 +27,7 @@ import {
 } from '../shared/drizzle/schema/orderbook-closure';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
+import { publishablePsbt } from './bid-psbt';
 import { BidDto, PaginatedBidsDto } from './dto/bid.dto';
 import { CreateBidDto } from './dto/create-bid.dto';
 
@@ -34,6 +39,23 @@ import { CreateBidDto } from './dto/create-bid.dto';
  * cost the seller nothing to accept and pollute the display.
  */
 const ORDERBOOK_FLOOR_SATS = 1_000;
+
+/**
+ * Buyer coins one bid may spend. Our own bid builder funds a bid with one coin;
+ * every further one costs chain reads on each post and each archiver run.
+ */
+export const MAX_BUYER_INPUTS = 20;
+
+/**
+ * Inputs the unconfirmed funding txs of one bid may have together. Each is
+ * stored with the bid and read by the archiver until the funding confirms. A
+ * buyer paid by a larger batch bids once it is confirmed.
+ */
+export const MAX_TRACKED_PARENTS = 100;
+
+/** An open bid as the API lists it: every column but the archiver's `unconfirmedFunding`. */
+type ListedBid = Omit<typeof bids.$inferSelect, 'unconfirmedFunding'>;
+const { unconfirmedFunding: _archiverOnly, ...LISTED_BID_COLUMNS } = getTableColumns(bids);
 
 @Injectable()
 export class BidsService {
@@ -60,7 +82,9 @@ export class BidsService {
    *   1. Network match.
    *   2. Headline membership (headline ∈ cats).
    *   3. Floor price (spam guard).
-   *   4. PSBT decode + input/output count shape gates the SDK doesn't cap.
+   *   4. PSBT decode, reduced to what a bid publishes (`publishablePsbt`);
+   *      every later check reads those bytes, and those bytes are stored.
+   *   4b. Input/output count and repeated coins, which the SDK doesn't cap.
    *   5. SDK validateCat21BidPsbt — single source of truth for the
    *      full PSBT-vs-DTO consistency chain (seller input, sighash,
    *      buyer signatures, seller payment address + floor, cat output
@@ -68,7 +92,7 @@ export class BidsService {
    *   6. Electrs — buyer inputs must be live outpoints (phantom-input
    *      rejection).
    *   7. Ord `/output/<outpoint>` — cats-bundle drift check.
-   *   8. Upsert.
+   *   8. Replace the bids this one takes the place of, and store it.
    */
   async create(dto: CreateBidDto): Promise<BidDto> {
     // (1) Network fail-fast.
@@ -109,6 +133,7 @@ export class BidsService {
     }
     let tx: btc.Transaction;
     try {
+      psbtBytes = publishablePsbt(psbtBytes);
       tx = btc.Transaction.fromPSBT(psbtBytes, {
         allowUnknowInput: true,
         allowUnknowOutput: true,
@@ -132,6 +157,19 @@ export class BidsService {
       throw new BadRequestException({
         code: 'psbt-shape-invalid',
         detail: 'PSBT must have input 0 = seller cat UTXO plus at least one buyer funding input',
+      });
+    }
+    if (tx.inputsLength > 1 + MAX_BUYER_INPUTS) {
+      throw new BadRequestException({
+        code: 'psbt-shape-invalid',
+        detail: `PSBT may have at most ${MAX_BUYER_INPUTS} buyer funding inputs`,
+      });
+    }
+    const buyerCoins = this.buyerCoins(tx);
+    if (new Set([`${dto.catTxid}:${dto.catVout}`, ...buyerCoins.map((c) => `${c.txid}:${c.vout}`)]).size !== tx.inputsLength) {
+      throw new BadRequestException({
+        code: 'psbt-shape-invalid',
+        detail: 'PSBT must spend each coin once',
       });
     }
     if (tx.outputsLength < 2 || tx.outputsLength > 3) {
@@ -177,12 +215,14 @@ export class BidsService {
     //      bid we cannot verify against the chain is not accepted (the buyer
     //      retries). The spend probe (6b) still runs for the spent-vout case a
     //      `/tx` read cannot see (a consumed output's tx still exists).
+    //      Each tx is read once per post, however many inputs name it.
+    const chain = this.electrsClient.readingEachTxOnce();
     const prevouts = new Map<string, { script: Uint8Array; amountSats: number }>();
     for (let i = 0; i < tx.inputsLength; i++) {
       const op = this.inputOutpoint(tx, i);
       if (!op) continue;
       const { txid: inpTxid, vout: inpVout } = op;
-      const pv = await this.electrsClient.getPrevout(inpTxid, inpVout);
+      const pv = await chain.getPrevout(inpTxid, inpVout);
       if (pv === 'not-found') {
         throw new BadRequestException({
           code: 'psbt-buyer-input-unspendable',
@@ -231,7 +271,7 @@ export class BidsService {
       const op = this.inputOutpoint(tx, i);
       if (!op) continue;
       const { txid: inpTxid, vout: inpVout } = op;
-      const status = await this.electrsClient.getOutpointStatus(inpTxid, inpVout);
+      const status = await chain.getOutpointStatus(inpTxid, inpVout);
       if (status === 'spent') {
         throw new BadRequestException({
           code: 'psbt-buyer-input-unspendable',
@@ -253,7 +293,7 @@ export class BidsService {
     //      because the replaced tx itself is then gone from the index. A read
     //      that fails here records nothing for that tx: the bid is still
     //      valid, it only keeps the archiver from seeing a later replacement.
-    const unconfirmedFunding = await this.readUnconfirmedFunding(tx);
+    const unconfirmedFunding = await this.readUnconfirmedFunding(chain, tx);
 
     // (7) Ord cats-bundle check.
     const liveCats = await readLiveCatsOrThrow(this.ordClient, this.logger, dto.catTxid, dto.catVout, '');
@@ -266,55 +306,26 @@ export class BidsService {
       });
     }
 
-    // (8) Archive the bid this re-bid replaces, then upsert. One bid per
-    //     (UTXO, buyer): a re-bid at a new price replaces the old row, and
-    //     the replaced bid stays in `bids_archive` as `superseded`.
+    // (8) Every signature and coin above is verified, so this bid may take the
+    //     place of others. It replaces the buyer's own bid on this cat coin
+    //     and every bid on it that spends one of the same buyer coins, because
+    //     only one of those could ever settle. The replaced ones stay in
+    //     `bids_archive` as `superseded`.
     const catsSorted = [...new Set(dto.cats)].sort((a, b) => a - b);
-    await this.drizzle.db.transaction(async (tx) => {
-      const replaced = await tx
-        .select()
-        .from(bids)
-        .where(
-          and(
-            ...this.outpointPredicates(dto.network, dto.catTxid, dto.catVout),
-            eq(bids.buyerOrdinalsAddress, dto.buyerOrdinalsAddress),
-          ),
-        )
-        .for('update');
-      if (replaced.length > 0) {
-        await tx.insert(bidsArchive).values(replaced.map((r) => toBidArchiveRow(r, SUPERSEDED)));
-      }
-      await tx
-        .insert(bids)
-        .values({
-          network: dto.network,
-          catTxid: dto.catTxid,
-          catVout: dto.catVout,
-          catsOnUtxo: catsSorted,
-          headlineCatNumber: dto.headlineCatNumber,
-          bidSats: dto.bidSats,
-          buyerOrdinalsAddress: dto.buyerOrdinalsAddress,
-          buyerPaymentAddress: dto.buyerPaymentAddress,
-          sellerPaymentAddress: dto.sellerPaymentAddress,
-          psbtBase64: dto.psbtBase64,
-          unconfirmedFunding,
-        })
-        .onDuplicateKeyUpdate({
-          set: {
-            catsOnUtxo: catsSorted,
-            headlineCatNumber: dto.headlineCatNumber,
-            bidSats: dto.bidSats,
-            buyerPaymentAddress: dto.buyerPaymentAddress,
-            sellerPaymentAddress: dto.sellerPaymentAddress,
-            psbtBase64: dto.psbtBase64,
-            unconfirmedFunding,
-            // A re-bid opens a new version of the bid; `createdAt` is when
-            // this version entered the book (the replaced one is archived
-            // with its own opening time).
-            createdAt: new Date(),
-          },
-        });
-    });
+    const bid = {
+      network: dto.network,
+      catTxid: dto.catTxid,
+      catVout: dto.catVout,
+      catsOnUtxo: catsSorted,
+      headlineCatNumber: dto.headlineCatNumber,
+      bidSats: dto.bidSats,
+      buyerOrdinalsAddress: dto.buyerOrdinalsAddress,
+      buyerPaymentAddress: dto.buyerPaymentAddress,
+      sellerPaymentAddress: dto.sellerPaymentAddress,
+      psbtBase64: base64.encode(psbtBytes),
+      unconfirmedFunding,
+    };
+    await retryOnDeadlock(() => this.replaceAndStore(bid, buyerCoins));
 
     // Read-back — MySQL doesn't surface the row on ON DUPLICATE KEY UPDATE.
     const persisted = await this.findByOutpointAndBuyer(
@@ -333,10 +344,56 @@ export class BidsService {
   }
 
   /**
-   * Every active bid on a given UTXO, sorted by `bidSats` DESC then
-   * `createdAt` DESC (ties broken by most-recent). The seller's view:
-   * "who's offering the most right now".
+   * Store a verified bid and archive the bids it replaces, in one transaction.
+   *
+   * The claim on the coins comes first and locks them, so of two bids posted at
+   * the same moment with the same coin the second waits here, then finds the
+   * first and replaces it. The coins are claimed in one fixed order, so two
+   * bids cannot each hold a coin the other waits for; the index gaps InnoDB
+   * locks can still deadlock, which is why the caller runs this through
+   * `retryOnDeadlock`.
    */
+  private async replaceAndStore(bid: typeof bids.$inferInsert, coins: { txid: string; vout: number }[]): Promise<void> {
+    const newId = randomUUID();
+    const claims = coins
+      .map((c) => ({ network: bid.network, catTxid: bid.catTxid, catVout: bid.catVout, fundingTxid: c.txid, fundingVout: c.vout, bidId: newId }))
+      .sort((a, b) => (a.fundingTxid === b.fundingTxid ? a.fundingVout - b.fundingVout : a.fundingTxid < b.fundingTxid ? -1 : 1));
+    const claimed = and(
+      eq(bidFunding.network, bid.network),
+      eq(bidFunding.catTxid, bid.catTxid),
+      eq(bidFunding.catVout, bid.catVout),
+      or(...coins.map((c) => and(eq(bidFunding.fundingTxid, c.txid), eq(bidFunding.fundingVout, c.vout)))),
+    );
+    await this.drizzle.db.transaction(async (tx) => {
+      // Locks each coin's row and leaves its holder in place, to be read next.
+      await tx.insert(bidFunding).values(claims).onDuplicateKeyUpdate({ set: { bidId: sql`${bidFunding.bidId}` } });
+      const holders = await tx.select({ bidId: bidFunding.bidId }).from(bidFunding).where(claimed).for('update');
+      const replaced = await tx
+        .select()
+        .from(bids)
+        .where(
+          and(
+            ...this.outpointPredicates(bid.network, bid.catTxid, bid.catVout),
+            or(eq(bids.buyerOrdinalsAddress, bid.buyerOrdinalsAddress), inArray(bids.id, holders.map((h) => h.bidId))),
+          ),
+        )
+        .for('update');
+      if (replaced.length > 0) {
+        await tx.insert(bidsArchive).values(replaced.map((r) => toBidArchiveRow(r, SUPERSEDED)));
+      }
+      const others = replaced.filter((r) => r.buyerOrdinalsAddress !== bid.buyerOrdinalsAddress);
+      if (others.length > 0) await tx.delete(bids).where(inArray(bids.id, others.map((r) => r.id)));
+      // The buyer's own row keeps its id across re-bids.
+      const id = replaced.find((r) => r.buyerOrdinalsAddress === bid.buyerOrdinalsAddress)?.id ?? newId;
+      // A re-bid opens a new version of the bid; `createdAt` is when this
+      // version entered the book (the replaced one is archived with its own).
+      await tx.insert(bids).values({ ...bid, id }).onDuplicateKeyUpdate({ set: { ...bid, createdAt: new Date() } });
+      const released = [...new Set([...holders.map((h) => h.bidId), ...replaced.map((r) => r.id)])];
+      await tx.delete(bidFunding).where(inArray(bidFunding.bidId, released));
+      await tx.insert(bidFunding).values(claims.map((c) => ({ ...c, bidId: id })));
+    });
+  }
+
   /** The (network, cat outpoint) predicates every single-outpoint query shares. */
   private outpointPredicates(network: string, catTxid: string, catVout: number) {
     return [eq(bids.network, network), eq(bids.catTxid, catTxid), eq(bids.catVout, catVout)];
@@ -349,12 +406,22 @@ export class BidsService {
     return { txid: hex.encode(inp.txid), vout: inp.index ?? 0 };
   }
 
+  /** The buyer's coins of a bid: the outpoints of inputs 1..N. */
+  private buyerCoins(tx: btc.Transaction): { txid: string; vout: number }[] {
+    return Array.from({ length: tx.inputsLength - 1 }, (_, i) => this.inputOutpoint(tx, i + 1)).filter((op) => op !== null);
+  }
+
+  /**
+   * Every open bid on a given UTXO, the highest first, then the newest, then by
+   * id, so the order is the same on every read. The seller's view: "who's
+   * offering the most right now".
+   */
   async findByOutpoint(network: string, catTxid: string, catVout: number): Promise<BidDto[]> {
     const rows = await this.drizzle.db
-      .select()
+      .select(LISTED_BID_COLUMNS)
       .from(bids)
       .where(and(...this.outpointPredicates(network, catTxid, catVout)))
-      .orderBy(desc(bids.bidSats), desc(bids.createdAt));
+      .orderBy(desc(bids.bidSats), desc(bids.createdAt), asc(bids.id));
     return rows.map((r) => this.rowToDto(r));
   }
 
@@ -426,21 +493,30 @@ export class BidsService {
   /**
    * The distinct buyer funding txs (inputs 1..N) that electrs reports
    * unconfirmed, each with the outpoints it spends, or null when there is
-   * none. A tx electrs cannot read this moment is left out.
+   * none. A tx electrs cannot read this moment is left out. More than
+   * `MAX_TRACKED_PARENTS` outpoints together are refused.
    */
-  private async readUnconfirmedFunding(tx: btc.Transaction): Promise<UnconfirmedFunding[] | null> {
+  private async readUnconfirmedFunding(chain: ElectrsClientService, tx: btc.Transaction): Promise<UnconfirmedFunding[] | null> {
     const found: UnconfirmedFunding[] = [];
     const seen = new Set<string>();
+    let parentCount = 0;
     for (let i = 1; i < tx.inputsLength; i++) {
       const op = this.inputOutpoint(tx, i);
       if (!op || seen.has(op.txid)) continue;
       seen.add(op.txid);
-      const io = await this.electrsClient.getTxIo(op.txid);
+      const io = await chain.getTxIo(op.txid);
       if (io === 'unknown' || io === 'not-found') {
         this.logger.warn(`bid funding tx ${op.txid} unreadable, its replacement cannot be tracked`);
         continue;
       }
       if (io.confirmation !== null) continue;
+      parentCount += io.vin.length;
+      if (parentCount > MAX_TRACKED_PARENTS) {
+        throw new BadRequestException({
+          code: 'funding-too-many-inputs',
+          detail: 'The unconfirmed funding has too many inputs. Bid again once it is confirmed.',
+        });
+      }
       found.push({ txid: op.txid, parents: io.vin.map((v) => ({ txid: v.txid, vout: v.vout })) });
     }
     return found.length > 0 ? found : null;
@@ -461,7 +537,7 @@ export class BidsService {
    * Move every row matching `where` from `bids` to `bids_archive` in one
    * transaction: lock the rows, copy them with `closure`, then remove them
    * from the open book. Every path that closes a bid goes through here or
-   * through the superseding upsert in `create`, so no bid leaves the open
+   * through `replaceAndStore`, so no bid leaves the open
    * book without an archive row.
    */
   private async archiveWhere(where: SQL | undefined, closure: OrderbookClosure): Promise<boolean> {
@@ -469,7 +545,9 @@ export class BidsService {
       const rows = await tx.select().from(bids).where(where).for('update');
       if (rows.length === 0) return false;
       await tx.insert(bidsArchive).values(rows.map((r) => toBidArchiveRow(r, closure)));
-      await tx.delete(bids).where(inArray(bids.id, rows.map((r) => r.id)));
+      const ids = rows.map((r) => r.id);
+      await tx.delete(bidFunding).where(inArray(bidFunding.bidId, ids));
+      await tx.delete(bids).where(inArray(bids.id, ids));
       return true;
     });
   }
@@ -495,7 +573,7 @@ export class BidsService {
   /**
    * Row → DTO. `createdAt` becomes an ISO-8601 string.
    */
-  private rowToDto(row: typeof bids.$inferSelect): BidDto {
+  private rowToDto(row: ListedBid): BidDto {
     return {
       id: row.id,
       network: row.network,

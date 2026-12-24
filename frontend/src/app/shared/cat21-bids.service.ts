@@ -41,6 +41,7 @@ export type BidErrorCode =
   | 'bid-below-orderbook-floor'
   | 'psbt-malformed'
   | 'psbt-shape-invalid'
+  | 'funding-too-many-inputs'
   | 'psbt-input0-mismatch'
   | 'psbt-output0-mismatch'
   | 'psbt-output1-mismatch'

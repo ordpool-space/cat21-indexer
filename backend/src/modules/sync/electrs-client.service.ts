@@ -73,6 +73,33 @@ export class ElectrsClientService {
   }
 
   /**
+   * A view of this client that reads each `/tx/<txid>` once and answers every
+   * later question about that tx from the same body, so amounts, confirmation
+   * and inputs cannot disagree and a tx named twice costs one request. For the
+   * length of one post: a failed read is asked again, a body is never renewed.
+   */
+  readingEachTxOnce(): ElectrsClientService {
+    const view = Object.create(this) as ElectrsClientService;
+    const bodies = new Map<string, EsploraResponse>();
+    view.request = async (path) => {
+      const known = bodies.get(path);
+      if (known) return known;
+      const res = await this.request(path);
+      if (!res.ok || !/^\/tx\/[0-9a-f]{64}$/.test(path)) return res;
+      const body = await res.text();
+      const read: EsploraResponse = {
+        status: res.status,
+        ok: true,
+        json: async () => JSON.parse(body) as unknown,
+        text: async () => body,
+      };
+      bodies.set(path, read);
+      return read;
+    };
+    return view;
+  }
+
+  /**
    * GET an Esplora path (`/tx/<txid>`, `/tx/<txid>/outspend/<vout>`). With
    * `ELECTRS_SOCKET_PATH` set, over that Unix socket (rbitcoin's Esplora
    * socket on the production server, routes at the root); otherwise from

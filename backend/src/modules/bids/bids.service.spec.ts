@@ -9,7 +9,9 @@
  *         bid it replaces; the reads filter by outpoint and buyer; every close archives before it deletes
  */
 import { BadRequestException } from '@nestjs/common';
+import { base64 } from '@scure/base';
 import * as btc from '@scure/btc-signer';
+import { RawPSBTV0 } from '@scure/btc-signer/psbt';
 import type { BidPrevouts } from 'ordpool-sdk/cat21-validation';
 import {
   TEST_BID_BUYER_ORDINALS_ADDRESS,
@@ -22,6 +24,7 @@ import {
 
 import type { SQL } from 'drizzle-orm';
 import { MySqlDialect } from 'drizzle-orm/mysql-core';
+import { bidFunding } from '../shared/drizzle/schema/bid-funding';
 import { bids } from '../shared/drizzle/schema/bids';
 import { bidsArchive } from '../shared/drizzle/schema/orderbook-archive';
 import { CANCELLED } from '../shared/drizzle/schema/orderbook-closure';
@@ -156,7 +159,7 @@ function createElectrsMock(
   const status = opts.status ?? 'unspent';
   const prevouts = opts.prevouts ?? DEFAULT_BID.prevouts;
   const txIo = opts.txIo ?? {};
-  return {
+  return asPostView({
     // A funding tx not named in `txIo` reads as confirmed.
     getTxIo: jest.fn().mockImplementation((txid: string) => Promise.resolve(txIo[txid] ?? confirmedTx(txid))),
     getOutpointStatus: jest.fn().mockResolvedValue(status),
@@ -164,7 +167,12 @@ function createElectrsMock(
     getPrevout: jest.fn().mockImplementation((txid: string, vout: number) =>
       Promise.resolve(prevouts.get(`${txid}:${vout}`) ?? 'not-found'),
     ),
-  };
+  });
+}
+
+/** `create` reads the chain through `readingEachTxOnce()`; the mock answers there with itself. */
+function asPostView<T extends object>(electrs: T): T & { readingEachTxOnce: () => T } {
+  return { ...electrs, readingEachTxOnce: () => electrs };
 }
 
 // ---------------------------------------------------------------------------
@@ -252,6 +260,45 @@ describe('BidsService.create — PSBT decode + shape', () => {
     await expect(service.create(validDto({ psbtBase64: psbtWith({ outputs }) }))).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'psbt-shape-invalid' }),
     });
+  });
+});
+
+describe('BidsService.create: how much one bid may ask of the chain', () => {
+  const coins = (n: number) => Array.from({ length: n }, (_, i) => ({ txid: testFundingTxid(i + 1), vout: 0, value: 20_000 }));
+  const post = (buyerFunding: { txid: string; vout: number; value: number }[], txIo: Record<string, TxIo> = {}) => {
+    const bid = buildSignedTestBid({ sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS }, priceSats: BID_SATS, buyerFunding });
+    const electrs = createElectrsMock({ prevouts: bid.prevouts, txIo });
+    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow()]) });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, electrs as never);
+    return { result: service.create(validDto({ psbtBase64: bid.base64 })), electrs, drizzle };
+  };
+
+  it('accepts 20 buyer coins and refuses 21 before any chain read', async () => {
+    await expect(post(coins(20)).result).resolves.toMatchObject({ bidSats: BID_SATS });
+    const { result, electrs } = post(coins(21));
+    await expect(result).rejects.toMatchObject({ response: { code: 'psbt-shape-invalid', detail: 'PSBT may have at most 20 buyer funding inputs' } });
+    expect(electrs.getPrevout).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a buyer coin named twice', () => [...coins(2), coins(1)[0]]],
+    ['the cat coin named as a buyer coin', () => [...coins(1), { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS }]],
+  ])('refuses %s before any chain read', async (_case, funding) => {
+    const { result, electrs } = post(funding());
+    await expect(result).rejects.toMatchObject({ response: { code: 'psbt-shape-invalid', detail: 'PSBT must spend each coin once' } });
+    expect(electrs.getPrevout).not.toHaveBeenCalled();
+  });
+
+  it('accepts unconfirmed funding with 100 inputs together and refuses 101, storing nothing', async () => {
+    const parents = (n: number) => Array.from({ length: n }, (_, i) => ({ txid: 'e5'.repeat(32), vout: i }));
+    const [a, b] = coins(2);
+    const funding = (n: number) => ({ [a.txid]: unconfirmedTx(a.txid, parents(60)), [b.txid]: unconfirmedTx(b.txid, parents(n - 60)) });
+    await expect(post([a, b], funding(100)).result).resolves.toMatchObject({ bidSats: BID_SATS });
+    const { result, drizzle } = post([a, b], funding(101));
+    await expect(result).rejects.toMatchObject({
+      response: { code: 'funding-too-many-inputs', detail: 'The unconfirmed funding has too many inputs. Bid again once it is confirmed.' },
+    });
+    expect(drizzle.db.insert).not.toHaveBeenCalled();
   });
 });
 
@@ -347,11 +394,11 @@ describe('BidsService.create: electrs + ord', () => {
 
   it('rejects psbt-buyer-input-unspendable when a buyer input has no chain prevout (phantom)', async () => {
     // getPrevout 'not-found' for every outpoint: the funding input is a phantom.
-    const electrs = {
+    const electrs = asPostView({
       getOutpointStatus: jest.fn().mockResolvedValue('unspent'),
       isOutpointSpent: jest.fn().mockResolvedValue(false),
       getPrevout: jest.fn().mockResolvedValue('not-found'),
-    };
+    });
     const service = new BidsService(createDrizzleMock() as never, createOrdMock() as never, electrs as never);
     await expect(service.create(validDto())).rejects.toMatchObject({
       response: { code: 'psbt-buyer-input-unspendable' },
@@ -361,11 +408,11 @@ describe('BidsService.create: electrs + ord', () => {
   it('rejects prevout-fetch-failed (fail closed) when a prevout cannot be read from electrs', async () => {
     // An electrs blip on the prevout read: a bid we cannot verify against the
     // chain is not accepted, unlike the spend probe which tolerates a blip.
-    const electrs = {
+    const electrs = asPostView({
       getOutpointStatus: jest.fn().mockResolvedValue('unspent'),
       isOutpointSpent: jest.fn().mockResolvedValue(false),
       getPrevout: jest.fn().mockResolvedValue('unknown'),
-    };
+    });
     const service = new BidsService(createDrizzleMock() as never, createOrdMock() as never, electrs as never);
     await expect(service.create(validDto())).rejects.toMatchObject({
       response: { code: 'prevout-fetch-failed' },
@@ -445,6 +492,17 @@ describe('BidsService.create — happy path + upsert', () => {
     expect(drizzle.db.onDuplicateKeyUpdate).toHaveBeenCalled();
   });
 
+  it('stores the PSBT without what does not belong to the bid', async () => {
+    const raw = RawPSBTV0.decode(DEFAULT_BID.bytes);
+    const note: [Uint8Array, Uint8Array] = [new Uint8Array([1]), new Uint8Array(500)];
+    const sent = base64.encode(RawPSBTV0.encode({ ...raw, global: { ...raw.global, proprietary: [note] } }));
+    expect(sent).not.toBe(VALID_PSBT);
+    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow()]) });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
+    await service.create(validDto({ psbtBase64: sent }));
+    expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ psbtBase64: VALID_PSBT }));
+  });
+
   it('records each unconfirmed funding tx once with the outpoints it spends, on insert and on re-bid', async () => {
     // Three buyer inputs: two from one unconfirmed tx, one from a confirmed tx.
     const UNCONF = testFundingTxid(0xaa);
@@ -467,7 +525,7 @@ describe('BidsService.create — happy path + upsert', () => {
 
     const expected = [{ txid: UNCONF, parents }];
     expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ unconfirmedFunding: expected }));
-    const update = drizzle.db.onDuplicateKeyUpdate.mock.calls[0][0] as { set: { unconfirmedFunding: unknown } };
+    const update = drizzle.db.onDuplicateKeyUpdate.mock.calls[1][0] as { set: { unconfirmedFunding: unknown } };
     expect(update.set.unconfirmedFunding).toEqual(expected);
     // One read per distinct funding tx; the seller's cat input is not read.
     expect(electrs.getTxIo.mock.calls).toEqual([[UNCONF], [CONF]]);
@@ -491,16 +549,17 @@ describe('BidsService.create — happy path + upsert', () => {
     const openedAt = new Date('2026-11-01T10:00:00.000Z');
     const replaced = persistedRow({ id: 'bid-old', bidSats: BID_SATS - 1_000, createdAt: openedAt });
     const drizzle = createDrizzleMock({
-      for: jest.fn().mockResolvedValue([replaced]),
+      // First the holders of the bid's coins (nobody else), then the bids it replaces.
+      for: jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([replaced]),
       limit: jest.fn().mockResolvedValue([persistedRow()]),
     });
     const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
 
     await service.create(validDto());
 
-    expect(drizzle.db.insert.mock.calls.map(([table]) => table)).toEqual([bidsArchive, bids]);
+    expect(drizzle.db.insert.mock.calls.map(([table]) => table)).toEqual([bidFunding, bidsArchive, bids, bidFunding]);
     const { id: _replacedId, ...replacedColumns } = replaced;
-    expect(drizzle.db.values.mock.calls[0][0]).toEqual([
+    expect(drizzle.db.values.mock.calls[1][0]).toEqual([
       {
         ...replacedColumns,
         bidId: 'bid-old',
@@ -512,7 +571,7 @@ describe('BidsService.create — happy path + upsert', () => {
         settleBlockTime: null,
       },
     ]);
-    const update = drizzle.db.onDuplicateKeyUpdate.mock.calls[0][0] as { set: { createdAt: Date } };
+    const update = drizzle.db.onDuplicateKeyUpdate.mock.calls[1][0] as { set: { createdAt: Date } };
     expect(update.set.createdAt.getTime()).toBeGreaterThan(openedAt.getTime());
   });
 
@@ -563,6 +622,16 @@ describe('BidsService.findByOutpoint (seller view — bids on my cat)', () => {
     expect(result).toHaveLength(2);
     expect(result[0].bidSats).toBe(30_000);
     expect(result[1].bidSats).toBe(21_000);
+  });
+
+  it('leaves out what only the archiver needs', async () => {
+    const drizzle = createDrizzleMock({ orderBy: jest.fn().mockResolvedValue([]) });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
+    await service.findByOutpoint('mainnet', REAL_TXID, 0);
+    expect(Object.keys(drizzle.db.select.mock.calls[0][0] as object).sort()).toEqual([
+      'bidSats', 'buyerOrdinalsAddress', 'buyerPaymentAddress', 'catTxid', 'catVout', 'catsOnUtxo', 'createdAt',
+      'headlineCatNumber', 'id', 'network', 'psbtBase64', 'sellerPaymentAddress',
+    ]);
   });
 
   it('returns empty array when no bids exist on the UTXO', async () => {

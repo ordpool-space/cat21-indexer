@@ -4,13 +4,30 @@ import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
-import { bids, UnconfirmedFunding } from '../shared/drizzle/schema/bids';
+import { bids } from '../shared/drizzle/schema/bids';
 import { closureWithoutSettle, OrderbookClosure } from '../shared/drizzle/schema/orderbook-closure';
 import { beginArchiveRun, closesOrder, readCatUtxoSpend, settleClosure, spendSettlesBid } from '../shared/orderbook-settle';
 import { ArchiveFailures } from '../shared/archive-failures';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
 import { BidsService } from './bids.service';
+
+/**
+ * Parents of unconfirmed funding one bid may look up per run. A bid with more
+ * is read on from where it stopped on the next run, so no bid can use up a run
+ * and each is checked in full within a few.
+ */
+export const PARENT_LOOKUPS_PER_RUN = 25;
+
+/** What one run has read from electrs so far; bids share funding txs and parents. */
+interface RunReads {
+  tip: number;
+  outspends: Map<string, Awaited<ReturnType<ElectrsClientService['getSpendingTx']>>>;
+  /** By spending txid: whether it is confirmed deep enough to close on, null when unreadable. */
+  deepSpends: Map<string, boolean | null>;
+  /** By bid id: the parent the next run starts at. */
+  nextParent: Map<string, number>;
+}
 
 /**
  * Archive stale bids hourly. Three independent staleness vectors, all
@@ -51,9 +68,10 @@ import { BidsService } from './bids.service';
  * being archived with a reason nobody read.
  *
  * Batching: bids on the same UTXO share one ord lookup (grouped by
- * outpoint). Per-bid electrs outspend checks are per-input (~1-3
- * calls per bid). Cost: ~O(bids) electrs calls per archive run,
- * which is fine on our own electrs.
+ * outpoint). Outspends and spending txs are read once per run, however
+ * many bids name them. Each bid costs at most `MAX_BUYER_INPUTS`
+ * outspends plus `PARENT_LOOKUPS_PER_RUN` parents, so a run grows with
+ * the number of bids and not with the size of any one of them.
  *
  * Race-safety: `archiveIfUnchanged` closes by id AND the PSBT the
  * archiver read. A buyer re-bidding between snapshot and close keeps
@@ -68,6 +86,8 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BidsArchiver.name);
   private running = false;
   private bootTimer: ReturnType<typeof setTimeout> | null = null;
+  /** By bid id: the parent a bid's next look starts at; bids that left the book drop out each run. */
+  private nextParent = new Map<string, number>();
 
   constructor(
     private readonly drizzle: DrizzleService,
@@ -144,6 +164,10 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
       grouped.set(key, arr);
     }
 
+    const openIds = new Set(allBids.map((b) => b.id));
+    // A bid this run does not get to (its cat could not be read) keeps its place.
+    const nextParent = new Map([...this.nextParent].filter(([id]) => openIds.has(id)));
+    const reads: RunReads = { tip, outspends: new Map(), deepSpends: new Map(), nextParent };
     let checked = 0;
     let archivedSellerSide = 0;
     let archivedBuyerSide = 0;
@@ -201,7 +225,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
         // If ANY input is spent, the PSBT is unbroadcastable.
         let buyerInputsAllLive: boolean | null;
         try {
-          buyerInputsAllLive = await this.checkBuyerInputsLive(row.psbtBase64, tip);
+          buyerInputsAllLive = await this.checkBuyerInputsLive(row.psbtBase64, reads);
         } catch (err) {
           this.logger.warn(
             `Archive: failed to parse PSBT for bid ${row.id}: ${err instanceof Error ? err.message : err}`,
@@ -221,7 +245,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
           archivedBuyerSide++;
           continue;
         }
-        const replaced = await this.replacedFundingTxid(row.unconfirmedFunding, tip);
+        const replaced = await this.replacedFundingTxid(row, reads);
         if (replaced !== null) {
           await this.archiveRow(
             failures,
@@ -233,6 +257,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
         }
       }
     }
+    this.nextParent = reads.nextParent;
     this.logger.log(
       `Archive: checked=${checked} archivedSellerSide=${archivedSellerSide} ` +
         `archivedBuyerSide=${archivedBuyerSide} ordErrors=${ordErrors} ` +
@@ -254,7 +279,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
    * missed, or one dropped and never mined), and an electrs blip all keep
    * the bid open; it is checked again on the next run.
    */
-  private async checkBuyerInputsLive(psbtBase64: string, tip: number): Promise<boolean | null> {
+  private async checkBuyerInputsLive(psbtBase64: string, reads: RunReads): Promise<boolean | null> {
     const bytes = base64.decode(psbtBase64);
     const tx = btc.Transaction.fromPSBT(bytes, {
       allowUnknowInput: true,
@@ -266,34 +291,66 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
       if (!inp.txid) continue;
       const txid = hex.encode(inp.txid);
       const vout = inp.index ?? 0;
-      const outspend = await this.electrsClient.getSpendingTx(txid, vout);
+      const outspend = await this.readOutspend(txid, vout, reads);
       if (outspend === 'unknown' || !outspend.spent) continue;
-      const spend = await this.electrsClient.getTxIo(outspend.txid);
-      if (spend === 'unknown' || spend === 'not-found') continue;
-      if (closesOrder(spend, tip)) return false;
+      if (await this.isDeepSpend(outspend.txid, reads)) return false;
     }
     return true;
   }
 
+  /** `getSpendingTx`, asked once per run and outpoint. */
+  private async readOutspend(txid: string, vout: number, reads: RunReads) {
+    const key = `${txid}:${vout}`;
+    const known = reads.outspends.get(key);
+    if (known !== undefined) return known;
+    const outspend = await this.electrsClient.getSpendingTx(txid, vout);
+    reads.outspends.set(key, outspend);
+    return outspend;
+  }
+
+  /** Whether the spending tx is confirmed deep enough to close a bid on, read once per run; null when unreadable. */
+  private async isDeepSpend(txid: string, reads: RunReads): Promise<boolean | null> {
+    const known = reads.deepSpends.get(txid);
+    if (known !== undefined) return known;
+    const spend = await this.electrsClient.getTxIo(txid);
+    const deep = spend === 'unknown' || spend === 'not-found' ? null : closesOrder(spend, reads.tip);
+    reads.deepSpends.set(txid, deep);
+    return deep;
+  }
+
   /**
-   * The funding tx of `funding` (recorded unconfirmed at bid time) that can
-   * never confirm any more, or null. A funding tx is dead when one of the
-   * outpoints it spends was spent by ANOTHER tx that has
-   * `ORDERBOOK_CLOSE_CONFIRMATIONS` confirmations: an RBF replacement, or the
-   * buyer spending those coins elsewhere. A parent spent by the funding tx
-   * itself, an unspent parent, an unreadable outspend and a shallower spend
+   * The funding tx of a bid (recorded unconfirmed at bid time) that can never
+   * confirm any more, or null. A funding tx is dead when one of the outpoints
+   * it spends was spent by ANOTHER tx that has `ORDERBOOK_CLOSE_CONFIRMATIONS`
+   * confirmations: an RBF replacement, or the buyer spending those coins
+   * elsewhere. An unspent parent, an unreadable outspend and a shallower spend
    * all leave the bid open.
+   *
+   * One parent spent by the funding tx itself settles the question for that
+   * tx: it stands in the chain or the mempool, so nothing else spent its other
+   * parents, and they are not read. That holds for this run only: an
+   * unconfirmed funding tx can still be replaced, so every run asks again.
    */
-  private async replacedFundingTxid(funding: UnconfirmedFunding[] | null, tip: number): Promise<string | null> {
-    for (const f of funding ?? []) {
-      for (const parent of f.parents) {
-        const outspend = await this.electrsClient.getSpendingTx(parent.txid, parent.vout);
-        if (outspend === 'unknown' || !outspend.spent || outspend.txid === f.txid) continue;
-        const spend = await this.electrsClient.getTxIo(outspend.txid);
-        if (spend === 'unknown' || spend === 'not-found') continue;
-        if (closesOrder(spend, tip)) return f.txid;
+  private async replacedFundingTxid(row: typeof bids.$inferSelect, reads: RunReads): Promise<string | null> {
+    const parents = (row.unconfirmedFunding ?? []).flatMap((f) => f.parents.map((p) => ({ ...p, funding: f.txid })));
+    if (parents.length === 0) return null;
+    const start = (this.nextParent.get(row.id) ?? 0) % parents.length;
+    const standing = new Set<string>();
+    let lookups = 0;
+    let step = 0;
+    for (; step < parents.length && lookups < PARENT_LOOKUPS_PER_RUN; step++) {
+      const parent = parents[(start + step) % parents.length];
+      if (standing.has(parent.funding)) continue;
+      lookups++;
+      const outspend = await this.readOutspend(parent.txid, parent.vout, reads);
+      if (outspend === 'unknown' || !outspend.spent) continue;
+      if (outspend.txid === parent.funding) {
+        standing.add(parent.funding);
+        continue;
       }
+      if (await this.isDeepSpend(outspend.txid, reads)) return parent.funding;
     }
+    reads.nextParent.set(row.id, (start + step) % parents.length);
     return null;
   }
 

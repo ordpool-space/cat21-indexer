@@ -18,7 +18,7 @@ import * as btc from '@scure/btc-signer';
 import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
 import type { TxIo } from '../sync/electrs-client.service';
-import { BidsArchiver } from './bids.archiver';
+import { BidsArchiver, PARENT_LOOKUPS_PER_RUN } from './bids.archiver';
 
 const REAL_TXID = 'ab49227cce490e2137872f7d08924187ee4f4bc7e8b3bda7ac63d7bba1d897df';
 const BUYER_A = 'bc1p-buyer-a';
@@ -480,8 +480,27 @@ describe('BidsArchiver.runArchive — replaced funding (unconfirmed at bid time)
     const archiver = new BidsArchiver(drizzleWithRows([row({ unconfirmedFunding: UNCONFIRMED_FUNDING })]) as never, ord() as never, electrs as never, bidsSvc as never);
     await archiver.runArchive();
     expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
-    // Both parents were read; the funding tx's own spend of them is never read as a replacement.
+    // The funding tx's own spend of a parent is never read as a replacement, and it answers for the other parent too.
+    expect(spendLookups(electrs)).toEqual([[FUND_TXID_LIVE, 0], [PARENT_A.txid, PARENT_A.vout]]);
     expect(electrs.getTxIo).not.toHaveBeenCalled();
+  });
+
+  it('asks again on every run: funding that stood on one run and is replaced later closes the bid', async () => {
+    const parentSpends: Record<string, { spent: true; txid: string } | { spent: false }> = {
+      [key(PARENT_A)]: { spent: true, txid: FUND_TXID_LIVE },
+      [key(PARENT_B)]: { spent: true, txid: FUND_TXID_LIVE },
+    };
+    const electrs = createElectrsMock({}, undefined, TIP, parentSpends);
+    const bidsSvc = createBidsSvc();
+    const archiver = new BidsArchiver(drizzleWithRows([row({ unconfirmedFunding: UNCONFIRMED_FUNDING })]) as never, ord() as never, electrs as never, bidsSvc as never);
+    await archiver.runArchive();
+    expect(archived(bidsSvc)).toEqual([]);
+
+    // The replacement spends PARENT_B only; PARENT_A is free again.
+    parentSpends[key(PARENT_A)] = { spent: false };
+    parentSpends[key(PARENT_B)] = { spent: true, txid: REPLACEMENTS.deep.txid };
+    await archiver.runArchive();
+    expect(archived(bidsSvc)).toEqual([['uuid-x', 'funding-replaced']]);
   });
 
   it('keeps the bid when a parent outspend cannot be read', async () => {
@@ -493,6 +512,46 @@ describe('BidsArchiver.runArchive — replaced funding (unconfirmed at bid time)
     const archiver = new BidsArchiver(drizzleWithRows([row({ unconfirmedFunding: UNCONFIRMED_FUNDING })]) as never, ord() as never, electrs as never, bidsSvc as never);
     await archiver.runArchive();
     expect(bidsSvc.archiveIfUnchanged).not.toHaveBeenCalled();
+  });
+
+  it('reads a parent and its spending tx once for all bids that share them', async () => {
+    const electrs = createElectrsMock({ [FUND_TXID_LIVE]: 'unknown' }, undefined, TIP, {
+      [key(PARENT_A)]: { spent: true, txid: REPLACEMENTS.shallow.txid },
+      [key(PARENT_B)]: { spent: false },
+    });
+    const bidsSvc = createBidsSvc();
+    const rows = ['a', 'b', 'c'].map((id) => row({ id, unconfirmedFunding: UNCONFIRMED_FUNDING }));
+    await new BidsArchiver(drizzleWithRows(rows) as never, ord() as never, electrs as never, bidsSvc as never).runArchive();
+    expect(spendLookups(electrs)).toEqual([[FUND_TXID_LIVE, 0], [PARENT_A.txid, PARENT_A.vout], [PARENT_B.txid, PARENT_B.vout]]);
+    expect(electrs.getTxIo.mock.calls).toEqual([[REPLACEMENTS.shallow.txid]]);
+  });
+
+  it('a bid with 100 parents is read on over the next runs, and the bid after it is closed in the first', async () => {
+    const many = Array.from({ length: 100 }, (_, vout) => ({ txid: 'a3'.repeat(32), vout }));
+    // The replacement of the first bid's funding shows on its last parent only.
+    const parentSpends = Object.fromEntries(many.map((p) => [key(p), { spent: false } as { spent: false } | { spent: true; txid: string }]));
+    parentSpends[key(many[99])] = { spent: true, txid: REPLACEMENTS.deep.txid };
+    parentSpends[key(PARENT_A)] = { spent: true, txid: REPLACEMENTS.deep.txid };
+    const electrs = createElectrsMock({ [FUND_TXID_LIVE]: 'unknown' }, undefined, TIP, parentSpends);
+    const bidsSvc = createBidsSvc();
+    const rows = [
+      row({ id: 'many', unconfirmedFunding: [{ txid: FUND_TXID_LIVE, parents: many }] }),
+      row({ id: 'normal', unconfirmedFunding: UNCONFIRMED_FUNDING }),
+    ];
+    const drizzle = drizzleWithRows(rows);
+    const archiver = new BidsArchiver(drizzle as never, ord() as never, electrs as never, bidsSvc as never);
+
+    await archiver.runArchive();
+    expect(archived(bidsSvc)).toEqual([['normal', 'funding-replaced']]);
+    rows.pop();
+    // The first run read the bid's own coin, its share of the many parents and one parent of the other bid.
+    expect(spendLookups(electrs)).toHaveLength(1 + PARENT_LOOKUPS_PER_RUN + 1);
+
+    await archiver.runArchive();
+    await archiver.runArchive();
+    expect(archived(bidsSvc)).toHaveLength(1);
+    await archiver.runArchive();
+    expect(archived(bidsSvc)).toEqual([['normal', 'funding-replaced'], ['many', 'funding-replaced']]);
   });
 
   it('reads no parent for a bid without recorded unconfirmed funding', async () => {

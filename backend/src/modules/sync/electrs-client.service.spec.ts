@@ -237,6 +237,35 @@ describe('ElectrsClientService', () => {
   const captured = (name: string): unknown =>
     JSON.parse(readFileSync(join(__dirname, '../../../test/fixtures/esplora', name), 'utf8'));
 
+  describe('readingEachTxOnce', () => {
+    const TX = { txid: TXID, vin: [], vout: [{ scriptpubkey: '0014', value: 1 }, { scriptpubkey: '0014', value: 2 }], status: { confirmed: false } };
+    const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+    it('answers amounts, existence and inputs of one tx from one request, and asks every outspend', async () => {
+      const fetchMock = jest.fn((url: string) => Promise.resolve(answer(url.includes('/outspend/') ? { spent: false } : TX)));
+      globalThis.fetch = fetchMock as never;
+      const view = makeClient().readingEachTxOnce();
+      expect(await view.getPrevout(TXID, 0)).toMatchObject({ amountSats: 1 });
+      expect(await view.getPrevout(TXID, 1)).toMatchObject({ amountSats: 2 });
+      expect([await view.getOutpointStatus(TXID, 0), await view.getOutpointStatus(TXID, 1)]).toEqual(['unspent', 'unspent']);
+      expect(await view.getTxIo(TXID)).toMatchObject({ txid: TXID, confirmation: null });
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        `${BASE_URL}/tx/${TXID}`, `${BASE_URL}/tx/${TXID}/outspend/0`, `${BASE_URL}/tx/${TXID}/outspend/1`,
+      ]);
+    });
+
+    it('asks again after a failed read, and a second view starts empty', async () => {
+      const fetchMock = jest.fn().mockResolvedValueOnce(answer({}, 500)).mockImplementation(() => Promise.resolve(answer(TX)));
+      globalThis.fetch = fetchMock as never;
+      const client = makeClient();
+      const view = client.readingEachTxOnce();
+      expect([await view.getPrevout(TXID, 0), await view.getPrevout(TXID, 5)]).toEqual(['unknown', 'not-found']);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await client.readingEachTxOnce().getPrevout(TXID, 0);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
   describe('getSpendingTx', () => {
     it('names the spending tx from a captured spent answer', async () => {
       stubFetch(200, captured(`outspend-${CAPTURED_TXID}-1.json`));
