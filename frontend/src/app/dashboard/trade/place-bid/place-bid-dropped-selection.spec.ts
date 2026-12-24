@@ -92,7 +92,7 @@ async function mount(coins: TxnOutput[]) {
     ...cat21OrchestratorPorts(cat21, FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'),
     scan: { classify: async (outpoint: string) => { await gate.held; return scanner.classify(outpoint); } },
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
-    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint) },
+    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint, TARGET.catNumber) },
   });
   const wallets = new WalletServiceStub();
 

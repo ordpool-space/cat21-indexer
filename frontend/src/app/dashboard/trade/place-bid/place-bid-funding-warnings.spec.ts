@@ -115,7 +115,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
     scan: ports[opts.scan ?? 'scanner'],
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
-    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (opts.catCoin ?? oneCatUtxo)(outpoint) },
+    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (opts.catCoin ?? ((o) => oneCatUtxo(o, TARGET.catNumber)))(outpoint) },
   });
   const wallets = new WalletServiceStub();
 
@@ -275,8 +275,8 @@ describe('PlaceBid: a refusal that counts lists what it counts', () => {
     const t = await mount({
       coins: [coin],
       catCoin: (o) => ({
-        ...oneCatUtxo(o),
-        assets: [...oneCatUtxo(o).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: `${o}:100`, sat: null }))],
+        ...oneCatUtxo(o, TARGET.catNumber),
+        assets: [...oneCatUtxo(o, TARGET.catNumber).assets, ...inscriptionIds(12).map((inscriptionId) => ({ kind: 'inscription' as const, inscriptionId, number: 7, satpoint: `${o}:100`, sat: null }))],
       }),
     });
     io!.setOutput(outpointKey(coin), cleanOutputFixture());

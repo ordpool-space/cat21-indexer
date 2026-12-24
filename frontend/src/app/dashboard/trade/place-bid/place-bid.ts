@@ -35,6 +35,7 @@ import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
 import { spentCoinNotice } from '../../../shared/spent-coin-notice';
 import { handlePinnedFundingExecuteError } from '../../../shared/funding-execute-errors';
+import { coinCarriesCat } from '../../../shared/coin-carries-cat';
 import { parseCatOutpointFromParams } from '../../../shared/cat-outpoint-params';
 import { DroppedSelectionNotice } from '../../../shared/dropped-selection-notice/dropped-selection-notice';
 import { BidError, Cat21BidsService, PersistedCat21Bid, PostBidArgs } from '../../../shared/cat21-bids.service';
@@ -459,10 +460,18 @@ export class PlaceBid {
   /** The bid is made of the fields as they were at the click, so they stay until the wallet has answered. */
   readonly fieldsHeld = computed(() => this.building() || this.state() === 'creating');
 
+  /** The coin of the looked-up cat, as last read, does not carry that cat. */
+  readonly catNotOnCoin = computed(() => {
+    const target = this.targetCat();
+    return !!target && coinCarriesCat(this.catUtxoContent(), target, target.catNumber) === false;
+  });
+
   /** Why the fields make no bid yet, above the button; null once they do. */
   readonly fieldProblem = computed<string | null>(() => {
     const { sellerPaymentAddressInput, priceSatsInput } = this.draft();
-    if (!this.targetCat()) return this.lookupState() === 'loading' ? 'Looking up the cat…' : 'Enter a cat number and look it up.';
+    const target = this.targetCat();
+    if (!target) return this.lookupState() === 'loading' ? 'Looking up the cat…' : 'Enter a cat number and look it up.';
+    if (this.catNotOnCoin()) return `Cat\u00a0#${target.catNumber} is not on the coin we found. Look it up again.`;
     if (!sellerPaymentAddressInput.trim()) return "Enter the seller's payment address.";
     if (this.payToMalformed()) return "The seller's payment address is not a Bitcoin address.";
     if (!priceSatsInput.trim()) return 'Enter your bid.';
@@ -484,7 +493,9 @@ export class PlaceBid {
     // PSBT against a UTXO that no longer represents the seller's
     // consent.
     if (this.staleBid()) return false;
-    if (!this.targetCat()) return false;
+    // The bid pays for the cat with this number, so the coin has to carry it.
+    const target = this.targetCat();
+    if (!target || !coinCarriesCat(this.catUtxoContent(), target, target.catNumber)) return false;
     // The bid names everything on the seller's coin; the SDK refuses a bid without the names.
     if (!this.snap().expectedInscriptionIds) return false;
     // The price, "Paid to" and the warning about another payee stand on the page with the cost: no bid without them.

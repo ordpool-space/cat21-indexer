@@ -112,7 +112,7 @@ afterEach(() => {
  * Spies call through, so the orchestrator keeps its real behaviour.
  */
 async function mount(opts: { ports?: FakePorts; ordApi?: OrdApiServiceStub; bidsService?: Cat21BidsServiceStub } = {}) {
-  const ports = opts.ports ?? fakePorts([fundingCoin(100_000, 0x41)]);
+  const ports = opts.ports ?? fakePorts([fundingCoin(100_000, 0x41)], target().catNumber);
   const orchestrator = new Cat21CreateBidOrchestrator(ports);
   const spies = {
     setTargetCat: jest.spyOn(orchestrator, 'setTargetCat'),
@@ -692,7 +692,7 @@ describe('PlaceBid: bid accounting is preserve-V (never 546) + expert-required f
 
   it('buyerFundingExpertRequired is true when only an asset coin covers on a one-address wallet', async () => {
     const coin = fundingCoin(100_000, 0x51);
-    const ports = fakePorts([coin]);
+    const ports = fakePorts([coin], target().catNumber);
     ports.setVerdict(`${coin.txid}:${coin.vout}`, assetsVerdict({ inscriptionIds: [`${'e'.repeat(64)}i0`] }));
     const { component, connect, fillBid } = await mount({ ports });
     await connect(oneAddressTestWallet());
@@ -750,8 +750,17 @@ describe('PlaceBid: the price before a wallet is connected', () => {
 });
 
 describe('PlaceBid: the bid names the seller coin', () => {
+  it('a coin without the cat that was looked up: the page says so and builds no bid', async () => {
+    const { component, connect, fillBid, until } = await mount({ ports: fakePorts([fundingCoin(100_000, 0x64)], 43) });
+    await connect();
+    await fillBid();
+    await until(() => component.catUtxoContent() !== null, 'the coin read');
+    expect(component.fieldProblem()?.replace(/\u00a0/g, ' ')).toBe('Cat #42 is not on the coin we found. Look it up again.');
+    expect(component.canCreateBid()).toBe(false);
+  });
+
   it('a coin with a second cat away from offset 0 is refused with the SDK sentence; the list stays, led as "this coin"', async () => {
-    const ports = fakePorts([fundingCoin(100_000, 0x61)]);
+    const ports = fakePorts([fundingCoin(100_000, 0x61)], target().catNumber);
     const outpoint = `${CAT_TXID}:0`;
     ports.setCatUtxo({
       indexed: true,
@@ -780,7 +789,7 @@ describe('PlaceBid: the bid names the seller coin', () => {
   });
 
   it('a refusal that counts twelve inscriptions hands the page their list', async () => {
-    const ports = fakePorts([fundingCoin(100_000, 0x63)]);
+    const ports = fakePorts([fundingCoin(100_000, 0x63)], target().catNumber);
     const outpoint = `${CAT_TXID}:0`;
     ports.setCatUtxo({
       ...oneCatUtxo(outpoint, 42),
@@ -800,7 +809,7 @@ describe('PlaceBid: the bid names the seller coin', () => {
   // Seam to the SDK's spent-coin refusal (`outpoint-spent`): the page shows the
   // sentence, keeps the button off and promises nothing on the coin.
   it('a coin already spent: the SDK sentence, no bid, the list led as "this coin"', async () => {
-    const ports = fakePorts([fundingCoin(100_000, 0x62)]);
+    const ports = fakePorts([fundingCoin(100_000, 0x62)], target().catNumber);
     const outpoint = `${CAT_TXID}:0`;
     ports.setCatUtxo({
       ...oneCatUtxo(outpoint, 42),
