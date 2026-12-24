@@ -713,10 +713,18 @@ export class Mint {
     if (historyError !== null) console.error(`The mint could not be kept in this browser: ${historyError}`);
   }
 
+  /**
+   * An empty form. After a mint that went out the wallet's coins are read again
+   * and the button waits for them, so the next mint spends a coin the wallet
+   * still has. After an unclear answer they are not: a mint with another coin
+   * could confirm beside the first one, and the person would pay twice.
+   */
   mintAnother(): void {
+    const sent = this.successTxId() !== null;
     this.unsure.clear();
     this.mintAttempted.set(false);
     this.orch.reset();
+    if (sent) void this.orch.refreshUtxos();
   }
 
   // ---------- Template helpers ----------

@@ -22,7 +22,7 @@
 import { jest, describe, it, expect, afterEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject } from 'rxjs';
 import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -1263,6 +1263,63 @@ describe('Mint: the wallet disconnects while the signed mint is on its way', () 
     const tx = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[0]!), { allowUnknownOutputs: true });
     expect(m.q('mint-success')?.querySelector(`a[href*="${tx.id}"]`)).not.toBeNull();
     expect(m.q('wallet-left')).toBeNull();
+  });
+});
+
+describe('Mint: a second mint uses the coins the wallet has now', () => {
+  const small = fundingCoin(30_000, 0x81);
+  const large = fundingCoin(60_000, 0x82);
+  const spent = (i: number): string => {
+    const tx = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[i]!), { allowUnknownOutputs: true });
+    return Array.from({ length: tx.inputsLength }, (_, n) => `${hex.encode(tx.getInput(n).txid!)}:${tx.getInput(n).index}`).join();
+  };
+
+  /** One mint is clicked; from then on the server names only `large`. */
+  async function firstMint(end: 'mint-success' | 'unsure-send') {
+    const m = await mount({ coins: [small, large] });
+    for (const coin of [small, large]) io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    if (end === 'unsure-send') io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
+    m.cta().click();
+    await m.until(() => m.q(end) !== null, end);
+    expect(spent(0)).toBe(outpointKey(small));
+    io!.setUtxos(TEST_PAYMENT_ADDRESS, [large]);
+    return { ...m, read: jest.spyOn(TestBed.inject(Cat21Service), 'getUtxos') };
+  }
+
+  it('there is no button until they are read, then the mint spends one of them', async () => {
+    const m = await firstMint('mint-success');
+    const answer = new Subject<TxnOutput[]>();
+    m.read.mockReturnValueOnce(answer);
+    m.fixture.componentInstance.mintAnother();
+    m.fixture.componentInstance.onFeeRateChange(5);
+    await new Promise((r) => setTimeout(r, 50));
+    m.fixture.detectChanges();
+    expect(m.read).toHaveBeenCalledTimes(1);
+    expect(text(m.q('mint-loading'))).toBe('Checking your coins…');
+    expect(m.cta()).toBeNull();
+    expect(m.fixture.componentInstance.canMint()).toBe(false);
+
+    answer.next([large]);
+    answer.complete();
+    await m.until(() => m.cta() !== null && !m.cta().disabled, 'an enabled button');
+    m.cta().click();
+    await m.until(() => m.q('mint-success') !== null, 'the second mint');
+    expect(spent(1)).toBe(outpointKey(large));
+    expect(io!.unexpected).toEqual([]);
+  });
+
+  it('starting over after an unclear answer keeps the coin of the first mint', async () => {
+    const m = await firstMint('unsure-send');
+    m.fixture.componentInstance.mintAnother();
+    m.fixture.componentInstance.onFeeRateChange(5);
+    await m.until(() => m.cta() !== null && !m.cta().disabled, 'an enabled button');
+    expect(m.read).not.toHaveBeenCalled();
+    m.cta().click();
+    await m.until(() => io!.broadcasts.length === 2, 'the second mint');
+    expect(spent(1)).toBe(outpointKey(small));
   });
 });
 

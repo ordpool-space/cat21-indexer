@@ -25,6 +25,7 @@
  *         outputs) or cannot serve (503, 504) shows its notice in the cat field instead of "no cats" or a picker
  */
 import { jest, describe, it, expect, afterEach } from '@jest/globals';
+import { Subject } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -1265,6 +1266,67 @@ describe('Transfer: the wallet leaves while it is asked to sign', () => {
   it('the old signature arrives while a new request is open: only the new one counts', async () => {
     const { page } = await askedPage();
     await expectOnlyTheNewSignatureCounts(page, testWallet(), () => io!.broadcasts.length);
+  });
+});
+
+describe('Transfer: a second transfer uses the coins the wallet has now', () => {
+  const small = fundingCoin(30_000, 0x83);
+  const large = fundingCoin(60_000, 0x84);
+  const spent = (i: number): string[] => {
+    const tx = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[i]!), { allowUnknownOutputs: true });
+    return Array.from({ length: tx.inputsLength }, (_, n) => `${hex.encode(tx.getInput(n).txid!)}:${tx.getInput(n).index}`);
+  };
+
+  /** One transfer is clicked; from then on the server names only `large`. */
+  async function firstTransfer(end: 'transfer-success' | 'unsure-send') {
+    const t = await mount({ coins: [small, large] });
+    for (const coin of [small, large]) io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+    if (end === 'unsure-send') io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
+    t.cta().click();
+    await t.until(() => t.q(end) !== null, end);
+    expect(spent(0)).toEqual([outpointKey(CAT), outpointKey(small)]);
+    io!.setUtxos(TEST_PAYMENT_ADDRESS, [large]);
+    return { ...t, read: jest.spyOn(TestBed.inject(Cat21Service), 'getUtxos') };
+  }
+  /** The page's fields filled for the next transfer. */
+  const fill = (t: Awaited<ReturnType<typeof firstTransfer>>): void => {
+    t.orch.setCatUtxo(CAT);
+    t.component.onRecipientChange(TEST_ORDINALS_ADDRESS);
+    t.component.onFeeRateChange(5);
+  };
+
+  it('the button waits until they are read, then the transfer spends one of them', async () => {
+    const t = await firstTransfer('transfer-success');
+    const answer = new Subject<TxnOutput[]>();
+    t.read.mockReturnValueOnce(answer);
+    t.component.onResetClick();
+    fill(t);
+    await t.until(() => t.cta() !== null, 'the form');
+    await new Promise((r) => setTimeout(r, 50));
+    t.fixture.detectChanges();
+    expect(t.read).toHaveBeenCalledTimes(1);
+    expect(t.cta().disabled).toBe(true);
+
+    answer.next([large]);
+    answer.complete();
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+    t.cta().click();
+    await t.until(() => t.q('transfer-success') !== null, 'the second transfer');
+    expect(spent(1)).toEqual([outpointKey(CAT), outpointKey(large)]);
+  });
+
+  it('starting over after an unclear answer keeps the coin of the first transfer', async () => {
+    const t = await firstTransfer('unsure-send');
+    t.component.onResetClick();
+    fill(t);
+    await t.until(() => t.cta() !== null && !t.cta().disabled, 'an enabled button');
+    expect(t.read).not.toHaveBeenCalled();
+    t.cta().click();
+    await t.until(() => io!.broadcasts.length === 2, 'the second transfer');
+    expect(spent(1)).toEqual([outpointKey(CAT), outpointKey(small)]);
   });
 });
 
