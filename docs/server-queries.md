@@ -22,10 +22,10 @@ A regtest test against electrs alone does not prove how our code reads rbitcoin.
 | Query | Called from | Known | Unknown | Invalid | Regtest test |
 |---|---|---|---|---|---|
 | cat21-ord `GET /cat/<n>` | `OrdApiService.getCurrentOwner` | 200 | 404 `null` | 404 `null`, 400 text for `NaN` | known: cat page in the e2e lanes; unknown, invalid: open |
-| cat21-ord `GET /inscriptions/block/<h>[/<page>]` | `OrdApiService.getBlock` | 200 | 200, empty lists | 400 text | known, block without cats: gallery lane; second page, invalid: open |
-| cat21-ord `GET /address/<a>` | `OrdApiService.getAddress`, `getAddressPolled` | 200 | not read | 400 text | known, address without cats: gallery lane; invalid: open |
-| cat21-ord `GET /sat/<n>` | `OrdApiService.getSat` | 200 | 200, `address: null` | 400 text | known: sat unit lane; unknown, invalid: open |
-| ord `GET /sat/<n>` | `OrdApiService.getSatInscriptions` | 200 | 200, empty `inscriptions` | 400 text | known: sat page in the e2e lanes; unknown, invalid: open |
+| cat21-ord `GET /inscriptions/block/<h>[/<page>]` | `OrdApiService.getBlock` | 200 | 200, empty lists | 400 text | known, block without cats, unknown, invalid: gallery lane; second page: open |
+| cat21-ord `GET /address/<a>` | `OrdApiService.getAddress`, `getAddressPolled` | 200 | not read | 400 text | known, address without cats, invalid: gallery lane |
+| cat21-ord `GET /sat/<n>` | `OrdApiService.getSat` | 200 | 200, `address: null` | 400 text | known: sat unit lane; unknown, invalid: gallery lane |
+| ord `GET /sat/<n>` | `OrdApiService.getSatInscriptions` | 200 | 200, empty `inscriptions` | 400 text | all: gallery lane |
 | cat21-ord `GET /inscription/<key>` | `OrdApiService.getCat` | 200 | 404 `null` | 404 `null` | known: transfer, bid lanes; unknown, invalid: open |
 | cat21-ord `GET /output/<outpoint>` | `OrdApiService.getOutput`, `getCatsAtOutput` | 200 | 404 text | 400 text | known: bid lanes; unknown, invalid: open |
 | Esplora `GET /tx/<txid>` | `CatUtxoLookupService.fetchEsploraTx` | 200 | 404 text | 404, empty body | known: transfer, bid lanes; unknown, invalid: open |

@@ -6,7 +6,7 @@
  *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
  * Proves: the address, block and sat pages list the cats cat21-ord indexed there, say so when there
- *         are none, and link to each other and to the cat detail page; headings and control labels are
+ *         are none, when nobody minted or mined what the address bar names and when it names nothing at all, and link to each other and to the cat detail page; headings and control labels are
  *         white on the Bitcoin orange ground while running text and exact values stay dark ink (HQ
  *         FAMILY_UX "White on Bitcoin orange is the brand"), a selected control (current nav item, selected trait) is
  *         filled white with orange text and the burger is white; without a wallet the cat page offers the Connect
@@ -284,6 +284,55 @@ test.describe('Sat page', () => {
     await expect(page).toHaveURL(new RegExp(`/block/${ordSat.block}$`));
     await expect(page.getByTestId('block-heading')).toHaveText(`Block ${ordSat.block}`);
     await page.close();
+  });
+});
+
+test.describe('What nobody has minted, mined or could have', () => {
+  /** Chromium logs every 4xx answer as an error without its URL; the page under test asked for it. */
+  const expectAnswer = (status: 400 | 404, what: string) =>
+    browserErrorGuard.expectBrowserError(new RegExp(`Failed to load resource: the server responded with a status of ${status}`), what);
+
+  async function open(route: string): Promise<Page> {
+    const page = await context.newPage();
+    await page.goto(`${FRONTEND_URL}${route}`, { waitUntil: 'domcontentloaded' });
+    return page;
+  }
+
+  test('a cat nobody minted: the page says it does not exist', async () => {
+    expectAnswer(404, 'the page asks for a cat number nobody minted');
+    const page = await open('/cat/99999999');
+    await expect(page.getByRole('alert')).toContainText('This cat does not exist (yet).');
+    await page.close();
+  });
+
+  test('a block nobody mined: no cats; a block that is no number: the page says it could not load it', async () => {
+    const unmined = await open('/block/99999999');
+    await expect(unmined.getByTestId('gallery-empty')).toHaveText('No cats minted in this block.');
+    await unmined.close();
+    expectAnswer(400, 'the page asks cat21-ord for a block that is no number');
+    const invalid = await open('/block/none');
+    await expect(invalid.getByTestId('block-error')).toContainText('Failed to load block data.');
+    await invalid.close();
+  });
+
+  test('a text that is no address: the page says it could not load the cats', async () => {
+    expectAnswer(400, 'the page asks cat21-ord for an address that is none');
+    const page = await open('/address/not-an-address');
+    await expect(page.getByRole('alert')).toContainText("Couldn't load the cats for this address.");
+    await page.close();
+  });
+
+  test('a sat nobody mined: its name and block without an owner; a sat that is no number: the page says it could not load it', async () => {
+    // The last sat there will ever be.
+    const unmined = await open('/sat/2099999997689999');
+    await expect(unmined.getByTestId('sat-name')).toHaveText('a');
+    await expect(unmined.getByTestId('sat-block-link')).toHaveText('6929999');
+    await expect(unmined.getByTestId('sat-owner-link')).toHaveCount(0);
+    await unmined.close();
+    expectAnswer(400, 'the page asks both ords for a sat that is no number');
+    const invalid = await open('/sat/none');
+    await expect(invalid.getByTestId('sat-error')).toContainText('Failed to load sat data.');
+    await invalid.close();
   });
 });
 
