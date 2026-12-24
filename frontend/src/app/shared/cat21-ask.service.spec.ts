@@ -172,6 +172,20 @@ describe('Cat21AskService.publishAsk', () => {
     expect((caught as CreateAskError | null)?.detail).toBe('cats moved');
   });
 
+  it('a 429 says that nothing was changed, keeps the sign-in and sends nothing again', async () => {
+    const { service, walletService, sessionService, httpMock } = await setup();
+    walletService.connectedWallet$.next(wallet);
+    let caught: CreateAskError | null = null;
+    service.publishAsk(publishArgs()).subscribe({ next: () => {}, error: (e: CreateAskError) => { caught = e; } });
+    await turn();
+    httpMock.expectOne((r) => r.method === 'POST').flush(null, { status: 429, statusText: '' });
+    await turn();
+    httpMock.verify();
+    expect((caught as CreateAskError | null)?.detail).toBe('Too many requests in the last minute, so nothing was changed. Wait a minute, then try again.');
+    expect(sessionService.headersFor).toHaveBeenCalledTimes(1);
+    expect(sessionService.clearFor).not.toHaveBeenCalled();
+  });
+
   it('clears the cached session on a 401 from the backend guard', async () => {
     const { service, walletService, sessionService, httpMock } = await setup();
     walletService.connectedWallet$.next(wallet);
@@ -204,6 +218,16 @@ describe('Cat21AskService.deleteAskForCat', () => {
     expect(req.request.headers.get('X-Cat21-Session-Address')).toBe(WALLET_ORDINALS);
     req.flush(null, { status: 204, statusText: 'No Content' });
     httpMock.verify();
+  });
+
+  it('a 429 says that nothing was changed', async () => {
+    const { service, walletService, httpMock } = await setup();
+    walletService.connectedWallet$.next(wallet);
+    let caught: CreateAskError | null = null;
+    service.deleteAskForCat(42).subscribe({ next: () => {}, error: (e: CreateAskError) => { caught = e; } });
+    httpMock.expectOne((r) => r.method === 'DELETE').flush(null, { status: 429, statusText: '' });
+    httpMock.verify();
+    expect((caught as CreateAskError | null)?.detail).toBe('Too many requests in the last minute, so nothing was changed. Wait a minute, then try again.');
   });
 
   it('errors wallet-not-connected on delete when no wallet is present', async () => {

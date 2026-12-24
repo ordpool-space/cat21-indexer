@@ -42,4 +42,18 @@ describe('mapCat21HttpError', () => {
     const err = new HttpErrorResponse({ status: 502, statusText: 'Bad Gateway', error: '<html>' });
     expect(mapCat21HttpError(err, null, session)).toEqual({ code: 'network-error', detail: '502 Bad Gateway' });
   });
+
+  it.each(['', 'OK', 'Too Many Requests'])('a 429 for an action says that nothing was changed, whatever its status text (%j), and keeps the session', (statusText) => {
+    const err = new HttpErrorResponse({ status: 429, statusText, error: { statusCode: 429, message: 'ThrottlerException: Too Many Requests' } });
+    expect(mapCat21HttpError(err, 'bc1pseller', session)).toEqual({
+      code: 'network-error',
+      detail: 'Too many requests in the last minute, so nothing was changed. Wait a minute, then try again.',
+    });
+    expect(cleared).toEqual([]);
+  });
+
+  it('a 429 for a read carries the status line, because a read changes nothing', () => {
+    const err = new HttpErrorResponse({ status: 429, statusText: 'Too Many Requests', error: null });
+    expect(mapCat21HttpError(err, null, session)).toEqual({ code: 'network-error', detail: '429 Too Many Requests' });
+  });
 });

@@ -156,6 +156,15 @@ describe('Cat21BidsService.deleteBid', () => {
     httpMock.verify();
   });
 
+  it('a 429 says that nothing was changed', async () => {
+    const { service, httpMock } = await setup();
+    let caught: BidError | null = null;
+    service.deleteBid(REAL_TXID, 0, 'bc1p-buyer').subscribe({ next: () => {}, error: (e: BidError) => { caught = e; } });
+    httpMock.expectOne((r) => r.method === 'DELETE').flush(null, { status: 429, statusText: '' });
+    httpMock.verify();
+    expect((caught as BidError | null)?.detail).toBe('Too many requests in the last minute, so nothing was changed. Wait a minute, then try again.');
+  });
+
   it('maps backend errors into BidError', async () => {
     const { service, httpMock } = await setup();
     let caught: any = null;
@@ -324,6 +333,18 @@ describe('Cat21BidsService.postBid', () => {
     await turn();
     httpMock.verify();
     expect(caught?.code).toBe('bid-below-orderbook-floor');
+  });
+
+  it('a 429 says that nothing was changed and sends nothing again', async () => {
+    const { service, httpMock, walletService } = await setup();
+    walletService.connectedWallet$.next(wallet);
+    let caught: BidError | null = null;
+    service.postBid(postArgs()).subscribe({ next: () => {}, error: (e: BidError) => { caught = e; } });
+    await turn();
+    httpMock.expectOne((r) => r.method === 'POST').flush(null, { status: 429, statusText: '' });
+    await turn();
+    httpMock.verify();
+    expect((caught as BidError | null)?.detail).toBe('Too many requests in the last minute, so nothing was changed. Wait a minute, then try again.');
   });
 
   it('surfaces network-error on a raw HTTP error (no body)', async () => {
