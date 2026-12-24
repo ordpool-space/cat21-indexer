@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { KnownOrdinalWalletType, Network, WALLET_WAITING_AFTER_MS, WalletInfo, WalletService } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, Network, WALLET_NOT_CONNECTED, WALLET_WAITING_AFTER_MS, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { makeWallet } from './wallet.fixtures';
 
@@ -91,6 +91,39 @@ export async function expectWalletLeft(
   expect(page.askingWallet()).toBe(false);
   expect(text(page.el, 'request-left-open')).toBeNull();
   expect([text(page.el, 'wallet-left'), text(page.el, page.errorId)].filter((t) => t !== null)).toEqual([sentences.ended]);
+}
+
+/** Whether the page hears that its wallet is gone before or after the request failed; in a browser both happen. */
+export const WALLET_GONE_ORDERS = ['before the error', 'after the error'] as const;
+
+/**
+ * The wallet answers that it does not know this site, and the SDK forgets it.
+ * The page stands without a wallet, says so once, and stops saying it when
+ * `again` connects.
+ */
+export async function expectNotConnected(
+  page: AskedPage, refuse: () => void, heard: typeof WALLET_GONE_ORDERS[number], again: WalletInfo,
+): Promise<void> {
+  const sentences = () => [text(page.el, 'wallet-left'), text(page.el, page.errorId)].filter((t) => t !== null);
+  expect(page.askingWallet()).toBe(true);
+  if (heard === 'before the error') {
+    page.changeWallet(null);
+    await page.settle();
+    refuse();
+  } else {
+    refuse();
+    // The refusal reaches the snapshot before the page's next render.
+    await new Promise((r) => setTimeout(r, 0));
+    page.changeWallet(null);
+  }
+  await page.settle();
+  expect(page.askingWallet()).toBe(false);
+  expect(text(page.el, 'request-left-open')).toBeNull();
+  expect(sentences()).toEqual([WALLET_NOT_CONNECTED]);
+  expect(page.requests()).toBe(1);
+  page.changeWallet(again);
+  await page.settle();
+  expect(sentences()).toEqual([]);
 }
 
 /**

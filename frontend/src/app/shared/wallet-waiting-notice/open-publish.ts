@@ -1,14 +1,22 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { OpenSignature, WalletLeftError, WalletService } from 'ordpool-sdk';
+import { OpenSignature, WalletLeftError, WalletNotConnectedError, WalletService } from 'ordpool-sdk';
 import { catchError, finalize, Observable, switchMap, take, throwError } from 'rxjs';
 
 import { signInFailure } from '../cat21-session.service';
 import { WalletAsk } from './wallet-ask';
 
-/** The error of a post whose wallet was disconnected or switched before it signed; `detail` is the SDK's sentence. */
-export interface WalletLeftFailure {
-  code: 'wallet-left-unpublished';
+/** The error of a post whose wallet was gone before it signed; `detail` is the SDK's sentence. */
+export interface WalletGoneFailure {
+  /** Disconnected or switched by the visitor, or this site is not connected in the wallet any more. */
+  code: 'wallet-left-unpublished' | 'wallet-not-connected';
   detail: string;
+}
+
+/** `err` of a request as a page shows it; null when the wallet is not gone. */
+function walletGone(err: unknown): WalletGoneFailure | null {
+  if (err instanceof WalletLeftError) return { code: 'wallet-left-unpublished', detail: err.message };
+  if (err instanceof WalletNotConnectedError) return { code: 'wallet-not-connected', detail: err.message };
+  return null;
 }
 
 /**
@@ -46,9 +54,7 @@ export class OpenPublish {
         return this.walletAsk.whileSending(post(signed));
       }),
     )).pipe(
-      catchError((err: unknown) => throwError(() => (err instanceof WalletLeftError
-        ? { code: 'wallet-left-unpublished', detail: err.message } satisfies WalletLeftFailure
-        : posting ? err : signInFailure(err)))),
+      catchError((err: unknown) => throwError(() => walletGone(err) ?? (posting ? err : signInFailure(err)))),
       finalize(() => this.followWallet()),
     );
   }

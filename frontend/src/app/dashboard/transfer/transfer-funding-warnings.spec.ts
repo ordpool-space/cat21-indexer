@@ -32,7 +32,7 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import { Cat21Service, Cat21TransferOrchestrator, CatUtxoContent, ContentScanPort, COST_LINE_LABELS, estimateTransferBeforeConnect, formatSatAmount, isFundingBlockedError, LEDGER_LABELS, Network, normalizeInscriptionId, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BROADCAST_OUTCOME_UNKNOWN_LEAD, Cat21Service, Cat21TransferOrchestrator, CatUtxoContent, ContentScanPort, COST_LINE_LABELS, estimateTransferBeforeConnect, formatSatAmount, isFundingBlockedError, LEDGER_LABELS, Network, normalizeInscriptionId, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { OUTSPEND_ANSWERS, TEST_BID_STRANGER_ADDRESS, cleanOutputFixture, inscribedOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 
@@ -40,7 +40,7 @@ import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
-import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
@@ -49,6 +49,7 @@ import {
   TEST_ORDINALS_ADDRESS,
   TEST_PAYMENT_ADDRESS,
   fundingCoin,
+  CAT21_WALLET_NOT_CONNECTED,
   installFakeCat21Provider,
   oneAddressTestWallet,
   testWallet,
@@ -1088,6 +1089,12 @@ describe('Transfer: the wallet leaves while it is asked to sign', () => {
     expect(io!.broadcasts).toEqual([]);
   });
 
+  it.each(WALLET_GONE_ORDERS)('the wallet does not know this site any more, the page hears it %s: the sentence stands without a wallet', async (heard) => {
+    const { page } = await askedPage();
+    await expectNotConnected(page, () => provider!.refuseHeld(CAT21_WALLET_NOT_CONNECTED), heard, testWallet());
+    expect(io!.broadcasts).toEqual([]);
+  });
+
   it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
     const { page } = await askedPage();
     await expectNoSecondRequest(page, now);
@@ -1118,6 +1125,21 @@ describe('Transfer: a send without a clear answer', () => {
     await t.until(() => t.orch.getSnapshot().state === 'ready' && t.orch.getSnapshot().previewUpToDate, 'a new price');
     expect(t.cta()).toBeNull();
     expect(t.component.canTransfer()).toBe(false);
+  });
+
+  it('the wallet disconnects afterwards: the page still says that the transfer may be out', async () => {
+    const coin = fundingCoin(30_000, 0x7d);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+    io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
+    t.cta().click();
+    await t.until(() => t.q('unsure-send') !== null, 'the notice');
+    t.wallets.connectedWalletSubject.next(null);
+    await t.until(() => t.q('wallet-left') !== null, 'the sentence without a wallet');
+    expect(text(t.q('wallet-left'))).toContain(BROADCAST_OUTCOME_UNKNOWN_LEAD);
   });
 
   it('leaves no decision about the coin on the page', async () => {

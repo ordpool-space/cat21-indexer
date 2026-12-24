@@ -26,7 +26,7 @@
     </section>
   }
 
-  <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="walletLeft()" (abandon)="abandonSignature()" />
+  <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="errorWithoutWallet()" (abandon)="abandonSignature()" />
   <!-- A mint already on its way when the wallet left still ends in its success view. -->
   @if (!connectedWallet() && state() !== 'success') {
     <!-- Before a wallet is connected the cost line quotes the SDK's estimate,

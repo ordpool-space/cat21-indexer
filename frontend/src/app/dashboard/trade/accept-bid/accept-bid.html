@@ -11,7 +11,7 @@
 
   @if (connectedWallet() && walletBlocksAccept()) {
     <div class="c21-group" data-testid="accept-bid-blocked">
-      <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="walletLeft()" (abandon)="abandonSignature()" />
+      <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="errorWithoutWallet()" (abandon)="abandonSignature()" />
       <p class="c21-error">This wallet can't accept bids.</p>
       @if (connectedWallet(); as wallet) {
         <app-wallet-capability-notice [wallet]="wallet.type" [capability]="bidAcceptCapability" />
@@ -152,7 +152,7 @@
       </div>
     </details>
 
-    <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="walletLeft()" (abandon)="abandonSignature()" />
+    <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="errorWithoutWallet()" (abandon)="abandonSignature()" />
     @if (!connectedWallet()) {
       <!-- Before a wallet is connected the line shows what the pasted bid
            claims, marked as unchecked, and the button slot holds "Connect a

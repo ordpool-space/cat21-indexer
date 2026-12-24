@@ -88,6 +88,13 @@ export const CAT21_WALLET_USER_REJECTION = {
   error: { code: 4001, message: 'User rejected signing PSBT request' },
 } as const;
 
+/** The Cat21 Wallet's answer to a site it does not know as connected (SDK docs/wallet-providers-mapping.md, ERR-06). */
+export const CAT21_WALLET_NOT_CONNECTED = {
+  jsonrpc: '2.0',
+  id: 'fake-request-id',
+  error: { code: 16, message: 'Site not connected' },
+} as const;
+
 /**
  * The Cat21 Wallet's injected provider (`window.Cat21Provider`), the wallet
  * API the SDK's cat21wallet signer talks to. Signs every `signAtIndex` input
@@ -99,7 +106,7 @@ export function installFakeCat21Provider() {
   const requests: FakeSignRequest[] = [];
   let rejection: unknown = null;
   let holding = false;
-  const pending: Array<() => void> = [];
+  const pending: Array<{ sign: () => void; refuse: (err: unknown) => void }> = [];
   const win = window as unknown as { Cat21Provider?: unknown };
   const previous = win.Cat21Provider;
 
@@ -114,7 +121,7 @@ export function installFakeCat21Provider() {
         rejection = null;
         throw err;
       }
-      if (holding) await new Promise<void>((resolve) => { pending.push(resolve); });
+      if (holding) await new Promise<void>((resolve, reject) => { pending.push({ sign: resolve, refuse: reject }); });
       if (method !== 'signPsbt') throw new Error(`fake Cat21Provider: unsupported method ${method}`);
       const tx = btc.Transaction.fromPSBT(hex.decode(p.hex), { allowUnknownInputs: true, allowUnknownOutputs: true });
       for (const i of indexes) {
@@ -138,7 +145,11 @@ export function installFakeCat21Provider() {
     /** From now on every request stays open in the wallet until the returned function signs it, by its order. */
     hold(): (request?: number) => void {
       holding = true;
-      return (request = 0) => pending[request]();
+      return (request = 0) => pending[request].sign();
+    },
+    /** The wallet answers a held request with `err`. */
+    refuseHeld(err: unknown, request = 0): void {
+      pending[request].refuse(err);
     },
     restore(): void {
       win.Cat21Provider = previous;

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
-import { REQUEST_LEFT_OPEN, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService } from 'ordpool-sdk';
+import { REQUEST_LEFT_OPEN, WALLET_LEFT_UNPUBLISHED, WALLET_NOT_CONNECTED, WalletInfo, WalletNotConnectedError, WalletService } from 'ordpool-sdk';
 import { Subject } from 'rxjs';
 
 import { makeWallet, WalletServiceStub } from '../../testing/wallet.fixtures';
@@ -59,6 +59,16 @@ describe('OpenPublish', () => {
     await turn();
     expect(t.post).toHaveBeenCalledTimes(0);
     expect(t.outcome).toEqual({ error: LEFT });
+    expect(t.publish.requestLeftOpen()).toBeNull();
+  });
+
+  it('a wallet that does not know this site any more, forgotten before its error arrives: the sentence for that, and no post', async () => {
+    const t = await asked();
+    t.wallets.next(null);
+    t.signed.error(new WalletNotConnectedError());
+    await turn();
+    expect(t.outcome).toEqual({ error: { code: 'wallet-not-connected', detail: WALLET_NOT_CONNECTED } });
+    expect(t.post).toHaveBeenCalledTimes(0);
     expect(t.publish.requestLeftOpen()).toBeNull();
   });
 

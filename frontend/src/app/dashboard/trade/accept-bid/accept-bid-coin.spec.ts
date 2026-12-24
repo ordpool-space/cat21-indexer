@@ -20,7 +20,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
+import { BROADCAST_OUTCOME_UNKNOWN_LEAD, KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
   Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, WALLET_LEFT, WalletService } from 'ordpool-sdk';
 import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
@@ -29,11 +29,11 @@ import { cat21Config } from '../../../shared/sdk-tokens';
 import { txStatus } from '../../../shared/tx-status';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
-import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
-import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, installFakeCat21Provider, testWallet } from '../../../testing/test-wallet.fixtures';
+import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, installFakeCat21Provider, testWallet } from '../../../testing/test-wallet.fixtures';
 
 const CAT = { txid: 'b'.repeat(64), vout: 1, value: 546 };
 const HOLDING: MyCatHolding = { txid: CAT.txid, vout: CAT.vout, value: CAT.value, catNumber: 42, catId: parseCatId('c0'.repeat(32)) };
@@ -353,6 +353,12 @@ describe('AcceptBid: the wallet leaves while it is asked to sign', () => {
     expect(m.broadcast).not.toHaveBeenCalled();
   });
 
+  it.each(WALLET_GONE_ORDERS)('the wallet does not know this site any more, the page hears it %s: the sentence stands without a wallet', async (heard) => {
+    const { m, page } = await askedPage();
+    await expectNotConnected(page, () => provider!.refuseHeld(CAT21_WALLET_NOT_CONNECTED), heard, testWallet());
+    expect(m.broadcast).not.toHaveBeenCalled();
+  });
+
   it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
     const { page } = await askedPage();
     await expectNoSecondRequest(page, now);
@@ -384,6 +390,26 @@ describe('AcceptBid: a send without a clear answer', () => {
       expect(component.state()).toBe('parsed');
       expect(cta()).toBeNull();
       expect(component.canAccept()).toBe(false);
+    } finally {
+      provider.restore();
+    }
+  });
+
+  it('the wallet disconnects afterwards: the page still says that the sale may be out', async () => {
+    const provider = installFakeCat21Provider();
+    try {
+      const { cta, q, broadcast, settle, wallets, component } = await seller(async (o) => oneCatUtxo(o));
+      broadcast.mockRejectedValueOnce(new BroadcastOutcomeUnknownError('broadcast HTTP 502', { signedTx: { txid: '6f'.repeat(32), hex: '00' } }));
+      cta().click();
+      await settle();
+      expect(q('unsure-send')).not.toBeNull();
+      wallets.connectedWalletSubject.next(null);
+      await settle();
+      expect(q('wallet-left')?.textContent).toContain(BROADCAST_OUTCOME_UNKNOWN_LEAD);
+      // The lowest price can be typed without a wallet; it says nothing about the sale that may be out.
+      component.onFloorPriceChange('5000');
+      await settle();
+      expect(q('wallet-left')?.textContent).toContain(BROADCAST_OUTCOME_UNKNOWN_LEAD);
     } finally {
       provider.restore();
     }

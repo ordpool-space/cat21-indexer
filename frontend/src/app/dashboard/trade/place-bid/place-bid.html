@@ -25,7 +25,7 @@
 
   @if (connectedWallet() && walletBlocksBid()) {
     <div class="c21-group" data-testid="place-bid-blocked">
-      <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="walletLeft()" (abandon)="abandonSignature()" />
+      <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="errorWithoutWallet()" (abandon)="abandonSignature()" />
       <ng-container [ngTemplateOutlet]="postOutcome" />
       <p class="c21-error">This wallet can't place bids.</p>
       @if (connectedWallet(); as wallet) {
@@ -160,7 +160,7 @@
       <app-fees-picker [feeRate]="feeRate()" (feeRateChange)="onFeeRateChange($event)" (feeRateValidChange)="feeRateValid.set($event)" />
     </section>
 
-    <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="walletLeft()" (abandon)="abandonSignature()" />
+    <app-request-left-open [leftOpen]="requestLeftOpen()" [ended]="errorWithoutWallet()" (abandon)="abandonSignature()" />
     <ng-container [ngTemplateOutlet]="postOutcome" />
     @if (!connectedWallet()) {
       <!-- Before a wallet is connected the cost line quotes the SDK's estimate,

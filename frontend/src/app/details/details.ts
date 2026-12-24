@@ -569,12 +569,13 @@ export class Details {
   /** Belongs to the cat on the page: the next cat starts without it. */
   readonly orderbookError = linkedSignal<number, CreateAskError | null>({ source: this.catNumber, computation: () => null });
   /**
-   * The end of a listing whose wallet left before it signed. The sell dialog
-   * closes with that wallet, so the page says it.
+   * The end of a listing whose wallet was gone before it signed. The sell
+   * dialog closes with that wallet, so the page says it.
    */
   readonly walletLeft = computed(() => {
     const error = this.orderbookError();
-    return error?.code === 'wallet-left-unpublished' && this.sellButtonState() !== 'enabled' ? error.detail : null;
+    const gone = error?.code === 'wallet-left-unpublished' || error?.code === 'wallet-not-connected';
+    return gone && this.sellButtonState() !== 'enabled' ? error.detail : null;
   });
   /** The assets behind every count in the shown error, listed beside it; empty for an error of our own. */
   readonly orderbookErrorCounts = linkedSignal<CreateAskError | null, readonly SentenceCount[]>({ source: this.orderbookError, computation: () => [] });

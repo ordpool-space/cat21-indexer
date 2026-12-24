@@ -228,11 +228,12 @@ export class PlaceBid {
   readonly requestLeftOpen = computed(() => this.snap().requestLeftOpen ?? this.openPublish.requestLeftOpen());
 
   /**
-   * The end of such a request for the bid, for the views that do not show the
-   * error line above the button. The end of a post is told by `postOutcome`.
+   * The SDK's sentence about the last try, for the views that do not show the
+   * error line above the button. The SDK clears what does not hold without a
+   * wallet. The end of a post is told by `postOutcome`.
    */
-  readonly walletLeft = computed(() =>
-    (!this.connectedWallet() || this.walletBlocksBid()) && this.snap().failureCode === 'wallet-left-unpublished' ? this.snap().userMessage : null,
+  readonly errorWithoutWallet = computed(() =>
+    (!this.connectedWallet() || this.walletBlocksBid()) && this.snap().state === 'error' ? this.snap().userMessage : null,
   );
 
   abandonSignature(): void {

@@ -68,7 +68,7 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
     expect(runes).toEqual([
       'Rune UNCOMMON•GOODS 1\u00a0⧉',
       'Rune DIVISIBLE•RUNE 123.45\u00a0¤',
-      'Rune UNREADABLE•RUNE, amount unknown',
+      'Rune UNREADABLE•RUNE (amount unknown)',
     ]);
   });
 
@@ -90,7 +90,7 @@ describe('FundingNotice: the rendered notice is exactly fundingNoticeView(...)',
       { label: 'Inscription', code: ['abababab…abababi0'] },
       { label: 'Rune UNCOMMON•GOODS 1 ⧉', code: [] },
       { label: 'Rune DIVISIBLE•RUNE 123.45 ¤', code: [] },
-      { label: 'Rune UNREADABLE•RUNE, amount unknown', code: [] },
+      { label: 'Rune UNREADABLE•RUNE (amount unknown)', code: [] },
       { label: 'Cat #2', code: [] },
       { label: 'Mythic sat from block 6929999', code: [] },
     ]);

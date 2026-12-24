@@ -4,15 +4,16 @@
  * Faked:  the provider each wallet puts on the page, it answers with a refusal (shapes: the SDK's docs/wallet-providers-mapping.md, ERR-01, ERR-02 and ERR-04);
  *         HttpClient -> HttpTestingController
  * Proves: whichever wallet refuses the sign-in, both dialogs quote its words and nothing else, never JSON or a bare code, and post nothing;
- *         a refusal of a wallet that was left meanwhile is told as that
+ *         a refusal of a wallet that was left meanwhile is told as that, and a CAT-21 wallet that does not know the site any more too
  */
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import { KnownOrdinalWalletType, Network, WALLET_LEFT_UNPUBLISHED, WalletService } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, Network, WALLET_LEFT_UNPUBLISHED, WALLET_NOT_CONNECTED, WalletService } from 'ordpool-sdk';
 
+import { CAT21_WALLET_NOT_CONNECTED } from '../testing/test-wallet.fixtures';
 import { makeWallet } from '../testing/wallet.fixtures';
 import { Cat21AskService } from './cat21-ask.service';
 import { Cat21BidsService } from './cat21-bids.service';
@@ -74,6 +75,17 @@ describe.each(WALLETS)('$type refuses the sign-in', ({ type, key, provider, answ
       expect(asked).toBe(1);
     });
 
+    it('does not know this site any more: only the CAT-21 wallet says so, and it is forgotten', async () => {
+      const { error } = CAT21_WALLET_NOT_CONNECTED;
+      refuseWith(error);
+      const gone = type === KnownOrdinalWalletType.cat21wallet;
+      await expect(post()).rejects.toMatchObject(gone
+        ? { code: 'wallet-not-connected', detail: WALLET_NOT_CONNECTED }
+        : { code: 'wallet-signature-failed', detail: sentence(` (${error.message})`) });
+      expect(wallets.connectedWallet$.getValue()).toEqual(gone ? null : wallet);
+      expect(asked).toBe(1);
+    });
+
     it.each<[string, Refusal]>([
       ['with words', { code: rejection, message: 'User rejected request' }],
       ['with a code alone', { code: rejection }],
@@ -83,5 +95,16 @@ describe.each(WALLETS)('$type refuses the sign-in', ({ type, key, provider, answ
       await expect(post()).rejects.toEqual({ code: 'wallet-left-unpublished', detail: WALLET_LEFT_UNPUBLISHED });
       expect(asked).toBe(1);
     });
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['the ask', () => firstValueFrom(TestBed.inject(Cat21AskService).deleteAskForCat(1385))],
+    ['the bid', () => firstValueFrom(TestBed.inject(Cat21BidsService).deleteBid(COIN.catTxid, COIN.catVout, wallet.ordinalsAddress))],
+  ])('deleting %s with a wallet that does not know this site any more says the same', async (_what, remove) => {
+    refuseWith(CAT21_WALLET_NOT_CONNECTED.error);
+    await expect(remove()).rejects.toMatchObject({
+      message: type === KnownOrdinalWalletType.cat21wallet ? WALLET_NOT_CONNECTED : sentence(` (${CAT21_WALLET_NOT_CONNECTED.error.message})`),
+    });
+    expect(asked).toBe(1);
   });
 });

@@ -10,8 +10,8 @@ import { WalletAsk } from './wallet-ask';
  * - `leftOpen`: the SDK's sentence while the answer is open (`requestLeftOpen`),
  *   with the button that gives up. A signature that arrives later is thrown
  *   away by the SDK.
- * - `ended`: the SDK's sentence once the request is over and nothing went out,
- *   for a view whose own error line is not on the page without a wallet.
+ * - `ended`: the SDK's sentence once the request is over without a result, for a
+ *   view whose own error line is not on the page without a wallet.
  *
  * A try to leave the page brings the notice into view and announces it again,
  * as `WalletWaitingNotice` does.

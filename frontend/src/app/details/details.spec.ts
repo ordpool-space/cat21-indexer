@@ -14,7 +14,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
 
-import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
+import { BidTargetCat, CatUtxoContent, formatSatAmount, KnownOrdinalWalletType, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WALLET_NOT_CONNECTED, WalletNotConnectedError, WalletInfo, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
 
 import { Details } from './details';
 import { ApiService } from '../shared/cat21-api';
@@ -990,6 +990,28 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     // The dialog belongs to the owner's wallet; what happened is told on the page.
     expect(document.body.querySelector('.modal-body')).toBeNull();
     expect(q('wallet-left')?.textContent).toBe(WALLET_LEFT_UNPUBLISHED);
+  });
+
+  it('the Sell modal: a wallet that does not know this site any more closes the dialog, and the page says why', async () => {
+    const { fixture, component, askService, walletService } = await owner(async (o) => oneCatUtxo(o, 42), true);
+    const signed = new Subject<string>();
+    askService.publishAsk.mockImplementation((() => TestBed.inject(OpenPublish)
+      .run(walletService.connectedWallet$.getValue()!, signed, () => of({}))) as never);
+    const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
+    const render = async () => { fixture.detectChanges(); await settle(); fixture.detectChanges(); };
+    component.openSellModal();
+    await render();
+    component.onAskInputChange('21000');
+    component.onListClick();
+    await render();
+    expect(component.askingWallet()).toBe(true);
+    // The SDK forgets the wallet before it hands the error on.
+    walletService.connectedWalletSubject.next(null);
+    signed.error(new WalletNotConnectedError());
+    await render();
+    expect(component.askingWallet()).toBe(false);
+    expect(document.body.querySelector('.modal-body')).toBeNull();
+    expect(q('wallet-left')?.textContent).toBe(WALLET_NOT_CONNECTED);
   });
 });
 

@@ -29,19 +29,20 @@ import { provideRouter } from '@angular/router';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 
-import { Cat21MintOrchestrator, cat21OrdKeyOfCat, Cat21Service, ContentScanPort, isFundingBlockedError, keepNumbersOnOneLine, LEDGER_LABELS, Network, outpointKey, parseCatId, REQUEST_LEFT_OPEN, shortenIdentifier, TxnOutput, UtxoContentScanner, WALLET_LEFT, WalletInfo, WalletService } from 'ordpool-sdk';
+import { BROADCAST_OUTCOME_UNKNOWN_LEAD, Cat21MintOrchestrator, cat21OrdKeyOfCat, Cat21Service, ContentScanPort, isFundingBlockedError, keepNumbersOnOneLine, LEDGER_LABELS, Network, outpointKey, parseCatId, REQUEST_LEFT_OPEN, shortenIdentifier, TxnOutput, UtxoContentScanner, WALLET_LEFT, WalletInfo, WalletService } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { walletHistory } from '../../shared/wallet-history';
 import { UnsureSendNotice } from '../../shared/unsure-send/unsure-send';
 import { Mint } from './mint';
-import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, coinAnswers, installFundingFetch } from '../../testing/funding-fetch.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
   TEST_PAYMENT_ADDRESS,
   fundingCoin,
+  CAT21_WALLET_NOT_CONNECTED,
   installFakeCat21Provider,
   oneAddressTestWallet,
   testWallet,
@@ -1213,6 +1214,12 @@ describe('Mint: the wallet leaves while it is asked to sign', () => {
     expect(io!.broadcasts).toEqual([]);
   });
 
+  it.each(WALLET_GONE_ORDERS)('the wallet does not know this site any more, the page hears it %s: the sentence stands without a wallet', async (heard) => {
+    const { page } = await askedPage();
+    await expectNotConnected(page, () => provider!.refuseHeld(CAT21_WALLET_NOT_CONNECTED), heard, testWallet());
+    expect(io!.broadcasts).toEqual([]);
+  });
+
   it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
     const { page } = await askedPage();
     await expectNoSecondRequest(page, now);
@@ -1312,6 +1319,14 @@ describe('Mint: a send without a clear answer', () => {
   it('a mint the browser could not keep is not found, so it is not offered to be sent again', async () => {
     const m = await unclear('nothing', false);
     expect(await firstValueFrom(keptBy(m)!.check(m.txid))).toBeNull();
+  });
+
+  it('the wallet disconnects afterwards: the page still says that the mint may be out', async () => {
+    const m = await unclear();
+    m.wallets.connectedWalletSubject.next(null);
+    await m.until(() => m.q('wallet-left') !== null, 'the sentence without a wallet');
+    expect(text(m.q('wallet-left'))).toBe(m.orch.getSnapshot().userMessage);
+    expect(text(m.q('wallet-left'))).toContain(BROADCAST_OUTCOME_UNKNOWN_LEAD);
   });
 
   it('once started over, the button is back', async () => {

@@ -32,7 +32,7 @@ import { provideRouter } from '@angular/router';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, formatSatAmount, formatSatsWithUsd } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, formatSatAmount, formatSatsWithUsd, WALLET_NOT_CONNECTED, WalletNotConnectedError } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
@@ -42,7 +42,7 @@ import { of, Subject } from 'rxjs';
 import { Cat21BidsService, PersistedCat21Bid } from '../../../shared/cat21-bids.service';
 import { OrdApiService } from '../../../shared/ord-api.service';
 import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
-import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet } from '../../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts } from '../../../testing/counted-assets';
@@ -50,6 +50,7 @@ import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import {
   TEST_PAYMENT_ADDRESS,
   fundingCoin,
+  CAT21_WALLET_NOT_CONNECTED,
   installFakeCat21Provider,
   oneAddressTestWallet,
   testWallet,
@@ -858,6 +859,12 @@ describe('PlaceBid: the wallet leaves while it is asked to sign', () => {
     expect(m.orch.getSnapshot().bid).toBeNull();
   });
 
+  it.each(WALLET_GONE_ORDERS)('the wallet does not know this site any more, the page hears it %s: the sentence stands without a wallet', async (heard) => {
+    const { m, page } = await askedPage();
+    await expectNotConnected(page, () => provider!.refuseHeld(CAT21_WALLET_NOT_CONNECTED), heard, testWallet());
+    expect(m.orch.getSnapshot().bid).toBeNull();
+  });
+
   it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
     const { page } = await askedPage();
     await expectNoSecondRequest(page, now);
@@ -937,6 +944,16 @@ describe('PlaceBid: the wallet leaves while the post of the finished bid asks it
     expect(m.el.textContent!.split(WALLET_LEFT_UNPUBLISHED)).toHaveLength(2);
     signed.next('late');
     await settle();
+    expect(posted).not.toHaveBeenCalled();
+  });
+
+  it('the wallet does not know this site any more: the page says so once, without a wallet, and nothing is published', async () => {
+    const { m, signed, posted, connect } = await postingPage();
+    signed.error(new WalletNotConnectedError());
+    await connect(null);
+    expect(m.component.askingWallet()).toBe(false);
+    expect(m.q('place-bid-post-orderbook-error')?.textContent?.trim()).toBe(`Couldn't post to the orderbook: ${WALLET_NOT_CONNECTED}`);
+    expect(m.el.textContent!.split(WALLET_NOT_CONNECTED)).toHaveLength(2);
     expect(posted).not.toHaveBeenCalled();
   });
 

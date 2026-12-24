@@ -6,6 +6,7 @@ import {
   CAT21_SESSION_VALIDITY_MS,
   toWalletRequestError,
   WalletLeftError,
+  WalletNotConnectedError,
   WalletRequestError,
   WalletService,
 } from 'ordpool-sdk';
@@ -89,9 +90,9 @@ export class SignInError extends Error {
   }
 }
 
-/** What a page shows for an error of `headersFor`. */
+/** What a page shows for an error of `headersFor`. The SDK words a wallet that is gone itself. */
 export function signInFailure(err: unknown): Error {
-  return err instanceof WalletLeftError ? err : new SignInError(err);
+  return err instanceof WalletLeftError || err instanceof WalletNotConnectedError ? err : new SignInError(err);
 }
 
 @Injectable({ providedIn: 'root' })

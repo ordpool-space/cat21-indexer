@@ -160,9 +160,12 @@ export class Transfer {
   /** The SDK's sentence while the wallet that was asked is gone and has not answered. */
   readonly requestLeftOpen = computed(() => this.snap().requestLeftOpen);
 
-  /** The end of such a request, for the views that do not show the error line above the button. */
-  readonly walletLeft = computed(() =>
-    !this.connectedWallet() && this.snap().failureCode === 'wallet-left' ? this.snap().userMessage : null,
+  /**
+   * The SDK's sentence about the last try, for the views that do not show the
+   * error line above the button. The SDK clears what does not hold without a wallet.
+   */
+  readonly errorWithoutWallet = computed(() =>
+    !this.connectedWallet() && this.snap().state === 'error' ? this.snap().userMessage : null,
   );
 
   abandonSignature(): void {
