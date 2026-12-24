@@ -13,7 +13,7 @@ Only rows whose code lives in this repo are here. Trait, colour, category and ra
 | CAT-21 spec | `ordpool-space/cat21` `README.md` | `f17b5af` |
 | Protocol indexer and its JSON API | `ordpool-space/cat21-ord` (`src/index.rs`, `src/index/updater/inscription_updater.rs`, `src/subcommand/server.rs`) | `f11b6073` |
 | Traits, SVG, category bands | `ordpool-space/ordpool-parser` (`src/cat21/`, `deriveCategory`) | backend pin `8f2dbd6bd4e98de4546ea5a1ca0fb90378f8c432` |
-| Mint transaction outputs | Esplora `GET /tx/<txid>` of our electrs | `ELECTRS_API_URL` |
+| Mint transaction outputs | Esplora `GET /tx/<txid>` of our rbitcoin | `ELECTRS_SOCKET_PATH` |
 
 The code column names files; the code table names the exact symbol in each file, so no line number can go stale.
 

@@ -47,9 +47,9 @@ describe('validate: the env the backend boots with', () => {
   });
 
   it('ELECTRS_SOCKET_PATH alone suffices; ELECTRS_API_URL then stays unset', () => {
-    const v = validate({ DATABASE_URL: VALID.DATABASE_URL, ELECTRS_SOCKET_PATH: '/run/rbitcoin/esplora.sock' });
+    const v = validate({ DATABASE_URL: VALID.DATABASE_URL, ELECTRS_SOCKET_PATH: '/path/to/esplora.sock' });
     expect(v.ELECTRS_API_URL).toBeUndefined();
-    expect(v.ELECTRS_SOCKET_PATH).toBe('/run/rbitcoin/esplora.sock');
+    expect(v.ELECTRS_SOCKET_PATH).toBe('/path/to/esplora.sock');
   });
 
   it.each([

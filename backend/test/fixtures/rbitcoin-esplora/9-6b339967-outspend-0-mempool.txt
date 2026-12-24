@@ -1,0 +1,11 @@
+# 2026-12-24T22:24:02+01:00 GET /tx/6b339967c1253b2f73bed58e9b202358706448fa6c4ce0694b14855ada176c00/outspend/0
+HTTP/1.1 200 OK
+content-type: application/json
+x-bitcoin-chain-tip: 000000000000000000002f9a5f0b7608a642f28050bc55abfdb905e91023e486
+x-bitcoin-chain-tip-height: 981472
+access-control-expose-headers: X-Bitcoin-Chain-Tip, X-Bitcoin-Chain-Tip-Height
+x-powered-by: rbitcoin-esplora/0.10.99-302e31302e3939
+content-length: 125
+date: Thu, 24 Dec 2026 21:24:02 GMT
+
+{"spent":true,"status":{"confirmed":false},"txid":"f46e4c04ac5bae8de0118a814afb27e669eb40998003aa7d79f5a287d18d212b","vin":0}

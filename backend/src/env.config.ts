@@ -91,7 +91,7 @@ export class EnvironmentVariables {
    * Required unless `ELECTRS_SOCKET_PATH` is set, and then ignored. There
    * is no default: a public URL would route every lookup through our own
    * Cloudflare edge and its rate limit, so each deployment names its
-   * Esplora (production the loopback electrs, regtest the stack's).
+   * Esplora (regtest the stack's electrs; production reads rbitcoin over the socket).
    */
   @ValidateIf((env: EnvironmentVariables) => !env.ELECTRS_SOCKET_PATH)
   @IsDefined({ message: 'ELECTRS_API_URL or ELECTRS_SOCKET_PATH must be set (the Esplora the backend reads)' })
@@ -101,8 +101,8 @@ export class EnvironmentVariables {
 
   /**
    * Unix socket of an Esplora server with its routes at the root, used
-   * instead of `ELECTRS_API_URL` when set. Production sets rbitcoin's
-   * `/run/rbitcoin/esplora.sock`; the service user needs the socket's group.
+   * instead of `ELECTRS_API_URL` when set. Production sets rbitcoin's socket;
+   * the service user needs read and write access to it.
    */
   @IsOptional()
   @IsString()

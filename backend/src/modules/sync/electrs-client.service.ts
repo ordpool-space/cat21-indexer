@@ -42,7 +42,9 @@ interface EsploraResponse {
 }
 
 /**
- * Thin electrs (Esplora API) client. Consumers:
+ * Client of our Esplora server: rbitcoin in production, electrs on regtest.
+ * "electrs" in names, log lines and comments of this backend stands for
+ * whichever of the two answers. Consumers:
  *
  *   - `BidsArchiver` / `AsksArchiver` — read how an order's
  *     outpoints were spent (`getSpendingTx`, `getTxIo`) and the tip
@@ -187,7 +189,7 @@ export class ElectrsClientService {
     ) {
       if ((body as OutspendStatus).spent) return 'spent';
       // `/outspend` answers `{ spent: false }` even for a txid electrs has
-      // never seen (verified against live electrs: /tx/<phantom>/outspend
+      // never seen (verified against electrs: /tx/<phantom>/outspend
       // -> 200 {spent:false}, but /tx/<phantom> -> 404). So `{ spent: false }`
       // alone can't tell a real unspent UTXO from a phantom outpoint an
       // attacker fabricated. Confirm the txid exists before calling the
@@ -201,13 +203,6 @@ export class ElectrsClientService {
     return 'unknown';
   }
 
-  /**
-   * Whether electrs has a record of `txid`: 'exists' (200), 'missing'
-   * (404 -> a phantom the caller treats as unspendable), or 'unknown'
-   * (5xx / network blip -> fail-safe). Needed because `/outspend` returns
-   * `{ spent: false }` for a txid it never saw, so it cannot detect a
-   * phantom outpoint on its own.
-   */
   /**
    * GET `/tx/<txid>` with the shared timeout. Returns the response,
    * or the `'unknown'` sentinel on a network / timeout blip so every
@@ -226,6 +221,13 @@ export class ElectrsClientService {
     }
   }
 
+  /**
+   * Whether electrs has a record of `txid`: 'exists' (200), 'missing'
+   * (404 -> a phantom the caller treats as unspendable), or 'unknown'
+   * (5xx / network blip -> fail-safe). Needed because `/outspend` returns
+   * `{ spent: false }` for a txid it never saw, so it cannot detect a
+   * phantom outpoint on its own.
+   */
   private async txExists(txid: string): Promise<'exists' | 'missing' | 'unknown'> {
     const res = await this.fetchTx(txid);
     if (res === 'unknown') return 'unknown';

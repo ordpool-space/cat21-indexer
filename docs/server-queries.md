@@ -55,9 +55,9 @@ The SDK sends the rest on the frontend's behalf, and its own list covers them: `
 | cat21-ord `GET /output/<outpoint>` | `OrdClientService.getCatsAtOutput` | 200 | 404 text | 400 text | known, unknown: `ord-client.service.regtest.spec.ts`; invalid: never asked, the SDK refuses the txid (`ord-client.service.regtest.spec.ts`) |
 | cat21-ord `GET /r/blockheight` | `OrdClientService.getBlockHeight` | 200 | does not apply | does not apply | known: `ord-client.service.regtest.spec.ts` |
 | cat21-ord `GET /r/blockhash/<height>` | `OrdClientService.getBlockHash` | 200 | 404 text, read as `'unknown'` | never asked, the height comes from the table | known, unknown: `ord-client.service.regtest.spec.ts` |
-| Esplora `GET /tx/<txid>/outspend/<n>` | `ElectrsClientService.getOutpointStatus`, `getSpendingTx` | 200 | see above | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only) |
-| Esplora `GET /tx/<txid>` | `ElectrsClientService.getTxIo`, `getPrevout`, `txExists` | 200 | 404 text | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only) |
-| Esplora `GET /blocks/tip/height` | `ElectrsClientService.getTipHeight` | not read | does not apply | does not apply | known: archiver specs |
+| Esplora `GET /tx/<txid>/outspend/<n>` | `ElectrsClientService.getOutpointStatus`, `getSpendingTx` | 200 | see above | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only); rbitcoin's recorded answers: `electrs-client.socket.spec.ts` |
+| Esplora `GET /tx/<txid>` | `ElectrsClientService.getTxIo`, `getPrevout`, `txExists` | 200 | 404 text | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only); rbitcoin's recorded answers: `electrs-client.socket.spec.ts` |
+| Esplora `GET /blocks/tip/height` | `ElectrsClientService.getTipHeight` | 200, the height as text | does not apply | does not apply | known: archiver specs (electrs only); rbitcoin's recorded answer: `electrs-client.socket.spec.ts` |
 
 ## `funding-fetch.fixtures.ts` against the real answers
 

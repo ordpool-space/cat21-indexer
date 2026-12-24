@@ -6,7 +6,8 @@
  * Proves: the socket transport reaches rbitcoin's routes at the root, and each rbitcoin answer is read
  *         as the client's callers need it: an unknown txid's 404 on /outspend is a phantom ('spent'),
  *         an out-of-range vout is no error on /outspend but 'not-found' for getPrevout, a mempool spend
- *         is 'spent', and a confirmed status without block_time is 'unknown'.
+ *         is 'spent', a confirmed status without block_time is 'unknown', and the tip height is read from
+ *         plain text.
  */
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, Server } from 'node:http';
@@ -19,7 +20,7 @@ const FIXTURES = join(__dirname, '../../../test/fixtures/rbitcoin-esplora');
 const MINT_68 = '0000473ab92938e77126c968807e81e393b094de7cdb04035f24fafc932f183c';
 const COIN = '484b0fee5a450f29e0fb2f38115624a0952b6341a4498bd02718ec17dfd1e2a2';
 const UNKNOWN = 'f'.repeat(64);
-const MEMPOOL = 'fc76a36620762a8c4e849af2ee0047df959a8693a2124254e4d428e8170f7c4c';
+const MEMPOOL = '6b339967c1253b2f73bed58e9b202358706448fa6c4ce0694b14855ada176c00';
 
 interface Capture { status: number; contentType: string; body: string }
 
@@ -118,14 +119,19 @@ describe('ElectrsClientService over the rbitcoin Esplora socket (captured answer
     await expect(client.getOutpointStatus(MEMPOOL, 0)).resolves.toBe('spent');
     await expect(client.getSpendingTx(MEMPOOL, 0)).resolves.toEqual({
       spent: true,
-      txid: 'e497408666810f983ab8d54ce1525033a77df4e3bfc0fdab85611e63afd2bd78',
+      txid: 'f46e4c04ac5bae8de0118a814afb27e669eb40998003aa7d79f5a287d18d212b',
     });
+  });
+
+  it('reads the height of the best block, a plain number', async () => {
+    await expect(client.getTipHeight()).resolves.toBe(981472);
+    expect(served).toEqual(['/blocks/tip/height']);
   });
 
   it('a confirmed status without block_time (header not on the view yet) is unknown', async () => {
     // Derived from the captured cat #68 mint by dropping status.block_time,
     // the shape rbitcoin's confirmed_status_json_in builds when the block
-    // header is not on the chain view yet (tx_json.rs at 5add9fb6).
+    // header is not on the chain view yet (rbitcoin-esplora tx_json.rs).
     const mint = captures.get(`/tx/${MINT_68}`)!; // why: the capture is loaded from the fixture set the README lists
     const body = JSON.parse(mint.body) as { status: Record<string, unknown> };
     delete body.status.block_time;
