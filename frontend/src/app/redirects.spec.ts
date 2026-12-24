@@ -116,7 +116,7 @@ describe('the deployed artifact', () => {
       'node pages-artifact.mjs carry-over dist/browser "$previous"',
       'node pages-artifact.mjs verify dist/browser',
       "if: github.ref == 'refs/heads/stage_prod' || github.ref == 'refs/heads/stage_test'\n",
-      'npx angular-cli-ghpages',
+      'npx angular-cli-ghpages@3.1.2 \\\n',
       '--branch=${{ github.ref_name }}',
       // Without it the deploy tool writes a 404.html of its own: a copy of the start page.
       '--no-notfound',
