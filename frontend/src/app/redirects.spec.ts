@@ -115,11 +115,10 @@ describe('the deployed artifact', () => {
       'run: |\n        previous=',
       'node pages-artifact.mjs carry-over dist/browser "$previous"',
       'node pages-artifact.mjs verify dist/browser',
+      'deploy-artifact.sh digest dist/browser',
+      'path: frontend/dist/browser\n',
       "if: github.ref == 'refs/heads/stage_prod' || github.ref == 'refs/heads/stage_test'\n",
-      'npx angular-cli-ghpages@3.1.2 \\\n',
-      '--branch=${{ github.ref_name }}',
-      // Without it the deploy tool writes a 404.html of its own: a copy of the start page.
-      '--no-notfound',
+      'deploy-artifact.sh publish https://github.com/ordpool-space/cat21-frontend-build.git "$GITHUB_REF_NAME"',
     ].map((s) => workflow.indexOf(s));
     expect(at.filter((i) => i < 0)).toEqual([]);
     expect(at).toEqual([...at].sort((a, b) => a - b));
