@@ -2,7 +2,7 @@
 # The backend regtest lane: the cat21-indexer backend's sync clients
 # (OrdClientService, ElectrsClientService) against a real bitcoind, our electrs
 # and cat21-ord in a machine-wide stack slot, every host port from the slot.
-# Seeds one CAT-21 mint, then runs `npm run test:regtest`.
+# Seeds one CAT-21 mint, then runs `npm run test:regtest` and `npm run test:reorg`.
 #
 #   # local: takes a slot (waiting in line), runs, tears the stack down, releases
 #   node backend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs run --kind consumer -- scripts/backend-regtest-lane.sh
@@ -114,3 +114,5 @@ done
 # The specs read the stack's ports from the slot environment (stackUrl).
 cd "$BACKEND"
 SEED_MINT_TXID="$TXID" npm run test:regtest
+# Last and on its own: it replaces blocks of the chain the specs above read.
+npm run test:reorg

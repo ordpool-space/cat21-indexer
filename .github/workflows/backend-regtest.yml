@@ -15,6 +15,7 @@ on:
       # The specs apply every migration to a fresh database.
       - 'backend/migrations/**'
       - 'backend/jest.regtest.config.ts'
+      - 'backend/jest.reorg.config.ts'
       - 'backend/*.json'
       - 'scripts/backend-regtest-lane.sh'
       - '.github/workflows/backend-regtest.yml'
@@ -102,8 +103,8 @@ jobs:
           printf '.git\ntarget\n' > cat21-ord/.dockerignore
 
       # scripts/backend-regtest-lane.sh: the stack in this slot, one seeded
-      # CAT-21 mint, then `npm run test:regtest`, whose specs read the slot's
-      # ports. A local run executes the same script through
+      # CAT-21 mint, then `npm run test:regtest` and `npm run test:reorg`,
+      # whose specs read the slot's ports. A local run executes the same script through
       # `e2e-slots.mjs run --kind consumer`.
       - name: Run the backend regtest lane
         env:

@@ -22,21 +22,22 @@ import { DrizzleService } from '../drizzle/drizzle.service';
 import { NoStoreOnErrorFilter } from '../no-store-on-error.filter';
 import { THROTTLER_OPTIONS } from '../throttle-tracker';
 
-const SERVER_URL = `mysql://root:ordpool@127.0.0.1:${stackPort('mariadb')}`;
+export const SERVER_URL = `mysql://root:ordpool@127.0.0.1:${stackPort('mariadb')}`;
 const WALLET = process.env.REGTEST_WALLET || 'ordpool-e2e';
 const FEE_SATS = 5_000;
 
 export const CAT_SATS = 2_500;
 
-function bcli(...args: string[]): string {
+/** `bitcoin-cli` of the stack's node. */
+export function bcli(...args: string[]): string {
   const container = process.env.REGTEST_BITCOIND_CONTAINER;
   if (!container) throw new Error('REGTEST_BITCOIND_CONTAINER is not set; run inside the regtest lane');
   return execFileSync('docker', ['exec', container, 'bitcoin-cli', '-regtest', '-rpcuser=ordpool', '-rpcpassword=ordpool', ...args], { encoding: 'utf8' }).trim();
 }
-const wallet = (...args: string[]) => bcli(`-rpcwallet=${WALLET}`, ...args);
+export const wallet = (...args: string[]) => bcli(`-rpcwallet=${WALLET}`, ...args);
 const btc = (sats: number) => (sats / 1e8).toFixed(8);
 
-async function onServer(...statements: string[]): Promise<void> {
+export async function onServer(...statements: string[]): Promise<void> {
   const connection = await createConnection(SERVER_URL);
   try {
     for (const statement of statements) await connection.query(statement);
@@ -82,11 +83,8 @@ export function session(privateKey: Uint8Array): Record<string, string> {
   };
 }
 
-/**
- * Pays `outputs` in one confirmed transaction with nLockTime 21, so a cat sits on output 0, and waits until cat21-ord and
- * electrs both know it. Fails naming the one that does not.
- */
-export async function mintCat(app: NestFastifyApplication, outputs: { address: string; sats: number }[]): Promise<{ txid: string; cat: number }> {
+/** Broadcasts one transaction with nLockTime 21 that pays `outputs`, a cat mint, from a confirmed coin of the wallet. */
+export function broadcastMint(outputs: { address: string; sats: number }[]): string {
   const spent = outputs.reduce((sum, o) => sum + o.sats, FEE_SATS);
   const coin = (JSON.parse(wallet('listunspent', '1')) as { txid: string; vout: number; amount: number }[])
     .find((u) => Math.round(u.amount * 1e8) >= spent + 100_000);
@@ -98,7 +96,15 @@ export async function mintCat(app: NestFastifyApplication, outputs: { address: s
     `[${[...outputs, change].map((o) => `{"${o.address}":${btc(o.sats)}}`).join(',')}]`,
     '21',
   );
-  const txid = bcli('sendrawtransaction', (JSON.parse(wallet('signrawtransactionwithwallet', raw)) as { hex: string }).hex);
+  return bcli('sendrawtransaction', (JSON.parse(wallet('signrawtransactionwithwallet', raw)) as { hex: string }).hex);
+}
+
+/**
+ * Pays `outputs` in one confirmed transaction with nLockTime 21, so a cat sits on output 0, and waits until cat21-ord and
+ * electrs both know it. Fails naming the one that does not.
+ */
+export async function mintCat(app: NestFastifyApplication, outputs: { address: string; sats: number }[]): Promise<{ txid: string; cat: number }> {
+  const txid = broadcastMint(outputs);
   bcli('generatetoaddress', '1', wallet('getnewaddress'));
   // Ends well before the 180 s a spec gives its beforeAll, so the message below is what the log shows.
   const deadline = Date.now() + 120_000;

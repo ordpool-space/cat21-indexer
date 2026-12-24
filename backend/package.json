@@ -18,6 +18,7 @@
     "kill": "lsof -ti :3333 | xargs kill -9 2>/dev/null || true",
     "test": "jest",
     "test:regtest": "jest --config jest.regtest.config.ts",
+    "test:reorg": "jest --config jest.reorg.config.ts",
     "dupes": "jscpd",
     "lint": "npm run dupes"
   },

@@ -6,8 +6,8 @@ const config: Config = {
   testRegex: '.*\\.spec\\.ts$',
   // `*.regtest.spec.ts` are REAL integration tests against a live regtest
   // cat21-ord; they run only via `npm run test:regtest` (jest.regtest.config.ts),
-  // never in the pure-unit lane, which has no ord.
-  testPathIgnorePatterns: ['/node_modules/', '\\.regtest\\.spec\\.ts$'],
+  // and `*.reorg.spec.ts` via `npm run test:reorg` (jest.reorg.config.ts), never in the pure-unit lane, which has no ord.
+  testPathIgnorePatterns: ['/node_modules/', '\\.(regtest|reorg)\\.spec\\.ts$'],
   // The Nest Swagger plugin, as `nest build` runs it (nest-cli.json), so a
   // spec over the OpenAPI document sees the document the backend serves.
   transform: {
