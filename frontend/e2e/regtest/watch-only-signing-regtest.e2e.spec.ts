@@ -299,6 +299,17 @@ test('transfer: the uploaded signed file moves the cat to the typed address, at 
   expect(output(tx, 0)).toEqual({ sats: 9_000, address: recipient });
 });
 
+test('transfer: a link to a transaction nobody sent, the page says the wallet does not hold the cat, and sends nothing', async () => {
+  const own = ownWallet();
+  browserErrorGuard.expectBrowserError(/Failed to load resource: the server responded with a status of 404/, 'the page asks electrs for a transaction nobody sent');
+  await page.goto(`${FRONTEND_URL}/dashboard/transfer?catTxid=${'ff'.repeat(32)}&catVout=0`, { waitUntil: 'domcontentloaded' });
+  await connect(page, own);
+  await expect(page.getByTestId('transfer-cat-url-notfound')).toContainText('Your wallet does not hold the cat at');
+  await expect(page.getByTestId('transfer-cat-url-failed')).toHaveCount(0);
+  await expect(page.locator('button[data-testid="transfer-cta"]')).toBeDisabled();
+  expect(sent).toHaveLength(0);
+});
+
 for (const handover of ['signed', 'finalized'] as const) {
   test(`bid and accept: the bid is built from one uploaded file, and settled with the other (seller's wallet returns it ${handover})`, async () => {
     const PRICE = 12_000;

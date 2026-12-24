@@ -33,6 +33,7 @@ import {
 } from 'ordpool-sdk/e2e';
 import { measureCodeSizes } from './lib/code-size';
 import { seedListedCat } from './lib/seed-coins';
+import { seedFullBlock } from './lib/seed-full-block';
 
 
 /**
@@ -258,6 +259,38 @@ test.describe('Block page', () => {
     await expect(page).toHaveURL(new RegExp(`/cat/${cat.catNumber}$`));
     await page.close();
   });
+
+  test('a block with 101 cats: 100 on the first page, the last one on the second, and the way back', async () => {
+    const { height } = await seedFullBlock(101);
+    const first = await ordJson<{ cat_numbers: number[]; more: boolean }>(`/inscriptions/block/${height}`);
+    const second = await ordJson<{ cat_numbers: number[]; more: boolean }>(`/inscriptions/block/${height}/1`);
+    expect([first.cat_numbers.length, first.more, second.cat_numbers.length, second.more]).toEqual([100, true, 1, false]);
+    const numbers = [...first.cat_numbers, ...second.cat_numbers];
+    expect(new Set(numbers).size).toBe(101);
+    // The gallery takes its images from the backend, which syncs from cat21-ord.
+    await expect.poll(
+      async () => (await fetch(`${BACKEND_URL}/api/cat/${Math.max(...numbers)}`)).status,
+      { message: `backend never served the last of the ${numbers.length} cats` },
+    ).toBe(200);
+
+    const page = await context.newPage();
+    const shown = page.locator('[data-testid^="gallery-link-cat-"]');
+    const onPage = () => shown.evaluateAll((links) => links.map((l) => Number(l.getAttribute('data-testid')!.replace('gallery-link-cat-', ''))));
+    await page.goto(`${FRONTEND_URL}/block/${height}`, { waitUntil: 'domcontentloaded' });
+    await expect(shown).toHaveCount(100);
+    expect(await onPage()).toEqual(first.cat_numbers);
+    await expect(page.getByTestId('block-nav-prev')).toHaveCount(0);
+
+    await page.getByTestId('block-nav-next').click();
+    await expect(page).toHaveURL(new RegExp(`/block/${height}/1$`));
+    await expect(shown).toHaveCount(1);
+    expect(await onPage()).toEqual(second.cat_numbers);
+    await expect(page.getByTestId('block-nav-next')).toHaveCount(0);
+
+    await page.getByTestId('block-nav-prev').click();
+    await expect(shown).toHaveCount(100);
+    await page.close();
+  });
 });
 
 test.describe('Sat page', () => {
@@ -300,7 +333,10 @@ test.describe('What nobody has minted, mined or could have', () => {
 
   test('a cat nobody minted: the page says it does not exist', async () => {
     expectAnswer(404, 'the page asks for a cat number nobody minted');
-    const page = await open('/cat/99999999');
+    const page = await context.newPage();
+    const owner = page.waitForResponse(`${CAT21_ORD_URL}/cat/99999999`);
+    await page.goto(`${FRONTEND_URL}/cat/99999999`, { waitUntil: 'domcontentloaded' });
+    expect((await owner).status()).toBe(404);
     await expect(page.getByRole('alert')).toContainText('This cat does not exist (yet).');
     await page.close();
   });
