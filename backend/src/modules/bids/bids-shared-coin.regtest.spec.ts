@@ -5,7 +5,7 @@
  * Faked:  ElectrsClientService -> answers the prevouts the test bids were signed over; OrdClientService -> one cat per output.
  *         What both really answer is proved by bids.http.regtest.spec.ts; this spec is about the rows.
  * Proves: a buyer's coin backs one open bid per cat: a newer bid spending it replaces the older one, also when they share only
- *         one of several coins and when both are posted at once; bids on other cats and bids with other coins stay; a bid that
+ *         one of several coins and when both are posted at once; bids one buyer posts at once with different coins leave one; bids on other cats and bids with other coins stay; a bid that
  *         fails a check replaces nothing; the list has a fixed order
  */
 import type { ConfigService } from '@nestjs/config';
@@ -176,6 +176,24 @@ describe('a buyer coin backs one open bid per cat (real MariaDB)', () => {
       expect(posted.filter((r) => r !== 'stored' && r !== 'persist-race')).toEqual([]);
       expect(await open()).toHaveLength(1);
       expect(await superseded()).toHaveLength(round * 3 - 1);
+      await claims();
+    }
+  });
+
+  it('of bids one buyer posts at the same moment with different coins, exactly one stays open and the others are archived', async () => {
+    for (let round = 1; round <= 10; round++) {
+      // A cat without any bid, so no row exists that the posts could wait on.
+      const cat = (0xd0 + round).toString(16).repeat(32);
+      const archivedBefore = (await superseded()).length;
+      const posted = await Promise.all([1, 2, 3].map((n) =>
+        post(ANNA, n * 10_000 + round, [coin(n)], cat).then(() => 'stored', (err: { response?: { code?: string } }) => err.response?.code)));
+      expect(posted).toEqual(['stored', 'stored', 'stored']);
+      const [left, ...more] = await open(cat);
+      expect(more).toEqual([]);
+      expect((await superseded()).length - archivedBefore).toBe(2);
+      // The open bid holds its own coin and nothing else does.
+      const held = await drizzle.db.select().from(bidFunding).where(eq(bidFunding.catTxid, cat));
+      expect(held.map((h) => h.fundingTxid)).toEqual([coin(Math.floor(Number(left[1]) / 10_000)).txid]);
       await claims();
     }
   });
