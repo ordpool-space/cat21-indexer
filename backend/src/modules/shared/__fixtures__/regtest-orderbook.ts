@@ -84,7 +84,7 @@ export function session(privateKey: Uint8Array): Record<string, string> {
 
 /**
  * Pays `outputs` in one confirmed transaction with nLockTime 21, so a cat sits on output 0, and waits until cat21-ord and
- * electrs both know it.
+ * electrs both know it. Fails naming the one that does not.
  */
 export async function mintCat(app: NestFastifyApplication, outputs: { address: string; sats: number }[]): Promise<{ txid: string; cat: number }> {
   const spent = outputs.reduce((sum, o) => sum + o.sats, FEE_SATS);
@@ -100,10 +100,16 @@ export async function mintCat(app: NestFastifyApplication, outputs: { address: s
   );
   const txid = bcli('sendrawtransaction', (JSON.parse(wallet('signrawtransactionwithwallet', raw)) as { hex: string }).hex);
   bcli('generatetoaddress', '1', wallet('getnewaddress'));
-  for (;;) {
+  // Ends well before the 180 s a spec gives its beforeAll, so the message below is what the log shows.
+  const deadline = Date.now() + 120_000;
+  let missing: string[];
+  do {
     const found = await app.get(OrdClientService).getCat(`${txid}i0`);
     const tx = await app.get(ElectrsClientService).getTxIo(txid);
-    if (found && typeof tx === 'object' && tx.confirmation) return { txid, cat: found.number };
+    const confirmed = typeof tx === 'object' && tx.confirmation !== null;
+    if (found && confirmed) return { txid, cat: found.number };
+    missing = [...(found ? [] : ['cat21-ord has no cat for it']), ...(confirmed ? [] : ['electrs does not report it confirmed'])];
     await new Promise((resolve) => setTimeout(resolve, 1_000));
-  }
+  } while (Date.now() < deadline);
+  throw new Error(`mint ${txid} not indexed after 120 s: ${missing.join(', ')}`);
 }
