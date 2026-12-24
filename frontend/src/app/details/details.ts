@@ -32,6 +32,7 @@ import { Cat21AskService, CreateAskError, PersistedCat21Ask } from '../shared/ca
 import { SIGN_IN_HINT } from '../shared/cat21-session.service';
 import { parseCatOutpointFromParams } from '../shared/cat-outpoint-params';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
+import { httpErrorBehind } from '../shared/http-error-behind';
 import { OrdApiService } from '../shared/ord-api.service';
 import { Money } from '../shared/money/money';
 import { TypedSatsUsd } from '../shared/money/typed-sats-usd';
@@ -166,6 +167,15 @@ export class Details {
   catResource = rxResourceFixed({
     params: () => ({ catNumber: this.catNumber() }),
     stream: ({ params }) => this.api.catsControllerGetCatByNumber(params.catNumber),
+  });
+
+  /**
+   * The cat could not be read, which says nothing about whether it exists. Only the indexer's own 404 (no such cat) and
+   * 400 (the address names no number) say that.
+   */
+  readonly catLoadFailed = computed(() => {
+    const error = this.catResource.error();
+    return !!error && ![400, 404].includes(httpErrorBehind(error)?.status ?? 0);
   });
 
   /**

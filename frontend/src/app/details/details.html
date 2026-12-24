@@ -1,4 +1,13 @@
-@if (catResource.error()) {
+@if (catLoadFailed()) {
+  <div class="mt-4" role="alert" data-testid="cat-load-failed">
+    <h1 class="c21-text-heading">Cat {{ catNumber() }}</h1>
+    <p class="mt-2">
+      Couldn't load this cat right now.
+      <button type="button" class="c21-link" (click)="catResource.reload()" data-testid="cat-load-retry">Try again</button>
+    </p>
+    <a routerLink="/" class="fw-bold d-inline-block mt-2">« Back</a>
+  </div>
+} @else if (catResource.error()) {
   <div class="mt-4" role="alert">
     <h1 class="c21-text-heading">Cat not found.</h1>
     <p class="mt-2">This cat does not exist (yet).</p>

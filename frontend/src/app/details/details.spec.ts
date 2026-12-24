@@ -8,7 +8,7 @@
  *         which reads the cat coin with the SDK's accept rule and never publishes a refused coin
  */
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
@@ -1313,14 +1313,30 @@ describe('Details: the page outline', () => {
     levels.forEach((l, i) => expect(l).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1));
   });
 
-  it('a cat that does not exist has one h1 saying so', async () => {
+  /** The page after the indexer answered the cat request with `status` (0: no answer at all). */
+  async function afterAnswer(status: number) {
     const { fixture, api } = await setup({ realTemplate: true, catNumber: 999_999 });
-    api.catsControllerGetCatByNumber.mockReturnValue(throwError(() => new Error('404')));
+    api.catsControllerGetCatByNumber.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
     fixture.componentRef.setInput('catNumber', 999_998);
     await fixture.whenStable();
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect([...el.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual(['Cat not found.']);
+    return { fixture, api, el: fixture.nativeElement as HTMLElement };
+  }
+  const h1s = (el: HTMLElement) => [...el.querySelectorAll('h1')].map((h) => h.textContent?.trim());
+
+  it.each([404, 400])('a cat that does not exist has one h1 saying so (%i)', async (status) => {
+    const { el } = await afterAnswer(status);
+    expect(h1s(el)).toEqual(['Cat not found.']);
+  });
+
+  it.each([0, 429, 500, 503])('a cat the indexer could not read (%i) is not called missing, and Try again reads it again', async (status) => {
+    const { el, api, fixture } = await afterAnswer(status);
+    expect(h1s(el)).toEqual(['Cat 999998']);
+    expect(el.querySelector('[data-testid="cat-load-failed"] p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe("Couldn't load this cat right now. Try again");
+    const asked = api.catsControllerGetCatByNumber.mock.calls.length;
+    el.querySelector<HTMLButtonElement>('[data-testid="cat-load-retry"]')?.click();
+    await fixture.whenStable();
+    expect(api.catsControllerGetCatByNumber.mock.calls.slice(asked)).toEqual([[999_998]]);
   });
 });
 

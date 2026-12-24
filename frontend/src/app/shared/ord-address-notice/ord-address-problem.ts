@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { httpErrorBehind } from '../http-error-behind';
 
 /**
  * Why an ord `/address/<a>` request failed, as the page words it:
@@ -15,16 +15,8 @@ export type OrdAddressProblem = 'too-many-outputs' | 'busy' | 'failed';
 
 const TOO_MANY_OUTPUTS = /has \d+ outputs, more than the limit of \d+ per request/;
 
-/** The HttpErrorResponse behind `err`, following `cause` (rxResourceFixed wraps it in an Error). */
-function httpError(err: unknown): HttpErrorResponse | null {
-  for (let e: unknown = err, depth = 0; e && depth < 3; e = (e as { cause?: unknown }).cause, depth++) {
-    if (e instanceof HttpErrorResponse) return e;
-  }
-  return null;
-}
-
 export function ordAddressProblem(err: unknown): OrdAddressProblem {
-  const http = httpError(err);
+  const http = httpErrorBehind(err);
   if (!http) return 'failed';
   if (http.status === 400 && typeof http.error === 'string' && TOO_MANY_OUTPUTS.test(http.error)) return 'too-many-outputs';
   if (http.status === 503 || http.status === 504) return 'busy';
