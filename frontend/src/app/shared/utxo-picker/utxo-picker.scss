@@ -57,9 +57,13 @@
 
 // The amount in normal weight (HQ FORM-CONCEPT.md "The coin list").
 .coin-amount {
+  // Beside the radio at every width; the text wraps inside it.
+  flex: 1 1 0;
+  min-width: 0;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+
+  > span { white-space: nowrap; }
 }
 
 .coin-recommended {
