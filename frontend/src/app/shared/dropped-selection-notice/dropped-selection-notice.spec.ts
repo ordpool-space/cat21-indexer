@@ -34,6 +34,11 @@ describe('DroppedSelectionNotice', () => {
       .toBe('What the coin you picked carries has changed since you picked it, so your pick was set aside. Pick it again to pay with it as it is now.');
   });
 
+  it('words `scan-failed`', () => {
+    expect(render({ txid: TXID, vout: 4, reason: 'scan-failed' }))
+      .toBe('The coin you picked could not be checked just now, so your pick was set aside. Pick it again in a moment.');
+  });
+
   it('words `not-scanned`', () => {
     expect(render({ txid: TXID, vout: 3, reason: 'not-scanned' }))
       .toBe('What the coin you picked holds has not been checked yet, so it was replaced.');

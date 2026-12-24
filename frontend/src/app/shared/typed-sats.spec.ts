@@ -1,13 +1,13 @@
 /**
  * @test-kind unit
- * Real:   the reading of a typed amount, the SDK's own display of one
+ * Real:   the SDK's reading of a typed amount and its display of one, this site's reading of a price
  * Proves: a field for sats is read whole or not at all, never as the digits
  *         before a separator, and an amount copied from the site is accepted
  */
 import { describe, it, expect } from '@jest/globals';
-import { formatSats } from 'ordpool-sdk';
+import { formatSats, parseSatAmountInput } from 'ordpool-sdk';
 
-import { parseSatAmountInput, typedPrice, typedPriceError, typedWholeNumber } from './typed-sats';
+import { typedPrice, typedPriceError, typedWholeNumber } from './typed-sats';
 
 const MESSAGE = 'Enter whole sats without a comma or a point, for example 21\u00a0000.';
 const MAX = 2_100_000_000_000_000;

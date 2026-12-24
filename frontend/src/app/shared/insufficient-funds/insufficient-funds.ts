@@ -1,10 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
-import { InsufficientFunds } from 'ordpool-sdk';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { InsufficientFunds, sentenceWithFiat } from 'ordpool-sdk';
+
+import { PriceService } from '../price.service';
 
 /**
  * No coin of the wallet pays for the action: the SDK's sentence
- * (`insufficientFunds.userMessage`), word for word and with nothing of our
- * own beside it, which says how much to send and where. The payment address
+ * (`insufficientFunds.userMessageParts`), word for word and with nothing of
+ * our own beside it, which says how much to send, in dollars too while there
+ * is a rate, and where. The payment address
  * in it stands out and can be copied, by the button or by one click on it.
  */
 @Component({
@@ -22,12 +26,16 @@ import { InsufficientFunds } from 'ordpool-sdk';
 export class InsufficientFundsMessage {
   readonly shortfall = input.required<InsufficientFunds>();
 
+  private readonly btcUsd = toSignal(inject(PriceService).getBtcUsd(), { initialValue: null });
+
   /** The sentence around the address, so the three pieces joined are the SDK's sentence. */
   readonly parts = computed(() => {
-    const { userMessage, paymentAddress } = this.shortfall();
-    const at = userMessage.indexOf(paymentAddress);
-    if (!paymentAddress || at < 0) return { before: userMessage, address: null, after: '' };
-    return { before: userMessage.slice(0, at), address: paymentAddress, after: userMessage.slice(at + paymentAddress.length) };
+    const { userMessageParts, paymentAddress } = this.shortfall();
+    const rate = this.btcUsd();
+    const sentence = sentenceWithFiat(userMessageParts, rate === null ? null : { rate, currency: 'USD' });
+    const at = sentence.indexOf(paymentAddress);
+    if (!paymentAddress || at < 0) return { before: sentence, address: null, after: '' };
+    return { before: sentence.slice(0, at), address: paymentAddress, after: sentence.slice(at + paymentAddress.length) };
   });
 
   readonly copied = signal(false);

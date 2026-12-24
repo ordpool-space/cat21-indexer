@@ -138,6 +138,7 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
             status: coin.status,
           },
           {
+            fiat: null,
             feeRate: 5,
             recommendation,
             pickedOutpoint: outpointKey(big),

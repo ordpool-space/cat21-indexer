@@ -4,8 +4,8 @@ import { DroppedSelection, droppedPickLine } from 'ordpool-sdk';
 /**
  * Why the coin the person picked is not the coin the action spends, read off
  * the orchestrator snapshot's `droppedSelection`, in the SDK's words
- * (`droppedPickLine`): `gone`, `below-requirement`, `contents-changed` or
- * `not-scanned`. The SDK decides the drop (`describeFundingPick`) and words
+ * (`droppedPickLine`): `gone`, `below-requirement`, `contents-changed`,
+ * `scan-failed` or `not-scanned`. The SDK decides the drop (`describeFundingPick`) and words
  * it; this renders the line and adds nothing. Without it the page shows the
  * coin it will spend, which is correct about the spend and silent about the
  * swap. Rendered inline, inside the page's own warning container, on mint,

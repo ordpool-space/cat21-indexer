@@ -35,7 +35,6 @@ const TEST_TIMEOUT_MS = 365_000;
 export default defineConfig({
   testDir: path.resolve(__dirname, 'e2e/regtest'),
   testMatch: '**/*.e2e.spec.ts',
-  globalSetup: path.resolve(__dirname, 'e2e/regtest/lib/serve-rate.ts'),
   fullyParallel: false,
   workers: 1,
   // Zero retries: the specs share on-chain state and module-scope variables

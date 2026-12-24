@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 const E2E = join(process.cwd(), 'e2e');
 const HELPER = join('regtest', 'lib', 'seed-coins.ts');
-/** Its lane answers the scan with a stub and starts no stock ord, so there is nothing to wait for. */
+/** Its lane answers the scan with a stub, so the page never waits for an index; the SDK's helpers wait for both ords themselves. */
 const WITH_STUBBED_SCAN = join('regtest', 'cat21wallet-mint-regtest.e2e.spec.ts');
 
 describe('browser tests seed coins that both ords know', () => {
@@ -22,10 +22,10 @@ describe('browser tests seed coins that both ords know', () => {
     expect(files.filter((f) => f !== WITH_STUBBED_SCAN).flatMap((f) => seedsFromSdk(readFileSync(join(E2E, f), 'utf8')).map((s) => `${f}: ${s}`))).toEqual([]);
   });
 
-  it('the one exception runs in a lane without stock ord', () => {
+  it('the one exception runs in a lane with a stubbed scan and both ords', () => {
     const lane = readFileSync(join(process.cwd(), '..', '.github', 'workflows', 'e2e-regtest-mint-cat21wallet.yml'), 'utf8');
     expect(lane).toMatch(/--scan stub -- \\\n\s+e2e\/regtest\/cat21wallet-mint-regtest\.e2e\.spec\.ts/);
-    expect(lane).not.toContain('--with-ord-stock');
+    expect(lane).toContain('--with-cat21-ord --with-ord-stock --scan stub');
   });
 
   it('the helper waits for both ords', () => {

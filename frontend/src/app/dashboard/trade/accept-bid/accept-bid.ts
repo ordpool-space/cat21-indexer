@@ -14,6 +14,7 @@ import {
   capabilityOf,
   formatSatAmount,
   parseAcceptBidQueryParams,
+  parseSatAmountInput,
   toPaymentAddress,
   UtxoContentScanner,
   WalletService,
@@ -40,7 +41,6 @@ import { WalletWaitingNotice } from '../../../shared/wallet-waiting-notice/walle
 import { OutpointLink } from '../../../shared/outpoint-link';
 import { txStatus } from '../../../shared/tx-status';
 import { TypedSatsUsd } from '../../../shared/money/typed-sats-usd';
-import { parseSatAmountInput } from '../../../shared/typed-sats';
 import { UnsureSend, UnsureSendNotice } from '../../../shared/unsure-send/unsure-send';
 
 @Component({

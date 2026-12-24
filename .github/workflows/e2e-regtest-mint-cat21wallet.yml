@@ -185,13 +185,13 @@ jobs:
           E2E_LANE_DIR: ${{ github.workspace }}/lane
           CAT21WALLET_EXT_PATH: ${{ github.workspace }}/sdk/e2e/extensions/cat21wallet
         run: |
-          scripts/e2e-lane.sh --wallet cat21wallet --with-cat21-ord --scan stub -- \
+          scripts/e2e-lane.sh --wallet cat21wallet --with-cat21-ord --with-ord-stock --scan stub -- \
             e2e/regtest/cat21wallet-mint-regtest.e2e.spec.ts
 
       - name: Dump container and process logs on failure
         if: failure() && env.E2E_SLOT != ''
         run: |
-          for service in bitcoind electrs mariadb cat21-ord; do
+          for service in bitcoind electrs mariadb cat21-ord ord-stock; do
             echo "===== $E2E_PREFIX-consumer-$service ====="
             docker logs "$E2E_PREFIX-consumer-$service" --tail 100 2>&1 || echo "(no container $E2E_PREFIX-consumer-$service)"
           done
