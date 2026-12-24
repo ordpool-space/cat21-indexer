@@ -2,6 +2,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { OpenSignature, WalletLeftError, WalletService } from 'ordpool-sdk';
 import { catchError, finalize, Observable, switchMap, take, throwError } from 'rxjs';
 
+import { signInFailure } from '../cat21-session.service';
 import { WalletAsk } from './wallet-ask';
 
 /** The error of a post whose wallet was disconnected or switched before it signed; `detail` is the SDK's sentence. */
@@ -30,18 +31,24 @@ export class OpenPublish {
     this.walletService.connectedWallet$.subscribe(() => this.followWallet());
   }
 
-  /** `sign` asks the wallet; `post` runs with its answer, and only while `wallet` is still the connected one. */
+  /**
+   * `sign` asks the wallet; `post` runs with its answer, and only while `wallet`
+   * is still the connected one. An error of `sign` is worded only here, because
+   * the SDK recognises the refusal of a wallet that left by the wallet's own error.
+   */
   run<H, T>(wallet: Parameters<OpenSignature['run$']>[0], sign: Observable<H>, post: (signed: H) => Observable<T>): Observable<T> {
+    let posting = false;
     return this.signature.run$(wallet, (beforeSending) => sign.pipe(
       take(1),
       switchMap((signed) => {
         beforeSending();
+        posting = true;
         return this.walletAsk.whileSending(post(signed));
       }),
     )).pipe(
       catchError((err: unknown) => throwError(() => (err instanceof WalletLeftError
         ? { code: 'wallet-left-unpublished', detail: err.message } satisfies WalletLeftFailure
-        : err))),
+        : posting ? err : signInFailure(err)))),
       finalize(() => this.followWallet()),
     );
   }

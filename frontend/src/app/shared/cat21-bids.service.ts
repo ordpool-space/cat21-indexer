@@ -5,7 +5,7 @@ import { Observable, catchError, of, switchMap, throwError } from 'rxjs';
 import { WalletService } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
-import { Cat21SessionService } from './cat21-session.service';
+import { Cat21SessionService, signInFailure } from './cat21-session.service';
 import { OpenPublish } from './wallet-waiting-notice/open-publish';
 import { mapCat21HttpError } from './map-cat21-http-error';
 
@@ -170,6 +170,7 @@ export class Cat21BidsService {
   deleteBid(catTxid: string, catVout: number, buyerOrdinalsAddress: string): Observable<void> {
     const url = `${this.baseUrl}/outpoint/${catTxid}/${catVout}?buyer=${encodeURIComponent(buyerOrdinalsAddress)}`;
     return this.session.headersFor(buyerOrdinalsAddress).pipe(
+      catchError((err: unknown) => throwError(() => signInFailure(err))),
       switchMap((headers) =>
         this.http
           .delete<void>(url, { headers: new HttpHeaders(headers) })

@@ -1,10 +1,12 @@
 import { inject, Injectable } from '@angular/core';
-import { catchError, from, Observable, of, switchMap, throwError } from 'rxjs';
+import { map, Observable, of, switchMap, throwError } from 'rxjs';
 
 import {
   buildCat21SessionMessage,
   CAT21_SESSION_VALIDITY_MS,
+  toWalletRequestError,
   WalletLeftError,
+  WalletRequestError,
   WalletService,
 } from 'ordpool-sdk';
 
@@ -60,10 +62,14 @@ export const SIGN_IN_AGAIN_SENTENCE = 'Your saved sign-in is not valid any more.
 /** Beside the button that lists: a saved sign-in is used again, so the wallet does not always ask. */
 export const SIGN_IN_HINT = `Your wallet may ask you to sign in to the orderbook. That holds for ${CAT21_SESSION_VALIDITY_MS / 3_600_000} hours and costs nothing.`;
 
-/** The wallet's own words, without the full stop; empty when it sent none. */
+/**
+ * The wallet's own words, without the full stop; empty when it sent none. The
+ * `message` of a `WalletRequestError` is for the log. Phantom and Alby throw an
+ * `Error` with their words, which the SDK hands on as it is.
+ */
 function reasonOf(cause: unknown): string {
-  const message = typeof cause === 'string' ? cause : (cause as { message?: unknown } | null | undefined)?.message;
-  return typeof message === 'string' ? message.trim().replace(/\.$/, '') : '';
+  const err = toWalletRequestError(cause);
+  return ((err instanceof WalletRequestError ? err.walletMessage : err.message) ?? '').trim().replace(/\.$/, '');
 }
 
 /**
@@ -83,6 +89,11 @@ export class SignInError extends Error {
   }
 }
 
+/** What a page shows for an error of `headersFor`. */
+export function signInFailure(err: unknown): Error {
+  return err instanceof WalletLeftError ? err : new SignInError(err);
+}
+
 @Injectable({ providedIn: 'root' })
 export class Cat21SessionService {
   private walletService = inject(WalletService);
@@ -95,21 +106,19 @@ export class Cat21SessionService {
    * cached, expired, or approaching expiry. Errors with the SDK's
    * `WalletLeftError` when the connected wallet is not the one of `address`,
    * also with a saved session: the visitor left that wallet, and another try
-   * would not help.
+   * would not help. A failed sign-in comes out as the SDK gave it:
+   * `signInFailure` words it, after the SDK has seen whether that wallet left.
    */
   headersFor(address: string): Observable<Cat21SessionHeaders> {
     if (this.walletService.connectedWallet$.getValue()?.ordinalsAddress !== address) {
       return throwError(() => new WalletLeftError('published'));
     }
     return this.ensureCachedSession(address).pipe(
-      switchMap((cached) =>
-        of({
-          'X-Cat21-Session-Address': cached.address,
-          'X-Cat21-Session-Valid-Until': cached.validUntilIso,
-          'X-Cat21-Session-Signature': cached.signature,
-        }),
-      ),
-      catchError((err: unknown) => throwError(() => new SignInError(err))),
+      map((cached) => ({
+        'X-Cat21-Session-Address': cached.address,
+        'X-Cat21-Session-Valid-Until': cached.validUntilIso,
+        'X-Cat21-Session-Signature': cached.signature,
+      })),
     );
   }
 

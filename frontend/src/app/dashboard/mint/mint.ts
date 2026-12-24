@@ -705,7 +705,7 @@ export class Mint {
       // already renders that recommendation's cause and named assets, the same
       // facts the error carries, and the CTA is disabled.
     }
-    // The mint went out, but this browser could not keep it. It is no failure for the person.
+    // Signed, but this browser could not keep it, whether or not sending worked. It is no failure for the person.
     const { historyError } = this.orch.getSnapshot();
     if (historyError !== null) console.error(`The mint could not be kept in this browser: ${historyError}`);
   }

@@ -8,7 +8,7 @@ import {
 } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
-import { Cat21SessionService } from './cat21-session.service';
+import { Cat21SessionService, signInFailure } from './cat21-session.service';
 import { OpenPublish } from './wallet-waiting-notice/open-publish';
 import { mapCat21HttpError } from './map-cat21-http-error';
 
@@ -148,6 +148,7 @@ export class Cat21AskService {
       }));
     }
     return this.session.headersFor(wallet.ordinalsAddress).pipe(
+      catchError((err: unknown) => throwError(() => signInFailure(err))),
       switchMap((headers) =>
         this.http
           .delete<void>(`${this.baseUrl}/cat/${catNumber}`, { headers: new HttpHeaders(headers) })

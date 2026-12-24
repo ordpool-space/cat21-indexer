@@ -263,6 +263,21 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
       expect(fee(u, 500, 154).feeLine).toBe('Fee\u00a0500\u00a0sats, including\u00a0154\u00a0sats of change too small to send back');
     });
 
+    it.each<[string, Partial<CandidateFeeRow>, string]>([
+      ['the text of an error', { unavailableReason: 'Error: finalizeIdx: input 0 has no witnessUtxo' }, 'the transaction cannot be built with this coin.'],
+      ['the SDK\'s sentence with an amount', { unavailableReason: 'log only', unavailableReasonParts: ['the change would be ', { sats: 21_000 }, '.'] }, 'the change would be 21\u00a0000\u00a0sats\u00a0($13.65).'],
+      ['no reason', {}, 'too small at\u00a0this fee rate.'],
+    ])('UNAVAILABLE with %s: the card shows only words for people, an amount with its dollars', (_what, reason, sentence) => {
+      const u = utxo('ce'.repeat(32), 0, 700);
+      rate.next(65_000);
+      fixture.componentRef.setInput('utxos', [u]);
+      fixture.componentRef.setInput('feeByOutpoint', new Map([[outpointKey(u), { ...feeRow(u.txid, 0, null, null), ...reason }]]));
+      fixture.detectChanges();
+      expect(rendered(u).disabledReason).toBe(`Can’t be picked: ${sentence}`);
+      expect(card(u)?.textContent).not.toContain('finalizeIdx');
+      expect(card(u)?.textContent).not.toContain('log only');
+    });
+
     it('UNAVAILABLE: not pickable, the card says why, and offers no Check (a scan does not make it pickable)', () => {
       const u = utxo('cc'.repeat(32), 0, 200);
       const r = fee(u, null, null);
