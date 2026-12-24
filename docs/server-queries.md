@@ -40,8 +40,8 @@ A regtest test against electrs alone does not prove how our code reads rbitcoin.
 | own backend `GET /api/v1/asks/<per>/<page>` | orderbook | 200, without asks: `total: 0` | does not apply | no number: 400 JSON | all: `asks.http.regtest.spec.ts` |
 | own backend `GET /api/v1/asks/cat/<n>` | `Cat21AskService.getAskForCat` | 200 | 200 `null` | 400 JSON | all: `asks.http.regtest.spec.ts` |
 | own backend `POST /api/v1/asks`, `DELETE /api/v1/asks/cat/<n>` | `Cat21AskService` | 201, 204 | coin nobody knows: 400 `cat-not-found` | not the holder: `POST` 400 `not-current-owner`, `DELETE` 204 and the ask stays | all: `asks.http.regtest.spec.ts` |
-| own backend `GET /api/v1/bids/outpoint/<txid>/<vout>` | `Cat21BidsService` | 200 | 200 `[]` | 400 JSON | known, cat without bids: orderbook lane; invalid: `bids.controller.http.spec.ts` (unit), regtest open |
-| own backend `POST /api/v1/bids`, `DELETE /api/v1/bids/...` | `Cat21BidsService` | not read | not read | not read | known `POST`: orderbook lane; others open |
+| own backend `GET /api/v1/bids/outpoint/<txid>/<vout>` | `Cat21BidsService` | 200 | 200 `[]` | 400 JSON | all: `bids.http.regtest.spec.ts` |
+| own backend `POST /api/v1/bids`, `DELETE /api/v1/bids/...` | `Cat21BidsService` | 201, 204 | buyer's coin nobody knows: 400 `psbt-buyer-input-unspendable` | coin worth less than the bid says: 400 `psbt-prevout-amount-mismatch`; `DELETE` by a stranger: 401 `session-address-mismatch` | all: `bids.http.regtest.spec.ts` |
 
 The SDK sends the rest on the frontend's behalf, and its own list covers them: `/api/v1/fees/precise`, `/api/address/<a>/utxo`, `/api/address/<a>/txs/mempool`, `/api/tx/<txid>/hex`, `/api/tx/<txid>/outspend/<n>`, `POST /api/tx`, `/output` on both ords, cat21-ord `/inscription`, ord `/rune/<name>`. Fees are stub only on regtest.
 
