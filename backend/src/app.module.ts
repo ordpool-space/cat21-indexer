@@ -9,6 +9,7 @@ import { BidsModule } from './modules/bids/bids.module';
 import { CatsModule } from './modules/cats/cats.module';
 import { AsksModule } from './modules/asks/asks.module';
 import { SyncModule } from './modules/sync/sync.module';
+import { FixedWindowStorage } from './modules/shared/fixed-window-storage';
 import { THROTTLER_OPTIONS } from './modules/shared/throttle-tracker';
 
 @Module({
@@ -21,8 +22,9 @@ import { THROTTLER_OPTIONS } from './modules/shared/throttle-tracker';
     // (/cats, /cats/numbers) stay un-rate-limited; the ones that reach the
     // database per call (/cats/search, /cats/search/random, the orderbook
     // writes) get bounded. Every bucket is the visitor's address as
-    // Cloudflare saw it, IPv6 per /64 (throttle-tracker.ts).
-    ThrottlerModule.forRoot(THROTTLER_OPTIONS),
+    // Cloudflare saw it, IPv6 per /64 (throttle-tracker.ts), counted in
+    // fixed-window-storage.ts.
+    ThrottlerModule.forRoot({ ...THROTTLER_OPTIONS, storage: new FixedWindowStorage() }),
     DrizzleModule,
     CatsModule,
     SyncModule,

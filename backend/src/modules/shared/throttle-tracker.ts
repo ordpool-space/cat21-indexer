@@ -61,9 +61,11 @@ export function throttleTracker(req: TrackedRequest): string {
 
 /**
  * Throttler configuration of the app. Not a global guard: routes opt in with
- * `@UseGuards(ThrottlerGuard)` and their own `@Throttle(...)` budget.
+ * `@UseGuards(ThrottlerGuard)` and their own `@Throttle(...)` budget. The
+ * storage is app.module.ts's to add: one object here would carry counts from
+ * one test app to the next.
  */
-export const THROTTLER_OPTIONS: ThrottlerModuleOptions = {
+export const THROTTLER_OPTIONS = {
   throttlers: [{ ttl: 60_000, limit: 30 }],
   getTracker: (req) => throttleTracker(req as TrackedRequest),
-};
+} satisfies ThrottlerModuleOptions;

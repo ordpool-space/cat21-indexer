@@ -3,11 +3,14 @@
  * Real:   AppModule (every controller and DTO), the ConfigModule's env validation, createSwaggerDocument as main.ts calls it, the Nest Swagger plugin (ts-jest transformer, as nest build)
  * Faked:  nothing; the app is never initialised, so no migration, sync or database connection runs (the mysql2 pool connects on first query)
  * Proves: no string in the OpenAPI document that /docs, /docs-json and the generated frontend client show contains an em-dash (U+2014) or a middle dot (U+00B7);
- *         the document offers no ask signature to verify and says what authenticates an ask
+ *         the document offers no ask signature to verify and says what authenticates an ask;
+ *         the app counts its rate limits in FixedWindowStorage
  */
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
+import { ThrottlerStorage } from '@nestjs/throttler';
 
+import { FixedWindowStorage } from './modules/shared/fixed-window-storage';
 import { createSwaggerDocument } from './swagger';
 
 /** Separators banned in public copy (HQ CLAUDE.md "No em-dashes and no middle dot"). */
@@ -91,5 +94,9 @@ describe('OpenAPI document', () => {
       '$["paths"]["/x"]["get"]["description"]: a \u2014 b',
       '$["tags"][1]: c\u00b7d',
     ]);
+  });
+
+  it('comes from an app that counts its rate limits per visitor', () => {
+    expect(booted().get(ThrottlerStorage, { strict: false })).toBeInstanceOf(FixedWindowStorage);
   });
 });

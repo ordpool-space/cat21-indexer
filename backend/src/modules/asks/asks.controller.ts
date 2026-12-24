@@ -57,7 +57,8 @@ export class AsksController {
   // handful of asks per minute across their entire cat inventory;
   // an attacker flooding with session-authed junk is capped hard.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @UseGuards(Cat21SessionGuard, ThrottlerGuard)
+  // The throttler comes first, so a request with a refused session counts too.
+  @UseGuards(ThrottlerGuard, Cat21SessionGuard)
   @ApiOperation({
     summary: 'Create or overwrite a cat ask',
     description:
@@ -163,7 +164,8 @@ export class AsksController {
 
   @Delete('cat/:catNumber')
   @HttpCode(204)
-  @UseGuards(Cat21SessionGuard, ThrottlerGuard)
+  // The throttler comes first, so a request with a refused session counts too.
+  @UseGuards(ThrottlerGuard, Cat21SessionGuard)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Withdraw an ask (seller unlists)',

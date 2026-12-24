@@ -51,7 +51,8 @@ export class BidsController {
   // legitimate bidders won't submit more than a handful per minute;
   // spammers get bounded fast.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @UseGuards(Cat21SessionGuard, ThrottlerGuard)
+  // The throttler comes first, so a request with a refused session counts too.
+  @UseGuards(ThrottlerGuard, Cat21SessionGuard)
   @ApiSessionHeaders()
   @ApiOperation({
     summary: 'Post (or overwrite) a bid on a cat UTXO',
@@ -158,7 +159,8 @@ export class BidsController {
 
   @Delete('outpoint/:catTxid/:catVout')
   @HttpCode(204)
-  @UseGuards(Cat21SessionGuard, ThrottlerGuard)
+  // The throttler comes first, so a request with a refused session counts too.
+  @UseGuards(ThrottlerGuard, Cat21SessionGuard)
   @ApiSessionHeaders()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({
