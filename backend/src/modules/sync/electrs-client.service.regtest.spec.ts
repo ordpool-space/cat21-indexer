@@ -83,4 +83,30 @@ describe('ElectrsClientService against a REAL regtest electrs (no mock)', () => 
     const status = await svc.getOutpointStatus(phantomTxid, 0);
     expect(status).toBe('spent');
   });
+
+  seededIt('reads which transaction spent a coin, what an output holds, and that an output past the last one is no coin', async () => {
+    const txid = seedMintTxid;
+    if (!txid) throw new Error('SEED_MINT_TXID must be set for this test');
+    const svc = realService();
+    const io = await svc.getTxIo(txid);
+    if (io === 'not-found' || io === 'unknown') throw new Error(`electrs does not know the seeded mint: ${io}`);
+
+    expect(await svc.getSpendingTx(io.vin[0].txid, io.vin[0].vout)).toEqual({ spent: true, txid });
+    expect(await svc.getSpendingTx(txid, 0)).toEqual({ spent: false });
+
+    const prevout = await svc.getPrevout(txid, 0);
+    if (prevout === 'not-found' || prevout === 'unknown') throw new Error(`no output 0: ${prevout}`);
+    expect({ script: Buffer.from(prevout.script).toString('hex'), amountSats: prevout.amountSats }).toEqual({ script: io.vout[0].scriptpubkey, amountSats: io.vout[0].value });
+    // A bid funded by it is refused here: the signature check needs its prevout.
+    expect(await svc.getPrevout(txid, io.vout.length)).toBe('not-found');
+  });
+
+  // electrs answers 400 for a text that is no txid, rbitcoin 404: 'unknown' here, 'not-found' there, and no coin with either.
+  it.each([
+    ['a txid nobody sent', 'ff'.repeat(32), { io: 'not-found', prevout: 'not-found', status: 'spent' }],
+    ['a text that is no txid', 'not-a-txid', { io: 'unknown', prevout: 'unknown', status: 'unknown' }],
+  ])('%s is never a coin', async (_what, txid, answer) => {
+    const svc = realService();
+    expect({ io: await svc.getTxIo(txid), prevout: await svc.getPrevout(txid, 0), status: await svc.getOutpointStatus(txid, 0) }).toEqual(answer);
+  });
 });

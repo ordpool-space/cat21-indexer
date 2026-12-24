@@ -43,4 +43,24 @@ describe('OrdClientService against a REAL regtest cat21-ord (no mock)', () => {
     const cats = await svc.getCatsAtOutput(loc.txid, loc.vout);
     expect(cats).toContain(latest);
   });
+
+  const UNKNOWN_TXID = 'ff'.repeat(32);
+
+  it.each([['a number nobody minted', 99_999_999], ['a number below zero', -1]])('getCat and the location: %s is null, not an error', async (_what, cat) => {
+    const svc = realService();
+    expect(await svc.getCat(cat)).toBeNull();
+    expect(await svc.getCatCurrentLocation(cat)).toBeNull();
+  });
+
+  it('getCat and the location: no number fails the lookup, it is not told as a cat that does not exist', async () => {
+    const svc = realService();
+    await expect(svc.getCat(NaN)).rejects.toThrow('ord API error: 400');
+    await expect(svc.getCatCurrentLocation(NaN)).rejects.toThrow('ord API error: 400');
+  });
+
+  it('getCatsAtOutput: an unknown output is null, a text that is no txid fails before cat21-ord is asked, neither is an empty list', async () => {
+    const svc = realService();
+    expect(await svc.getCatsAtOutput(UNKNOWN_TXID, 0)).toBeNull();
+    await expect(svc.getCatsAtOutput('not-a-txid', 0)).rejects.toThrow('not-a-txid is not a txid');
+  });
 });

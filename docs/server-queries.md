@@ -13,6 +13,7 @@ Production reads rbitcoin's Esplora, regtest runs electrs. They differ for an un
 | `GET /tx/<unknown>/outspend/<n>` | 404 `Transaction not found` | 200 `{"spent":false}` |
 | `GET /tx/<known>/outspend/<vout out of range>` | 200 `{"spent":false}` | not read |
 | `GET /tx/<unknown>/status` | 200 `{"confirmed":false}` | not read |
+| `GET /tx/<no txid>`, `GET /tx/<no txid>/outspend/<n>` | 404, empty body | 400 |
 
 A regtest test against electrs alone does not prove how our code reads rbitcoin.
 
@@ -49,11 +50,11 @@ The SDK sends the rest on the frontend's behalf, and its own list covers them: `
 | Query | Called from | Known | Unknown | Invalid | Regtest test |
 |---|---|---|---|---|---|
 | cat21-ord `GET /cats` | `OrdClientService.getLatestCatNumber` | not read | does not apply | does not apply | known: `ord-client.service.regtest.spec.ts` |
-| cat21-ord `GET /cat/<n>` | `OrdClientService.getCat` | 200 | 404 `null` | 404 `null` | known: `sync.service.mint-value.regtest.spec.ts`; unknown, invalid: open |
-| cat21-ord `GET /inscription/<key>` | `OrdClientService.getCatCurrentLocation` | 200 | 404 `null` | 404 `null` | known: `ord-client.service.regtest.spec.ts`, archiver specs; unknown, invalid: open |
-| cat21-ord `GET /output/<outpoint>` | `OrdClientService.getCatsAtOutput` | 200 | 404 text | 400 text | known: `ord-client.service.regtest.spec.ts`; unknown, invalid: open |
-| Esplora `GET /tx/<txid>/outspend/<n>` | `ElectrsClientService.getOutpointStatus`, `getSpendingTx` | 200 | see above | 404, empty body | known, unknown: `electrs-client.service.regtest.spec.ts` (electrs only); invalid: open |
-| Esplora `GET /tx/<txid>` | `ElectrsClientService.getTxIo`, `getPrevout`, `txExists` | 200 | 404 text | 404, empty body | known: `sync.service.mint-value.regtest.spec.ts`; unknown: `electrs-client.service.regtest.spec.ts` through `getOutpointStatus`; invalid: open |
+| cat21-ord `GET /cat/<n>` | `OrdClientService.getCat` | 200 | 404 `null` | below zero: 404 `null`; no number: 400 text | known: `sync.service.mint-value.regtest.spec.ts`; unknown, invalid: `ord-client.service.regtest.spec.ts` |
+| cat21-ord `GET /inscription/<key>` | `OrdClientService.getCatCurrentLocation` | 200 | 404 `null` | 404 `null` | known: `ord-client.service.regtest.spec.ts`, archiver specs; unknown, invalid: never asked, `/cat/<n>` answers first (`ord-client.service.regtest.spec.ts`) |
+| cat21-ord `GET /output/<outpoint>` | `OrdClientService.getCatsAtOutput` | 200 | 404 text | 400 text | known, unknown: `ord-client.service.regtest.spec.ts`; invalid: never asked, the SDK refuses the txid (`ord-client.service.regtest.spec.ts`) |
+| Esplora `GET /tx/<txid>/outspend/<n>` | `ElectrsClientService.getOutpointStatus`, `getSpendingTx` | 200 | see above | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only) |
+| Esplora `GET /tx/<txid>` | `ElectrsClientService.getTxIo`, `getPrevout`, `txExists` | 200 | 404 text | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only) |
 | Esplora `GET /blocks/tip/height` | `ElectrsClientService.getTipHeight` | not read | does not apply | does not apply | known: archiver specs |
 
 ## `funding-fetch.fixtures.ts` against the real answers
