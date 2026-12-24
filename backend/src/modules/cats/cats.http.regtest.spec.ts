@@ -5,8 +5,9 @@
  *         the WebP render
  * Faked:  ConfigService -> a stub answering DATABASE_URL; SyncService -> unused stub (the sync is not under test).
  *         The cats are rows this spec writes: cat #0 as mainnet has it, and two more
- * Proves: what ordpool-sdk and the site read from /api/status, /api/cats/numbers and the cat images: with cats, with an
- *         empty database, for an unknown cat and for a page size that is too large or no number
+ * Proves: what ordpool-sdk and the site read from /api/status, /api/cats/numbers, /api/cat, the cat images, the search, the
+ *         random cat and the fee-rate samples: with cats, with an empty database, for an unknown cat, for a filter nothing
+ *         matches and for a value the endpoint does not take
  */
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -140,6 +141,45 @@ describe('the cat endpoints over HTTP against a REAL MariaDB (no mock)', () => {
       expect(res.statusCode).toBe(200);
       expect(res.headers['content-type']).toBe('image/webp');
       expect(await sharp(res.rawPayload).metadata()).toMatchObject({ format: 'webp', width: 440, height: 440 });
+    });
+
+    it('GET /api/cat/0: the cat with its traits', async () => {
+      const res = await get('/api/cat/0');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ catNumber: 0, txHash: GENESIS.txHash, laserEyes: 'Red', mintedAt: '2024-01-03T21:04:46.000Z' });
+    });
+
+    it.each([['3', 404], ['-1', 404], ['abc', 400]])('GET /api/cat/%s: %i, never cached', async (number, status) => {
+      const res = await get(`/api/cat/${number}`);
+      expect({ status: res.statusCode, cache: res.headers['cache-control'] }).toEqual({ status, cache: 'no-store' });
+    });
+
+    it.each([['?eyes=Red', [2, 1, 0]], ['?eyes=Blue', []]])('GET /api/cats/search/48/1%s: 200 with the cats that match', async (query, catNumbers) => {
+      const res = await get(`/api/cats/search/48/1${query}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ catNumbers, total: catNumbers.length });
+    });
+
+    it.each([['?eyes=Red', 200], ['?eyes=Blue', 404], ['?eyes=Pink', 400]])('GET /api/cats/search/random%s: %i, never cached', async (query, status) => {
+      const res = await get(`/api/cats/search/random${query}`);
+      expect({ status: res.statusCode, cache: res.headers['cache-control'] }).toEqual({ status, cache: 'no-store' });
+      if (status === 200) expect([0, 1, 2]).toContain(res.json().catNumber);
+    });
+
+    it.each(['48/1?eyes=Pink', '48/abc'])('GET /api/cats/search/%s: 400 for a filter value or a page it does not know', async (rest) => {
+      expect((await get(`/api/cats/search/${rest}`)).statusCode).toBe(400);
+    });
+
+    it('GET /api/cats/debug/samples-by-feerate: a cat within half a sat/vB, null without one, and no answer for what is no number', async () => {
+      const res = await get('/api/cats/debug/samples-by-feerate?rates=232,500,abc');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual([{ feeRate: 232, catNumber: expect.any(Number) }, { feeRate: 500, catNumber: null }]);
+      expect((await get('/api/cats/debug/samples-by-feerate')).json()).toEqual([]);
+    });
+
+    it.each(['image.svg', 'image.webp'])('GET /api/cat/abc/%s: 400, never cached', async (file) => {
+      const res = await get(`/api/cat/abc/${file}`);
+      expect({ status: res.statusCode, cache: res.headers['cache-control'] }).toEqual({ status: 400, cache: 'no-store' });
     });
 
     it.each(['image.svg', 'image.webp'])('GET /api/cat/3/%s: 404 for a cat nobody minted, never cached', async (file) => {

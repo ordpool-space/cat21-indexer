@@ -32,11 +32,11 @@ A regtest test against electrs alone does not prove how our code reads rbitcoin.
 | ordpool backend `GET /api/v1/prices` | `PriceService` | 200 | does not apply | does not apply | stub only: regtest has no price source |
 | own backend `GET /api/status` | start, details, SDK | 200, empty database: `lastSyncedCatNumber: -1` | does not apply | does not apply | with cats, empty database: `cats.http.regtest.spec.ts` |
 | own backend `GET /api/cats/numbers/<per>/<page>` | SDK | 200, empty database: empty `catNumbers` | does not apply | size out of range: 200 with 1 to 100; no number: 400 JSON | all: `cats.http.regtest.spec.ts` |
-| own backend `GET /api/cat/<n>` | details, `CatUtxoLookupService` | 200 | 404 JSON | 400 JSON | known: cat page lanes; unknown, invalid: open |
-| own backend `GET /api/cat/<n>/image.webp`, `image.svg` | gallery, viewer, orderbook | 200 | 404 JSON | not read | known, unknown: `cats.http.regtest.spec.ts`; invalid: open |
-| own backend `GET /api/cats/search/<per>/<page>` | start, search | 200 | 200, empty `catNumbers` | 400 JSON | known: gallery lane; unknown, invalid: open |
-| own backend `GET /api/cats/search/random` | search | 200 | not read | 400 JSON | open |
-| own backend `GET /api/cats/debug/samples-by-feerate` | debug colours | not read | does not apply | does not apply | open |
+| own backend `GET /api/cat/<n>` | details, `CatUtxoLookupService` | 200 | 404 JSON | 400 JSON | all: `cats.http.regtest.spec.ts` |
+| own backend `GET /api/cat/<n>/image.webp`, `image.svg` | gallery, viewer, orderbook | 200 | 404 JSON | 400 JSON | all: `cats.http.regtest.spec.ts` |
+| own backend `GET /api/cats/search/<per>/<page>` | start, search | 200 | 200, empty `catNumbers` | 400 JSON | all: `cats.http.regtest.spec.ts` |
+| own backend `GET /api/cats/search/random` | search | 200 | 404 JSON | 400 JSON | all: `cats.http.regtest.spec.ts` |
+| own backend `GET /api/cats/debug/samples-by-feerate` | debug colours | 200 | 200, `catNumber: null` | 200, left out of the list | all: `cats.http.regtest.spec.ts` |
 | own backend `GET /api/v1/asks/<per>/<page>` | orderbook | 200, without asks: `total: 0` | does not apply | no number: 400 JSON | all: `asks.http.regtest.spec.ts` |
 | own backend `GET /api/v1/asks/cat/<n>` | `Cat21AskService.getAskForCat` | 200 | 200 `null` | 400 JSON | all: `asks.http.regtest.spec.ts` |
 | own backend `POST /api/v1/asks`, `DELETE /api/v1/asks/cat/<n>` | `Cat21AskService` | 201, 204 | coin nobody knows: 400 `cat-not-found` | not the holder: `POST` 400 `not-current-owner`, `DELETE` 204 and the ask stays | all: `asks.http.regtest.spec.ts` |
