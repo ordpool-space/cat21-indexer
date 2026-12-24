@@ -1400,14 +1400,39 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   await page.close();
 });
 
+/** The parts of one map of a PSBT, as Core's `decodepsbt` names them. */
+interface DecodedPsbtMap {
+  bip32_derivs?: unknown[];
+  taproot_bip32_derivs?: unknown[];
+  proprietary?: unknown[];
+  unknown?: Record<string, string>;
+}
+
+interface DecodedPsbtInput extends DecodedPsbtMap {
+  partial_signatures?: Record<string, string>;
+  witness_utxo?: unknown;
+  non_witness_utxo?: unknown;
+}
+
+interface DecodedPsbt extends DecodedPsbtMap {
+  tx: unknown;
+  global_xpubs: unknown[];
+  inputs: DecodedPsbtInput[];
+  outputs: DecodedPsbtMap[];
+}
+
+function decodeBid(psbtBase64: string): DecodedPsbt {
+  return JSON.parse(rpc('decodepsbt', psbtBase64)) as DecodedPsbt;
+}
+
 // ============================================================
 // Full BID ORDERBOOK round-trip (X.7):
 //
 //   mint fresh cat →
 //   buyer synthesizes keys, funds, builds+signs bid PSBT →
 //   POST /api/v1/bids → backend validates real bytes against real ord →
-//   GET /api/v1/bids/outpoint/:txid/:vout → retrieved bytes byte-equal what
-//     the buyer posted →
+//   GET /api/v1/bids/outpoint/:txid/:vout → the same transaction, coins and
+//     signatures, without where the buyer's keys come from →
 //   seller navigates to /dashboard/trade/accept with the retrieved PSBT +
 //     the cat outpoint pre-filled →
 //   cat21-wallet signs input 0 → cat21.space broadcasts →
@@ -1415,13 +1440,13 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
 //     paid the exact bid amount.
 //
 // This proves the orderbook ISN'T a mock — the backend accepts a real
-// buyer-signed PSBT, indexes it against real ord + electrs, hands it back
-// bytewise, and the seller-side signing+broadcast path settles on-chain.
+// buyer-signed PSBT, indexes it against real ord + electrs, hands back all
+// the seller needs, and the seller-side signing+broadcast path settles on-chain.
 // If any component (validator, PSBT round-trip, ord check, accept-page
 // pre-fill) drops or mutates a byte, the seller's signed tx would be
 // malformed and the broadcast would reject.
 // ============================================================
-test('bid orderbook round-trip: buyer POSTs → GET returns byte-equal PSBT → seller accepts via UI → cat moves on-chain', async () => {
+test('bid orderbook round-trip: buyer POSTs → GET returns the signed bid without key origins → seller accepts via UI → cat moves on-chain', async () => {
   if (!sharedPaymentAddress) throw new Error(SHARED_ADDR_UNSET);
 
   // ─── Step 1: Fresh mint so we don't fight the earlier bid test
@@ -1512,7 +1537,7 @@ test('bid orderbook round-trip: buyer POSTs → GET returns byte-equal PSBT → 
 
   // ─── Step 5: Buyer signs their inputs via bitcoin-cli
   //             (finalize=false → input 0 stays unsigned for seller). ───
-  const walletprocessed = JSON.parse(
+  const buyerSign = (keyOrigins: boolean): string => (JSON.parse(
     rpc(
       `-rpcwallet=${regtestWallet()}`,
       '-named',
@@ -1520,9 +1545,10 @@ test('bid orderbook round-trip: buyer POSTs → GET returns byte-equal PSBT → 
       `psbt=${unsignedBidBase64}`,
       'sign=true',
       'finalize=false',
+      `bip32derivs=${keyOrigins}`,
     )
-  ) as { psbt: string; complete: boolean };
-  const buyerSignedBase64 = walletprocessed.psbt;
+  ) as { psbt: string }).psbt;
+  const buyerSignedBase64 = buyerSign(true);
   console.log(`[bid-mkt] buyer-signed PSBT length = ${buyerSignedBase64.length}`);
 
   // ─── Step 6: The bid DTO wants (a) the cats bundle at the outpoint,
@@ -1568,18 +1594,41 @@ test('bid orderbook round-trip: buyer POSTs → GET returns byte-equal PSBT → 
   expect(persistedBid.bidSats).toBe(BID_PRICE_SATS);
   console.log(`[bid-mkt] backend accepted bid id=${persistedBid.id}`);
 
-  // ─── Step 8: GET the bid back, verify the PSBT is byte-for-byte
-  //             what we posted (no re-encoding, no truncation, no
-  //             signature drop). ───
+  // ─── Step 8: GET the bid back. It carries the transaction, the coins and
+  //             the signatures we posted, and nothing about where the
+  //             buyer's keys come from. Bitcoin Core reads both PSBTs. ───
   const getRes = await fetch(`${bidsUrl}/api/v1/bids/outpoint/${freshMintTxid}/0`);
   expect(getRes.status).toBe(200);
   const bidsList = await getRes.json() as Array<{ psbtBase64: string; bidSats: number; buyerOrdinalsAddress: string }>;
   expect(bidsList.length).toBeGreaterThanOrEqual(1);
   const ourBid = bidsList.find((b) => b.buyerOrdinalsAddress === buyerReceiveAddress);
   expect(ourBid, 'the bid we posted must appear in the outpoint feed').toBeTruthy();
-  expect(ourBid!.psbtBase64, 'GET must return byte-identical PSBT to what was POSTed').toBe(buyerSignedBase64);
+  const posted = decodeBid(buyerSignedBase64);
+  const published = decodeBid(ourBid!.psbtBase64);
+  // Core's wallet writes the key origin of the buyer's coin and of the change
+  // output, so there is something to leave out.
+  expect(posted.inputs[1].bip32_derivs).toHaveLength(1);
+  expect(posted.outputs[2].bip32_derivs).toHaveLength(1);
+  expect(posted.inputs[1].partial_signatures).toBeTruthy();
+
+  expect(published.tx).toEqual(posted.tx);
+  expect(published.inputs).toHaveLength(2);
+  for (const [i, input] of published.inputs.entries()) {
+    expect(input.partial_signatures, `signatures of input ${i}`).toEqual(posted.inputs[i].partial_signatures);
+    expect(input.witness_utxo, `coin of input ${i}`).toEqual(posted.inputs[i].witness_utxo);
+    expect(input.non_witness_utxo, `funding tx of input ${i}`).toEqual(posted.inputs[i].non_witness_utxo);
+  }
+  expect(published.global_xpubs).toEqual([]);
+  for (const part of [published, ...published.inputs, ...published.outputs]) {
+    expect(part.bip32_derivs).toBeUndefined();
+    expect(part.taproot_bip32_derivs).toBeUndefined();
+    expect(part.proprietary ?? []).toEqual([]);
+    expect(part.unknown ?? {}).toEqual({});
+  }
+  // Every other byte stays: Core's own export of the same bid without key origins.
+  expect(ourBid!.psbtBase64).toBe(buyerSign(false));
   expect(ourBid!.bidSats).toBe(BID_PRICE_SATS);
-  console.log('[bid-mkt] GET returned byte-identical PSBT');
+  console.log('[bid-mkt] GET returned the signed bid without key origins');
 
   // ─── Step 9: Seller opens the accept-bid page with the retrieved
   //             PSBT + cat outpoint pre-filled — SAME shape the Details
