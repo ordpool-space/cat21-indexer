@@ -15,6 +15,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { sql } from 'drizzle-orm';
 import { createConnection } from 'mysql2/promise';
 import { Cat21ParserService } from 'ordpool-parser';
 import { stackPort } from 'ordpool-sdk/e2e/stack';
@@ -175,6 +176,46 @@ describe('the cat endpoints over HTTP against a REAL MariaDB (no mock)', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual([{ feeRate: 232, catNumber: expect.any(Number) }, { feeRate: 500, catNumber: null }]);
       expect((await get('/api/cats/debug/samples-by-feerate')).json()).toEqual([]);
+    });
+
+    it('GET /api/cats/debug/samples-by-feerate: names the nearest cat of a rate, in the order asked, and the first 100 rates', async () => {
+      const rate = GENESIS.feeRate as number;
+      const rates = [500, rate, rate + 0.4, ...Array.from({ length: 197 }, (_, i) => 1000 + i)];
+      const res = await get(`/api/cats/debug/samples-by-feerate?rates=${rates.join(',')}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toHaveLength(100);
+      expect(res.json().slice(0, 3)).toEqual([
+        { feeRate: 500, catNumber: null }, { feeRate: rate, catNumber: expect.any(Number) }, { feeRate: rate + 0.4, catNumber: expect.any(Number) },
+      ]);
+    });
+
+    it('the fee-rate samples read one row below and one above each rate, however many cats paid about it', async () => {
+      const undo = new Error('undo');
+      await expect(app.get(DrizzleService).db.transaction(async (tx) => {
+        // 2,000 cats between 50 and 50.4 sat/vB, 0.0002 apart: #1000 paid 50.
+        await tx.insert(cats).values(Array.from({ length: 2000 }, (_, i) => (
+          { ...GENESIS, catNumber: 1000 + i, txHash: (1000 + i).toString(16).padStart(64, '0'), feeRate: 50 + i * 0.0002 })));
+        await tx.execute(sql`FLUSH STATUS`);
+        const samples = new CatsService({ db: tx } as never, app.get(CacheService), {} as never);
+        expect(await samples.findSamplesByFeeRate([49.9, 50.10005, 50.10015, 50.45])).toEqual([
+          { feeRate: 49.9, catNumber: 1000 }, { feeRate: 50.10005, catNumber: 1500 },
+          { feeRate: 50.10015, catNumber: 1501 }, { feeRate: 50.45, catNumber: 2999 },
+        ]);
+        const [read] = (await tx.execute(sql`SHOW SESSION STATUS WHERE Variable_name IN
+          ('Handler_read_key', 'Handler_read_next', 'Handler_read_prev', 'Handler_read_rnd_next')`)) as unknown as [{ Variable_name: string; Value: string }[]];
+        expect(Object.fromEntries(read.map((r) => [r.Variable_name, Number(r.Value)]))).toEqual(
+          { Handler_read_key: 8, Handler_read_next: 0, Handler_read_prev: 0, Handler_read_rnd_next: 0 });
+        throw undo;
+      })).rejects.toBe(undo);
+    });
+
+    it('while three requests with 200 fee rates each run, every other request is answered', async () => {
+      const rates = Array.from({ length: 200 }, (_, i) => i + 1).join(',');
+      const answers = await Promise.all([
+        ...Array.from({ length: 3 }, () => get(`/api/cats/debug/samples-by-feerate?rates=${rates}`)),
+        ...Array.from({ length: 20 }, () => get('/api/cats/numbers/2/1')),
+      ]);
+      expect(answers.map((a) => a.statusCode)).toEqual(Array(23).fill(200));
     });
 
     it.each(['image.svg', 'image.webp'])('GET /api/cat/abc/%s: 400, never cached', async (file) => {

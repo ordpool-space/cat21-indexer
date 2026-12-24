@@ -174,10 +174,10 @@ export class DebugColors {
   });
 
   // Pull a real cat closest to each row's fee rate so the user can
-  // eyeball the swatch against actual minted art. Capped at 200 entries
+  // eyeball the swatch against actual minted art. Capped at 100 entries
   // by the backend; we slice on the client to match.
   readonly samples = rxResourceFixed({
-    params: () => ({ rates: this.rows().slice(0, 200).map((r) => r.feeRate) }),
+    params: () => ({ rates: this.rows().slice(0, 100).map((r) => r.feeRate) }),
     stream: ({ params }) => {
       if (params.rates.length === 0) {
         return Promise.resolve([] as FeeRateSample[]) as never;

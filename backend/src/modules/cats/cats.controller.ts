@@ -93,6 +93,10 @@ async function noStoreOnError<T>(reply: FastifyReply, work: Promise<T>): Promise
 /** Per-IP budget of `/api/cats/search/:itemsPerPage/:currentPage`. */
 export const SEARCH_REQUESTS_PER_MINUTE = 120;
 
+/** Fee rates one samples request may name, and how many such requests a client has per minute. */
+export const MAX_SAMPLE_RATES = 100;
+export const SAMPLE_REQUESTS_PER_MINUTE = 30;
+
 /**
  * Pick the right Cache-Control for a cat detail response. Cats whose
  * category is closed AND whose rarity and mint value have been computed
@@ -439,24 +443,30 @@ export class CatsController implements OnModuleInit {
     );
   }
 
+  // Rate-limited because the answer is not cached. The colour page asks once per
+  // change of its inputs.
   @Get('cats/debug/samples-by-feerate')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: SAMPLE_REQUESTS_PER_MINUTE } })
   @ApiOperation({
     summary: 'Sample cats by fee rate (debug)',
     description:
       'For each fee rate in the `rates` query parameter, returns the cat ' +
       'closest to that rate within ±0.5 sat/vB. Used by the frontend color ' +
-      'debug page to anchor each fee-rate row to a real minted cat.',
+      'debug page to anchor each fee-rate row to a real minted cat. Values ' +
+      `that are no fee rate and those after the first ${MAX_SAMPLE_RATES} are left out. ` +
+      `Rate-limited to ${SAMPLE_REQUESTS_PER_MINUTE} requests per minute per IP.`,
   })
-  @ApiQuery({ name: 'rates', type: String, description: 'Comma-separated list of fee rates (sat/vB), max 200 entries', example: '1,2,5,10,69,75,420,600' })
+  @ApiQuery({ name: 'rates', type: String, description: `Comma-separated list of fee rates (sat/vB), max ${MAX_SAMPLE_RATES} entries`, example: '1,2,5,10,69,75,420,600' })
   @ApiOkResponse({ type: FeeRateSampleDto, isArray: true })
-  @ApiBadRequestResponse({ description: 'rates query is missing, malformed, or has more than 200 entries' })
+  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded: wait a minute and try again' })
   async sampleCatsByFeeRate(@Query('rates') rates?: string): Promise<FeeRateSampleDto[]> {
     if (!rates) return [];
     const parsed = rates
       .split(',')
       .map((s) => s.trim())
       .filter((s) => s.length > 0)
-      .slice(0, 200)
+      .slice(0, MAX_SAMPLE_RATES)
       .map((s) => Number(s))
       .filter((n) => Number.isFinite(n) && n >= 0);
     return this.catsService.findSamplesByFeeRate(parsed);

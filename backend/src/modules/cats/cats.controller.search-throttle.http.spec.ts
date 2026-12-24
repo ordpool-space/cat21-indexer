@@ -2,11 +2,12 @@
  * @test-kind unit
  * Real:   CatsController in a real Nest + Fastify app with main.ts's adapter options (trustProxy '127.0.0.1'), its
  *         ValidationPipe, and the real ThrottlerGuard
- * Faked:  CatsService.searchCatNumbers -> jest.fn() (DI seam)
+ * Faked:  CatsService.searchCatNumbers and findSamplesByFeeRate -> stubs (DI seam)
  * Proves: /api/cats/search/:itemsPerPage/:currentPage answers SEARCH_REQUESTS_PER_MINUTE requests per client IP and
  *         a minute, then 429; another client IP keeps its own budget. With the app's THROTTLER_OPTIONS the bucket is
  *         CF-Connecting-IP when the request comes from the tunnel (loopback peer): two visitors get two budgets, two
- *         addresses of one IPv6 /64 share one, and the header is ignored from any other peer
+ *         addresses of one IPv6 /64 share one, and the header is ignored from any other peer.
+ *         /api/cats/debug/samples-by-feerate has its own budget of SAMPLE_REQUESTS_PER_MINUTE
  */
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -14,7 +15,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { THROTTLER_OPTIONS } from '../shared/throttle-tracker';
 
-import { CatsController, SEARCH_REQUESTS_PER_MINUTE } from './cats.controller';
+import { CatsController, SAMPLE_REQUESTS_PER_MINUTE, SEARCH_REQUESTS_PER_MINUTE } from './cats.controller';
 import { CatsService } from './cats.service';
 
 describe('ThrottlerGuard on GET /api/cats/search/:itemsPerPage/:currentPage', () => {
@@ -25,7 +26,7 @@ describe('ThrottlerGuard on GET /api/cats/search/:itemsPerPage/:currentPage', ()
     const module = await Test.createTestingModule({
       imports: [ThrottlerModule.forRoot(THROTTLER_OPTIONS)],
       controllers: [CatsController],
-      providers: [{ provide: CatsService, useValue: { searchCatNumbers: search } }],
+      providers: [{ provide: CatsService, useValue: { searchCatNumbers: search, findSamplesByFeeRate: async () => [] } }],
     }).compile();
     app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter({ logger: false, trustProxy: '127.0.0.1' }));
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -45,6 +46,14 @@ describe('ThrottlerGuard on GET /api/cats/search/:itemsPerPage/:currentPage', ()
     expect(codes[SEARCH_REQUESTS_PER_MINUTE]).toBe(429);
     expect((await get(1, '203.0.113.8')).statusCode).toBe(200);
     expect(search).toHaveBeenCalledTimes(SEARCH_REQUESTS_PER_MINUTE + 1);
+  });
+
+  it(`GET /api/cats/debug/samples-by-feerate answers ${SAMPLE_REQUESTS_PER_MINUTE} requests from one IP, then 429`, async () => {
+    const codes: number[] = [];
+    for (let i = 0; i <= SAMPLE_REQUESTS_PER_MINUTE; i++) {
+      codes.push((await app.inject({ method: 'GET', url: '/api/cats/debug/samples-by-feerate?rates=69', headers: { 'x-forwarded-for': '203.0.113.9' } })).statusCode);
+    }
+    expect(codes).toEqual([...Array(SAMPLE_REQUESTS_PER_MINUTE).fill(200), 429]);
   });
 
   /** Exhaust one bucket, then ask once more as `next`; returns the 429 count and the status of `next`. */

@@ -521,30 +521,36 @@ export class CatsService {
    * Find the cat closest to each requested fee rate. Used by the color
    * debug page to anchor every fee-rate row to a real minted cat.
    *
-   * For each rate we run an indexed point query against the
-   * idx_cats_feerate index, returning the cat with the smallest
-   * |feeRate - rate| within a ±0.5 sat/vB window (so we don't pull cats
-   * from across the easter-egg boundaries at 69/70 or 420/421). Rates
-   * with no cat in window come back as `null`.
+   * For each rate: the cat with the smallest |feeRate - rate| within a
+   * ±0.5 sat/vB window (so we don't pull cats from across the easter-egg
+   * boundaries at 69/70 or 420/421). Rates with no cat in window come back as
+   * `null`.
+   *
+   * All rates travel in one statement, so a request takes one connection of the
+   * pool however many rates it names. Per rate it reads the next cat below and
+   * the next one above from idx_cats_feerate, one row each: the time does not
+   * depend on how many cats paid about that rate.
    *
    * Returns rates in the same order as the input.
    */
   async findSamplesByFeeRate(rates: number[]): Promise<{ feeRate: number; catNumber: number | null }[]> {
     if (rates.length === 0) return [];
     const tolerance = 0.5;
-    return Promise.all(
-      rates.map(async (rate) => {
-        const lo = rate - tolerance;
-        const hi = rate + tolerance;
-        const [row] = await this.drizzle.db
-          .select({ catNumber: cats.catNumber })
-          .from(cats)
-          .where(sql`${cats.feeRate} >= ${lo} AND ${cats.feeRate} < ${hi}`)
-          .orderBy(sql`ABS(${cats.feeRate} - ${rate}) ASC`)
-          .limit(1);
-        return { feeRate: rate, catNumber: row?.catNumber ?? null };
-      }),
-    );
+    const neighbours = rates.flatMap((rate, i) => [
+      sql`(SELECT ${i} AS i, ${cats.catNumber} AS catNumber, ${cats.feeRate} AS feeRate FROM ${cats}
+        WHERE ${cats.feeRate} >= ${rate - tolerance} AND ${cats.feeRate} <= ${rate} ORDER BY ${cats.feeRate} DESC LIMIT 1)`,
+      sql`(SELECT ${i} AS i, ${cats.catNumber} AS catNumber, ${cats.feeRate} AS feeRate FROM ${cats}
+        WHERE ${cats.feeRate} > ${rate} AND ${cats.feeRate} < ${rate + tolerance} ORDER BY ${cats.feeRate} LIMIT 1)`,
+    ]);
+    const [rows] = (await this.drizzle.db.execute(sql.join(neighbours, sql` UNION ALL `))) as unknown as
+      [{ i: number; catNumber: number; feeRate: number }[]];
+    const nearest = new Map<number, { catNumber: number; distance: number }>();
+    for (const row of rows) {
+      const i = Number(row.i);
+      const distance = Math.abs(row.feeRate - rates[i]);
+      if (distance < (nearest.get(i)?.distance ?? Infinity)) nearest.set(i, { catNumber: row.catNumber, distance });
+    }
+    return rates.map((feeRate, i) => ({ feeRate, catNumber: nearest.get(i)?.catNumber ?? null }));
   }
 
   async getCatSvg(catNumber: number): Promise<string | null> {

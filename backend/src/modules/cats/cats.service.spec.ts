@@ -536,10 +536,7 @@ describe('CatsService.findSamplesByFeeRate', () => {
   });
 
   it('maps each rate to its nearest cat (null when no cat is in the +/-0.5 window), in input order', async () => {
-    const chain = selfChain({
-      limit: jest.fn().mockResolvedValueOnce([{ catNumber: 7 }]).mockResolvedValueOnce([]),
-    });
-    const drizzle = { db: { select: jest.fn(() => chain) } };
+    const drizzle = { db: { execute: jest.fn().mockResolvedValue([[{ i: 0, catNumber: 6, feeRate: 68.8 }, { i: 0, catNumber: 7, feeRate: 69.1 }]]) } };
     const service = new CatsService(drizzle as any, cache(), createMockSync() as any);
 
     const res = await service.findSamplesByFeeRate([69, 999]);
@@ -548,5 +545,6 @@ describe('CatsService.findSamplesByFeeRate', () => {
       { feeRate: 69, catNumber: 7 },
       { feeRate: 999, catNumber: null },
     ]);
+    expect(drizzle.db.execute).toHaveBeenCalledTimes(1);
   });
 });
