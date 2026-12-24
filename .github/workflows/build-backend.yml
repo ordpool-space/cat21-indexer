@@ -54,6 +54,8 @@ jobs:
         "
 
     - name: Deploy to ordpool-space/cat21-backend-build
+      # A run started by hand on another branch builds and tests, and deploys nothing.
+      if: github.ref == 'refs/heads/stage_prod'
       env:
         GH_TOKEN: ${{ secrets.GH_TOKEN }}
       working-directory: backend
@@ -61,7 +63,7 @@ jobs:
       # the ordpool build pipelines and build-cat21-frontend.yml. Server-
       # side cat21-indexer-deploy.sh fetches origin/stage_prod.
       run: |
-        npx angular-cli-ghpages \
+        npx angular-cli-ghpages@3.1.2 \
           --repo=https://github.com/ordpool-space/cat21-backend-build.git \
           --branch=stage_prod \
           --dir=dist \

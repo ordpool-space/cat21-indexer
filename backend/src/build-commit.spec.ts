@@ -2,7 +2,8 @@
  * @test-kind unit
  * Real:   readBuildCommit on real files, the "Prepare deploy artifact" step of the build workflow
  * Faked:  nothing
- * Proves: the workflow writes the short commit where the service reads it, and a checkout without that file reports none
+ * Proves: the workflow writes the short commit where the service reads it, and a checkout without that file reports none;
+ *         it deploys from stage_prod only, with a deploy tool of a fixed version
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -29,5 +30,17 @@ describe('the commit a build was made from', () => {
   it('a checkout has none', () => {
     expect(readBuildCommit(dir)).toBeNull();
     expect(BUILD_COMMIT).toBeNull();
+  });
+});
+
+describe('the deploy step of the build workflow', () => {
+  const step = readFileSync(WORKFLOW, 'utf8').split('    - name: Deploy to ')[1]!;
+
+  it('runs on stage_prod only: a run started by hand on another branch builds and deploys nothing', () => {
+    expect(step.match(/^ {6}if: .*$/gm)).toEqual(["      if: github.ref == 'refs/heads/stage_prod'"]);
+  });
+
+  it('names the exact version of the deploy tool', () => {
+    expect(step.match(/npx .*$/gm)).toEqual(['npx angular-cli-ghpages@3.1.2 \\']);
   });
 });
