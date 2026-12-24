@@ -31,6 +31,7 @@ describe('the session text', () => {
       'frontend/src/app/shared/cat21-session.service.ts': ['buildCat21SessionMessage'],
       'frontend/e2e/regtest/cat21wallet-mint-regtest.e2e.spec.ts': ['buildCat21SessionMessage'],
       'frontend/e2e/regtest/orderbook-bids-regtest.e2e.spec.ts': BOTH,
+      'backend/src/modules/shared/__fixtures__/regtest-orderbook.ts': ['buildCat21SessionMessage'],
       'backend/src/modules/shared/cat21-session.guard.ts': [...BOTH, 'readCat21SessionMessage', 'readCat21SessionMessageV1'],
       'backend/src/modules/shared/cat21-session.guard.spec.ts': BOTH,
     });
