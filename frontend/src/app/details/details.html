@@ -90,13 +90,15 @@
         }
         @switch (buyButtonState()) {
           @case ('enabled') {
-            <a
-              class="c21-btn cat-ask-buy"
-              [routerLink]="['/dashboard/trade/make']"
-              [queryParams]="askBuyQueryParams()"
-              data-testid="cat-active-ask-buy">
-              Buy
-            </a>
+            @if (askBuyQueryParams(); as buy) {
+              <a
+                class="c21-btn cat-ask-buy"
+                [routerLink]="['/dashboard/trade/make']"
+                [queryParams]="buy"
+                data-testid="cat-active-ask-buy">
+                Buy
+              </a>
+            }
           }
           @case ('unknown') {
             <button
@@ -217,7 +219,9 @@
 
         @switch (buyButtonState()) {
           @case ('enabled') {
-            <a class="c21-btn" data-testid="cat-action-buy" [routerLink]="['/dashboard/trade/make']" [queryParams]="buyQueryParams()">Buy</a>
+            @if (buyQueryParams(); as buy) {
+              <a class="c21-btn" data-testid="cat-action-buy" [routerLink]="['/dashboard/trade/make']" [queryParams]="buy">Buy</a>
+            }
           }
           @case ('unknown') {
             <button type="button" class="c21-btn" data-testid="cat-action-buy" disabled>Buy</button>

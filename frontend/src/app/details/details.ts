@@ -6,7 +6,6 @@ import { EMPTY, from } from 'rxjs';
 import {
   buildAcceptBidQueryParams,
   buildAskQueryParams,
-  buildBidQueryParams,
   buildTransferQueryParams,
   CatOutpoint,
   CatUtxoContent,
@@ -30,6 +29,7 @@ import { ApiService } from '../shared/cat21-api';
 import { Cat21BidsService, PersistedCat21Bid } from '../shared/cat21-bids.service';
 import { Cat21AskService, CreateAskError, PersistedCat21Ask } from '../shared/cat21-ask.service';
 import { SIGN_IN_HINT } from '../shared/cat21-session.service';
+import { buyLinkParams } from '../shared/buy-link';
 import { parseCatOutpointFromParams } from '../shared/cat-outpoint-params';
 import { CatUtxoLookupService } from '../shared/cat-utxo-lookup.service';
 import { httpErrorBehind } from '../shared/http-error-behind';
@@ -258,10 +258,10 @@ export class Details {
    *, an ask might have been archived in the ~hour window between
    * the seller's sign and the buyer's click.
    */
-  readonly askBuyQueryParams = computed<Record<string, string>>(() => {
+  readonly askBuyQueryParams = computed<Record<string, string> | null>(() => {
     const ask = this.activeAsk();
     if (!ask) return {};
-    return buildBidQueryParams({
+    return buyLinkParams({
       catNumber: ask.catNumber,
       askSats: ask.askSats,
       sellerPaymentAddress: ask.payTo,
@@ -810,10 +810,10 @@ export class Details {
     }
   }
 
-  /** Query params for `/dashboard/trade/make`. Delegated to the SDK's
-   *  `buildBidQueryParams` and exposed as a computed signal so the
+  /** Query params for `/dashboard/trade/make`, null without a readable `payTo`
+   *  in a link that brings one. Delegated to the SDK's `buildBidQueryParams` and exposed as a computed signal so the
    *  RouterLink binding memoises across change-detection cycles. */
-  readonly buyQueryParams = computed<Record<string, string>>(() => {
+  readonly buyQueryParams = computed<Record<string, string> | null>(() => {
     const ask = this.askSats();
     const payTo = this.payTo();
     const linked = this.linkedOutpoint();
@@ -825,11 +825,11 @@ export class Details {
     //, otherwise a stale link forwarded through this page would
     // silently upgrade to a fresh outpoint and the intent-lock
     // would be defeated.
-    const args: Parameters<typeof buildBidQueryParams>[0] = { catNumber: this.catNumber() };
+    const args: Parameters<typeof buyLinkParams>[0] = { catNumber: this.catNumber() };
     if (ask !== null) args.askSats = ask;
     if (payTo) args.sellerPaymentAddress = payTo;
     if (linked) args.catOutpoint = linked;
-    return buildBidQueryParams(args);
+    return buyLinkParams(args);
   });
 
   /** Query params for `/dashboard/transfer`. */

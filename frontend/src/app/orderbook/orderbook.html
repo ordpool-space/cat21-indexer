@@ -50,14 +50,16 @@
               </time>
             </td>
             <td class="ob-action">
-              <a
-                class="ob-buy"
-                [routerLink]="['/dashboard/trade/make']"
-                [queryParams]="buyQueryParams(row)"
-                [attr.aria-label]="'Buy cat #' + row.catNumber + ' for ' + p.sats"
-                data-testid="orderbook-row-buy">
-                Buy
-              </a>
+              @if (buyQueryParams(row); as buy) {
+                <a
+                  class="ob-buy"
+                  [routerLink]="['/dashboard/trade/make']"
+                  [queryParams]="buy"
+                  [attr.aria-label]="'Buy cat #' + row.catNumber + ' for ' + p.sats"
+                  data-testid="orderbook-row-buy">
+                  Buy
+                </a>
+              }
             </td>
           </tr>
         }

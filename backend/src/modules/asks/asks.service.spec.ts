@@ -159,6 +159,39 @@ describe('AsksService.create — session-address match', () => {
   });
 });
 
+describe('AsksService.create: an ask names a valid address', () => {
+  it.each([
+    ['a letter', 'x'],
+    ['an empty text', ''],
+    ['an address of another network', 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx'],
+    ['an address with one letter changed', 'bc1qz69ej270c3q9qvgt822t6pm3zdksk2x35j2jln'],
+    ['a space after the address', `${PAY_ADDR} `],
+    ['an address in upper case', PAY_ADDR.toUpperCase()],
+  ])('%s is refused before any lookup', async (_what, payTo) => {
+    const ord = createOrdMock();
+    const electrs = createElectrsMock();
+    const service = new AsksService(createDrizzleMock() as never, ord as never, electrs as never);
+    await expect(service.create(validDto({ payTo }), ORD_ADDR)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'invalid-pay-to', detail: 'The payment address is not a valid mainnet address.' },
+    });
+    expect(electrs.getTxIo).not.toHaveBeenCalled();
+    expect(ord.getCatsAtOutput).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['P2WPKH', PAY_ADDR],
+    ['P2TR', OTHER_ORD_ADDR],
+    ['P2SH', '3P14159f73E4gFr7JterCCQh9QjiTjiZrG'],
+    ['P2PKH', '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2'],
+  ])('a %s address passes on to the lookups', async (_what, payTo) => {
+    const electrs = createElectrsMock({ tx: 'unknown' });
+    const service = new AsksService(createDrizzleMock() as never, createOrdMock() as never, electrs as never);
+    await expect(service.create(validDto({ payTo }), ORD_ADDR)).rejects.toMatchObject({ response: { code: 'outpoint-lookup-failed' } });
+    expect(electrs.getTxIo).toHaveBeenCalledWith(REAL_TXID);
+  });
+});
+
 describe('AsksService.create — network + headline pre-checks (v3)', () => {
 
   it('rejects network-mismatch when the DTO network is not the backend deployment', async () => {

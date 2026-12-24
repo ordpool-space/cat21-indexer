@@ -5,10 +5,11 @@ import { Router, RouterLink } from '@angular/router';
 import { of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
-import { buildBidQueryParams, formatSatsWithUsd } from 'ordpool-sdk';
+import { formatSatsWithUsd } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
 import { PersistedCat21Ask } from '../shared/cat21-ask.service';
+import { buyLinkParams } from '../shared/buy-link';
 import { catImageLoader } from '../shared/cat-image-loader';
 import { Day } from '../shared/format-pipes';
 import { PriceService } from '../shared/price.service';
@@ -118,10 +119,11 @@ export class Orderbook {
    * signed so place-bid's stale-detection can compare against the
    * cat's current outpoint, an ask that's been sitting between
    * the backend's hourly archives and now might already be void even
-   * though the row is present.
+   * though the row is present. Null for a row without a payment address that
+   * reads as one: that row has no Buy button.
    */
-  buyQueryParams(row: PersistedCat21Ask): Record<string, string> {
-    return buildBidQueryParams({
+  buyQueryParams(row: PersistedCat21Ask): Record<string, string> | null {
+    return buyLinkParams({
       catNumber: row.catNumber,
       askSats: row.askSats,
       sellerPaymentAddress: row.payTo,

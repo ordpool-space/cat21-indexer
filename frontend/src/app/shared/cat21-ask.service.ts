@@ -33,6 +33,7 @@ export type CreateAskErrorCode =
   | 'network-mismatch'
   | 'session-address-mismatch'
   | 'headline-not-in-bundle'
+  | 'invalid-pay-to'
   | 'cats-bundle-drift'
   | 'outpoint-lookup-failed'
   | 'ord-lookup-failed'

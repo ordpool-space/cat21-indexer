@@ -101,6 +101,12 @@ class AskServiceStub {
   getAskForCat = jest.fn((_: number) => of(null as unknown));
 }
 
+/** An active ask of cat #42, paid to `payTo`. */
+const orderbookAsk = (payTo: string) => ({
+  id: 'x', catNumber: 42, cats: [42], network: 'mainnet', askSats: 21_000, payTo,
+  catTxid: 'a'.repeat(64), catVout: 0, ordinalsAddress: 'bc1p-someone-else', signedAt: 1_784_400_000, signature: '', createdAt: '2026-07-19T10:00:00.000Z',
+});
+
 async function setup(opts: {
   catNumber?: number;
   payTo?: string;
@@ -272,7 +278,7 @@ describe('Details: buyQueryParams (forward payTo from URL to place-bid)', () => 
 
   it('URL carries payTo → buyQueryParams forwards sellerPaymentAddress', async () => {
     const { component } = await setup({ catNumber: 7, ask: '21000', payTo: WALLET_PAYMENT });
-    const params = component.buyQueryParams();
+    const params = component.buyQueryParams() ?? {};
     expect(params['catNumber']).toBe('7');
     expect(params['askPrice']).toBe('21000');
     expect(params['payTo']).toBe(WALLET_PAYMENT);
@@ -280,7 +286,7 @@ describe('Details: buyQueryParams (forward payTo from URL to place-bid)', () => 
 
   it('URL lacks payTo → buyQueryParams omits it (legacy links still work; buyer types it)', async () => {
     const { component } = await setup({ catNumber: 7, ask: '21000' });
-    const params = component.buyQueryParams();
+    const params = component.buyQueryParams() ?? {};
     expect(params['catNumber']).toBe('7');
     expect(params['askPrice']).toBe('21000');
     expect(params['payTo']).toBeUndefined();
@@ -288,10 +294,26 @@ describe('Details: buyQueryParams (forward payTo from URL to place-bid)', () => 
 
   it('URL lacks ask → buyQueryParams omits askPrice too', async () => {
     const { component } = await setup({ catNumber: 7 });
-    const params = component.buyQueryParams();
+    const params = component.buyQueryParams() ?? {};
     expect(params['catNumber']).toBe('7');
     expect(params['askPrice']).toBeUndefined();
     expect(params['payTo']).toBeUndefined();
+  });
+});
+
+describe('Details: a Buy link needs a payment address that reads as one', () => {
+  it.each([
+    ['a link with one', WALLET_PAYMENT, true],
+    ['a link with another text', 'x', false],
+  ])('%s', async (_what, payTo, shown) => {
+    const { fixture } = await setup({ realTemplate: true, ask: '21000', payTo, owner: () => of('bc1p-someone-else'), activeAsk: orderbookAsk(payTo) });
+    (TestBed.inject(WalletService) as unknown as WalletServiceStub).connectedWalletSubject.next(wallet());
+    await settle();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="cat-active-ask-price"]')?.textContent).toContain('Listed for');
+    expect(el.querySelector('[data-testid="cat-active-ask-buy"]') !== null).toBe(shown);
+    expect(el.querySelector('[data-testid="cat-action-buy"]') !== null).toBe(shown);
   });
 });
 
@@ -535,7 +557,7 @@ describe('Details: catOutpoint intent-lock (stale detection)', () => {
       ask: '21000',
       payTo: WALLET_PAYMENT,
     });
-    const params = component.buyQueryParams();
+    const params = component.buyQueryParams() ?? {};
     expect(params['catTxid']).toBe(CURRENT_TXID);
     expect(params['catVout']).toBe('0');
     expect(params['payTo']).toBe(WALLET_PAYMENT);
@@ -544,7 +566,7 @@ describe('Details: catOutpoint intent-lock (stale detection)', () => {
 
   it('buyQueryParams omits catOutpoint when URL didn\'t bring one (legacy)', async () => {
     const { component } = await setup({ ask: '21000' });
-    const params = component.buyQueryParams();
+    const params = component.buyQueryParams() ?? {};
     expect(params['catTxid']).toBeUndefined();
     expect(params['catVout']).toBeUndefined();
   });
@@ -1075,7 +1097,7 @@ describe('Details: active orderbook ask badge', () => {
 
   it('askBuyQueryParams forwards catNumber + askSats + payTo + outpoint (intent-lock survives to place-bid)', async () => {
     const { component } = await setupWithAsk(42);
-    const params = component.askBuyQueryParams();
+    const params = component.askBuyQueryParams() ?? {};
     expect(params['catNumber']).toBe('42');
     expect(params['askPrice']).toBe('21000');
     expect(params['payTo']).toBe(WALLET_PAYMENT);

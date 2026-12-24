@@ -5,7 +5,7 @@
  *         MariaDB of the regtest stack, with a cat this spec mints to a key it holds
  * Faked:  ConfigService -> a stub answering the stack's URLs
  * Proves: the holder of a cat can list it, list it again at another price and withdraw it; nobody else can list or withdraw it,
- *         and a coin that does not exist is refused; what the site reads for a listed, an unlisted and an invalid cat number
+ *         a coin that does not exist is refused, and so is a payTo of another network; what the site reads for a listed, an unlisted and an invalid cat number
  */
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Network } from 'ordpool-sdk/network';
@@ -62,11 +62,13 @@ describe('the ask endpoints over HTTP against a REAL chain, index and database (
     expect((await get('/api/v1/asks/25/none')).statusCode).toBe(400);
   });
 
-  it('POST: a stranger cannot list the cat, and a coin that does not exist is refused; nothing is listed', async () => {
+  it('POST: a stranger cannot list the cat, a coin that does not exist and an address of another network are refused; nothing is listed', async () => {
     const stranger = await post(STRANGER_KEY);
     expect({ status: stranger.statusCode, code: stranger.json().code }).toEqual({ status: 400, code: 'not-current-owner' });
     const phantom = await post(SELLER_KEY, { catTxid: 'ff'.repeat(32) });
     expect({ status: phantom.statusCode, code: phantom.json().code }).toEqual({ status: 400, code: 'cat-not-found' });
+    const otherNetwork = await post(SELLER_KEY, { payTo: testTaprootAddress(SELLER_KEY, Network.Mainnet) });
+    expect({ status: otherNetwork.statusCode, code: otherNetwork.json().code }).toEqual({ status: 400, code: 'invalid-pay-to' });
     expect(await listed()).toBeNull();
   });
 

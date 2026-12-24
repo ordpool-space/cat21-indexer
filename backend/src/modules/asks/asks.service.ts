@@ -4,6 +4,7 @@ import { and, count, desc, eq, inArray, isNotNull, isNull, SQL } from 'drizzle-o
 import { catsArraysEqual } from '../shared/array-utils';
 import {
   BackendNetworkString,
+  isAddressOf,
   readBackendNetworkFromEnv,
 } from '../shared/backend-network';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
@@ -48,6 +49,7 @@ export class AsksService {
    *   1. Network match (constant equality, sub-µs).
    *   2. Session address == DTO ordinals address.
    *   3. Headline-membership (`catNumber` ∈ `cats`).
+   *   3a. `payTo` is an address of this network.
    *   3b. The seller holds the UTXO: electrs `/tx/<txid>` says output
    *       `catVout` pays `dto.ordinalsAddress`. One request, and it runs
    *       before ord: the cats-bundle read below costs one `/inscription`
@@ -91,6 +93,14 @@ export class AsksService {
       throw new BadRequestException({
         code: 'headline-not-in-bundle',
         detail: `catNumber ${dto.catNumber} is not a member of cats [${dto.cats.join(',')}]`,
+      });
+    }
+
+    // (3a) A buyer's page builds its payment to this address.
+    if (!isAddressOf(this.backendNetwork, dto.payTo)) {
+      throw new BadRequestException({
+        code: 'invalid-pay-to',
+        detail: `The payment address is not a valid ${this.backendNetwork} address.`,
       });
     }
 

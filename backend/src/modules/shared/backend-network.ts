@@ -1,4 +1,5 @@
-import { Network } from 'ordpool-sdk/network';
+import * as btc from '@scure/btc-signer';
+import { Network, toScureNetwork } from 'ordpool-sdk/network';
 
 export type BackendNetworkString = 'mainnet' | 'testnet3' | 'testnet4' | 'signet' | 'regtest';
 
@@ -34,3 +35,17 @@ export function toSdkNetwork(name: BackendNetworkString): Network {
   }
 }
 
+/**
+ * Whether `text` is an address of this network, written the one way the
+ * network writes it (bech32 in lower case): what electrs answers for the
+ * output is then the same text.
+ */
+export function isAddressOf(name: BackendNetworkString, text: string): boolean {
+  const address = btc.Address(toScureNetwork(toSdkNetwork(name)));
+  try {
+    return address.encode(address.decode(text)) === text;
+  } catch {
+    // The decoder has no other way to say "no address of this network".
+    return false;
+  }
+}

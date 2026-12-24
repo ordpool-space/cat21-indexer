@@ -286,6 +286,16 @@ describe('Orderbook: the ask table', () => {
     expect(byTestId('orderbook-row-usd')).toBeNull();
   });
 
+  it('every row is listed; one without a payment address that reads as one has no Buy', async () => {
+    const { fixture, render, httpMock } = await setupRendered(null);
+    const items = [ask({ id: 'a', catNumber: 1 }), ask({ id: 'b', catNumber: 2, payTo: 'x' as never }), ask({ id: 'c', catNumber: 3 })];
+    httpMock.expectOne((r) => r.url.endsWith('/api/v1/asks/25/1')).flush({ total: 3, currentPage: 1, itemsPerPage: 25, items });
+    await render();
+    const rows = [...fixture.nativeElement.querySelectorAll('[data-testid="orderbook-row"]')] as HTMLElement[];
+    expect(rows.map((r) => [r.querySelector('[data-testid="orderbook-row-cat"]')?.textContent?.trim(), r.querySelector('[data-testid="orderbook-row-buy"]')?.textContent?.trim() ?? null]))
+      .toEqual([['Cat #1', 'Buy'], ['Cat #2', null], ['Cat #3', 'Buy']]);
+  });
+
   it('a bundle ask says how many cats it carries', async () => {
     const { render, byTestId, httpMock } = await setupRendered(null);
     httpMock
