@@ -73,6 +73,11 @@
             <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />
           </p>
           <p class="c21-error" role="alert" data-testid="transfer-cat-url-spent">{{ spentSentence }}</p>
+        } @else if (urlCatOwnedResource.error()) {
+          <p class="c21-reason" role="alert" data-testid="transfer-cat-url-failed">
+            We could not check <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" /> just now.
+            <button type="button" class="c21-link" (click)="urlCatOwnedResource.reload()" data-testid="transfer-cat-url-retry">Try again</button>
+          </p>
         } @else {
           <p class="c21-error" data-testid="transfer-cat-url-notfound">
             Your wallet does not hold the cat at <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />.

@@ -1011,6 +1011,32 @@ describe('Transfer: the cat a link points at', () => {
     expect(m.q('transfer-cat-url-unchecked') !== null).toBe(other);
   });
 
+  it.each([[503, 'transfer-cat-url-failed'], [404, 'transfer-cat-url-notfound']])('its transaction answers %i: the page says %s, and nothing is sent', async (status, shown) => {
+    const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
+    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0 }));
+    const wallet = testWallet();
+    m.fixture.componentRef.setInput('catTxid', CAT.txid);
+    m.fixture.componentRef.setInput('catVout', String(CAT.vout));
+    m.wallets.connectedWalletSubject.next(wallet);
+    m.fixture.detectChanges();
+    m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`)
+      .flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    const askedTx = () => m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`));
+    askedTx().flush('no answer', { status, statusText: 'Error' });
+    await m.until(() => m.q(shown) !== null, shown);
+    expect(['transfer-cat-url-failed', 'transfer-cat-url-notfound', 'transfer-cat-from-url'].filter((id) => m.q(id))).toEqual([shown]);
+    expect(m.orch.getSnapshot().catUtxo).toBeNull();
+    expect(m.cta().disabled).toBe(true);
+    if (status === 404) return;
+    expect(text(m.q(shown))).toMatch(/^We could not check c7c7.* just now\. Try again$/);
+
+    (m.q('transfer-cat-url-retry') as HTMLButtonElement).click();
+    m.fixture.detectChanges();
+    askedTx().flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
+    await m.until(() => m.q('transfer-cat-from-url') !== null, 'the linked cat after a second try');
+    expect(m.q(shown)).toBeNull();
+  });
+
   it.each([['the mempool', OUTSPEND_ANSWERS.mempool], ['a block', OUTSPEND_ANSWERS.block]])(
     'a coin spent in %s is not called your cat, and never reaches the transfer',
     async (_where, spentBy) => {

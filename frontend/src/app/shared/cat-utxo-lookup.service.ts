@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { catchError, forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { hex } from '@scure/base';
@@ -285,7 +285,8 @@ export class CatUtxoLookupService {
    * Returns null when the tx / vout can't be found, OR when the outpoint is
    * held by a DIFFERENT address than `ownerAddress`, fail closed, so an
    * attacker-crafted link to someone else's cat never becomes the transfer
-   * target. `catNumber` is display-only (not part of the tx signing surface).
+   * target. A lookup that fails is an error: it says nothing about who holds
+   * the coin. `catNumber` is display-only (not part of the tx signing surface).
    */
   getOwnedHoldingByOutpoint(
     txid: string,
@@ -303,7 +304,10 @@ export class CatUtxoLookupService {
         if (out.scriptpubkey_address !== ownerAddress) return null;
         return { catNumber, txid, vout, value: out.value };
       }),
-      catchError(() => of(null)),
+      catchError((err: unknown) => {
+        if (err instanceof HttpErrorResponse && err.status === 404) return of(null);
+        throw err;
+      }),
     );
   }
 

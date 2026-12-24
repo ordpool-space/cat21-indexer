@@ -5,7 +5,7 @@
  * Proves: holdings, the target cat and the deep-link holding resolve from ord and electrs, fail closed when the two disagree, and drop what cannot be read
  */
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { hex } from '@scure/base';
@@ -456,10 +456,15 @@ describe('CatUtxoLookupService', () => {
       expect(result).toBeNull();
     });
 
-    it('returns null (degrades gracefully) when the electrs fetch errors', async () => {
-      http.get.mockReturnValue(throwError(() => new Error('404')));
+    it('returns null when electrs does not know the transaction', async () => {
+      http.get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404, error: 'Transaction not found' })));
       const result = await firstValueFrom(service.getOwnedHoldingByOutpoint('c'.repeat(64), 0, 9, OWNER));
       expect(result).toBeNull();
+    });
+
+    it.each([[503, 'busy'], [0, 'no connection']])('a failed lookup (%i, %s) is an error, never "not yours"', async (status) => {
+      http.get.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
+      await expect(firstValueFrom(service.getOwnedHoldingByOutpoint('c'.repeat(64), 0, 9, OWNER))).rejects.toMatchObject({ status });
     });
   });
 });
