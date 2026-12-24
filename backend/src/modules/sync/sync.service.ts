@@ -397,10 +397,13 @@ export class SyncService implements OnModuleInit {
           `Sync partial: ${insertedCount} new cats (synced up to #${this.localMax}, ` +
           `stopped at #${firstMissing}; remote tip is #${remoteMax}). Retrying next tick.`,
         );
+        // Not a success: while a cat cannot be read, the health answer turns stale.
+        this.lastErrorAt = new Date();
+        this.lastError = 'cat-unreadable';
       } else {
         this.logger.log(`Sync complete: ${insertedCount} new cats (synced up to #${remoteMax})`);
+        this.lastSuccessAt = new Date();
       }
-      this.lastSuccessAt = new Date();
 
       if (insertedCount > 0) await this.rerankAfterSync();
     } catch (error) {

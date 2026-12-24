@@ -432,13 +432,13 @@ export class DatabaseHealthDto {
 }
 
 export class SyncHealthDto {
-  @ApiProperty({ description: 'ISO timestamp of the last successful sync cycle. Null until the first cycle completes after startup.', example: '2026-04-20T09:12:33.000Z', nullable: true })
+  @ApiProperty({ description: 'ISO timestamp of the last sync cycle that stored every cat the index knows. Null until the first cycle completes after startup.', example: '2026-04-20T09:12:33.000Z', nullable: true })
   lastSuccessAt!: string | null;
 
-  @ApiProperty({ description: 'ISO timestamp of the last sync cycle that threw. Null when no sync has errored since startup.', example: null, nullable: true })
+  @ApiProperty({ description: 'ISO timestamp of the last sync cycle that failed or stopped before a cat. Null when no sync has errored since startup.', example: null, nullable: true })
   lastErrorAt!: string | null;
 
-  @ApiProperty({ description: 'What the last failed sync cycle stopped on: "ord-unavailable", "database-error", "reorg-too-deep" (blocks deeper than the sync repairs were replaced; it stands still) or "unexpected". The full message is in the server log only. Null when no sync has errored since startup.', example: null, enum: SYNC_ERROR_CODES, nullable: true })
+  @ApiProperty({ description: 'What the last failed sync cycle stopped on: "ord-unavailable", "cat-unreadable" (the next cat could not be read; the sync waits before it), "database-error", "reorg-too-deep" (blocks deeper than the sync repairs were replaced; it stands still) or "unexpected". The full message is in the server log only. Null when no sync has errored since startup.', example: null, enum: SYNC_ERROR_CODES, nullable: true })
   lastError!: SyncErrorCode | null;
 
   @ApiProperty({ description: 'Seconds since the last successful sync cycle. Null until the first successful cycle.', example: 42, nullable: true })

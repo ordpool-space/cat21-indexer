@@ -12,7 +12,7 @@ import type { OrdClientService } from './ord-client.service';
 export const CHECKED_HEIGHTS = 20;
 
 /** Why a sync run stopped, as the public health answer names it. The message goes to the log only. */
-export const SYNC_ERROR_CODES = ['ord-unavailable', 'database-error', 'reorg-too-deep', 'unexpected'] as const;
+export const SYNC_ERROR_CODES = ['ord-unavailable', 'cat-unreadable', 'database-error', 'reorg-too-deep', 'unexpected'] as const;
 export type SyncErrorCode = (typeof SYNC_ERROR_CODES)[number];
 
 /** Ends a sync run with the code to report. */

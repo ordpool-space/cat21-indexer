@@ -444,6 +444,22 @@ describe('SyncService', () => {
     });
   });
 
+  describe('getSyncHealth of a sync that stops before a cat', () => {
+    it.each([
+      ['ord does not know it yet', 0, () => Promise.resolve(null)],
+      ['it cannot be read, after other cats were stored', 1, () => Promise.reject(new Error('timeout'))],
+    ])('%s: cat-unreadable and no success, until the cat is stored', async (_label, stored, answer) => {
+      const { service, ordClient } = createMocks(-1, 1);
+      ordClient.getCat.mockImplementation((n: number) => (n < stored ? Promise.resolve(makeCat(n)) : answer()));
+      await service.sync();
+      expect(service.getSyncHealth()).toEqual({ lastSuccessAt: null, lastErrorAt: expect.any(Date), lastError: 'cat-unreadable' });
+
+      ordClient.getCat.mockImplementation((n: number) => Promise.resolve(makeCat(n)));
+      await service.sync();
+      expect(service.getSyncHealth().lastSuccessAt).toBeInstanceOf(Date);
+    });
+  });
+
   describe('getSyncHealth after a failed sync', () => {
     it.each([
       ['ord does not answer', 'ord-unavailable', (m: ReturnType<typeof createMocks>) =>
