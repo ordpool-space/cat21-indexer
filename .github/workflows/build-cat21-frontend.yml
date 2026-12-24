@@ -8,6 +8,7 @@ on:
     paths:
       - 'frontend/**'
       - '.github/workflows/build-cat21-frontend.yml'
+      - 'scripts/deploy-artifact.sh'
 
 # Harden installs against transient registry blips like ECONNRESET: retry more
 # times over a longer backoff window than npm's default of 2. npm and pnpm both
@@ -24,6 +25,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
 
     steps:
     - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -45,7 +48,7 @@ jobs:
       working-directory: frontend
       # functions/ and _routes.json must sit at the deploy root so Cloudflare
       # Pages compiles the Function and scopes it to /cat/* (per _routes.json).
-      # angular-cli-ghpages publishes dist/browser, so stage them there first.
+      # The deploy job publishes dist/browser, so stage them there first.
       run: |
         cp -R functions dist/browser/functions
         cp _routes.json dist/browser/_routes.json
@@ -80,21 +83,52 @@ jobs:
       working-directory: frontend
       run: node pages-artifact.mjs verify dist/browser
 
+    - name: Digest of the built files
+      id: digest
+      working-directory: frontend
+      run: |
+        sha256=$(../scripts/deploy-artifact.sh digest dist/browser)
+        echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+    - name: Hand the built files to the deploy job
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: frontend-dist
+        path: frontend/dist/browser
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+
+  # A machine of its own: no package runs where the deploy token is.
+  deploy:
+    needs: build
+    # A run started by hand on another branch builds, and deploys nothing.
+    if: github.ref == 'refs/heads/stage_prod' || github.ref == 'refs/heads/stage_test'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    # One deploy per branch at a time, and none is cut off halfway.
+    concurrency:
+      group: deploy-cat21-frontend-build-${{ github.ref_name }}
+      cancel-in-progress: false
+
+    steps:
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        persist-credentials: false
+        sparse-checkout: scripts
+
+    - name: Fetch the built files
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name frontend-dist --dir "$RUNNER_TEMP/built"
+
+    # The artifact branch is named after the source branch, as in all other
+    # build pipelines in the org. Cloudflare Pages serves cat21.space from
+    # stage_prod and builds a preview from stage_test.
     - name: Deploy to ordpool-space/cat21-frontend-build
-      # A run started by hand on another branch builds and verifies, and deploys nothing.
-      if: github.ref == 'refs/heads/stage_prod' || github.ref == 'refs/heads/stage_test'
       env:
         GH_TOKEN: ${{ secrets.GH_TOKEN }}
-      working-directory: frontend
-      # The artifact branch is named after the source branch, as in all other
-      # build pipelines in the org. Cloudflare Pages serves cat21.space from
-      # stage_prod and builds a preview from stage_test.
-      run: |
-        npx angular-cli-ghpages@3.1.2 \
-          --repo=https://github.com/ordpool-space/cat21-frontend-build.git \
-          --branch=${{ github.ref_name }} \
-          --dir=dist/browser \
-          --name="The Buildbot" \
-          --email=noreply@haushoppe.art \
-          --no-notfound \
-          --no-nojekyll
+        BUILT: ${{ needs.build.outputs.sha256 }}
+      run: scripts/deploy-artifact.sh publish https://github.com/ordpool-space/cat21-frontend-build.git "$GITHUB_REF_NAME" "$RUNNER_TEMP/built" "$BUILT"

@@ -2,7 +2,8 @@
  * @test-kind unit
  * Real:   every file in .github/workflows
  * Faked:  nothing
- * Proves: the token of a run can only read this repository, and no checkout leaves it on disk for the steps after it
+ * Proves: the token of a run can only read this repository, where a deploy job may also read the files its own run built,
+ *         and no checkout leaves it on disk for the steps after it
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,10 +14,14 @@ const WORKFLOWS = readdirSync(DIR).map((name): [string, string] => [name, readFi
 /** The steps of a workflow that check a repository out, each up to the next step. */
 const checkouts = (text: string): string[] => text.split(/^ +- (?=\w+:)/m).filter((step) => /^ *uses: actions\/checkout@/m.test(step));
 
-describe.each(WORKFLOWS)('%s', (_name, text) => {
+/** The deploy jobs fetch what the build job of the same run made, which takes `actions: read`. */
+const DEPLOYS = ['build-backend.yml', 'build-cat21-frontend.yml'];
+
+describe.each(WORKFLOWS)('%s', (name, text) => {
   it('may read the contents of this repository and nothing else', () => {
     expect(text.match(/^permissions:\n(?: +.*\n)+/m)?.[0]).toBe('permissions:\n  contents: read\n');
-    expect(text.match(/^ *permissions:/gm)).toHaveLength(1);
+    expect(text.match(/^ +permissions:.*\n(?: {6,}.*\n)*/gm) ?? []).toEqual(
+      DEPLOYS.includes(name) ? ['    permissions:\n      contents: read\n      actions: read\n'] : []);
   });
 
   it('keeps the token of a checkout off the disk', () => {
