@@ -1,8 +1,10 @@
+import { jest } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { WalletService } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, WalletRequestError, WalletService } from 'ordpool-sdk';
+import { throwError } from 'rxjs';
 
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import { cat21Config } from '../sdk-tokens';
@@ -188,6 +190,20 @@ describe('WalletConnect: dialog groups and the form button', () => {
     formButton.click();
     fixture.detectChanges();
     expect(document.querySelector('.wallet-connect-modal #wallet-connect-title')?.textContent?.trim()).toBe('Connect a wallet');
+  });
+
+  it.each([
+    ['a decline', new WalletRequestError('User rejected the request, without a message from the wallet', { code: 4001, walletMessage: null }), 'You declined the connection in your wallet.'],
+    ['a wallet fault', new WalletRequestError('Wallet is locked', { code: -32002, walletMessage: 'Wallet is locked' }), 'Connection failed: Wallet is locked'],
+  ])('%s on connect is told in the dialog, and the button works again', (_what, error, sentence) => {
+    const wallets = TestBed.inject(WalletService);
+    jest.spyOn(wallets, 'connectWallet').mockReturnValue(throwError(() => error));
+    fixture.detectChanges();
+    fixture.componentInstance.open();
+    fixture.componentInstance.connectWallet(KnownOrdinalWalletType.xverse);
+    fixture.detectChanges();
+    expect(document.querySelector('[data-testid="wallet-connect-error"]')?.textContent?.trim()).toBe(sentence);
+    expect(fixture.componentInstance.connectButtonDisabled()).toBe(false);
   });
 
   it('lists the mobile-only wallets under "Also supported on mobile", in rows without a button', () => {

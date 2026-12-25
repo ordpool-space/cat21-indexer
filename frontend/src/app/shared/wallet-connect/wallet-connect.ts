@@ -10,6 +10,7 @@ import {
   KnownOrdinalWallets,
   WalletCapability,
   WalletPickerView,
+  WalletRequestError,
   WalletService,
   WatchOnlyScriptType,
   walletPickerView,
@@ -18,6 +19,14 @@ import {
 
 import { PendingCats } from '../pending-cats/pending-cats';
 import { WatchOnlyConnectService } from '../watch-only-connect.service';
+
+/** The visitor said no in the wallet: nothing failed, and the row's button asks again. */
+export const CONNECT_DECLINED_SENTENCE = 'You declined the connection in your wallet.';
+
+function connectFailure(err: unknown): string {
+  if (err instanceof WalletRequestError && err.declined) return CONNECT_DECLINED_SENTENCE;
+  return `Connection failed: ${err instanceof Error ? err.message : String(err)}`;
+}
 
 /**
  * Wallet connection control for the header.
@@ -166,7 +175,7 @@ export class WalletConnect {
         this.cdr.markForCheck();
       },
       error: (err) => {
-        this.connectError.set(err instanceof Error ? err.message : String(err));
+        this.connectError.set(connectFailure(err));
         this.connectButtonDisabled.set(false);
         this.cdr.markForCheck();
       },

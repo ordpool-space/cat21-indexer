@@ -11,7 +11,7 @@
     <p class="modal-lead">Connect a wallet to mint, send, buy and sell cats.</p>
 
     @if (connectError(); as err) {
-      <p class="connect-error" role="alert">Connection failed: {{ err }}</p>
+      <p class="connect-error" role="alert" data-testid="wallet-connect-error">{{ err }}</p>
     }
 
     <!-- One grid for every row: logo, name, button. The button column is as
