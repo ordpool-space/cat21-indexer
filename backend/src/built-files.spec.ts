@@ -1,9 +1,11 @@
 /**
  * @test-kind unit
- * Real:   scripts/built-files.sh, git, a bare repository, both build workflows, the deploy tool's package files
+ * Real:   scripts/built-files.sh, git, bare repositories, both build workflows and the shell of one of their steps, the
+ *         deploy tool's package files
  * Faked:  nothing
- * Proves: a folder that is not the built one, and a branch that does not exist, stop the deploy job before the step with the
- *         token; that job installs the deploy tool from a lockfile that names every package with its hash, and nothing else
+ * Proves: a commit that is not the head of its branch, a folder that is not the built one, and a branch that does not exist
+ *         stop the deploy job before the step with the token; that job installs the deploy tool from a lockfile that names
+ *         every package with its hash, and nothing else
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -82,31 +84,80 @@ describe('built-files.sh', () => {
   });
 });
 
+const deployJob = (file: string) => read(`.github/workflows/${file}`).split('\n  deploy:\n')[1]!;
+/** The steps of a job, without the comment above the next one. */
+const stepsOf = (job: string) => job.split(/^ {4}- /m).slice(1).map((step) => step.replace(/\n(\n| {4}#)[\s\S]*$/, '').trimEnd());
+
 describe('the deploy job of', () => {
   it.each([
     ['build-backend.yml', 'cat21-backend-build', "github.ref == 'refs/heads/stage_prod'"],
     ['build-cat21-frontend.yml', 'cat21-frontend-build', "github.ref == 'refs/heads/stage_prod' || github.ref == 'refs/heads/stage_test'"],
-  ])('%s installs the deploy tool, fetches and checks the files, and only then runs the one step with the token', (file, repo, condition) => {
-    const [build, deploy] = read(`.github/workflows/${file}`).split('\n  deploy:\n');
+  ])('%s checks its commit, installs the deploy tool, fetches and checks the files, and only then runs the one step with the token', (file, repo, condition) => {
+    const [build] = read(`.github/workflows/${file}`).split('\n  deploy:\n');
+    const deploy = deployJob(file);
     expect(build).not.toMatch(/GH_TOKEN|secrets\./);
-    expect(deploy!.match(/^ {4}if: (.*)$/m)?.[1]).toBe(condition);
-    expect(deploy!.match(/secrets\.\w+/g)).toEqual(['secrets.GH_TOKEN']);
+    expect(deploy.match(/^ {4}if: (.*)$/m)?.[1]).toBe(condition);
+    expect(deploy.match(/secrets\.\w+/g)).toEqual(['secrets.GH_TOKEN']);
     expect(deploy).not.toMatch(/cache|npx/);
 
-    const steps = deploy!.split(/^ {4}- /m).slice(1).map((step) => step.replace(/\n(\n| {4}#)[\s\S]*$/, '').trimEnd());
-    expect(steps.slice(2).map((step) => step.split('\n')[0])).toEqual([
+    const steps = stepsOf(deploy);
+    expect(steps.map((step) => step.split('\n')[0])).toEqual([
+      expect.stringMatching(/^uses: actions\/checkout@/), 'name: Still the head of the branch', expect.stringMatching(/^uses: actions\/setup-node@/),
       'name: Install the deploy tool', 'name: Fetch the built files', 'name: Check that they are the files that were built',
       `name: Deploy to ordpool-space/${repo}`,
     ]);
-    expect(steps[2]).toMatch(/working-directory: \.github\/deploy-tool\n +run: npm ci --ignore-scripts$/);
-    expect(steps[4]).toMatch(new RegExp(`run: scripts/built-files\\.sh check built "\\$BUILT" https://github\\.com/ordpool-space/${repo}\\.git "\\$GITHUB_REF_NAME"$`));
-    expect(steps[5]!.split('run: |\n')[1]!.split('\n').map((line) => line.trim().replace(/ \\$/, ''))).toEqual([
+    expect(steps[3]).toMatch(/working-directory: \.github\/deploy-tool\n +run: npm ci --ignore-scripts$/);
+    expect(steps[5]).toMatch(new RegExp(`run: scripts/built-files\\.sh check built "\\$BUILT" https://github\\.com/ordpool-space/${repo}\\.git "\\$GITHUB_REF_NAME"$`));
+    expect(steps[6]!.split('run: |\n')[1]!.split('\n').map((line) => line.trim().replace(/ \\$/, ''))).toEqual([
       '.github/deploy-tool/node_modules/.bin/angular-cli-ghpages',
       `--repo=https://github.com/ordpool-space/${repo}.git`, '--branch="$GITHUB_REF_NAME"', '--dir=built',
       '--name="The Buildbot"', '--email=noreply@haushoppe.art',
       // Without these two the tool adds files of its own: a 404.html that is a copy of the start page, and a .nojekyll.
       '--no-notfound', '--no-nojekyll',
     ]);
+  });
+});
+
+describe.each(['build-backend.yml', 'build-cat21-frontend.yml'])('a deploy job of %s that is started again', (file) => {
+  let dir: string;
+  let bare: string;
+  let clone: string;
+  const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+  const commit = (branch: string, mark: string) => execFileSync('git', ['-C', bare, 'fast-import', '--quiet', '--force'], {
+    input: `commit refs/heads/${branch}\ncommitter x <x@example.org> 0 +0000\ndata ${mark.length}\n${mark}\n`,
+  });
+  /** Runs the step's own shell in a checkout of `stage_test`, as the runner does. */
+  const run = () => {
+    const step = stepsOf(deployJob(file)).find((s) => s.startsWith('name: Still the head of the branch\n'))!;
+    const r = spawnSync('bash', ['-c', step.split('run: |\n')[1]!], { cwd: clone, encoding: 'utf8', env: { ...process.env, GITHUB_REF_NAME: 'stage_test' } });
+    return { status: r.status, out: r.stdout + r.stderr };
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'still-the-head-'));
+    bare = join(dir, 'source.git');
+    clone = join(dir, 'clone');
+    git('init', '--quiet', '--bare', bare);
+    commit('stage_test', 'built');
+    commit('stage_prod', 'another branch');
+    git('clone', '--quiet', '--depth=1', '--branch', 'stage_test', `file://${bare}`, clone);
+  });
+  afterEach(() => rmSync(dir, { recursive: true }));
+
+  it('goes on while its commit is the head of its own branch', () => {
+    expect(run()).toEqual({ status: 0, out: '' });
+  });
+
+  it('stops when the branch has another head', () => {
+    const built = git('-C', clone, 'rev-parse', 'HEAD');
+    commit('stage_test', 'newer');
+    const head = git('-C', bare, 'rev-parse', 'stage_test');
+    expect(run()).toEqual({ status: 1, out: `::error::${built} is not the head of stage_test (${head}), not deployed\n` });
+  });
+
+  it('stops when the branch cannot be read', () => {
+    git('-C', bare, 'update-ref', '-d', 'refs/heads/stage_test');
+    expect(run()).toEqual({ status: 128, out: expect.stringContaining("couldn't find remote ref refs/heads/stage_test") });
   });
 });
 
