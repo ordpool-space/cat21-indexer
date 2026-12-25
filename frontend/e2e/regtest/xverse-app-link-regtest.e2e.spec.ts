@@ -33,16 +33,27 @@ const DECLINED = 'The signature was declined in the wallet. Nothing was sent.';
 type AppWallet = ReturnType<typeof createXverseAppWallet>;
 
 let browser: Browser;
+/** Every context of the running test with its guard, also the ones the SDK's helper opens. */
 const opened: BrowserContext[] = [];
 const guards: ReturnType<typeof installContextErrorGuard>[] = [];
 /** The transactions the page handed to the node, by their raw hex. */
 const sent: string[] = [];
 
-test.beforeAll(async () => { browser = await launchOfflineBrowser({ name: 'xverse-app-link' }); });
+test.beforeAll(async () => {
+  browser = await launchOfflineBrowser({ name: 'xverse-app-link' });
+  // Before a context has its first page: the guard only sees pages opened after it.
+  browser.on('context', (context) => {
+    opened.push(context);
+    guards.push(installContextErrorGuard(context));
+  });
+});
 test.beforeEach(() => { sent.length = 0; });
 test.afterEach(async () => {
   for (const context of opened.splice(0)) await context.close();
-  for (const guard of guards.splice(0)) guard.assertClean();
+  const found = guards.splice(0).flatMap((guard) => {
+    try { guard.assertClean(); return []; } catch (error) { return [(error as Error).message]; }
+  });
+  expect(found, 'browser errors, one entry per phone context').toEqual([]);
 });
 test.afterAll(async () => { await browser?.close(); });
 
@@ -57,16 +68,12 @@ function linkTo(path: string, params: Record<string, string> = {}): string {
 /** Opens `url` in a phone's own browser, follows "Open in Xverse" and connects there. */
 async function connectedInXverse(url: string, wallet: AppWallet, device: Device, declineFirst = false): Promise<Page> {
   const ownBrowser = await browser.newContext(phoneContextOptions(device));
-  opened.push(ownBrowser);
-  guards.push(installContextErrorGuard(ownBrowser));
   const start = await ownBrowser.newPage();
   await start.goto(url, { waitUntil: 'domcontentloaded' });
   await start.getByTestId('wallet-connect-form-btn').click();
 
   const { page, context } = await openInXverseApp(start.getByTestId('wallet-open-xverse'), { browser, wallet, expectedUrl: url, device });
-  opened.push(context);
-  const guard = installContextErrorGuard(context);
-  guards.push(guard);
+  const guard = guards.at(-1)!;
   context.on('request', (request) => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tx') sent.push(request.postData() ?? '');
   });
