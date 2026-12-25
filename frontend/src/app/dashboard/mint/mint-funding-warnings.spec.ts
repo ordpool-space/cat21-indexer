@@ -1033,12 +1033,6 @@ describe('Mint: an asset the build sends to the miner needs a box', () => {
   });
 });
 
-/**
- * Seam to the SDK's spent-coin refusal (`outpoint-spent`), with electrs'
- * captured mempool-spend answer under the production URL form
- * (`<mempool>/api/tx/<txid>/outspend/<vout>`): the page names it when the
- * person picks the coin, offers no box that lifts it, and keeps the button off.
- */
 describe('Mint: a tick ends with its request', () => {
   type Mounted = Awaited<ReturnType<typeof mount>>;
   it.each<[string, (m: Mounted) => void]>([
@@ -1064,6 +1058,12 @@ describe('Mint: a tick ends with its request', () => {
   });
 });
 
+/**
+ * Seam to the SDK's spent-coin refusal (`outpoint-spent`), with electrs'
+ * captured mempool-spend answer under the production URL form
+ * (`<mempool>/api/tx/<txid>/outspend/<vout>`): the page names it when the
+ * person picks the coin, offers no box that lifts it, and keeps the button off.
+ */
 describe('Mint: a funding coin already spent in the mempool', () => {
   it('a deliberate pick shows the SDK sentence, no box, the button off; the outspend is read under /api', async () => {
     const clean = fundingCoin(100_000, 0xb7);
