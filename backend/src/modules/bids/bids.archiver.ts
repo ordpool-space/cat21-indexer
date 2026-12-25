@@ -4,7 +4,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { verifyBidCanConfirm } from 'ordpool-sdk/cat21-validation';
+import { verifyBidCanConfirm, type BidUnconfirmableReason } from 'ordpool-sdk/cat21-validation';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
@@ -22,6 +22,13 @@ import { BidsService } from './bids.service';
  * and each is checked in full within a few.
  */
 export const PARENT_LOOKUPS_PER_RUN = 25;
+
+/**
+ * What the chain's values prove about a bid, for good. The other reasons of
+ * `verifyBidCanConfirm` say that the check itself got no result; closing a bid
+ * cannot be undone, so those leave it open.
+ */
+const CLOSING_REASONS: ReadonlySet<BidUnconfirmableReason> = new Set<BidUnconfirmableReason>(['duplicate-input', 'inputs-below-outputs', 'fee-below-minimum']);
 
 /** What one run has read from electrs so far; bids share funding txs and parents. */
 interface RunReads {
@@ -55,11 +62,12 @@ interface RunReads {
  *      The index no longer knows the replaced tx, so the check reads the
  *      parent outpoints recorded at POST.
  *
- *   4. **Sums that do not add up.** By the values the chain has for its
- *      coins, the bid pays out more than it spends or leaves less than the
- *      least fee nodes relay (`verifyBidCanConfirm`). Neither the values of
+ *   4. **Sums that do not add up.** The bid spends a coin twice or, by the
+ *      values the chain has for its coins, pays out more than it spends or
+ *      leaves less than the least fee nodes relay (`verifyBidCanConfirm`). Neither the values of
  *      an outpoint nor a stored PSBT ever change, so a bid that passed is not
- *      asked again. While one of its coins cannot be read it stays open.
+ *      asked again. While one of its coins
+ *      cannot be read, or the check gets no result, it stays open.
  *
  * Either one → the PSBT would be rejected by the mempool if the
  * seller tried to accept it. Keeping such bids open fills the
@@ -382,7 +390,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     return null;
   }
 
-  /** Why no block can include this bid once accepted, by the chain's values of its coins; null when one can, or while a coin cannot be read. */
+  /** Why no block can include this bid once accepted, by the chain's values of its coins; null when one can, while a coin cannot be read, or when the check got no result. */
   private async whyUnconfirmable(row: typeof bids.$inferSelect): Promise<string | null> {
     const psbtHash = createHash('sha256').update(row.psbtBase64).digest('hex');
     if (this.addsUp.get(row.id) === psbtHash) return null;
@@ -394,7 +402,12 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
       return null;
     }
     const checked = verifyBidCanConfirm(bytes, read.prevouts);
-    if (!checked.ok) return `${checked.reason}: ${checked.detail}`;
+    if (!checked.ok) {
+      const why = `${checked.reason}: ${checked.detail}`;
+      if (CLOSING_REASONS.has(checked.reason)) return why;
+      this.logger.warn(`Archive: sums of bid ${row.id} not checked, bid left open (${why})`);
+      return null;
+    }
     this.addsUp.set(row.id, psbtHash);
     return null;
   }

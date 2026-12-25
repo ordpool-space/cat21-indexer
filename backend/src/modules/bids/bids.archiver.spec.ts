@@ -13,9 +13,11 @@
  *         unconfirmed spend, a coin whose value cannot be read, a cat UTXO electrs reports unspent, an unknown funding tx, an unknown tip, an ord or electrs failure, and archive runs
  *         batch without re-entering
  */
+import { Logger } from '@nestjs/common';
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import type { BidPrevouts } from 'ordpool-sdk/cat21-validation';
+import { RawPSBTV0 } from '@scure/btc-signer/psbt';
+import { verifyBidCanConfirm, type BidPrevouts } from 'ordpool-sdk/cat21-validation';
 import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
 import type { TxIo } from '../sync/electrs-client.service';
@@ -512,6 +514,36 @@ describe('BidsArchiver.runArchive — buyer-side (funding UTXO liveness)', () =>
       rows[0] = fundedWith(61_000);
       await archiver.runArchive();
       expect(electrs.getPrevout).toHaveBeenCalledTimes(4);
+      expect(archived(bidsSvc)).toEqual([['uuid-x', 'invalid-psbt']]);
+    });
+
+    it('keeps a bid whose size cannot be told, says so, and asks again on the next run', async () => {
+      const raw = RawPSBTV0.decode(base64.decode(fundedWith(65_000).psbtBase64));
+      const { finalScriptWitness: _witness, partialSig: _sig, tapKeySig: _key, ...unsigned } = raw.inputs[1];
+      // A push opcode with nothing behind it: no script, so no size.
+      const psbtBase64 = base64.encode(RawPSBTV0.encode({ ...raw, inputs: [raw.inputs[0], { ...unsigned, finalScriptSig: Uint8Array.of(0x4c) }] }));
+      expect(verifyBidCanConfirm(base64.decode(psbtBase64), chainCoins)).toMatchObject({ ok: false, reason: 'malformed-bid-psbt' });
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const { electrs, bidsSvc, archiver } = setup([row({ psbtBase64 })]);
+      await archiver.runArchive();
+      await archiver.runArchive();
+      const said = warn.mock.calls.map(([line]) => String(line));
+      warn.mockRestore();
+      expect(archived(bidsSvc)).toEqual([]);
+      expect(electrs.getPrevout).toHaveBeenCalledTimes(4);
+      expect(said).toEqual(Array(2).fill(expect.stringMatching(/^Archive: sums of bid uuid-x not checked, bid left open \(malformed-bid-psbt: no size/)));
+    });
+
+    it('closes a bid that spends the same coin twice', async () => {
+      const raw = RawPSBTV0.decode(base64.decode(fundedWith(65_000).psbtBase64));
+      const tx = raw.global.unsignedTx!;
+      const psbtBase64 = base64.encode(RawPSBTV0.encode({
+        ...raw,
+        global: { ...raw.global, unsignedTx: { ...tx, inputs: [...tx.inputs, tx.inputs[1]] } },
+        inputs: [...raw.inputs, raw.inputs[1]],
+      }));
+      const { bidsSvc, archiver } = setup([row({ psbtBase64 })]);
+      await archiver.runArchive();
       expect(archived(bidsSvc)).toEqual([['uuid-x', 'invalid-psbt']]);
     });
 
