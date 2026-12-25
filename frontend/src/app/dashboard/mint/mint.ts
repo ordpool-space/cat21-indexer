@@ -31,6 +31,7 @@ import {
   usesSingleAddress,
 } from 'ordpool-sdk';
 
+import { awaitsClick } from '../../shared/awaits-click';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { catAssetLinks } from '../../shared/cat-asset-links';
 import { rescanFundingCoin } from '../../shared/rescan-funding-coin';
@@ -419,7 +420,7 @@ export class Mint {
   readonly canMint = computed(() => {
     if (this.unsure.open()) return false;
     if (!this.feeRateValid()) return false;
-    if (this.feeRate() === null || this.state() !== 'ready') return false;
+    if (this.feeRate() === null || !awaitsClick(this.snap())) return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
     if (!this.snap().previewUpToDate) return false;
     // What leaves with the new cat's sat goes only once the person confirmed it.

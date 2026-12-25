@@ -127,6 +127,26 @@ export async function expectNotConnected(
 }
 
 /**
+ * The visitor declines in the wallet: the sentence stands, the button works
+ * again with everything still filled in, and the next click asks the wallet
+ * once more and goes through.
+ */
+export async function expectDeclinedThenSigned(page: AskedPage, decline: () => void, out: () => number): Promise<void> {
+  decline();
+  await page.settle();
+  expect(text(page.el, page.errorId)).toBe('The signature was declined in the wallet. Nothing was sent.');
+  expect(out()).toBe(0);
+  expect(page.cta()?.disabled).toBe(false);
+  page.cta()!.click();
+  await page.settle();
+  expect(page.requests()).toBe(2);
+  expect(text(page.el, page.errorId)).toBeNull();
+  page.sign(1);
+  await page.settle();
+  expect(out()).toBe(1);
+}
+
+/**
  * Somebody connects again (`now`) while the request is still open. The action
  * button stays off, and a click asks no wallet a second time.
  */

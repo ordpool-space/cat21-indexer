@@ -28,6 +28,7 @@ import {
   toScureNetwork,
 } from 'ordpool-sdk';
 
+import { awaitsClick } from '../../shared/awaits-click';
 import { catImageLoader } from '../../shared/cat-image-loader';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 
@@ -413,7 +414,7 @@ export class Transfer {
   readonly canTransfer = computed(() => {
     if (this.unsure.open()) return false;
     if (!this.feeRateValid()) return false;
-    if (this.state() !== 'ready') return false;
+    if (!awaitsClick(this.snap())) return false;
     // The preview belongs to the current inputs; the SDK refuses otherwise.
     if (!this.snap().previewUpToDate) return false;
     if (!this.catUtxo() || this.catNotOnCoin() || this.checkingCoin()) return false;

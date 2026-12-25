@@ -41,7 +41,7 @@ import { environment } from '../../../environments/environment';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
-import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectDeclinedThenSigned, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../testing/funding-fetch.fixtures';
 import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
@@ -52,6 +52,7 @@ import {
   fundingCoin,
   txidOfThisTest,
   CAT21_WALLET_NOT_CONNECTED,
+  CAT21_WALLET_USER_REJECTION,
   installFakeCat21Provider,
   oneAddressTestWallet,
   testWallet,
@@ -1300,6 +1301,11 @@ describe('Transfer: the wallet leaves while it is asked to sign', () => {
   it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
     const { page } = await askedPage();
     await expectNoSecondRequest(page, now);
+  });
+
+  it('declined in the wallet: the button works again, and the second try goes through', async () => {
+    const { page } = await askedPage();
+    await expectDeclinedThenSigned(page, () => provider!.refuseHeld(CAT21_WALLET_USER_REJECTION), () => io!.broadcasts.length);
   });
 
   it('the old signature arrives while a new request is open: only the new one counts', async () => {

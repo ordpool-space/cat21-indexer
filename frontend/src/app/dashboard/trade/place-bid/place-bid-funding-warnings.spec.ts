@@ -42,7 +42,7 @@ import { of, Subject } from 'rxjs';
 import { Cat21BidsService, PersistedCat21Bid } from '../../../shared/cat21-bids.service';
 import { OrdApiService } from '../../../shared/ord-api.service';
 import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
-import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectDeclinedThenSigned, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../../testing/funding-fetch.fixtures';
 import { memoryHistory, oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts } from '../../../testing/counted-assets';
@@ -51,6 +51,7 @@ import {
   TEST_PAYMENT_ADDRESS,
   fundingCoin,
   CAT21_WALLET_NOT_CONNECTED,
+  CAT21_WALLET_USER_REJECTION,
   installFakeCat21Provider,
   oneAddressTestWallet,
   testWallet,
@@ -930,6 +931,11 @@ describe('PlaceBid: the wallet leaves while it is asked to sign', () => {
   it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
     const { page } = await askedPage();
     await expectNoSecondRequest(page, now);
+  });
+
+  it('declined in the wallet: the button works again, and the second try goes through', async () => {
+    const { m, page } = await askedPage();
+    await expectDeclinedThenSigned(page, () => provider!.refuseHeld(CAT21_WALLET_USER_REJECTION), () => (m.orch.getSnapshot().bid === null ? 0 : 1));
   });
 
   it('the old signature arrives while a new request is open: only the new one counts', async () => {

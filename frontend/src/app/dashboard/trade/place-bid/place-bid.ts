@@ -28,6 +28,7 @@ import {
   estimateMakeBidBeforeConnect,
 } from 'ordpool-sdk';
 
+import { awaitsClick } from '../../../shared/awaits-click';
 import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
 import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
@@ -481,7 +482,7 @@ export class PlaceBid {
   readonly canCreateBid = computed(() => {
     if (this.building()) return false;
     if (!this.feeRateValid()) return false;
-    if (this.state() !== 'ready') return false;
+    if (!awaitsClick(this.snap())) return false;
     // The post of the last bid may still wait for the wallet while the form is
     // back (the wallet was disconnected and connected again): one request at a time.
     if (this.askingWallet()) return false;
