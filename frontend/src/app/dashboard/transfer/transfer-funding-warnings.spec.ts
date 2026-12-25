@@ -24,7 +24,7 @@
  *         notice the CTA transfers the cat, funded by that coin; a holdings lookup that ord refuses (400 too many
  *         outputs) or cannot serve (503, 504) shows its notice in the cat field instead of "no cats" or a picker
  */
-import { jest, describe, it, expect, afterEach } from '@jest/globals';
+import { jest, describe, it, expect, afterEach, beforeEach } from '@jest/globals';
 import { Subject } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -50,6 +50,7 @@ import {
   TEST_ORDINALS_ADDRESS,
   TEST_PAYMENT_ADDRESS,
   fundingCoin,
+  txidOfThisTest,
   CAT21_WALLET_NOT_CONNECTED,
   installFakeCat21Provider,
   oneAddressTestWallet,
@@ -60,12 +61,13 @@ import { expectShortId, expectInscriptionLine } from '../../testing/short-id';
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** The cat being sent: an outpoint the funding list does not contain. */
 const CAT = { catNumber: 7, txid: 'c7'.repeat(32), vout: 0, value: 546 };
+beforeEach(() => { CAT.txid = txidOfThisTest(0xc7); });
 
 /** Collapse template whitespace so a sentence compares as one line. */
 const text = (el: Element | null): string | null => el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
 
 /** The indexes' answers for the coin of `CAT`, the same cat `oneCatUtxo` names. */
-const catCoinAnswers = coinAnswers(CAT, { offset: 0, cats: [{ catId: parseCatId('a'.repeat(64)), number: CAT.catNumber }] });
+const catCoinAnswers = () => coinAnswers(CAT, { offset: 0, cats: [{ catId: parseCatId('a'.repeat(64)), number: CAT.catNumber }] });
 
 type ScanWiring = 'scanner' | 'bare-has-assets' | 'empty-detail';
 
@@ -627,7 +629,7 @@ describe('Transfer: the asset notice proceeds to a transfer funded by the notice
   it('a separate-address wallet whose only cover carries a named inscription transfers after the notice, funded by that coin', async () => {
     const coin = fundingCoin(30_000, 0x7b);
     const t = await mount({ coins: [coin] });
-    io!.setCoinAnswers(catCoinAnswers);
+    io!.setCoinAnswers(catCoinAnswers());
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     provider = installFakeCat21Provider();
     await t.connect(testWallet(), 'asset-notice');
@@ -737,6 +739,30 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
     expect(provider!.requests).toHaveLength(1);
   });
 
+  it.each<[string, (t: Mounted) => void]>([
+    ['another account and back', (t) => { t.wallets.connectedWalletSubject.next(OTHER_ACCOUNT); t.fixture.detectChanges(); t.wallets.connectedWalletSubject.next(testWallet()); }],
+    ['an empty form, filled again', (t) => { t.component.onResetClick(); }],
+  ])('%s: the same request comes back unticked, and the button waits for the tick', async (_what, leaveAndReturn) => {
+    const coin = fundingCoin(200_000, 0xc6);
+    const t = await mount({ coins: [coin], catCoin: withRunes('1') });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await toStranger(t);
+    const token = t.component.assetConsentRequest()?.token;
+    box(t)?.click();
+    await t.until(() => !t.cta().disabled, 'button free after the tick');
+    leaveAndReturn(t);
+    t.fixture.detectChanges();
+    await t.until(() => t.orch.getSnapshot().state === 'ready' && t.orch.getSnapshot().catUtxo === null, 'the empty form');
+    t.orch.setCatUtxo(CAT);
+    t.component.onRecipientChange(TEST_BID_STRANGER_ADDRESS);
+    await t.until(() => box(t) !== null && t.orch.getSnapshot().previewUpToDate, 'the box again');
+    expect(t.component.assetConsentRequest()?.token).toBe(token);
+    expect(box(t)?.checked).toBe(false);
+    expect(t.cta().disabled).toBe(true);
+    box(t)?.click();
+    await t.until(() => !t.cta().disabled, 'button free after the new tick');
+  });
+
   it('a request with a new token starts unticked: the tick does not carry over', async () => {
     // The cat coin is read on every recompute; the rune amount on it changes
     // only once the test says so, which changes what leaves and so the token.
@@ -804,9 +830,10 @@ describe('Transfer: the list of what moves speaks of the coin', () => {
  */
 describe('Transfer: the coin at the click', () => {
   const other = parseCatId('b8'.repeat(32));
-  const shown = oneCatUtxo(outpointKey(CAT), CAT.catNumber);
-  const addCat = { ...shown, assets: [...shown.assets, { kind: 'cat' as const, catId: other, number: 8, satpoint: `${outpointKey(CAT)}:0`, sat: 1_000_000 }] };
-  const otherCat = { ...shown, assets: [{ ...addCat.assets[1] }] };
+  const shown = () => oneCatUtxo(outpointKey(CAT), CAT.catNumber);
+  const secondCat = () => ({ kind: 'cat' as const, catId: other, number: 8, satpoint: `${outpointKey(CAT)}:0`, sat: 1_000_000 });
+  const addCat = () => ({ ...shown(), assets: [...shown().assets, secondCat()] });
+  const otherCat = () => ({ ...shown(), assets: [secondCat()] });
 
   it.each([
     ['another cat instead', otherCat, 'Cat #7 is not on this coin. Reload the page and choose your cat again.'],
@@ -818,7 +845,7 @@ describe('Transfer: the coin at the click', () => {
     await t.connect(testWallet(), 'auto');
     await t.until(() => !t.cta().disabled, 'button free');
     provider = installFakeCat21Provider();
-    const read = jest.spyOn(TestBed.inject(UtxoContentScanner), 'inspectCatUtxo').mockResolvedValue(now);
+    const read = jest.spyOn(TestBed.inject(UtxoContentScanner), 'inspectCatUtxo').mockResolvedValue(now());
     t.cta().click();
     await t.until(() => t.q('transfer-cat-not-on-coin') !== null, 'the refusal');
     expect(read).toHaveBeenCalledWith(outpointKey(CAT));
@@ -831,7 +858,7 @@ describe('Transfer: the coin at the click', () => {
     const coin = fundingCoin(200_000, 0xcd);
     const t = await mount({ coins: [coin] });
     io!.setOutput(outpointKey(coin), cleanOutputFixture());
-    io!.setCoinAnswers(catCoinAnswers);
+    io!.setCoinAnswers(catCoinAnswers());
     const wallet = testWallet();
     for (const [name, value] of Object.entries({ catNumber: '7', catTxid: CAT.txid, catVout: String(CAT.vout) })) t.fixture.componentRef.setInput(name, value);
     t.wallets.connectedWalletSubject.next(wallet);
@@ -857,7 +884,7 @@ describe('Transfer: the coin at the click', () => {
     await t.connect(testWallet(), 'auto');
     await t.until(() => !t.cta().disabled, 'button free');
     provider = installFakeCat21Provider();
-    jest.spyOn(TestBed.inject(UtxoContentScanner), 'inspectCatUtxo').mockResolvedValue(shown);
+    jest.spyOn(TestBed.inject(UtxoContentScanner), 'inspectCatUtxo').mockResolvedValue(shown());
     t.cta().click();
     await t.until(() => provider!.requests.length > 0, 'the wallet request');
     expect(t.q('transfer-cat-not-on-coin')).toBeNull();
@@ -889,7 +916,7 @@ describe('Transfer: a node refusal is one plain sentence above the button', () =
   it('electrs passes on Core v30.2 "min relay fee not met": the page shows the SDK sentence, never the raw text', async () => {
     const coin = fundingCoin(30_000, 0x7c);
     const t = await mount({ coins: [coin] });
-    io!.setCoinAnswers(catCoinAnswers);
+    io!.setCoinAnswers(catCoinAnswers());
     io!.setOutput(outpointKey(coin), inscribedOutputFixture(INSCRIPTION_ID));
     provider = installFakeCat21Provider();
     await t.connect(testWallet(), 'asset-notice');
@@ -1269,9 +1296,13 @@ describe('Transfer: the wallet leaves while it is asked to sign', () => {
   });
 });
 
+/** The SDK's sentence while only the change of an own transaction could pay. */
+const WAIT_FOR_BLOCK = 'A transaction you sent from this page is not confirmed yet, and your other coins do not cover this one. Wait for the next block, then try again.';
+
 describe('Transfer: a second transfer uses the coins the wallet has now', () => {
-  const small = fundingCoin(30_000, 0x83);
-  const large = fundingCoin(60_000, 0x84);
+  let small: TxnOutput;
+  let large: TxnOutput;
+  beforeEach(() => { small = fundingCoin(30_000, 0x83); large = fundingCoin(60_000, 0x84); });
   const spent = (i: number): string[] => {
     const tx = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[i]!), { allowUnknownOutputs: true });
     return Array.from({ length: tx.inputsLength }, (_, n) => `${hex.encode(tx.getInput(n).txid!)}:${tx.getInput(n).index}`);
@@ -1291,19 +1322,21 @@ describe('Transfer: a second transfer uses the coins the wallet has now', () => 
     io!.setUtxos(TEST_PAYMENT_ADDRESS, [large]);
     return { ...t, read: jest.spyOn(TestBed.inject(Cat21Service), 'getUtxos') };
   }
-  /** The page's fields filled for the next transfer. */
-  const fill = (t: Awaited<ReturnType<typeof firstTransfer>>): void => {
-    t.orch.setCatUtxo(CAT);
+  /** The page's fields filled for the next transfer; the fee rate is set by the page itself. */
+  const fill = (t: Awaited<ReturnType<typeof firstTransfer>>, cat = CAT): void => {
+    t.orch.setCatUtxo(cat);
     t.component.onRecipientChange(TEST_ORDINALS_ADDRESS);
-    t.component.onFeeRateChange(5);
   };
+  /** Another coin with a cat, for the transfer after one that went out. */
+  const nextCat = () => ({ ...CAT, txid: txidOfThisTest(0xc8) });
 
   it('the button waits until they are read, then the transfer spends one of them', async () => {
     const t = await firstTransfer('transfer-success');
     const answer = new Subject<TxnOutput[]>();
     t.read.mockReturnValueOnce(answer);
     t.component.onResetClick();
-    fill(t);
+    const next = nextCat();
+    fill(t, next);
     await t.until(() => t.cta() !== null, 'the form');
     await new Promise((r) => setTimeout(r, 50));
     t.fixture.detectChanges();
@@ -1315,7 +1348,41 @@ describe('Transfer: a second transfer uses the coins the wallet has now', () => 
     await t.until(() => !t.cta().disabled, 'an enabled button');
     t.cta().click();
     await t.until(() => t.q('transfer-success') !== null, 'the second transfer');
-    expect(spent(1)).toEqual([outpointKey(CAT), outpointKey(large)]);
+    expect(spent(1)).toEqual([outpointKey(next), outpointKey(large)]);
+  });
+
+  it('the server still lists the coin that paid the first: the second is paid by the other one', async () => {
+    const t = await firstTransfer('transfer-success');
+    io!.setUtxos(TEST_PAYMENT_ADDRESS, [small, large]);
+    t.component.onResetClick();
+    const next = nextCat();
+    fill(t, next);
+    await t.until(() => t.cta() !== null && !t.cta().disabled, 'an enabled button');
+    t.cta().click();
+    await t.until(() => t.q('transfer-success') !== null, 'the second transfer');
+    expect(spent(1)).toEqual([outpointKey(next), outpointKey(large)]);
+  });
+
+  it('the change of the first transfer is all there is: the page says to wait for the block, and the button is off', async () => {
+    const t = await firstTransfer('transfer-success');
+    io!.setUtxos(TEST_PAYMENT_ADDRESS, [small]);
+    t.component.onResetClick();
+    fill(t, nextCat());
+    await t.until(() => t.q('transfer-insufficient') !== null, 'the sentence');
+    expect(text(t.q('transfer-insufficient'))).toBe(WAIT_FOR_BLOCK);
+    expect(t.cta().disabled).toBe(true);
+    expect(io!.broadcasts).toHaveLength(1);
+  });
+
+  it('the cat of the first transfer is not sent again while the indexes still call its coin free', async () => {
+    const t = await firstTransfer('transfer-success');
+    t.component.onResetClick();
+    fill(t);
+    await t.until(() => t.orch.getSnapshot().failureCode === 'outpoint-spent', 'the refusal');
+    t.fixture.detectChanges();
+    expect(t.el.textContent).toContain('This coin has already been spent, so it cannot be moved.');
+    expect(t.cta().disabled).toBe(true);
+    expect(provider!.requests).toHaveLength(1);
   });
 
   it('starting over after an unclear answer keeps the coin of the first transfer', async () => {

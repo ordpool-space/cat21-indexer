@@ -328,9 +328,11 @@ export class AcceptBid implements OnInit {
    */
   readonly pasteOpen = computed(() => !!this.pastedBid() && !this.bidFromLink());
 
+  /** Why the bid is refused: the SDK's sentence where it has one of its own for the reason, else ours. */
   readonly humanRejection = computed<string | null>(() => {
     const v = this.validationResult();
     if (!v || v.ok) return null;
+    if (this.snap().failureCode === 'bid-value-differs') return this.snap().userMessage;
     return rejectionToHuman(v.reason, v.detail);
   });
 

@@ -12,7 +12,7 @@
  *         address, and accept signs input 0 and broadcasts
  */
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
-import { jest, describe, it, expect, afterEach } from '@jest/globals';
+import { jest, describe, it, expect, afterEach, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
@@ -40,8 +40,9 @@ import {
   testWallet,
 } from '../../../testing/test-wallet.fixtures';
 
-const CAT_TXID = 'b'.repeat(64);
-const CAT = { txid: CAT_TXID, vout: 1, value: 546 };
+// Each test has a cat coin of its own: the SDK remembers for the whole file which coins were sent.
+let coins = 0;
+let CAT: { txid: string; vout: number; value: number };
 const PRICE = 21_000;
 
 /**
@@ -49,13 +50,11 @@ const PRICE = 21_000;
  * flow only trusts a URL-supplied outpoint once it resolves to one of
  * these (audit A14), so every "seller can accept" fixture seeds it.
  */
-const CAT_HOLDING: MyCatHolding = {
-  txid: CAT.txid,
-  vout: CAT.vout,
-  value: CAT.value,
-  catNumber: 42,
-  catId: parseCatId('c0'.repeat(32)),
-};
+let CAT_HOLDING: MyCatHolding;
+beforeEach(() => {
+  CAT = { txid: (++coins).toString(16).padStart(64, 'b'), vout: 1, value: 546 };
+  CAT_HOLDING = { ...CAT, catNumber: 42, catId: parseCatId('c0'.repeat(32)) };
+});
 
 /**
  * A buyer-signed bid for the test wallet's cat: the test wallet is the
@@ -68,6 +67,7 @@ function buildBidPsbt(over: Partial<TestBidOptions> = {}): string {
     sellerOrdinalsScript: TEST_ORDINALS_SCRIPT,
     priceSats: PRICE,
     sellerPaymentAddress: TEST_PAYMENT_ADDRESS,
+    buyerFunding: [{ txid: coins.toString(16).padStart(64, 'e'), vout: 0, value: PRICE + (over.sellerUtxo ?? CAT).value + 50_000 }],
     ...over,
   }).base64;
 }
@@ -293,7 +293,7 @@ describe('AcceptBid: the orchestrator verdict surfaces to the UI', () => {
     // proceeds by 30 000 sat. Prove the figure is price alone regardless
     // of the cat UTXO size.
     const bigCat = { txid: CAT.txid, vout: CAT.vout, value: 30_000 };
-    const { component, settle } = await sellerReady([{ ...CAT_HOLDING, value: bigCat.value }]);
+    const { component, settle } = await sellerReady([{ ...CAT_HOLDING, value: bigCat.value }], (o) => oneCatUtxo(o, CAT_HOLDING.catNumber, bigCat.value));
     component.onPasteChange(buildBidPsbt({ sellerUtxo: bigCat }));
     await settle();
 
@@ -318,6 +318,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
   const sameSat = (outpoint: string): CatUtxoContent => ({
     indexed: true,
     spent: false,
+    valueSats: 546,
     assets: [
       { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
       { kind: 'cat', catId: parseCatId('b'.repeat(64)), number: 4242, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
@@ -328,6 +329,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
   const otherSat = (outpoint: string): CatUtxoContent => ({
     indexed: true,
     spent: false,
+    valueSats: 546,
     assets: [
       { kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
       { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${'c'.repeat(64)}i0`), number: 7, satpoint: onSat(outpoint, 1), sat: 1_000_001 },
@@ -373,6 +375,7 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
     const revealTwice = (outpoint: string): CatUtxoContent => ({
       indexed: true,
       spent: false,
+      valueSats: 546,
       assets: [
         { kind: 'cat', catId: parseCatId(revealTxid), number: 42, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
         { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${revealTxid}i0`), number: 9, satpoint: onSat(outpoint, 0), sat: 1_000_000 },

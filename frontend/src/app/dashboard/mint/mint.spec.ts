@@ -47,6 +47,7 @@ import { ScannerStub } from '../../testing/scanner.fixtures';
 import { FakePorts, assetsVerdict, fakePorts } from '../../testing/orchestrator-ports.fixtures';
 import {
   fundingCoin,
+  txidOfThisTest,
   installFakeCat21Provider,
   oneAddressTestWallet,
   testWallet,
@@ -59,7 +60,7 @@ import {
 // ---------------------------------------------------------------------------
 
 /** A coin with a value-derived txid, so equal values name the same coin across calls. */
-const coin = (v: number): TxnOutput => ({ ...fundingCoin(v, 1), txid: String(v).repeat(64).slice(0, 64) });
+const coin = (v: number): TxnOutput => ({ ...fundingCoin(v, 1), txid: (String(v).repeat(64) + txidOfThisTest(1).slice(-4)).slice(-64) });
 
 /** A row the component reads `.utxo` from; the simulation fields are structural placeholders. */
 function simulation(): SimulateTransactionResult {

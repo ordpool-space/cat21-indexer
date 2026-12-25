@@ -63,10 +63,11 @@ export function assetsVerdict(detail: Partial<UtxoAssetDetail> = {}): UtxoClassi
  * `oneCatUtxoPort` fixture, which `ordpool-sdk/testing` does not export). The
  * satpoint sits on the inspected outpoint at offset 0, where CAT-21 puts a cat.
  */
-export function oneCatUtxo(outpoint: string, catNumber = 1): CatUtxoContent {
+export function oneCatUtxo(outpoint: string, catNumber = 1, valueSats = 546): CatUtxoContent {
   return {
     indexed: true,
     spent: false,
+    valueSats,
     assets: [{ kind: 'cat', catId: parseCatId('a'.repeat(64)), number: catNumber, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
     runeNames: [],
     runeBalances: null,

@@ -13,7 +13,7 @@
  *         disables the button; a coin whose content cannot be read shows why and disables the button. Every refusal
  *         and warning stands before the button in the document.
  */
-import { jest, describe, it, expect, afterEach } from '@jest/globals';
+import { jest, describe, it, expect, afterEach, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -22,7 +22,7 @@ import { of } from 'rxjs';
 
 import { BROADCAST_OUTCOME_UNKNOWN_LEAD, KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
   Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, WALLET_LEFT, WalletService } from 'ordpool-sdk';
-import { buildSignedTestBid } from 'ordpool-sdk/testing';
+import { buildSignedTestBid, type TestBidOptions } from 'ordpool-sdk/testing';
 
 import { PriceService } from '../../../shared/price.service';
 import { cat21Config } from '../../../shared/sdk-tokens';
@@ -35,14 +35,21 @@ import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counte
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, installFakeCat21Provider, testWallet } from '../../../testing/test-wallet.fixtures';
 
-const CAT = { txid: 'b'.repeat(64), vout: 1, value: 546 };
-const HOLDING: MyCatHolding = { txid: CAT.txid, vout: CAT.vout, value: CAT.value, catNumber: 42, catId: parseCatId('c0'.repeat(32)) };
+// Each test has coins of its own, the seller's and the buyer's: the SDK remembers for the whole file which ones were sent.
+let coins = 0;
+let CAT: { txid: string; vout: number; value: number };
+let HOLDING: MyCatHolding;
+beforeEach(() => {
+  CAT = { txid: (++coins).toString(16).padStart(64, 'b'), vout: 1, value: 546 };
+  HOLDING = { txid: CAT.txid, vout: CAT.vout, value: CAT.value, catNumber: 42, catId: parseCatId('c0'.repeat(32)) };
+});
 const INSCRIPTION = `${'c'.repeat(64)}i0`;
 
 /** The cat on the coin's first sat and an inscription on its second: ord would move both, cat21.space refuses. */
 const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
   indexed: true,
   spent: false,
+  valueSats: 546,
   assets: [
     { kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 },
     { kind: 'inscription', inscriptionId: normalizeInscriptionId(INSCRIPTION), number: 7, satpoint: `${outpoint}:1`, sat: 1_000_001 },
@@ -68,7 +75,7 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
       { provide: Cat21AcceptBidOrchestrator, useValue: orchestrator },
       { provide: WalletService, useValue: wallets },
       { provide: PriceService, useValue: { getBtcUsd: () => of(100_000) } },
-      { provide: CatUtxoLookupService, useValue: { getMyHoldings: () => of([HOLDING]), getTargetByNumber: () => of(null) } },
+      { provide: CatUtxoLookupService, useValue: { getMyHoldings: () => of([{ ...HOLDING }]), getTargetByNumber: () => of(null) } },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { catTxid: CAT.txid, catVout: String(CAT.vout) } } } },
       { provide: txStatus, useValue: async () => 'missing' },
       { provide: cat21Config, useValue: { ordApiUrl: 'http://test-ord/', cat21OrdApiUrl: 'http://test-cat21-ord/' } },
@@ -86,13 +93,21 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
     fixture.detectChanges();
   };
   await settle();
-  const bid = buildSignedTestBid({ sellerUtxo: CAT, sellerOrdinalsScript: TEST_ORDINALS_SCRIPT, priceSats: 21_000, sellerPaymentAddress: TEST_PAYMENT_ADDRESS }).base64;
+  const bid = bidFor();
   fixture.componentInstance.onPasteChange(bid);
   await settle();
   const el: HTMLElement = fixture.nativeElement;
   const cta = () => el.querySelector('button[data-testid="accept-bid-sign-cta"]') as HTMLButtonElement;
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`);
   return { el, cta, q, fixture, component: fixture.componentInstance, orchestrator, settle, bid, broadcast, wallets };
+}
+
+/** A signed bid of 21,000 sats for the test's cat coin. */
+function bidFor(over: Partial<TestBidOptions> = {}): string {
+  return buildSignedTestBid({
+    sellerUtxo: CAT, sellerOrdinalsScript: TEST_ORDINALS_SCRIPT, priceSats: 21_000, sellerPaymentAddress: TEST_PAYMENT_ADDRESS,
+    buyerFunding: [{ txid: coins.toString(16).padStart(64, 'e'), vout: 0, value: 71_546 }], ...over,
+  }).base64;
 }
 
 /** True when `a` comes before `b` in the document. */
@@ -115,6 +130,34 @@ describe('AcceptBid: the seller\'s coin, as the page renders it', () => {
     expect(q('accept-bid-invalid')).toBeNull();
     expect(cta().disabled).toBe(false);
     expect(cta().textContent?.replace(/[ \t\n]+/g, ' ').trim()).toBe(`Accept for ${formatSatAmount(21_000)}`);
+  });
+
+  it('names no price until the coin is read, neither above the button nor on it', async () => {
+    let answer!: (content: CatUtxoContent) => void;
+    const { cta, q, settle, component } = await seller((o) => new Promise((resolve) => { answer = () => resolve(oneCatUtxo(o, HOLDING.catNumber)); }));
+    expect(component.state()).toBe('parsed');
+    expect(q('accept-bid-reading-coin')?.textContent?.trim()).toBe('Checking this coin for assets…');
+    expect(q('cost-total')).toBeNull();
+    expect(cta().textContent?.trim()).toBe('Accept bid');
+    expect(cta().disabled).toBe(true);
+    answer(oneCatUtxo('', 0));
+    await settle();
+    expect(q('accept-bid-reading-coin')).toBeNull();
+    expect(q('cost-total')).not.toBeNull();
+    expect(cta().disabled).toBe(false);
+  });
+
+  it('a bid that states another value for the coin: the SDK\'s sentence once, no price, above a disabled button', async () => {
+    const { el, cta, q, orchestrator } = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber, 600));
+    const said = orchestrator.getSnapshot();
+    expect([said.state, said.failureCode]).toEqual(['invalid', 'bid-value-differs']);
+    expect(q('accept-bid-invalid')?.textContent?.trim()).toBe('This bid states a wrong value for your coin, so nothing was signed.');
+    expect(el.textContent!.split(said.userMessage!)).toHaveLength(2);
+    expect(q('accept-bid-error')).toBeNull();
+    expect(q('cost-total')).toBeNull();
+    expect(cta().textContent?.trim()).toBe('Accept bid');
+    expect(cta().disabled).toBe(true);
+    expect(before(q('accept-bid-invalid'), cta())).toBe(true);
   });
 
   it('a coin that does not carry the chosen cat: the page says so, above a disabled button', async () => {
@@ -190,10 +233,36 @@ describe('AcceptBid: a coin already spent', () => {
   });
 });
 
+describe('AcceptBid: a second sale without loading the page again', () => {
+  let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
+  afterEach(() => { provider?.restore(); provider = null; });
+
+  it('the coin of the first sale is not sold again, although the indexes still call it free', async () => {
+    provider = installFakeCat21Provider();
+    const m = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
+    m.cta().click();
+    await m.settle();
+    expect(m.q('accept-bid-success')).not.toBeNull();
+    expect(m.broadcast).toHaveBeenCalledTimes(1);
+
+    (m.q('accept-bid-another-cta') as HTMLButtonElement).click();
+    await m.settle();
+    // Another buyer's bid for the same coin.
+    m.component.onPasteChange(bidFor({ buyerFunding: [{ txid: coins.toString(16).padStart(64, 'd'), vout: 0, value: 71_546 }] }));
+    await m.settle();
+    m.cta().click();
+    await m.settle();
+    expect(m.q('accept-bid-error')?.textContent?.trim()).toBe('The coin this bid asks for has already been spent, so the bid cannot be accepted.');
+    expect(provider.requests).toHaveLength(1);
+    expect(m.broadcast).toHaveBeenCalledTimes(1);
+  });
+});
+
 /** A cat coin that also holds runes: selling it needs the seller's tick. */
 const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
   indexed: true,
   spent: false,
+  valueSats: 546,
   assets: [{ kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
   runeNames: ['UNCOMMON•GOODS'],
   runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },
@@ -244,15 +313,14 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
 
   it('a request with a new token starts unticked: the tick does not carry over', async () => {
     let reads = 0;
-    const { cta, q, settle, component, orchestrator, bid } = await seller(async (o) => withRunes(reads++ === 0 ? '1' : '2')(o));
+    const { cta, q, settle, component, orchestrator } = await seller(async (o) => withRunes(reads++ === 0 ? '1' : '2')(o));
     const first = orchestrator.getSnapshot().assetConsentRequest?.token;
     box(q)?.click();
     await settle();
     expect(cta().disabled).toBe(false);
 
-    component.onPasteChange('');
-    await settle();
-    component.onPasteChange(bid);
+    // The SDK checks the bid again for another lowest price, and reads the coin again with it.
+    component.onFloorPriceChange('1000');
     await settle();
     const second = orchestrator.getSnapshot().assetConsentRequest?.token;
     expect(second).toBeDefined();
@@ -266,13 +334,35 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
     expect(before(q('accept-bid-consent-stale'), q('accept-bid-consent'))).toBe(true);
   });
 
+  it('while the coin is read again the tick stays and the button waits for the answer', async () => {
+    let hold = false;
+    let answer = (): void => {};
+    const m = await seller((o) => new Promise((resolve) => {
+      answer = () => resolve(withRunes('1')(o));
+      if (!hold) answer();
+    }));
+    box(m.q)?.click();
+    await m.settle();
+    expect(m.cta().disabled).toBe(false);
+    hold = true;
+    m.component.onFloorPriceChange('1000');
+    await m.settle();
+    expect(m.component.catUtxoContent()).toBeNull();
+    expect(box(m.q)?.checked).toBe(true);
+    expect(m.cta().disabled).toBe(true);
+    answer();
+    await m.settle();
+    expect(box(m.q)?.checked).toBe(true);
+    expect(m.cta().disabled).toBe(false);
+  });
+
   it('a changed request with twelve runes: the box is empty again and stands under the new list', async () => {
     const twelve = (from: number) => (outpoint: string): CatUtxoContent => {
       const names = Array.from({ length: 12 }, (_, i) => `RUNE•NUMBER•${String.fromCharCode(65 + from + i)}`);
       return { ...withRunes('1')(outpoint), runeNames: names, runeBalances: Object.fromEntries(names.map((n) => [n, { amount: '1', divisibility: 0, symbol: '⧉' }])) };
     };
     let reads = 0;
-    const { fixture, q, settle, component, orchestrator, bid } = await seller(async (o) => twelve(reads++ === 0 ? 0 : 12)(o));
+    const { fixture, q, settle, component, orchestrator } = await seller(async (o) => twelve(reads++ === 0 ? 0 : 12)(o));
     const shown = () => openCounts(q('accept-bid-consent'), () => fixture.detectChanges());
     const told = () => shownCounts(orchestrator.getSnapshot().assetConsentRequest?.statementDetails.flatMap((s) => s.counts) ?? []);
     const first = shown();
@@ -280,9 +370,7 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
     expect(first[0].items).toHaveLength(12);
     box(q)?.click();
     await settle();
-    component.onPasteChange('');
-    await settle();
-    component.onPasteChange(bid);
+    component.onFloorPriceChange('1000');
     await settle();
     expect(q('accept-bid-consent-stale')).not.toBeNull();
     expect(box(q)?.checked).toBe(false);
@@ -290,6 +378,28 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
     expect(second).toEqual(told());
     expect(second[0].items).toHaveLength(12);
     expect(second[0].items.map((i) => i.text)).not.toEqual(first[0].items.map((i) => i.text));
+  });
+
+  it.each<[string, (m: Awaited<ReturnType<typeof seller>>) => void]>([
+    ['the bid pasted again', (m) => { m.component.onPasteChange(''); m.component.onPasteChange(m.bid); }],
+    ['another account and back', (m) => { m.wallets.connectedWalletSubject.next(OTHER_ACCOUNT); m.fixture.detectChanges(); m.wallets.connectedWalletSubject.next(testWallet()); }],
+    ['an empty form, then the same bid', (m) => { m.component.onResetClick(); m.fixture.detectChanges(); }],
+  ])('%s: the same request comes back unticked, and the button waits for the tick', async (_what, leaveAndReturn) => {
+    const m = await seller(async (o) => withRunes('1')(o));
+    const token = m.orchestrator.getSnapshot().assetConsentRequest?.token;
+    box(m.q)?.click();
+    await m.settle();
+    expect(m.cta().disabled).toBe(false);
+    leaveAndReturn(m);
+    await m.settle();
+    m.component.onPasteChange(m.bid);
+    await m.settle();
+    expect(m.orchestrator.getSnapshot().assetConsentRequest?.token).toBe(token);
+    expect(box(m.q)?.checked).toBe(false);
+    expect(m.cta().disabled).toBe(true);
+    box(m.q)?.click();
+    await m.settle();
+    expect(m.cta().disabled).toBe(false);
   });
 
   it('a first request, never confirmed, shows no out-of-date sentence', async () => {

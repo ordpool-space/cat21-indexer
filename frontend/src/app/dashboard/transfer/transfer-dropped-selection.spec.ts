@@ -347,7 +347,7 @@ describe('Transfer: a replaced pick is named (droppedSelection)', () => {
  */
 describe('Transfer: the cat being sent never pays its own fee (one-address wallet)', () => {
   /** The cat being sent, as the wallet's UTXO list shows it: the same outpoint as CAT. */
-  const CAT_COIN = fundingCoin(CAT.value, 0xc7);
+  const CAT_COIN = { ...fundingCoin(CAT.value, 0xc7), txid: CAT.txid };
   const catCovers = (m: Awaited<ReturnType<typeof mount>>) =>
     m.component.fundingRecommendation().candidates.some((c) => outpointKey(c) === outpointKey(CAT_COIN));
 

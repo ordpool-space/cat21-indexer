@@ -19,7 +19,7 @@
  *         a mint that reaches the orchestrator on expert-required is refused with a FundingBlockedError whose cause
  *         and coin are the ones the warning shows, and signs nothing; on the notice the CTA mints with that coin
  */
-import { jest, describe, it, expect, afterEach } from '@jest/globals';
+import { jest, describe, it, expect, afterEach, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom, Subject } from 'rxjs';
@@ -1039,6 +1039,31 @@ describe('Mint: an asset the build sends to the miner needs a box', () => {
  * (`<mempool>/api/tx/<txid>/outspend/<vout>`): the page names it when the
  * person picks the coin, offers no box that lifts it, and keeps the button off.
  */
+describe('Mint: a tick ends with its request', () => {
+  type Mounted = Awaited<ReturnType<typeof mount>>;
+  it.each<[string, (m: Mounted) => void]>([
+    ['another account and back', (m) => { m.wallets.connectedWalletSubject.next(OTHER_ACCOUNT); m.fixture.detectChanges(); m.wallets.connectedWalletSubject.next(testWallet()); }],
+    ['an empty form', (m) => { m.fixture.componentInstance.mintAnother(); }],
+  ])('%s: the same request comes back unticked, and the button waits for the tick', async (_what, leaveAndReturn) => {
+    const coin = fundingCoin(30_000, 0xa5);
+    const m = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID], offset: coin.value - 1 }));
+    await m.connect(testWallet(), 'asset-notice');
+    const box = () => m.q('mint-consent-box') as HTMLInputElement;
+    await m.until(() => box() !== null, 'the box');
+    const token = m.orch.getSnapshot().assetConsentRequests[0].token;
+    box().click();
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    leaveAndReturn(m);
+    await m.until(() => box() !== null && m.orch.getSnapshot().previewUpToDate, 'the box again');
+    expect(m.orch.getSnapshot().assetConsentRequests[0].token).toBe(token);
+    expect(box().checked).toBe(false);
+    expect(m.cta()?.disabled ?? true).toBe(true);
+    box().click();
+    await m.until(() => !m.cta().disabled, 'an enabled button after the tick');
+  });
+});
+
 describe('Mint: a funding coin already spent in the mempool', () => {
   it('a deliberate pick shows the SDK sentence, no box, the button off; the outspend is read under /api', async () => {
     const clean = fundingCoin(100_000, 0xb7);
@@ -1266,9 +1291,13 @@ describe('Mint: the wallet disconnects while the signed mint is on its way', () 
   });
 });
 
+/** The SDK's sentence while only the change of an own transaction could pay. */
+const WAIT_FOR_BLOCK = 'A transaction you sent from this page is not confirmed yet, and your other coins do not cover this one. Wait for the next block, then try again.';
+
 describe('Mint: a second mint uses the coins the wallet has now', () => {
-  const small = fundingCoin(30_000, 0x81);
-  const large = fundingCoin(60_000, 0x82);
+  let small: TxnOutput;
+  let large: TxnOutput;
+  beforeEach(() => { small = fundingCoin(30_000, 0x81); large = fundingCoin(60_000, 0x82); });
   const spent = (i: number): string => {
     const tx = btc.Transaction.fromRaw(hex.decode(io!.broadcasts[i]!), { allowUnknownOutputs: true });
     return Array.from({ length: tx.inputsLength }, (_, n) => `${hex.encode(tx.getInput(n).txid!)}:${tx.getInput(n).index}`).join();
@@ -1309,6 +1338,27 @@ describe('Mint: a second mint uses the coins the wallet has now', () => {
     await m.until(() => m.q('mint-success') !== null, 'the second mint');
     expect(spent(1)).toBe(outpointKey(large));
     expect(io!.unexpected).toEqual([]);
+  });
+
+  it('the server still lists the coin of the first mint: the second spends the other one, at the rate the page sets itself', async () => {
+    const m = await firstMint('mint-success');
+    io!.setUtxos(TEST_PAYMENT_ADDRESS, [small, large]);
+    m.fixture.componentInstance.mintAnother();
+    await m.until(() => m.cta() !== null && !m.cta().disabled, 'an enabled button');
+    m.cta().click();
+    await m.until(() => m.q('mint-success') !== null, 'the second mint');
+    expect(spent(1)).toBe(outpointKey(large));
+  });
+
+  it('the change of the first mint is all there is: the page says to wait for the block, and offers no mint', async () => {
+    const m = await firstMint('mint-success');
+    io!.setUtxos(TEST_PAYMENT_ADDRESS, [small]);
+    m.fixture.componentInstance.mintAnother();
+    await m.until(() => m.q('mint-no-utxos') !== null, 'the sentence');
+    expect(text(m.q('mint-no-utxos'))).toBe(WAIT_FOR_BLOCK);
+    expect(m.fixture.componentInstance.canMint()).toBe(false);
+    expect(m.cta()?.disabled ?? true).toBe(true);
+    expect(io!.broadcasts).toHaveLength(1);
   });
 
   it('starting over after an unclear answer keeps the coin of the first mint', async () => {

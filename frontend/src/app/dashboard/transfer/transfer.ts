@@ -745,17 +745,15 @@ export class Transfer {
   }
 
   /**
-   * An empty form. After a transfer that went out the wallet's coins are read
-   * again and the button waits for them, so the next transfer is paid by a coin
-   * the wallet still has. After an unclear answer they are not: a transfer paid
-   * by another coin could confirm beside the first one.
+   * An empty form. The SDK's reset reads the wallet's coins again after a
+   * transfer that went out, and the button waits for them. After an unclear
+   * answer it does not: a transfer paid by another coin could confirm beside
+   * the first one.
    */
   onResetClick(): void {
-    const sent = this.successTxId() !== null;
     this.unsure.clear();
     this.changedAtClick.set(null);
     this.orch.reset();
-    if (sent) void this.orch.refreshUtxos();
     this.selectedCatId.set(null);
     this.recipientInput.set('');
     this.holdingsResource.reload();

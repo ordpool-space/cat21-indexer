@@ -32,7 +32,7 @@ import { provideRouter } from '@angular/router';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
-import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, formatSatAmount, formatSatsWithUsd, WALLET_NOT_CONNECTED, WalletNotConnectedError } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, BidTargetCat, Cat21CreateBidOrchestrator, Cat21MintOrchestrator, Cat21Service, ContentScanPort, isFundingBlockedError, Network, outpointKey, REQUEST_LEFT_OPEN, TxnOutput, UtxoContentScanner, WALLET_LEFT_UNPUBLISHED, WalletInfo, WalletService, formatSatAmount, formatSatsWithUsd, WALLET_NOT_CONNECTED, WalletNotConnectedError } from 'ordpool-sdk';
 
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
@@ -44,7 +44,7 @@ import { OrdApiService } from '../../../shared/ord-api.service';
 import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
 import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../../testing/funding-fetch.fixtures';
-import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { memoryHistory, oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import {
@@ -764,6 +764,68 @@ describe('PlaceBid: the asset notice proceeds to a bid funded by the noticed coi
     expect(inputs).toEqual([`${TARGET.txid}:${TARGET.vout}`, outpointKey(coin)]);
     expect(provider.requests.map((r) => r.signAtIndex)).toEqual([[1]]);
     expect(io!.unexpected).toEqual([]);
+  });
+});
+
+/** A bid is signed, not sent, so the coin that must stay out is one that another form of the page sent. */
+describe('PlaceBid: two in a row without loading the page again', () => {
+  const buyerCoins = (t: Awaited<ReturnType<typeof mount>>): string[] => {
+    const tx = btc.Transaction.fromPSBT(hex.decode(t.orch.getSnapshot().bid!.hex), { allowUnknownInputs: true, allowUnknownOutputs: true });
+    return Array.from({ length: tx.inputsLength }, (_, i) => `${hex.encode(tx.getInput(i).txid!)}:${tx.getInput(i).index}`).slice(1);
+  };
+  /** A mint paid by the smaller coin went out on this page; the server lists `listed` afterwards. */
+  async function afterMint(listed: (small: TxnOutput, large: TxnOutput) => TxnOutput[]) {
+    const small = fundingCoin(60_000, 0xa8);
+    const large = fundingCoin(120_000, 0xa9);
+    const t = await mount({ coins: [small] });
+    for (const coin of [small, large]) io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    const mint = new Cat21MintOrchestrator({ ...cat21OrchestratorPorts(TestBed.inject(Cat21Service), FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'), history: memoryHistory() });
+    const stop = mint.subscribe(() => undefined);
+    mint.setWallet(testWallet());
+    mint.setFeeRate(5);
+    await t.until(() => mint.getSnapshot().fundingRecommendation.status === 'auto' && mint.getSnapshot().previewUpToDate, 'a priced mint');
+    await mint.mint();
+    stop();
+    expect(io!.broadcasts).toHaveLength(1);
+    io!.setUtxos(TEST_PAYMENT_ADDRESS, listed(small, large));
+    return { ...t, small, large };
+  }
+
+  it('the coin of a mint sent on this page pays no bid, although the server still lists it', async () => {
+    const t = await afterMint((small, large) => [small, large]);
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+    t.cta().click();
+    await t.until(() => t.q('place-bid-success') !== null, 'bid built');
+    expect(buyerCoins(t)).toEqual([outpointKey(t.large)]);
+  });
+
+  it('the change of that mint is all there is: the page says to wait for the block, and the button is off', async () => {
+    const t = await afterMint((small) => [small]);
+    await t.connect(testWallet(), 'insufficient');
+    await t.until(() => t.q('place-bid-insufficient') !== null, 'the sentence');
+    expect(text(t.q('place-bid-insufficient'))).toBe('A transaction you sent from this page is not confirmed yet, and your other coins do not cover this one. Wait for the next block, then try again.');
+    expect(t.cta().disabled).toBe(true);
+  });
+
+  it('the next bid after a finished one: the button is free again without a click on the fee rate', async () => {
+    const coin = fundingCoin(60_000, 0xaa);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+    t.cta().click();
+    await t.until(() => t.q('place-bid-success') !== null, 'bid built');
+    t.component.onResetClick();
+    t.orch.setTargetCat(TARGET);
+    t.component.onSellerPaymentAddressChange(SELLER_PAYMENT_ADDRESS);
+    t.component.onPriceSatsChange(String(PRICE));
+    await t.until(() => t.cta() !== null && !t.cta().disabled, 'an enabled button again');
+    t.cta().click();
+    await t.until(() => t.q('place-bid-success') !== null, 'the second bid');
+    expect(provider.requests).toHaveLength(2);
   });
 });
 

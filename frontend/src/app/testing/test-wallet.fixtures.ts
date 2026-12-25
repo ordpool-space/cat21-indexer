@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { beforeEach, jest } from '@jest/globals';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
@@ -51,15 +51,30 @@ export function oneAddressTestWallet(over: Partial<WalletInfo> = {}): WalletInfo
   });
 }
 
+/** Counts the tests of a spec file. Every file that loads this fixture has its own count. */
+let testRun = 0;
+beforeEach(() => { testRun++; });
+
+/**
+ * A txid of this test: the SDK remembers for the whole file which coins were
+ * sent, so a coin of one test must not be a coin of the next. `tag` (0..255)
+ * makes it distinct within the test. A coin that gets sent is made inside its test,
+ * not while the file is read.
+ */
+export function txidOfThisTest(tag: number): string {
+  const name = tag.toString(16).padStart(2, '0');
+  return name.repeat(30) + testRun.toString(16).padStart(4, '0');
+}
+
 /**
  * A confirmed coin at the test payment address: the confirmed row electrs
  * answers to `GET /address/<a>/utxo` (`electrsConfirmedUtxoFixture`, captured
- * from regtest), with this coin's outpoint and value. `tag` (1..255) makes the
- * txid distinct.
+ * from regtest), with this coin's outpoint and value. Its txid is
+ * `txidOfThisTest(tag)`.
  */
 export function fundingCoin(value: number, tag: number, vout = 0): TxnOutput {
   return electrsConfirmedUtxoFixture({
-    txid: tag.toString(16).padStart(2, '0').repeat(32),
+    txid: txidOfThisTest(tag),
     vout,
     value,
   });
