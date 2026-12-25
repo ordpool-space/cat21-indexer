@@ -14,7 +14,8 @@
 #   # CI: the workflow acquires the slot into GITHUB_ENV, runs this, then `down`s the slot
 #
 # Options:
-#   --wallet cat21wallet|xverse|unisat  the wallet the specs drive; xverse first runs
+#   --wallet cat21wallet|xverse|unisat|none  the wallet extension the specs drive (none: the
+#                                specs bring their own provider); xverse first runs
 #                                the SDK's onboarding, which writes the seeded profile;
 #                                cat21wallet and unisat onboard inside the spec
 #   --with-cat21-ord             bring up cat21-ord: the backend syncs cats from it and
@@ -61,7 +62,7 @@ while [ $# -gt 0 ]; do
 done
 SPECS=( "$@" )
 
-case "$WALLET" in cat21wallet|xverse|unisat) ;; *) echo "e2e-lane: --wallet cat21wallet|xverse|unisat is required" >&2; exit 2 ;; esac
+case "$WALLET" in cat21wallet|xverse|unisat|none) ;; *) echo "e2e-lane: --wallet cat21wallet|xverse|unisat|none is required" >&2; exit 2 ;; esac
 case "$SCAN" in real|stub) ;; *) echo "e2e-lane: --scan real|stub is required" >&2; exit 2 ;; esac
 case "$PALINDROMES" in on|off) ;; *) echo "e2e-lane: --palindromes on|off" >&2; exit 2 ;; esac
 if [ "$SCAN" = real ] && { [ "$WITH_CAT21_ORD" = 0 ] || [ "$WITH_ORD_STOCK" = 0 ]; }; then
