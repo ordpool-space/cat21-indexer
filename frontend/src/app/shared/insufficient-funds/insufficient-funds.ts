@@ -10,14 +10,17 @@ import { PriceService } from '../price.service';
  * (`insufficientFunds.userMessageParts`), word for word and with nothing of
  * our own beside it, which says how much to send, in dollars too while there
  * is a rate, and where. The payment address
- * in it stands out and can be copied, by the button or by one click on it.
+ * in it stands out and can be copied, by the button or by one click on it. A
+ * sentence that names no address (wait for the block) has no button.
  */
 @Component({
   selector: 'app-insufficient-funds',
   imports: [AmountText],
   template: `
     <p class="c21-reason" data-testid="insufficient-funds-message"><app-amount-text [text]="parts().before" />@if (parts().address; as address) {<code class="c21-address insufficient-funds-address">{{ address }}</code>}<app-amount-text [text]="parts().after" /></p>
-    <button type="button" class="c21-link" (click)="copy()" data-testid="insufficient-funds-copy">{{ copied() ? '✓ Copied' : 'Copy address' }}</button>
+    @if (parts().address) {
+      <button type="button" class="c21-link" (click)="copy()" data-testid="insufficient-funds-copy">{{ copied() ? '✓ Copied' : 'Copy address' }}</button>
+    }
   `,
   styles: `
     :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; justify-items: start; }

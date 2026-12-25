@@ -207,7 +207,7 @@ export class Mint {
    * with an unticked checkbox").
    */
   readonly assetConsentRequests = computed(() => this.snap().assetConsentRequests);
-  readonly consentTicks = new AssetConsentTickList(this.assetConsentRequests, (c) => this.orch.setAssetConsents(c));
+  readonly consentTicks = new AssetConsentTickList(this.orch, (s: MintSnapshot) => s.assetConsentRequests);
   /**
    * The SDK's sentence for a funding coin it refuses for what leaves the
    * wallet with the mint, to the miner as fee or with the sat the new cat

@@ -189,7 +189,7 @@ export class Transfer {
   readonly userMessageCounts = computed(() => this.snap().userMessageCounts);
 
   /** The cat coin's confirmation (`CatCoinConsent`): request, out-of-date sentence, the box. */
-  readonly consent = new CatCoinConsent(this.snap, (consents) => this.orch.setAssetConsents(consents));
+  readonly consent = new CatCoinConsent(this.snap, this.orch);
   readonly assetConsentRequest = this.consent.request;
   readonly successTxId = computed(() => this.snap().successTxId);
   readonly feeRate = computed(() => this.snap().feeRate);

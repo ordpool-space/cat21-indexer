@@ -5,7 +5,8 @@
  * Faked:  HttpClient -> HttpTestingController
  * Proves: 12 inscriptions for the miner and 12 for the recipient are two statements, each with its own complete list
  *         beside it, before the checkbox in the document; opening a list never ticks the box, a click on a statement
- *         does; a list the scan cut short says so; a changed request shows its new list
+ *         does; a list the scan cut short says so; a changed request shows its new list. A tick ends with its request:
+ *         one that was gone in between comes back unticked, and only requests shown now are handed on
  */
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
@@ -15,15 +16,15 @@ import { AssetConsentItem, AssetConsentRequest, AssetConsentRequestInput, Networ
 
 import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
 import { textOf } from '../../testing/rendered-line';
-import { AssetConsent } from './asset-consent';
+import { AssetConsent, AssetConsentTickList } from './asset-consent';
 
 const RECIPIENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
-const MINER = { kind: 'fee' as const, vout: null, address: null };
-const TO_RECIPIENT = { kind: 'recipient' as const, vout: 0, address: RECIPIENT };
+const MINER = { kind: 'fee' as const, vout: null, address: null, script: null };
+const TO_RECIPIENT = { kind: 'recipient' as const, vout: 0, address: RECIPIENT, script: null };
 const items = (ids: string[], destination: AssetConsentItem['destination']): AssetConsentItem[] =>
   ids.map((id) => ({ kind: 'inscription', text: `Inscription ${id}`, id, link: { kind: 'inscription', ref: id }, destination }));
 const request = (input: Partial<AssetConsentRequestInput>): AssetConsentRequest => assetConsentRequest({
-  network: Network.Mainnet, action: 'transfer', role: 'cat', outpoint: `${'a'.repeat(64)}:0`, reason: 'additional-inscriptions',
+  network: Network.Mainnet, action: 'transfer', role: 'cat-utxo', outpoint: `${'a'.repeat(64)}:0`, reason: 'additional-inscriptions',
   items: [], unchecked: null, moreRareSats: null, reinscription: null, ...input,
 });
 const TWO_DESTINATIONS = request({ items: [...items(inscriptionIds(12), MINER), ...items(inscriptionIds(12, 101), TO_RECIPIENT)] });
@@ -92,5 +93,58 @@ describe('AssetConsent: a statement that counts shows what it counts', () => {
     show(request({ items: items(inscriptionIds(2), MINER) }));
     expect(q('x-consent-statement')).toHaveLength(2);
     expect(q('sentence-count')).toHaveLength(0);
+  });
+});
+
+describe('AssetConsentTickList: a tick ends with its request', () => {
+  const A = request({ items: items(inscriptionIds(1), MINER) });
+  const B = request({ items: items(inscriptionIds(1, 50), MINER) });
+
+  /** An orchestrator that calls its listener for every snapshot as it is written, as the SDK's do. */
+  function ticksOver(...first: AssetConsentRequest[]) {
+    let listener: ((shown: AssetConsentRequest[]) => void) | null = null;
+    const handed: string[][] = [];
+    const orch = {
+      subscribe(l: (shown: AssetConsentRequest[]) => void) { listener = l; l(first); return () => { listener = null; }; },
+      setAssetConsents(consents: { token: string }[]) { handed.push(consents.map((c) => c.token)); },
+    };
+    const ticks = TestBed.runInInjectionContext(() => new AssetConsentTickList(orch, (shown: AssetConsentRequest[]) => shown));
+    return { ticks, handed, write: (...shown: AssetConsentRequest[]) => listener?.(shown), listens: () => listener !== null };
+  }
+
+  it('the same request, gone for one snapshot, comes back unticked', () => {
+    const { ticks, write } = ticksOver(A);
+    ticks.change(A, true);
+    expect(ticks.isTicked(A)).toBe(true);
+    write();
+    write(A);
+    expect(ticks.isTicked(A)).toBe(false);
+  });
+
+  it('a snapshot that still asks keeps the tick, and the tick of a request beside it', () => {
+    const { ticks, handed, write } = ticksOver(A, B);
+    ticks.change(A, true);
+    ticks.change(B, true);
+    write(A, B);
+    expect([ticks.isTicked(A), ticks.isTicked(B)]).toEqual([true, true]);
+    write(B);
+    expect([ticks.isTicked(A), ticks.isTicked(B)]).toEqual([false, true]);
+    ticks.change(B, false);
+    ticks.change(B, true);
+    expect(handed).toEqual([[A.token], [A.token, B.token], [], [B.token]]);
+  });
+
+  it('a request that is not asked any more takes no tick and hands nothing on', () => {
+    const { ticks, handed } = ticksOver(A);
+    ticks.change(B, true);
+    expect(ticks.isTicked(B)).toBe(false);
+    expect(handed).toEqual([]);
+  });
+
+  it('stops listening with the page', () => {
+    const { listens } = ticksOver(A);
+    expect(listens()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(listens()).toBe(false);
   });
 });

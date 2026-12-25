@@ -163,7 +163,7 @@ export class AcceptBid implements OnInit {
   );
 
   /** The cat coin's confirmation (`CatCoinConsent`): request, out-of-date sentence, the box. */
-  readonly consent = new CatCoinConsent(this.snap, (consents) => this.orch.setAssetConsents(consents));
+  readonly consent = new CatCoinConsent(this.snap, this.orch);
   readonly assetConsentRequest = this.consent.request;
 
   /**
@@ -179,10 +179,10 @@ export class AcceptBid implements OnInit {
     || this.snap().failureCode === 'cat-utxo-refused' || this.snap().failureCode === 'outpoint-spent',
   );
 
-  /** A valid, parsed bid whose coin passes the accept rule, with every item named. */
+  /** A valid, parsed bid whose coin is read and passes the accept rule, with every item named. */
   readonly canAccept = computed(() =>
     this.unsure.open() === null && this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null
-    && this.snap().assetConsentGiven && this.floorHeld() && this.catNotOnCoin() === null,
+    && this.catUtxoContent() !== null && this.snap().assetConsentGiven && this.floorHeld() && this.catNotOnCoin() === null,
   );
 
   /**
@@ -205,10 +205,13 @@ export class AcceptBid implements OnInit {
    * that is where the cat lands for the buyer and can hold a different amount.
    * The fee comes out of the buyer's inputs in the bid; it is paid when the
    * accepted transaction confirms.
+   *
+   * Null until the seller's coin is read (`catUtxoContent`): the price counts
+   * from the coin's value, and until then only the bid states that value.
    */
   readonly acceptProceeds = computed<{ totalSats: number; rows: readonly CostRow[] } | null>(() => {
     const bid = this.parsedBid();
-    return bid ? buildProceedsLedger(bid) : null;
+    return bid && this.catUtxoContent() ? buildProceedsLedger(bid) : null;
   });
 
   /**
@@ -394,8 +397,10 @@ export class AcceptBid implements OnInit {
     // The seller sells the whole coin and the page lists everything on it
     // before the click (CatSatAssets), so the names are the cats and
     // inscriptions the read lists (`namesForWholeCoin`). No read yet, no names: `acceptBid()`
-    // refuses to start without them.
+    // refuses to start without them. While the same coin is only read again its
+    // question stands, and so do the names it was asked for: `canAccept` waits.
     effect(() => {
+      if (this.catUtxoContent() === null && this.assetConsentRequest() !== null) return;
       this.orch.setExpectedNames(namesForWholeCoin(this.catUtxoContent(), this.expectedCatUtxo()));
     });
 
