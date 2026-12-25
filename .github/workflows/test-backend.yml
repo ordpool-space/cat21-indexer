@@ -15,7 +15,8 @@ on:
       # and the frontend code and specs it references.
       - 'docs/**'
       - 'frontend/src/app/**'
-      - '.github/workflows/test-backend.yml'
+      # backend/src/workflows.spec.ts reads every workflow.
+      - '.github/workflows/**'
 
 # Harden installs against transient registry blips like ECONNRESET: retry more
 # times over a longer backoff window than npm's default of 2. npm and pnpm both
@@ -26,12 +27,17 @@ env:
   npm_config_fetch_retry_maxtimeout: "120000"
   npm_config_fetch_timeout: "600000"
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        persist-credentials: false
     - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
       with:
         node-version: '26.15.1'

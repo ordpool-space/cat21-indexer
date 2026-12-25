@@ -65,6 +65,8 @@ jobs:
     steps:
       - name: Checkout cat21-indexer
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node (frontend)
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -104,6 +106,7 @@ jobs:
       - name: Checkout ordpool-electrs (for the electrs container)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: ordpool-space/ordpool-electrs
           ref: ${{ env.ORDPOOL_ELECTRS_SHA }}
           path: ordpool-electrs
@@ -113,6 +116,7 @@ jobs:
       - name: Checkout cat21-ord (for the ord containers)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: ordpool-space/cat21-ord
           ref: ${{ env.CAT21_ORD_SHA }}
           path: cat21-ord
@@ -144,6 +148,7 @@ jobs:
       - name: Checkout ordpool-sdk (for the wallet extension)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: ordpool-space/ordpool-sdk
           path: sdk
           ref: ${{ steps.sdk-pin.outputs.sha }}
