@@ -23,9 +23,14 @@ import { WatchOnlyConnectService } from '../watch-only-connect.service';
 /** The visitor said no in the wallet: nothing failed, and the row's button asks again. */
 export const CONNECT_DECLINED_SENTENCE = 'You declined the connection in your wallet.';
 
+/**
+ * A `WalletRequestError` is quoted by `walletMessage`, the wallet's own words;
+ * its `message` is for the log. Any other `Error` has only its `message`.
+ */
 function connectFailure(err: unknown): string {
   if (err instanceof WalletRequestError && err.declined) return CONNECT_DECLINED_SENTENCE;
-  return `Connection failed: ${err instanceof Error ? err.message : String(err)}`;
+  const words = err instanceof WalletRequestError ? err.walletMessage : err instanceof Error ? err.message : null;
+  return words ? `Connection failed: ${words}` : 'Connection failed.';
 }
 
 /**

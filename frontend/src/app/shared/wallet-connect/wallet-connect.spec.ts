@@ -194,7 +194,9 @@ describe('WalletConnect: dialog groups and the form button', () => {
 
   it.each([
     ['a decline', new WalletRequestError('User rejected the request, without a message from the wallet', { code: 4001, walletMessage: null }), 'You declined the connection in your wallet.'],
-    ['a wallet fault', new WalletRequestError('Wallet is locked', { code: -32002, walletMessage: 'Wallet is locked' }), 'Connection failed: Wallet is locked'],
+    ['a wallet fault', new WalletRequestError('getAccounts: Wallet is locked (code -32002)', { code: -32002, walletMessage: 'Wallet is locked' }), 'Connection failed: Wallet is locked'],
+    ['a refusal without words', new WalletRequestError('{"code":-32603}', { code: -32603, walletMessage: null }), 'Connection failed.'],
+    ['an error of its own', new Error('Alby returned no Bitcoin address'), 'Connection failed: Alby returned no Bitcoin address'],
   ])('%s on connect is told in the dialog, and the button works again', (_what, error, sentence) => {
     const wallets = TestBed.inject(WalletService);
     jest.spyOn(wallets, 'connectWallet').mockReturnValue(throwError(() => error));
