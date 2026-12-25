@@ -18,7 +18,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 
-import { BroadcastOutcome, Cat21AcceptBidOrchestrator, CatOutpoint, CatUtxoContent, LEDGER_LABELS, Network, normalizeInscriptionId, parseCatId, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
+import { Cat21Holding, BroadcastOutcome, Cat21AcceptBidOrchestrator, CatOutpoint, CatUtxoContent, LEDGER_LABELS, Network, normalizeInscriptionId, parseCatId, WalletService, keepNumbersOnOneLine } from 'ordpool-sdk';
 import {
   TEST_BID_BUYER_ORDINALS_ADDRESS,
   TEST_BID_BUYER_PAYMENT_ADDRESS,
@@ -28,8 +28,9 @@ import {
 
 import { cat21Config } from '../../../shared/sdk-tokens';
 
+import { txidOfHex } from '../../../testing/test-wallet.fixtures';
 import { AcceptBid, rejectionToHuman } from './accept-bid';
-import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
+import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import {
   TEST_ORDINALS_ADDRESS,
@@ -50,7 +51,7 @@ const PRICE = 21_000;
  * flow only trusts a URL-supplied outpoint once it resolves to one of
  * these (audit A14), so every "seller can accept" fixture seeds it.
  */
-let CAT_HOLDING: MyCatHolding;
+let CAT_HOLDING: Cat21Holding;
 beforeEach(() => {
   CAT = { txid: (++coins).toString(16).padStart(64, 'b'), vout: 1, value: 546 };
   CAT_HOLDING = { ...CAT, catNumber: 42, catId: parseCatId('c0'.repeat(32)) };
@@ -73,7 +74,7 @@ function buildBidPsbt(over: Partial<TestBidOptions> = {}): string {
 }
 
 class LookupStub {
-  readonly getMyHoldingsImpl = jest.fn((_: string) => of([] as MyCatHolding[]));
+  readonly getMyHoldingsImpl = jest.fn((_: string) => of([] as Cat21Holding[]));
   getMyHoldings = (a: string) => this.getMyHoldingsImpl(a);
   getTargetByNumber = jest.fn();
 }
@@ -91,7 +92,7 @@ afterEach(() => {
 
 async function setup(queryParams: Record<string, string> = {}, catUtxo?: (outpoint: string) => CatUtxoContent) {
   const broadcast = jest.fn(async (signedTxHex: string): Promise<BroadcastOutcome> =>
-    ({ txid: `txid-of-${signedTxHex.length}`, channel: 'mempool' }));
+    ({ txid: txidOfHex(signedTxHex), channel: 'mempool' }));
   // The cat UTXO holds its cat alone; these specs are about the bid, not the cat UTXO check.
   const orchestrator = new Cat21AcceptBidOrchestrator({
     broadcast,
@@ -153,7 +154,7 @@ async function setup(queryParams: Record<string, string> = {}, catUtxo?: (outpoi
  * URL, and the seller actually holding that cat (the A14 precondition:
  * a URL outpoint is only honoured once it resolves to a real holding).
  */
-async function sellerReady(holdings: MyCatHolding[] = [CAT_HOLDING], catUtxo?: (outpoint: string) => CatUtxoContent) {
+async function sellerReady(holdings: Cat21Holding[] = [CAT_HOLDING], catUtxo?: (outpoint: string) => CatUtxoContent) {
   const ctx = await setup({ catTxid: CAT.txid, catVout: String(CAT.vout) }, catUtxo);
   ctx.lookup.getMyHoldingsImpl.mockReturnValue(of(holdings));
   ctx.walletService.connectedWalletSubject.next(testWallet());
@@ -414,6 +415,9 @@ describe('rejectionToHuman: one sentence per SDK rejection reason', () => {
     ['cat-output-not-spendable', 'The cat output has no valid address, so it would be unspendable.'],
     ['cat-output-wrong-address', "The cat output is going to a different address than the buyer's receive address."],
     ['change-output-wrong-address', "The buyer's change output is going to an unexpected address."],
+    ['duplicate-input', 'The bid spends the same coin twice, so no block can include it.'],
+    ['inputs-below-outputs', 'The bid pays out more than its coins hold, so no block can include it.'],
+    ['fee-below-minimum', "The bid's network fee is below the minimum that nodes accept. Ask the buyer for a new bid with a higher fee."],
     ['seller-input-signed', "The bid already carries a signature on your cat's input. A bid must leave that input for you to sign."],
   ];
 
@@ -534,13 +538,13 @@ describe('AcceptBid: wallet-driven picker/payment wiring', () => {
       catTxid: CAT.txid,
       catVout: '0',
     });
-    const holding: MyCatHolding = {
+    const holding: Cat21Holding = {
       catNumber: 999,
       catId: parseCatId('99'.repeat(32)),
       txid: 'c'.repeat(64),
       vout: 2,
       value: 546,
-    } as MyCatHolding;
+    } as Cat21Holding;
     lookup.getMyHoldingsImpl.mockReturnValue(of([holding]));
     walletService.connectedWalletSubject.next(testWallet());
     await settle(8);
@@ -578,7 +582,7 @@ describe('AcceptBid: A14: the URL cat outpoint is trusted only when the seller h
 
   it('URL outpoint is NOT a holding → urlCatHolding is null, the expected cat is never set from the link', async () => {
     // Wallet holds a DIFFERENT cat than the one the buyer's link names.
-    const otherCat: MyCatHolding = {
+    const otherCat: Cat21Holding = {
       txid: 'd'.repeat(64), vout: 0, value: 546, catNumber: 7, catId: parseCatId('07'.repeat(32)),
     };
     const { component, orchestrator, walletService, lookup, settle } = await setup({
@@ -693,7 +697,7 @@ describe('AcceptBid: form actions', () => {
     expect(broadcast).toHaveBeenCalledTimes(1);
     const txHex = broadcast.mock.calls[0]![0];
     expect(component.state()).toBe('success');
-    expect(component.successTxId()).toBe(`txid-of-${txHex.length}`);
+    expect(component.successTxId()).toBe(txidOfHex(txHex));
   });
 
   it('a wallet that refuses to sign leaves the bid unbroadcast and the error on the page', async () => {

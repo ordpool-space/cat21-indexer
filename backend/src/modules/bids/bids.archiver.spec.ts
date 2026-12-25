@@ -3,18 +3,19 @@
  * Real:   BidsArchiver, @scure/btc-signer, @scure/base; the stored PSBTs are real bids built and buyer-signed
  *         by the SDK's buildSignedTestBid (ordpool-sdk/testing, fixed test keys)
  * Faked:  Drizzle db -> select().from() returning hand-written rows
- *         OrdClientService.getCatsAtOutput, ElectrsClientService.getTipHeight / getSpendingTx / getTxIo ->
+ *         OrdClientService.getCatsAtOutput, ElectrsClientService.getTipHeight / getSpendingTx / getTxIo / getPrevout ->
  *         jest.fn() (hand-written; TxIo is the shape getTxIo reduces the captured test/fixtures/esplora answers to)
  *         BidsService.archiveIfUnchanged / unconfirmedSettleTxids / recordSettleBlock -> jest.fn() (a sibling module)
  * Proves: a bid is archived when the seller's cat left the outpoint (`sold` with price and block when the spend is
  *         this PSBT, `spent` otherwise, `cats-drift` for a changed bundle) or the buyer's funding input is spent
- *         (`funding-spent`), or a funding tx recorded unconfirmed was replaced (`funding-replaced`), each only once
+ *         (`funding-spent`), or its sums do not add up by the chain's values (`invalid-psbt`), or a funding tx recorded unconfirmed was replaced (`funding-replaced`), each only once
  *         the deciding spend has two confirmations; it stays open on a shallower or
- *         unconfirmed spend, a cat UTXO electrs reports unspent, an unknown funding tx, an unknown tip, an ord or electrs failure, and archive runs
+ *         unconfirmed spend, a coin whose value cannot be read, a cat UTXO electrs reports unspent, an unknown funding tx, an unknown tip, an ord or electrs failure, and archive runs
  *         batch without re-entering
  */
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
+import type { BidPrevouts } from 'ordpool-sdk/cat21-validation';
 import { buildSignedTestBid } from 'ordpool-sdk/testing';
 
 import type { TxIo } from '../sync/electrs-client.service';
@@ -56,6 +57,16 @@ function drizzleWithRows(rows: unknown[]) {
   };
 }
 
+/** What the chain has for the coins of the test bids, by outpoint; `getPrevout` answers from it. */
+const chainCoins: BidPrevouts = new Map();
+
+/** `buildSignedTestBid`, its coins on the chain at the values it was signed over. */
+function signedBid(opts: Parameters<typeof buildSignedTestBid>[0]) {
+  const bid = buildSignedTestBid(opts);
+  for (const [outpoint, coin] of bid.prevouts) chainCoins.set(outpoint, coin);
+  return bid;
+}
+
 /**
  * A real signed bid whose buyer inputs 1..N spend the given funding
  * txids (output `i` of each, so a txid may repeat), stored by every `row()`
@@ -63,9 +74,9 @@ function drizzleWithRows(rows: unknown[]) {
  * checks directly: its outpoint is on the row.
  */
 function stubPsbt(buyerFundingTxids: string[]): void {
-  rowPsbt = buildSignedTestBid({
+  rowPsbt = signedBid({
     sellerUtxo: { txid: REAL_TXID, vout: 0, value: 546 },
-    buyerFunding: buyerFundingTxids.map((txid, i) => ({ txid, vout: i, value: 50_000 })),
+    buyerFunding: buyerFundingTxids.map((txid, i) => ({ txid, vout: i, value: 100_000 })),
   }).base64;
 }
 
@@ -141,9 +152,12 @@ function createElectrsMock(
   tip: number | 'unknown' = TIP,
   parentSpends: Record<string, { spent: true; txid: string } | { spent: false } | 'unknown'> = {},
 ) {
+  const getPrevout = jest.fn().mockImplementation((txid: string, vout: number) => Promise.resolve(chainCoins.get(`${txid}:${vout}`) ?? 'not-found'));
   const isFunding = (txid: string) => txid === FUND_TXID_LIVE || txid === FUND_TXID_SPENT;
   return {
     getTipHeight: jest.fn().mockResolvedValue(tip),
+    getPrevout,
+    readingEachTxOnce: () => ({ getPrevout }),
     getSpendingTx: jest.fn().mockImplementation((txid: string, vout: number) => {
       const parent = parentSpends[`${txid}:${vout}`];
       if (parent !== undefined) return Promise.resolve(parent);
@@ -391,6 +405,28 @@ describe('BidsArchiver.runArchive — buyer-side (funding UTXO liveness)', () =>
     expect(spendLookups(electrs)).toEqual([[FUND_TXID_LIVE, 0], [FUND_TXID_LIVE, 1]]);
   });
 
+  // The family rule "Cat-touching transactions do exactly what ord does": ord checks no lock time on an offer, so a bid's
+  // lock time closes nothing.
+  it.each([
+    ['no lock time', 0],
+    ['a height far ahead', 2_000_000],
+    ['a moment far ahead', 2_000_000_000],
+  ])('keeps a bid with %s while its coins are live', async (_what, lockTime) => {
+    const psbtBase64 = signedBid({
+      sellerUtxo: { txid: REAL_TXID, vout: 0, value: 546 },
+      buyerFunding: [{ txid: FUND_TXID_LIVE, vout: 0, value: 100_000 }],
+      lockTime,
+    }).base64;
+    expect(btc.Transaction.fromPSBT(base64.decode(psbtBase64), { allowUnknownOutputs: true }).lockTime).toBe(lockTime);
+    const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
+    const electrs = createElectrsMock();
+    const bidsSvc = createBidsSvc();
+    const archiver = new BidsArchiver(drizzleWithRows([row({ psbtBase64 })]) as never, ord as never, electrs as never, bidsSvc as never);
+    await archiver.runArchive();
+    expect(spendLookups(electrs)).toEqual([[FUND_TXID_LIVE, 0]]);
+    expect(archived(bidsSvc)).toEqual([]);
+  });
+
   it('keeps a bid whose funding UTXO is spent only in the mempool or one block deep (closes at two confirmations)', async () => {
     stubPsbt([FUND_TXID_SPENT]);
     const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
@@ -420,6 +456,75 @@ describe('BidsArchiver.runArchive — buyer-side (funding UTXO liveness)', () =>
     status[FUND_TXID_SPENT] = 'spent';
     await pruner.runArchive();
     expect(archived(bidsSvc)).toEqual([['uuid-x', 'funding-spent']]);
+  });
+
+  describe('the sums of a bid, by the values the chain has for its coins', () => {
+    const FUNDING = `${FUND_TXID_LIVE}:0`;
+    /** The default bid pays out 546 + 21,546 + 40,000 = 62,092 sats and spends a 546 sat cat coin beside this one. */
+    const fundedWith = (sats: number) => {
+      const bid = signedBid({
+        sellerUtxo: { txid: REAL_TXID, vout: 0, value: 546 },
+        buyerFunding: [{ txid: FUND_TXID_LIVE, vout: 0, value: sats }],
+      });
+      return row({ psbtBase64: bid.base64 });
+    };
+    const setup = (rows: unknown[]) => {
+      const electrs = createElectrsMock();
+      const bidsSvc = createBidsSvc();
+      const ord = { getCatsAtOutput: jest.fn().mockResolvedValue([42]) };
+      const archiver = new BidsArchiver(drizzleWithRows(rows) as never, ord as never, electrs as never, bidsSvc as never);
+      return { electrs, bidsSvc, archiver };
+    };
+
+    it.each([
+      ['covers the outputs and a fee', 65_000, []],
+      ['covers the outputs with 1 sat left for the fee', 61_547, [['uuid-x', 'invalid-psbt']]],
+      ['falls short of the outputs', 61_000, [['uuid-x', 'invalid-psbt']]],
+    ])('a coin that %s', async (_what, sats, closed) => {
+      const { bidsSvc, archiver } = setup([fundedWith(sats)]);
+      await archiver.runArchive();
+      expect(archived(bidsSvc)).toEqual(closed);
+    });
+
+    it('goes by the chain, not by what the PSBT says its coin holds', async () => {
+      const bid = fundedWith(65_000);
+      chainCoins.set(FUNDING, { ...chainCoins.get(FUNDING)!, amountSats: 61_000 });
+      const { bidsSvc, archiver } = setup([bid]);
+      await archiver.runArchive();
+      expect(archived(bidsSvc)).toEqual([['uuid-x', 'invalid-psbt']]);
+    });
+
+    it.each(['unknown', 'not-found'])('keeps the bid while the chain answers `%s` for a coin, and asks again on the next run', async (answer) => {
+      const { electrs, bidsSvc, archiver } = setup([fundedWith(61_000)]);
+      electrs.getPrevout.mockResolvedValueOnce(answer);
+      await archiver.runArchive();
+      expect(archived(bidsSvc)).toEqual([]);
+      await archiver.runArchive();
+      expect(archived(bidsSvc)).toEqual([['uuid-x', 'invalid-psbt']]);
+    });
+
+    it('reads the coins of a bid that adds up once, and again after a re-bid under the same id', async () => {
+      const rows = [fundedWith(65_000)];
+      const { electrs, bidsSvc, archiver } = setup(rows);
+      await archiver.runArchive();
+      await archiver.runArchive();
+      expect(electrs.getPrevout.mock.calls).toEqual([[REAL_TXID, 0], [FUND_TXID_LIVE, 0]]);
+      rows[0] = fundedWith(61_000);
+      await archiver.runArchive();
+      expect(electrs.getPrevout).toHaveBeenCalledTimes(4);
+      expect(archived(bidsSvc)).toEqual([['uuid-x', 'invalid-psbt']]);
+    });
+
+    it('keeps a bid whose buyer coins carry a relative lock', async () => {
+      const bid = signedBid({
+        sellerUtxo: { txid: REAL_TXID, vout: 0, value: 546 },
+        buyerFunding: [{ txid: FUND_TXID_LIVE, vout: 0, value: 100_000 }],
+        buyerSequence: 144,
+      });
+      const { bidsSvc, archiver } = setup([row({ psbtBase64: bid.base64 })]);
+      await archiver.runArchive();
+      expect(archived(bidsSvc)).toEqual([]);
+    });
   });
 
   it('archives as `invalid-psbt` a bid whose PSBT no longer parses (corrupt row)', async () => {

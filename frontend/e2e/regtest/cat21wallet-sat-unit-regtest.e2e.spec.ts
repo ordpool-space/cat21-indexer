@@ -278,6 +278,8 @@ for (const [kind, what] of KINDS) {
     const page = await context.newPage();
     await page.setViewportSize(DESKTOP);
     const url = new URL(`${FRONTEND_URL}/dashboard/transfer`);
+    await waitForBackendCat(unit.catNumbers[0]);
+    url.searchParams.set('catNumber', String(unit.catNumbers[0]));
     url.searchParams.set('catTxid', unit.txid);
     url.searchParams.set('catVout', String(unit.vout));
     await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
@@ -408,6 +410,8 @@ test('a cat UTXO with an inscription on another sat is refused, and the refusal 
   const page = await context.newPage();
   await page.setViewportSize(DESKTOP);
   const url = new URL(`${FRONTEND_URL}/dashboard/transfer`);
+  await waitForBackendCat(unit.catNumbers[0]);
+  url.searchParams.set('catNumber', String(unit.catNumbers[0]));
   url.searchParams.set('catTxid', unit.txid);
   url.searchParams.set('catVout', String(unit.vout));
   await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });

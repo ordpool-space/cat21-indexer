@@ -60,14 +60,14 @@ import { expectShortId, expectInscriptionLine } from '../../testing/short-id';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** The cat being sent: an outpoint the funding list does not contain. */
-const CAT = { catNumber: 7, txid: 'c7'.repeat(32), vout: 0, value: 546 };
+const CAT = { catNumber: 7, catId: parseCatId('a'.repeat(64)), txid: 'c7'.repeat(32), vout: 0, value: 546 };
 beforeEach(() => { CAT.txid = txidOfThisTest(0xc7); });
 
 /** Collapse template whitespace so a sentence compares as one line. */
 const text = (el: Element | null): string | null => el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
 
 /** The indexes' answers for the coin of `CAT`, the same cat `oneCatUtxo` names. */
-const catCoinAnswers = () => coinAnswers(CAT, { offset: 0, cats: [{ catId: parseCatId('a'.repeat(64)), number: CAT.catNumber }] });
+const catCoinAnswers = () => coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT.catId, number: CAT.catNumber }] });
 
 type ScanWiring = 'scanner' | 'bare-has-assets' | 'empty-detail';
 
@@ -174,9 +174,11 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     return el.querySelector(`[data-testid="${testid}"]`);
   };
   const cta = () => el.querySelector('button[data-testid="transfer-cta"]') as HTMLButtonElement;
+  /** The indexer's answer to "which cat has this number": the cat of `CAT`. */
+  const answerNumber = (catNumber = CAT.catNumber) => http.expectOne((r) => r.url.endsWith(`/api/cat/${catNumber}`)).flush({ catNumber, txHash: CAT.catId });
   const star = () => (openList(), el).querySelector('[data-testid="utxo-recommended"]');
 
-  return { fixture, component, el, orch, until, connect, q, cta, star, openList, http, wallets };
+  return { answerNumber, fixture, component, el, orch, until, connect, q, cta, star, openList, http, wallets };
 }
 
 describe('Transfer: the expert-required warning names its cause', () => {
@@ -864,6 +866,7 @@ describe('Transfer: the coin at the click', () => {
     t.wallets.connectedWalletSubject.next(wallet);
     t.fixture.detectChanges();
     t.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`).flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    t.answerNumber();
     t.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`)).flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
     t.component.onRecipientChange(TEST_ORDINALS_ADDRESS);
     await t.until(() => !t.cta().disabled, 'button free');
@@ -1029,21 +1032,22 @@ describe('Transfer: a failed holdings lookup is not an empty wallet', () => {
 });
 
 describe('Transfer: the cat a link points at', () => {
-  const CAT_ID = parseCatId('a7'.repeat(32));
-  async function openLink(catNumber?: string, spentBy?: Record<string, unknown>, unreadable = false): Promise<string> {
+  const CAT_ID = CAT.catId;
+  async function openLink(catNumber: string, spentBy?: Record<string, unknown>, unreadable = false): Promise<string> {
     const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
-    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT_ID, number: Number(catNumber ?? CAT.catNumber) }] }));
+    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT_ID, number: Number(catNumber) }] }));
     if (spentBy) io?.setOutspend(`${CAT.txid}:${CAT.vout}`, spentBy);
     // How rbitcoin answers the outspend of a transaction it does not hold.
     if (unreadable) io?.setOutspend(`${CAT.txid}:${CAT.vout}`, 'not-found');
     const wallet = testWallet();
-    if (catNumber !== undefined) m.fixture.componentRef.setInput('catNumber', catNumber);
+    m.fixture.componentRef.setInput('catNumber', catNumber);
     m.fixture.componentRef.setInput('catTxid', CAT.txid);
     m.fixture.componentRef.setInput('catVout', String(CAT.vout));
     m.wallets.connectedWalletSubject.next(wallet);
     m.fixture.detectChanges();
     m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`)
       .flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.answerNumber(Number(catNumber));
     m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`))
       .flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
     if (spentBy) {
@@ -1064,16 +1068,17 @@ describe('Transfer: the cat a link points at', () => {
     expect((await openLink('7')).replace(/\u00a0/g, ' ')).toMatch(/^Cat #7, at c7c7/);
   });
 
-  it('without a number it names the coin only, never cat #0', async () => {
-    expect(await openLink()).toMatch(/^Your cat at c7c7/);
+  it('shows the picture of the cat beside its number', async () => {
+    await openLink('7');
+    expect(document.querySelector('[data-testid="transfer-cat-image"]')?.getAttribute('src')).toMatch(/\/cat\/7\/image\.svg$/);
   });
 
   it('the Genesis Cat, number 0 in the link, keeps its number', async () => {
     expect((await openLink('0')).replace(/\u00a0/g, ' ')).toMatch(/^Cat #0, at c7c7/);
   });
 
-  it('a coin that cannot be read is named without a number, and said to be unchecked', async () => {
-    expect(await openLink('7', undefined, true)).toMatch(/^Your cat at c7c7/);
+  it('a coin that cannot be read keeps the number of the link, and is said to be unchecked', async () => {
+    expect((await openLink('7', undefined, true)).replace(/\u00a0/g, ' ')).toMatch(/^Cat #7, at c7c7/);
   });
 
   it.each([
@@ -1093,6 +1098,7 @@ describe('Transfer: the cat a link points at', () => {
     m.fixture.detectChanges();
     m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`)
       .flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.answerNumber();
     m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`))
       .flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
     await m.until(() => m.q('transfer-cat-url-unchecked') !== null, 'unchecked, before a recipient is there');
@@ -1109,14 +1115,16 @@ describe('Transfer: the cat a link points at', () => {
 
   it.each([[503, 'transfer-cat-url-failed'], [404, 'transfer-cat-url-notfound']])('its transaction answers %i: the page says %s, and nothing is sent', async (status, shown) => {
     const m = await mount({ coins: [fundingCoin(30_000, 0xd4)] });
-    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0 }));
+    io?.setCoinAnswers(coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT_ID, number: 7 }] }));
     const wallet = testWallet();
+    m.fixture.componentRef.setInput('catNumber', '7');
     m.fixture.componentRef.setInput('catTxid', CAT.txid);
     m.fixture.componentRef.setInput('catVout', String(CAT.vout));
     m.wallets.connectedWalletSubject.next(wallet);
     m.fixture.detectChanges();
     m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`)
       .flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.answerNumber();
     const askedTx = () => m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`));
     askedTx().flush('no answer', { status, statusText: 'Error' });
     await m.until(() => m.q(shown) !== null, shown);
@@ -1141,6 +1149,7 @@ describe('Transfer: the cat a link points at', () => {
     m.wallets.connectedWalletSubject.next(wallet);
     m.fixture.detectChanges();
     m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`).flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.answerNumber(4242);
     m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`)).flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
     await m.until(() => m.q('transfer-cat-url-other-cat') !== null, 'the refusal');
     expect(text(m.q('transfer-cat-url-other-cat'))?.replace(/\u00a0/g, ' ')).toMatch(/^This link says Cat #4242, but that cat is not on c7c7.*:0\. Choose one of your cats$/);
@@ -1155,7 +1164,8 @@ describe('Transfer: the cat a link points at', () => {
     ['a number that is none, without a coin', { catNumber: '7x' }],
     ['a txid that is none', { catNumber: '7', catTxid: 'c7c7', catVout: '0' }],
     ['a vout that is none', { catNumber: '7', catTxid: CAT.txid, catVout: '0x' }],
-    ['a txid without a vout', { catTxid: CAT.txid }],
+    ['a txid without a vout', { catNumber: '7', catTxid: CAT.txid }],
+    ['a txid without a vout and without a number', { catTxid: CAT.txid }],
     ['an empty number', { catNumber: '', catTxid: CAT.txid, catVout: '0' }],
     ['two numbers', { catNumber: ['7', '7'], catTxid: CAT.txid, catVout: '0' }],
     ['two txids', { catNumber: '7', catTxid: [CAT.txid, CAT.txid], catVout: '0' }],
@@ -1182,6 +1192,7 @@ describe('Transfer: the cat a link points at', () => {
     m.wallets.connectedWalletSubject.next(wallet);
     m.fixture.detectChanges();
     m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`).flush({ outputs: [], cats: [], cat_numbers: [], sat_balance: 0 });
+    m.answerNumber();
     m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`)).flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
     await m.until(() => m.q('transfer-sat-assets') !== null, 'the list');
     expect([...m.el.querySelectorAll('[data-testid="transfer-sat-asset-cat"] a')].map((a) => a.getAttribute('href')).sort()).toEqual(['/cat/4242', '/cat/7']);
@@ -1195,6 +1206,7 @@ describe('Transfer: the cat a link points at', () => {
     m.wallets.connectedWalletSubject.next(wallet);
     m.fixture.detectChanges();
     m.http.expectOne(`${environment.ordExplorer}/address/${wallet.ordinalsAddress}`).flush('busy', { status: 503, statusText: 'Error' });
+    m.answerNumber();
     m.http.expectOne((r) => r.url.endsWith(`/tx/${CAT.txid}`)).flush({ txid: CAT.txid, vout: [{ value: CAT.value, scriptpubkey_address: wallet.ordinalsAddress }] });
     await m.until(() => m.orch.getSnapshot().catUtxo !== null, 'the cat to send');
     expect(m.orch.getSnapshot().catUtxo).toMatchObject({ catNumber: 7, txid: CAT.txid, vout: CAT.vout });

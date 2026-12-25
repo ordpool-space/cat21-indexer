@@ -68,6 +68,7 @@ describe('app-pending-cats', () => {
       spenderOf: async () => node.spender,
       txHex: async () => { throw new Error('not asked for a mint'); },
       tipHeight: async () => 900_000,
+      blockHeightOf: async (txid) => (node.status[txid] === 'confirmed' ? 899_000 : null),
       refusalOf: async () => node.refusal,
       sendTransaction: async (signed) => {
         node.sent.push(signed);
@@ -338,7 +339,9 @@ describe('app-pending-cats', () => {
     });
 
     it('a mint that was confirmed before the page was opened has no row', async () => {
-      stored = [sentMint('a1', { status: 'confirmed' })];
+      const mint = sentMint('a1', { status: 'confirmed' });
+      stored = [mint];
+      node.status[mint.tx.txid] = 'confirmed';
       await open({ listed: [] });
       expect(q('pending-cats')).toHaveLength(0);
     });

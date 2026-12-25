@@ -269,6 +269,24 @@ describe('CatUtxoLookupService', () => {
     });
   });
 
+  describe('getCatIdByNumber', () => {
+    it('answers the mint txid the indexer names, also for cat 0', async () => {
+      cat21Api.catsControllerGetCatByNumber.mockReturnValue(of({ catNumber: 0, txHash: 'AB'.repeat(32) }));
+      expect(await firstValueFrom(service.getCatIdByNumber(0))).toBe('ab'.repeat(32));
+      expect(cat21Api.catsControllerGetCatByNumber.mock.calls).toEqual([[0]]);
+    });
+
+    it.each([404, 400])('answers null when the indexer says %i: no cat has the number', async (status) => {
+      cat21Api.catsControllerGetCatByNumber.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
+      expect(await firstValueFrom(service.getCatIdByNumber(999_999))).toBeNull();
+    });
+
+    it.each([503, 429, 0])('fails when the indexer gives no answer (%i)', async (status) => {
+      cat21Api.catsControllerGetCatByNumber.mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
+      await expect(firstValueFrom(service.getCatIdByNumber(7))).rejects.toMatchObject({ status });
+    });
+  });
+
   describe('getTargetByNumber', () => {
     function setupHappyPath(catNumber: number) {
       const mintTxHash = 'e'.repeat(64);

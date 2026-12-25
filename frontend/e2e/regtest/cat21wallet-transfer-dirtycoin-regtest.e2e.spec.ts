@@ -31,6 +31,7 @@ import {
   regtestServiceUrls,
   regtestWallet,
 } from 'ordpool-sdk/e2e';
+import { waitForBackendCat } from './lib/consent-transfer';
 import { seedDirtyCoin, seedListedCat } from './lib/seed-coins';
 
 
@@ -201,11 +202,13 @@ async function runTransferDirtyCell(asset: DirtyCoinAsset, dirtySats: number): P
   const dirty = await seedDirtyCoin({ asset, address: payment, valueSats: dirtySats });
   console.log(`[${tag}] dirty ${asset} coin ${dirty.outpoint} value=${dirty.value} assetId=${dirty.assetId}`);
 
-  // ─── 4. Drive transfer via the ?catTxid override (deterministic cat
+  // ─── 4. Drive transfer via the cat's own link (deterministic cat
   //        selection), fill recipient + fee. ────────────────────────
   const recipient = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
   expect(recipient).toMatch(/^bcrt1p/);
   const transferUrl = new URL(`${FRONTEND_URL}${TRANSFER_PATH}`);
+  await waitForBackendCat(listed.catNumber);
+  transferUrl.searchParams.set('catNumber', String(listed.catNumber));
   transferUrl.searchParams.set('catTxid', listed.txid);
   transferUrl.searchParams.set('catVout', String(listed.vout));
   await page.goto(transferUrl.toString(), { waitUntil: 'domcontentloaded' });

@@ -25,26 +25,15 @@ interface EsploraTxResponse {
 }
 
 /**
- * A cat the connected wallet currently owns, ready to feed into
- * `Cat21TransferOrchestrator.setCatUtxo` or
- * `Cat21AcceptBidOrchestrator.setExpectedCatUtxo`. Adds the cat id (its
- * mint txid), which keys the picker's options, on top of the
- * orchestrator's raw shape.
- */
-export interface MyCatHolding extends Cat21Holding {
-  catId: CatId;
-}
-
-/**
  * The holding at a given outpoint, or null. Shared by the transfer and
  * accept-bid deep-link gates: a `?catTxid/catVout` link is untrusted input,
  * so each surface only acts on a cat the wallet demonstrably holds (fail closed
  * while holdings load), never the outpoint the link merely asserted.
  */
 export function findHoldingAtOutpoint(
-  holdings: readonly MyCatHolding[],
+  holdings: readonly Cat21Holding[],
   outpoint: { txid: string; vout: number } | null,
-): MyCatHolding | null {
+): Cat21Holding | null {
   if (!outpoint) return null;
   return holdings.find((h) => h.txid === outpoint.txid && h.vout === outpoint.vout) ?? null;
 }
@@ -101,11 +90,11 @@ export class CatUtxoLookupService {
    * fan-out is fine; for whale wallets the consumer should paginate
    * (out of scope here).
    */
-  getMyHoldings(ordinalsAddress: string): Observable<MyCatHolding[]> {
+  getMyHoldings(ordinalsAddress: string): Observable<Cat21Holding[]> {
     return this.ordApi.getAddress(ordinalsAddress).pipe(
       switchMap((addressInfo) => {
         if (!addressInfo.cats || addressInfo.cats.length === 0) {
-          return of([] as MyCatHolding[]);
+          return of([] as Cat21Holding[]);
         }
         // Derive the cat number from the inscription's own
         // /inscription/<id> response (`insc.number`) rather than
@@ -122,7 +111,7 @@ export class CatUtxoLookupService {
         const lookups = addressInfo.cats.map((key) => of(key).pipe(
           map((k) => catIdOfCat21OrdKey(k)),
           switchMap((catId) => this.ordApi.getCat(catId).pipe(
-            switchMap<OrdInscriptionResponse, Observable<MyCatHolding | null>>((insc) => {
+            switchMap<OrdInscriptionResponse, Observable<Cat21Holding | null>>((insc) => {
               const parsed = parseSatpoint(insc.satpoint);
               if (!parsed) return of(null);
               // Read the cat UTXO's ACTUAL value from electrs, never
@@ -130,7 +119,7 @@ export class CatUtxoLookupService {
               // on the cat input). The SDK builder uses the real value, so
               // a cat on any UTXO size transfers correctly.
               return this.fetchEsploraTx(parsed.txid).pipe(
-                map<EsploraTxResponse, MyCatHolding | null>((tx) => {
+                map<EsploraTxResponse, Cat21Holding | null>((tx) => {
                   const out = tx.vout?.[parsed.vout];
                   if (!out) return null;
                   return {
@@ -148,12 +137,27 @@ export class CatUtxoLookupService {
             // inscription/tx) drops THAT cat to null, so the picker still shows
             // the cats whose lookups succeeded instead of emptying the whole
             // list on a partial failure.
-            catchError(() => of(null as MyCatHolding | null)),
+            catchError(() => of(null as Cat21Holding | null)),
           ),
         );
         return forkJoin(lookups).pipe(
-          map((holdings) => holdings.filter((h): h is MyCatHolding => h !== null)),
+          map((holdings) => holdings.filter((h): h is Cat21Holding => h !== null)),
         );
+      }),
+    );
+  }
+
+  /**
+   * The id (mint txid) of the cat with this number, by our own indexer; null
+   * when no cat has the number (404, or 400 for one no cat can have). A lookup that fails is an error: it says
+   * nothing about whether the cat exists.
+   */
+  getCatIdByNumber(catNumber: number): Observable<CatId | null> {
+    return this.cat21Api.catsControllerGetCatByNumber(catNumber).pipe(
+      map(({ txHash }) => parseCatId(txHash.toLowerCase())),
+      catchError((err: unknown) => {
+        if (err instanceof HttpErrorResponse && (err.status === 404 || err.status === 400)) return of(null);
+        throw err;
       }),
     );
   }

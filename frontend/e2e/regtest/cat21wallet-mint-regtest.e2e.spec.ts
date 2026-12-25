@@ -1164,7 +1164,13 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
 
   const page = await context.newPage();
   // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
-  await routeRealCatUtxo(page, `${freshTxid}:0`);
+  const [freshNumber] = await routeRealCatUtxo(page, `${freshTxid}:0`);
+  // The link names the cat by its number, and the page asks the backend which cat has it.
+  await expect.poll(
+    async () => (await fetch(`${INDEXER_URL}/api/cat/${freshNumber}`)).status,
+    { message: `backend never served /api/cat/${freshNumber}` },
+  ).toBe(200);
+  transferUrl.searchParams.set('catNumber', String(freshNumber));
   // Capture the browser console so the SDK's cat21-transfer-sim-error
   // log surfaces here — the orchestrator's catch clause console.errors
   // the underlying throw before returning insufficient=true.

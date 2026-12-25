@@ -55,6 +55,11 @@ export function oneAddressTestWallet(over: Partial<WalletInfo> = {}): WalletInfo
 let testRun = 0;
 beforeEach(() => { testRun++; });
 
+/** The txid of a signed transaction, as a node answers it for the bytes it was sent. */
+export function txidOfHex(signedTxHex: string): string {
+  return btc.Transaction.fromRaw(hex.decode(signedTxHex), { allowUnknownInputs: true, allowUnknownOutputs: true }).id;
+}
+
 /**
  * A txid of this test: the SDK remembers for the whole file which coins were
  * sent, so a coin of one test must not be a coin of the next. `tag` (0..255)

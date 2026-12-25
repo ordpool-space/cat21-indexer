@@ -190,6 +190,8 @@ async function runTransferNoticeCell(): Promise<void> {
   const recipient = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
   expect(recipient).toMatch(/^bcrt1p/);
   const transferUrl = new URL(`${FRONTEND_URL}${TRANSFER_PATH}`);
+  await waitForBackendCat(listed.catNumber);
+  transferUrl.searchParams.set('catNumber', String(listed.catNumber));
   transferUrl.searchParams.set('catTxid', listed.txid);
   transferUrl.searchParams.set('catVout', String(listed.vout));
   await page.goto(transferUrl.toString(), { waitUntil: 'domcontentloaded' });

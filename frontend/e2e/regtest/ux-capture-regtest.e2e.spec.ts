@@ -446,6 +446,8 @@ async function openMint(): Promise<Page> {
 
 async function openTransfer(cat: SeededListedCat): Promise<Page> {
   const url = new URL(`${FRONTEND_URL}${TRANSFER_PATH}`);
+  await waitForBackendCat(cat.catNumber);
+  url.searchParams.set('catNumber', String(cat.catNumber));
   url.searchParams.set('catTxid', cat.txid);
   url.searchParams.set('catVout', String(cat.vout));
   const page = await context.newPage();
@@ -636,6 +638,7 @@ test('one-address wallet (Unisat): the mint informs, transfer and place-bid bloc
     expect(address, 'Unisat and cat21-wallet share the payment address of the test mnemonic').toBe(paymentAddress);
 
     const unisatCat = await seedListedCat({ ordinalsAddress: address, valueSats: CAT_VALUE_SATS });
+    await waitForBackendCat(unisatCat.catNumber);
     for (const valueSats of [DIRTY_MINT_SATS, DIRTY_TRANSFER_SATS, DIRTY_BID_SATS]) {
       await seedDirtyCoin({ asset: 'inscription', address, valueSats });
     }
@@ -655,7 +658,7 @@ test('one-address wallet (Unisat): the mint informs, transfer and place-bid bloc
     const cells: { screen: string; url: string; prepare?: (p: Page) => Promise<void>; cta: string; section: string }[] = [
       {
         screen: 'transfer',
-        url: `${FRONTEND_URL}${TRANSFER_PATH}?catTxid=${unisatCat.txid}&catVout=${unisatCat.vout}`,
+        url: `${FRONTEND_URL}${TRANSFER_PATH}?catNumber=${unisatCat.catNumber}&catTxid=${unisatCat.txid}&catVout=${unisatCat.vout}`,
         prepare: async (p) => {
           const recipient = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
           await p.getByTestId('transfer-recipient-input').fill(recipient);
@@ -829,6 +832,8 @@ test('transfer: broadcast refused, success', async () => {
   const refused = await context.newPage();
   const nodeAnswers = await refuseBroadcast(refused);
   const url = new URL(`${FRONTEND_URL}${TRANSFER_PATH}`);
+  await waitForBackendCat(ownCat.catNumber);
+  url.searchParams.set('catNumber', String(ownCat.catNumber));
   url.searchParams.set('catTxid', ownCat.txid);
   url.searchParams.set('catVout', String(ownCat.vout));
   await refused.goto(url.toString(), { waitUntil: 'domcontentloaded' });

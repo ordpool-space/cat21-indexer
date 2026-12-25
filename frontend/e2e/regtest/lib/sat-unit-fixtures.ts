@@ -31,6 +31,7 @@ import {
   KnownOrdinalWalletType,
   Network,
   toScureNetwork,
+  parseCatId,
 } from 'ordpool-sdk/core';
 import {
   fundCommonSats,
@@ -166,6 +167,8 @@ async function seedBonusCatUnit(recipient: string): Promise<SatUnit> {
       paymentPublicKey: p.pub,
       paymentAddress: p.payment,
       catUtxo: { txid: cat.txid, vout: cat.vout, value: cat.value },
+      // The cat was minted by the transaction its coin sits on.
+      expectedCatId: parseCatId(cat.txid),
       recipientAddress: recipient,
       feeRatePerVbyte: FEE_RATE,
     },

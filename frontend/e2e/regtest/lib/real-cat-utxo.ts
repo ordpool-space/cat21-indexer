@@ -22,9 +22,10 @@ async function cat21Ord<T>(path: string): Promise<T> {
  * would refuse it. This page route answers that outpoint with cat21-ord's own
  * `/output` (merged over the clean stock-ord body: no inscriptions, no runes)
  * and each of its cats' `/inscription` with cat21-ord's own answer. Every
- * other outpoint keeps the lane's mock; nothing here is invented.
+ * other outpoint keeps the lane's mock; nothing here is invented. Answers the
+ * numbers of the cats on it.
  */
-export async function routeRealCatUtxo(page: Page, outpoint: string): Promise<void> {
+export async function routeRealCatUtxo(page: Page, outpoint: string): Promise<number[]> {
   // A fresh mint may not be indexed yet: wait for cat21-ord to list the cat,
   // bounded like a Playwright wait (60 polls, one per second).
   let output: { cats: string[] } & Record<string, unknown> = { cats: [] };
@@ -40,9 +41,12 @@ export async function routeRealCatUtxo(page: Page, outpoint: string): Promise<vo
   const cors = { 'access-control-allow-origin': '*' };
   await page.route(`**/output/${outpoint}`, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) }));
+  const catNumbers: number[] = [];
   for (const id of output.cats) {
-    const inscription = await cat21Ord<unknown>(`/inscription/${id}`);
+    const inscription = await cat21Ord<{ number: number }>(`/inscription/${id}`);
+    catNumbers.push(inscription.number);
     await page.route(`**/inscription/${id}`, (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(inscription) }));
   }
+  return catNumbers;
 }

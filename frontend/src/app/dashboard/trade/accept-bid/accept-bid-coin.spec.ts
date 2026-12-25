@@ -20,7 +20,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { BROADCAST_OUTCOME_UNKNOWN_LEAD, KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
+import { Cat21Holding, BROADCAST_OUTCOME_UNKNOWN_LEAD, KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
   Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, WALLET_LEFT, WalletService } from 'ordpool-sdk';
 import { buildSignedTestBid, type TestBidOptions } from 'ordpool-sdk/testing';
 
@@ -28,17 +28,17 @@ import { PriceService } from '../../../shared/price.service';
 import { cat21Config } from '../../../shared/sdk-tokens';
 import { txStatus } from '../../../shared/tx-status';
 import { AcceptBid } from './accept-bid';
-import { CatUtxoLookupService, MyCatHolding } from '../../../shared/cat-utxo-lookup.service';
+import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
 import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
-import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, installFakeCat21Provider, testWallet } from '../../../testing/test-wallet.fixtures';
+import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, installFakeCat21Provider, testWallet, txidOfHex } from '../../../testing/test-wallet.fixtures';
 
 // Each test has coins of its own, the seller's and the buyer's: the SDK remembers for the whole file which ones were sent.
 let coins = 0;
 let CAT: { txid: string; vout: number; value: number };
-let HOLDING: MyCatHolding;
+let HOLDING: Cat21Holding;
 beforeEach(() => {
   CAT = { txid: (++coins).toString(16).padStart(64, 'b'), vout: 1, value: 546 };
   HOLDING = { txid: CAT.txid, vout: CAT.vout, value: CAT.value, catNumber: 42, catId: parseCatId('c0'.repeat(32)) };
@@ -58,7 +58,7 @@ const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
 });
 
 async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
-  const broadcast = jest.fn(async (): Promise<BroadcastOutcome> => ({ txid: 'x', channel: 'mempool' }));
+  const broadcast = jest.fn(async (signedTxHex: string): Promise<BroadcastOutcome> => ({ txid: txidOfHex(signedTxHex), channel: 'mempool' }));
   const orchestrator = new Cat21AcceptBidOrchestrator({
     broadcast,
     txStatus: async () => 'missing',

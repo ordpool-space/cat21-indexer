@@ -48,7 +48,7 @@ const SMALL = fundingCoin(2_000, 0xa1);
 /** Covers the transfer fee at every rate these cases set. */
 const LARGE = fundingCoin(200_000, 0xa2);
 /** The cat being sent: an outpoint the funding list does not contain. */
-const CAT = { catNumber: 7, txid: 'c7'.repeat(32), vout: 0, value: 546 };
+const CAT = { catNumber: 7, catId: parseCatId('a'.repeat(64)), txid: 'c7'.repeat(32), vout: 0, value: 546 };
 
 /** Collapse template whitespace so a sentence compares as one line. */
 const text = (el: Element | null): string | null => el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;

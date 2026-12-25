@@ -162,15 +162,13 @@ jobs:
         working-directory: sdk
         run: npx playwright install --with-deps chromium
 
-      - name: Cache unpacked Xverse extension
-        id: xverse-cache
+      - name: Cache the Xverse .crx
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: sdk/e2e/extensions/xverse
-          key: xverse-extension-v2.3.2
+          path: sdk/e2e/extensions/.crx/xverse
+          key: xverse-extension-v2.3.2-${{ hashFiles('sdk/e2e/playwright/playwright-bootstrap.sh') }}
 
-      - name: Download + unpack Xverse from SDK release mirror
-        if: steps.xverse-cache.outputs.cache-hit != 'true'
+      - name: Check + unpack Xverse from SDK release mirror
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         working-directory: sdk

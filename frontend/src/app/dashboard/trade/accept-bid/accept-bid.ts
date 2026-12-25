@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, firstValueFrom } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  Cat21Holding,
   buildProceedsLedger,
   AcceptBidSnapshot,
   CapabilitySupport,
@@ -27,7 +28,7 @@ import { coinCarriesCat } from '../../../shared/coin-carries-cat';
 import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork } from '../../../shared/sdk-tokens';
 
-import { CatUtxoLookupService, MyCatHolding, findHoldingAtOutpoint } from '../../../shared/cat-utxo-lookup.service';
+import { CatUtxoLookupService, findHoldingAtOutpoint } from '../../../shared/cat-utxo-lookup.service';
 import { PsbtExportBridgeService } from '../../../shared/psbt-export-bridge/psbt-export-bridge.service';
 import { rxResourceFixed } from '../../../shared/rx-resource-fixed';
 import { WalletCapabilityNotice } from '../../../shared/wallet-capability-notice/wallet-capability-notice';
@@ -249,11 +250,11 @@ export class AcceptBid implements OnInit {
       params.ordinalsAddress ? this.lookup.getMyHoldings(params.ordinalsAddress) : EMPTY,
   });
 
-  readonly myHoldings = computed<readonly MyCatHolding[]>(() => this.holdingsResource.value() ?? []);
+  readonly myHoldings = computed<readonly Cat21Holding[]>(() => this.holdingsResource.value() ?? []);
 
   readonly selectedCatId = signal<string | null>(null);
 
-  readonly selectedHolding = computed<MyCatHolding | null>(() => {
+  readonly selectedHolding = computed<Cat21Holding | null>(() => {
     const id = this.selectedCatId();
     if (!id) return null;
     return this.myHoldings().find((h) => h.catId === id) ?? null;
@@ -269,7 +270,7 @@ export class AcceptBid implements OnInit {
    * the link asserted. The manual picker (`selectedHolding`) is already
    * holdings-backed; this holds the one-click path to the same bar.
    */
-  readonly urlCatHolding = computed<MyCatHolding | null>(() =>
+  readonly urlCatHolding = computed<Cat21Holding | null>(() =>
     findHoldingAtOutpoint(this.myHoldings(), this.urlCatOutpoint()),
   );
 
@@ -277,7 +278,7 @@ export class AcceptBid implements OnInit {
    * The one cat the page shows and the bid is checked against: the seller's
    * own pick, else the cat from the buyer's link once it resolves to a holding.
    */
-  readonly chosenCat = computed<MyCatHolding | null>(() => (this.selectedCatId() ? this.selectedHolding() : this.urlCatHolding()));
+  readonly chosenCat = computed<Cat21Holding | null>(() => (this.selectedCatId() ? this.selectedHolding() : this.urlCatHolding()));
 
   /** The cat the list shows as chosen, so it never reads "Choose a cat" while a cat is in use. */
   readonly catPickValue = computed(() => this.chosenCat()?.catId ?? '');
@@ -537,6 +538,12 @@ export function rejectionToHuman(reason: Cat21BidRejectionReason, detail?: strin
       return `The buyer hasn't signed one of their funding inputs. ${detail ?? ''}`.trim();
     case 'signature-invalid':
       return `A buyer signature in the bid doesn't verify against the coin it spends. ${detail ?? ''}`.trim();
+    case 'duplicate-input':
+      return `The bid spends the same coin twice, so no block can include it. ${detail ?? ''}`.trim();
+    case 'inputs-below-outputs':
+      return `The bid pays out more than its coins hold, so no block can include it. ${detail ?? ''}`.trim();
+    case 'fee-below-minimum':
+      return `The bid's network fee is below the minimum that nodes accept. Ask the buyer for a new bid with a higher fee. ${detail ?? ''}`.trim();
     case 'seller-input-signed':
       return `The bid already carries a signature on your cat's input. A bid must leave that input for you to sign. ${detail ?? ''}`.trim();
     default: {

@@ -31,6 +31,7 @@ import { landingRareInSentence } from './lib/landing-rare-sat';
 import { shortId } from './lib/short-id';
 import { expectSingleLine } from './lib/single-line';
 import { connectUnisat, openWithUnisat } from './lib/unisat-connect';
+import { waitForBackendCat } from './lib/consent-transfer';
 import { seedDirtyCoin, seedInscribedCoin, seedListedCat } from './lib/seed-coins';
 
 /**
@@ -332,6 +333,8 @@ test('one-address wallet: an inscription-only pool disables the transfer and nam
   const recipient = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
   expect(recipient).toMatch(/^bcrt1p/);
   const transferUrl = new URL(`${FRONTEND_URL}${TRANSFER_PATH}`);
+  await waitForBackendCat(cat.catNumber);
+  transferUrl.searchParams.set('catNumber', String(cat.catNumber));
   transferUrl.searchParams.set('catTxid', cat.txid);
   transferUrl.searchParams.set('catVout', String(cat.vout));
 

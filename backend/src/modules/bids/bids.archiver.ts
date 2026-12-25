@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
+
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
+import { verifyBidCanConfirm } from 'ordpool-sdk/cat21-validation';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
@@ -10,6 +13,7 @@ import { beginArchiveRun, closesOrder, readCatUtxoSpend, sameCats, settleClosure
 import { ArchiveFailures } from '../shared/archive-failures';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
+import { readBidPrevouts } from './bid-prevouts';
 import { BidsService } from './bids.service';
 
 /**
@@ -30,7 +34,7 @@ interface RunReads {
 }
 
 /**
- * Archive stale bids hourly. Three independent staleness vectors, all
+ * Archive stale bids hourly. Four independent staleness vectors, all
  * of which make the bid unbroadcastable at accept-time:
  *
  *   1. **Seller-side drift.** The cat UTXO the buyer signed against
@@ -50,6 +54,12 @@ interface RunReads {
  *      elsewhere). The PSBT then names an outpoint that will never exist.
  *      The index no longer knows the replaced tx, so the check reads the
  *      parent outpoints recorded at POST.
+ *
+ *   4. **Sums that do not add up.** By the values the chain has for its
+ *      coins, the bid pays out more than it spends or leaves less than the
+ *      least fee nodes relay (`verifyBidCanConfirm`). Neither the values of
+ *      an outpoint nor a stored PSBT ever change, so a bid that passed is not
+ *      asked again. While one of its coins cannot be read it stays open.
  *
  * Either one → the PSBT would be rejected by the mempool if the
  * seller tried to accept it. Keeping such bids open fills the
@@ -88,6 +98,8 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
   private bootTimer: ReturnType<typeof setTimeout> | null = null;
   /** By bid id: the parent a bid's next look starts at; bids that left the book drop out each run. */
   private nextParent = new Map<string, number>();
+  /** By bid id: the hash of the PSBT whose sums were found to add up; bids that left the book drop out each run. */
+  private addsUp = new Map<string, string>();
 
   constructor(
     private readonly drizzle: DrizzleService,
@@ -167,6 +179,7 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
     const openIds = new Set(allBids.map((b) => b.id));
     // A bid this run does not get to (its cat could not be read) keeps its place.
     const nextParent = new Map([...this.nextParent].filter(([id]) => openIds.has(id)));
+    for (const id of this.addsUp.keys()) if (!openIds.has(id)) this.addsUp.delete(id);
     const reads: RunReads = { tip, outspends: new Map(), deepSpends: new Map(), nextParent };
     let checked = 0;
     let archivedSellerSide = 0;
@@ -262,6 +275,12 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
             closureWithoutSettle('funding-replaced'),
             `funding tx ${replaced} can never confirm: a confirmed tx spent one of its inputs`,
           );
+          archivedBuyerSide++;
+          continue;
+        }
+        const unconfirmable = await this.whyUnconfirmable(row);
+        if (unconfirmable !== null) {
+          await this.archiveRow(failures, row, closureWithoutSettle('invalid-psbt'), unconfirmable);
           archivedBuyerSide++;
         }
       }
@@ -360,6 +379,23 @@ export class BidsArchiver implements OnModuleInit, OnModuleDestroy {
       if (await this.isDeepSpend(outspend.txid, reads)) return parent.funding;
     }
     reads.nextParent.set(row.id, (start + step) % parents.length);
+    return null;
+  }
+
+  /** Why no block can include this bid once accepted, by the chain's values of its coins; null when one can, or while a coin cannot be read. */
+  private async whyUnconfirmable(row: typeof bids.$inferSelect): Promise<string | null> {
+    const psbtHash = createHash('sha256').update(row.psbtBase64).digest('hex');
+    if (this.addsUp.get(row.id) === psbtHash) return null;
+    const bytes = base64.decode(row.psbtBase64);
+    const tx = btc.Transaction.fromPSBT(bytes, { allowUnknowInput: true, allowUnknowOutput: true });
+    const read = await readBidPrevouts(this.electrsClient.readingEachTxOnce(), tx);
+    if ('missing' in read) {
+      this.logger.warn(`Archive: value of ${read.outpoint} is ${read.missing}, sums of bid ${row.id} not checked this run`);
+      return null;
+    }
+    const checked = verifyBidCanConfirm(bytes, read.prevouts);
+    if (!checked.ok) return `${checked.reason}: ${checked.detail}`;
+    this.addsUp.set(row.id, psbtHash);
     return null;
   }
 

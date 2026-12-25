@@ -623,6 +623,23 @@ a.btn {
   overflow-wrap: anywhere;
 }
 
+// The cat an action moves: its picture beside its number and coin.
+.c21-chosen-cat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  img {
+    // 88 px of cat, a multiple of its 22 pixels, inside the frame.
+    box-sizing: content-box;
+    width: 88px;
+    height: 88px;
+    image-rendering: pixelated;
+    border: 2px solid #fff;
+    flex: none;
+  }
+}
+
 // One line above the button when an action failed; the button stays ready.
 .c21-error {
   margin: 0;

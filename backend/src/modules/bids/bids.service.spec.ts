@@ -264,7 +264,7 @@ describe('BidsService.create — PSBT decode + shape', () => {
 });
 
 describe('BidsService.create: how much one bid may ask of the chain', () => {
-  const coins = (n: number) => Array.from({ length: n }, (_, i) => ({ txid: testFundingTxid(i + 1), vout: 0, value: 20_000 }));
+  const coins = (n: number) => Array.from({ length: n }, (_, i) => ({ txid: testFundingTxid(i + 1), vout: 0, value: 40_000 }));
   const post = (buyerFunding: { txid: string; vout: number; value: number }[], txIo: Record<string, TxIo> = {}) => {
     const bid = buildSignedTestBid({ sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS }, priceSats: BID_SATS, buyerFunding });
     const electrs = createElectrsMock({ prevouts: bid.prevouts, txIo });
@@ -492,6 +492,65 @@ describe('BidsService.create — happy path + upsert', () => {
     expect(drizzle.db.onDuplicateKeyUpdate).toHaveBeenCalled();
   });
 
+  // The family rule "Cat-touching transactions do exactly what ord does": ord checks no lock time on an offer, so a bid's
+  // lock time is the buyer's business and no reason to refuse it.
+  it.each([
+    ['no lock time', 0],
+    ['a height far ahead', 2_000_000],
+    ['a moment far ahead', 2_000_000_000],
+  ])('accepts a bid with %s and stores it as sent', async (_what, lockTime) => {
+    const bid = buildSignedTestBid({ sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS }, priceSats: BID_SATS, lockTime });
+    expect(btc.Transaction.fromPSBT(bid.bytes, { allowUnknownOutputs: true }).lockTime).toBe(lockTime);
+    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow({ psbtBase64: bid.base64 })]) });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock({ prevouts: bid.prevouts }) as never);
+    await expect(service.create(validDto({ psbtBase64: bid.base64 }))).resolves.toMatchObject({ psbtBase64: bid.base64, bidSats: BID_SATS });
+    expect(drizzle.db.values).toHaveBeenCalledWith(expect.objectContaining({ psbtBase64: bid.base64 }));
+  });
+
+  it('accepts a bid whose buyer coins carry a relative lock', async () => {
+    const bid = buildSignedTestBid({ sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS }, priceSats: BID_SATS, buyerSequence: 144 });
+    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow({ psbtBase64: bid.base64 })]) });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock({ prevouts: bid.prevouts }) as never);
+    await expect(service.create(validDto({ psbtBase64: bid.base64 }))).resolves.toMatchObject({ psbtBase64: bid.base64 });
+  });
+
+  it.each([
+    ['inputs-below-outputs', (needed: number) => needed - 1],
+    ['fee-below-minimum', (needed: number) => needed + 1],
+  ])('answers psbt-%s and stores nothing when the coins do not carry the bid', async (reason, coinSats) => {
+    // Price and cat to the seller, the cat to the buyer, 40,000 sats change; the cat coin brings its own value.
+    const needed = BID_SATS + CAT_VALUE_SATS + 40_000;
+    const bid = buildSignedTestBid({
+      sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
+      priceSats: BID_SATS,
+      buyerFunding: [{ txid: testFundingTxid(0xaa), vout: 1, value: coinSats(needed) }],
+    });
+    const drizzle = createDrizzleMock();
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock({ prevouts: bid.prevouts }) as never);
+    await expect(service.create(validDto({ psbtBase64: bid.base64 }))).rejects.toMatchObject({ response: { code: `psbt-${reason}` } });
+    expect(drizzle.db.insert).not.toHaveBeenCalled();
+  });
+
+  // The PSBT names no value for the buyer's coin, so only the chain can say what it holds.
+  it.each([
+    ['enough', 1_000, null],
+    ['too little', -1, 'psbt-inputs-below-outputs'],
+  ])('goes by the chain for a coin whose value the PSBT leaves out: %s', async (_what, beyondOutputs, code) => {
+    const bid = buildSignedTestBid({
+      sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
+      priceSats: BID_SATS,
+      buyerFunding: [{ txid: testFundingTxid(0xaa), vout: 1, value: BID_SATS + CAT_VALUE_SATS + 40_000 + beyondOutputs }],
+    });
+    const raw = RawPSBTV0.decode(bid.bytes);
+    const { witnessUtxo, ...withoutValue } = raw.inputs[1];
+    expect(witnessUtxo).toBeDefined();
+    const psbtBase64 = base64.encode(RawPSBTV0.encode({ ...raw, inputs: [raw.inputs[0], withoutValue] }));
+    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow({ psbtBase64 })]) });
+    const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock({ prevouts: bid.prevouts }) as never);
+    const answer = await service.create(validDto({ psbtBase64 })).then(() => null, (err: { response: { code: string } }) => err.response.code);
+    expect([answer, drizzle.db.insert.mock.calls.length > 0]).toEqual([code, code === null]);
+  });
+
   it('stores the PSBT without what does not belong to the bid', async () => {
     const raw = RawPSBTV0.decode(DEFAULT_BID.bytes);
     const note: [Uint8Array, Uint8Array] = [new Uint8Array([1]), new Uint8Array(500)];
@@ -535,7 +594,7 @@ describe('BidsService.create — happy path + upsert', () => {
     const bid = buildSignedTestBid({
       sellerUtxo: { txid: REAL_TXID, vout: 0, value: CAT_VALUE_SATS },
       priceSats: BID_SATS,
-      buyerFunding: [{ txid: testFundingTxid(0xaa), vout: 1, value: 60_000 }],
+      buyerFunding: [{ txid: testFundingTxid(0xaa), vout: 1, value: 100_000 }],
     });
     const electrs = createElectrsMock({ prevouts: bid.prevouts, txIo: { [testFundingTxid(0xaa)]: 'unknown' } });
     const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue([persistedRow()]) });
@@ -616,16 +675,17 @@ describe('BidsService.findByOutpoint (seller view — bids on my cat)', () => {
       persistedRow({ id: 'a', bidSats: 30_000, buyerOrdinalsAddress: 'bc1p-a' }),
       persistedRow({ id: 'b', bidSats: 21_000, buyerOrdinalsAddress: 'bc1p-b' }),
     ];
-    const drizzle = createDrizzleMock({ orderBy: jest.fn().mockResolvedValue(rows) });
+    const drizzle = createDrizzleMock({ limit: jest.fn().mockResolvedValue(rows) });
     const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
     const result = await service.findByOutpoint('mainnet', REAL_TXID, 0);
     expect(result).toHaveLength(2);
     expect(result[0].bidSats).toBe(30_000);
     expect(result[1].bidSats).toBe(21_000);
+    expect(drizzle.db.limit.mock.calls).toEqual([[100]]);
   });
 
   it('leaves out what only the archiver needs', async () => {
-    const drizzle = createDrizzleMock({ orderBy: jest.fn().mockResolvedValue([]) });
+    const drizzle = createDrizzleMock();
     const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
     await service.findByOutpoint('mainnet', REAL_TXID, 0);
     expect(Object.keys(drizzle.db.select.mock.calls[0][0] as object).sort()).toEqual([
@@ -635,7 +695,7 @@ describe('BidsService.findByOutpoint (seller view — bids on my cat)', () => {
   });
 
   it('returns empty array when no bids exist on the UTXO', async () => {
-    const drizzle = createDrizzleMock({ orderBy: jest.fn().mockResolvedValue([]) });
+    const drizzle = createDrizzleMock();
     const service = new BidsService(drizzle as never, createOrdMock() as never, createElectrsMock() as never);
     expect(await service.findByOutpoint('mainnet', OTHER_TXID, 0)).toEqual([]);
   });

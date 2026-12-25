@@ -58,13 +58,16 @@
              to nothing says why rather than leave the button silently
              disabled. -->
         @if (urlCatHolding(); as held) {
-          <p class="c21-reason" data-testid="transfer-cat-from-url">
-            @if (urlCatNumber() !== null) { Cat&nbsp;#{{ urlCatNumber() }}, at } @else { Your cat at } <app-outpoint-link [txid]="held.txid" [vout]="held.vout" />
+          <p class="c21-reason c21-chosen-cat" data-testid="transfer-cat-from-url">
+            <img [ngSrc]="'cat/' + held.catNumber + '/image.svg'" width="88" height="88" alt="" data-testid="transfer-cat-image" />
+            <span>Cat&nbsp;#{{ held.catNumber }}, at <app-outpoint-link [txid]="held.txid" [vout]="held.vout" /></span>
           </p>
           @if (urlCatUnchecked() && !urlCatUncheckedToldBySdk()) {
             <p class="c21-reason" role="status" data-testid="transfer-cat-url-unchecked">We could not check this coin just now.</p>
           }
-        } @else if (urlCatOwnedResource.isLoading()) {
+        } @else if (linkCatUnknown() || linkCatFailed()) {
+          <ng-container [ngTemplateOutlet]="linkCatProblem" />
+        } @else if (urlCatLoading()) {
           <p class="c21-reason" data-testid="transfer-cat-url-loading">
             Looking up <app-outpoint-link [txid]="fromUrl.txid" [vout]="fromUrl.vout" />&hellip;
           </p>
@@ -99,6 +102,11 @@
           No cats at this wallet's ordinals address. Mint one first, or connect another wallet.
         </p>
       } @else {
+        @if (linkWithoutNumber()) {
+          <p class="c21-reason" data-testid="transfer-link-without-number">This link does not say which cat to send. Choose one of your cats.</p>
+        } @else {
+          <ng-container [ngTemplateOutlet]="linkCatProblem" />
+        }
         <select
           id="transfer-cat"
           [value]="selectedCatId() ?? ''"
@@ -106,15 +114,30 @@
           data-testid="transfer-cat-picker">
           <option value="">Choose a cat</option>
           @for (h of myHoldings(); track h.catId) {
-            <option [value]="h.catId">Cat&nbsp;#{{ h.catNumber }}</option>
+            <option [value]="h.catId" [selected]="h.catId === selectedCatId()">Cat&nbsp;#{{ h.catNumber }}</option>
           }
         </select>
         @if (selectedHolding(); as h) {
-          <p class="c21-hint" data-testid="transfer-cat-detail">
-            Cat&nbsp;#{{ h.catNumber }} is at <app-outpoint-link [txid]="h.txid" [vout]="h.vout" />
+          <p class="c21-hint c21-chosen-cat" data-testid="transfer-cat-detail">
+            <img [ngSrc]="'cat/' + h.catNumber + '/image.svg'" width="88" height="88" alt="" data-testid="transfer-cat-image" />
+            <span>Cat&nbsp;#{{ h.catNumber }} is at <app-outpoint-link [txid]="h.txid" [vout]="h.vout" /></span>
           </p>
         }
       }
+      <!-- The number in the link leads to no cat: nothing is chosen. -->
+      <ng-template #linkCatProblem>
+        @if (linkCatUnknown()) {
+          <p class="c21-error" role="alert" data-testid="transfer-link-cat-unknown">
+            This link says Cat&nbsp;#{{ linkCatNumber() }}, but there is no such cat.
+            @if (urlCatOutpoint()) { <a routerLink="/dashboard/transfer" data-testid="transfer-choose-own-cat">Choose one of your cats</a> }
+          </p>
+        } @else if (linkCatFailed()) {
+          <p class="c21-reason" role="alert" data-testid="transfer-link-cat-failed">
+            We could not look up Cat&nbsp;#{{ linkCatNumber() }} just now.
+            <button type="button" class="c21-link" (click)="linkCatResource.reload()" data-testid="transfer-link-cat-retry">Try again</button>
+          </p>
+        }
+      </ng-template>
     </section>
 
     <app-cat-sat-assets [content]="movingContent()" lead="Everything on this coin moves together to the recipient:" testidPrefix="transfer" />
@@ -241,11 +264,11 @@
           class="c21-btn"
           data-testid="transfer-cta"
           [disabled]="!canTransfer() || state() === 'transferring'"
-          [attr.aria-busy]="state() === 'transferring' || checkingCoin()"
+          [attr.aria-busy]="state() === 'transferring' || checking()"
           (click)="onTransferClick()">
           @if (state() === 'transferring') {
             {{ walletAsk.sending() ? 'Sending…' : 'Confirm in your wallet…' }}
-          } @else if (checkingCoin() || (resolvedFundingStatus() === 'scanning' && !linkRefused())) {
+          } @else if (checking()) {
             <!-- A new fee rate, coin or input is being priced; the old price no
                  longer holds and the button stays disabled until it does. -->
             Checking…

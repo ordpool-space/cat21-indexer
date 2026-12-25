@@ -19,7 +19,8 @@ import { bigint, datetime, int, varchar } from 'drizzle-orm/mysql-core';
  *   time can never confirm, because another tx spending one of its inputs
  *   has confirmed (an RBF replacement, or the buyer spent those coins
  *   elsewhere). The funding outpoint the PSBT names will never exist.
- * - `invalid-psbt` (bids): the stored PSBT no longer parses.
+ * - `invalid-psbt` (bids): the stored PSBT does not parse, or no block could
+ *   include it: its coins do not cover its outputs and the least fee.
  * - `cancelled`: the seller or buyer withdrew the row.
  * - `superseded`: the same seller or buyer re-posted on the same key; the new
  *   row is the open one.

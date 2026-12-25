@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { base64, hex } from '@scure/base';
+import { base64 } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 import { and, asc, count, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, SQL, sql } from 'drizzle-orm';
-import { validateCat21BidPsbt, verifyBidInputSignatures } from 'ordpool-sdk/cat21-validation';
+import { validateCat21BidPsbt, verifyBidCanConfirm, verifyBidInputSignatures } from 'ordpool-sdk/cat21-validation';
 
 import { catsArraysEqual } from '../shared/array-utils';
 import {
@@ -27,6 +27,7 @@ import {
 } from '../shared/drizzle/schema/orderbook-closure';
 import { ElectrsClientService } from '../sync/electrs-client.service';
 import { OrdClientService } from '../sync/ord-client.service';
+import { inputOutpoint, readBidPrevouts } from './bid-prevouts';
 import { publishablePsbt } from './bid-psbt';
 import { BidDto, PaginatedBidsDto } from './dto/bid.dto';
 import { CreateBidDto } from './dto/create-bid.dto';
@@ -52,6 +53,9 @@ export const MAX_BUYER_INPUTS = 20;
  * buyer paid by a larger batch bids once it is confirmed.
  */
 export const MAX_TRACKED_PARENTS = 100;
+
+/** Bids one cat coin lists, the highest first. */
+export const MAX_BIDS_PER_OUTPOINT = 100;
 
 /** An open bid as the API lists it: every column but the archiver's `unconfirmedFunding`. */
 type ListedBid = Omit<typeof bids.$inferSelect, 'unconfirmedFunding'>;
@@ -217,30 +221,23 @@ export class BidsService {
     //      `/tx` read cannot see (a consumed output's tx still exists).
     //      Each tx is read once per post, however many inputs name it.
     const chain = this.electrsClient.readingEachTxOnce();
-    const prevouts = new Map<string, { script: Uint8Array; amountSats: number }>();
-    for (let i = 0; i < tx.inputsLength; i++) {
-      const op = this.inputOutpoint(tx, i);
-      if (!op) continue;
-      const { txid: inpTxid, vout: inpVout } = op;
-      const pv = await chain.getPrevout(inpTxid, inpVout);
-      if (pv === 'not-found') {
-        throw new BadRequestException({
-          code: 'psbt-buyer-input-unspendable',
-          detail:
-            `PSBT input ${i} (${inpTxid}:${inpVout}) is unspendable — the txid is unknown to ` +
-            'electrs (never broadcast / orphaned) or the vout is out of range.',
-        });
-      }
-      if (pv === 'unknown') {
-        throw new BadRequestException({
-          code: 'prevout-fetch-failed',
-          detail:
-            `Could not read input ${i} (${inpTxid}:${inpVout}) from the chain to verify the ` +
-            'bid signatures. Transient; retry in a moment.',
-        });
-      }
-      prevouts.set(`${inpTxid}:${inpVout}`, pv);
+    const read = await readBidPrevouts(chain, tx);
+    if ('missing' in read) {
+      throw new BadRequestException(read.missing === 'not-found'
+        ? {
+            code: 'psbt-buyer-input-unspendable',
+            detail:
+              `PSBT input ${read.input} (${read.outpoint}) is unspendable — the txid is unknown to ` +
+              'electrs (never broadcast / orphaned) or the vout is out of range.',
+          }
+        : {
+            code: 'prevout-fetch-failed',
+            detail:
+              `Could not read input ${read.input} (${read.outpoint}) from the chain to verify the ` +
+              'bid signatures. Transient; retry in a moment.',
+          });
     }
+    const { prevouts } = read;
 
     // (6c) Cryptographic gate: pin each witnessUtxo to the chain prevout and
     //      verify every buyer signature against the real BIP-143/341 sighash.
@@ -253,6 +250,13 @@ export class BidsService {
         code: `psbt-${sigResult.reason}`,
         detail: `input ${sigResult.inputIndex}: ${sigResult.detail}`,
       });
+    }
+
+    // (6c2) The coins, at their chain values, cover the outputs and the least
+    //      fee nodes relay. The archiver asks the same of every stored bid.
+    const canConfirm = verifyBidCanConfirm(psbtBytes, prevouts);
+    if (!canConfirm.ok) {
+      throw new BadRequestException({ code: `psbt-${canConfirm.reason}`, detail: canConfirm.detail });
     }
 
     // (6b) Buyer inputs must reference outpoints that actually exist
@@ -268,7 +272,7 @@ export class BidsService {
     //      electrs momentarily 500'd; the archiver catches truly
     //      broken bids later.
     for (let i = 1; i < tx.inputsLength; i++) {
-      const op = this.inputOutpoint(tx, i);
+      const op = inputOutpoint(tx, i);
       if (!op) continue;
       const { txid: inpTxid, vout: inpVout } = op;
       const status = await chain.getOutpointStatus(inpTxid, inpVout);
@@ -399,20 +403,13 @@ export class BidsService {
     return [eq(bids.network, network), eq(bids.catTxid, catTxid), eq(bids.catVout, catVout)];
   }
 
-  /** The (txid, vout) of PSBT input `i`, or null when the input carries no txid. */
-  private inputOutpoint(tx: btc.Transaction, i: number): { txid: string; vout: number } | null {
-    const inp = tx.getInput(i);
-    if (!inp.txid) return null;
-    return { txid: hex.encode(inp.txid), vout: inp.index ?? 0 };
-  }
-
   /** The buyer's coins of a bid: the outpoints of inputs 1..N. */
   private buyerCoins(tx: btc.Transaction): { txid: string; vout: number }[] {
-    return Array.from({ length: tx.inputsLength - 1 }, (_, i) => this.inputOutpoint(tx, i + 1)).filter((op) => op !== null);
+    return Array.from({ length: tx.inputsLength - 1 }, (_, i) => inputOutpoint(tx, i + 1)).filter((op) => op !== null);
   }
 
   /**
-   * Every open bid on a given UTXO, the highest first, then the newest, then by
+   * The open bids on a given UTXO, at most `MAX_BIDS_PER_OUTPOINT`, the highest first, then the newest, then by
    * id, so the order is the same on every read. The seller's view: "who's
    * offering the most right now".
    */
@@ -421,7 +418,8 @@ export class BidsService {
       .select(LISTED_BID_COLUMNS)
       .from(bids)
       .where(and(...this.outpointPredicates(network, catTxid, catVout)))
-      .orderBy(desc(bids.bidSats), desc(bids.createdAt), asc(bids.id));
+      .orderBy(desc(bids.bidSats), desc(bids.createdAt), asc(bids.id))
+      .limit(MAX_BIDS_PER_OUTPOINT);
     return rows.map((r) => this.rowToDto(r));
   }
 
@@ -501,7 +499,7 @@ export class BidsService {
     const seen = new Set<string>();
     let parentCount = 0;
     for (let i = 1; i < tx.inputsLength; i++) {
-      const op = this.inputOutpoint(tx, i);
+      const op = inputOutpoint(tx, i);
       if (!op || seen.has(op.txid)) continue;
       seen.add(op.txid);
       const io = await chain.getTxIo(op.txid);
