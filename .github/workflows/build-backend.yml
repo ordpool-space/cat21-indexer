@@ -7,6 +7,8 @@ on:
     paths:
       - 'backend/**'
       - '.github/workflows/build-backend.yml'
+      - '.github/deploy-tool/**'
+      - 'scripts/built-files.sh'
 
 # Harden installs against transient registry blips like ECONNRESET: retry more
 # times over a longer backoff window than npm's default of 2. npm and pnpm both
@@ -23,6 +25,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
 
     steps:
     - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -58,20 +62,72 @@ jobs:
           require('fs').writeFileSync('package.json', JSON.stringify(pkg, null, 2));
         "
 
+    - name: Digest of the built files
+      id: digest
+      working-directory: backend
+      run: |
+        sha256=$(../scripts/built-files.sh digest dist)
+        echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+    - name: Hand the built files to the deploy job
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: backend-dist
+        path: backend/dist
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+
+  # A machine of its own: where the deploy token is, no package of the build runs,
+  # only the deploy tool, whose lockfile names every package with its hash.
+  deploy:
+    needs: build
+    # A run started by hand on another branch builds, and deploys nothing.
+    if: github.ref == 'refs/heads/stage_prod'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    # One deploy per branch at a time, and none is cut off halfway.
+    concurrency:
+      group: deploy-cat21-backend-build-${{ github.ref_name }}
+      cancel-in-progress: false
+
+    steps:
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        persist-credentials: false
+        sparse-checkout: |
+          .github/deploy-tool
+          scripts
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version: '26.15.1'
+
+    - name: Install the deploy tool
+      working-directory: .github/deploy-tool
+      run: npm ci --ignore-scripts
+
+    - name: Fetch the built files
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name backend-dist --dir built
+
+    - name: Check that they are the files that were built
+      env:
+        BUILT: ${{ needs.build.outputs.sha256 }}
+      run: scripts/built-files.sh check built "$BUILT" https://github.com/ordpool-space/cat21-backend-build.git "$GITHUB_REF_NAME"
+
+    # The artifact branch is `stage_prod`, like the source branch and as in the
+    # ordpool build pipelines. cat21-indexer-deploy.sh on the server fetches it.
     - name: Deploy to ordpool-space/cat21-backend-build
-      # A run started by hand on another branch builds and tests, and deploys nothing.
-      if: github.ref == 'refs/heads/stage_prod'
       env:
         GH_TOKEN: ${{ secrets.GH_TOKEN }}
-      working-directory: backend
-      # Artifact branch is `stage_prod` (underscore) — same convention as
-      # the ordpool build pipelines and build-cat21-frontend.yml. Server-
-      # side cat21-indexer-deploy.sh fetches origin/stage_prod.
       run: |
-        npx angular-cli-ghpages@3.1.2 \
+        .github/deploy-tool/node_modules/.bin/angular-cli-ghpages \
           --repo=https://github.com/ordpool-space/cat21-backend-build.git \
-          --branch=stage_prod \
-          --dir=dist \
+          --branch="$GITHUB_REF_NAME" \
+          --dir=built \
           --name="The Buildbot" \
           --email=noreply@haushoppe.art \
           --no-notfound \

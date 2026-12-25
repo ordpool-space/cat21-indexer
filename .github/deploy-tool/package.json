@@ -1,0 +1,8 @@
+{
+  "name": "deploy-tool",
+  "private": true,
+  "description": "The program that publishes a built folder, installed by the deploy jobs on a machine of its own.",
+  "dependencies": {
+    "angular-cli-ghpages": "3.1.2"
+  }
+}

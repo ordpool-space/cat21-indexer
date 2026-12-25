@@ -33,14 +33,16 @@ describe('the commit a build was made from', () => {
   });
 });
 
-describe('the deploy step of the build workflow', () => {
-  const step = readFileSync(WORKFLOW, 'utf8').split('    - name: Deploy to ')[1]!;
+describe('the deploy job of the build workflow', () => {
+  const job = readFileSync(WORKFLOW, 'utf8').split('\n  deploy:\n')[1]!;
 
   it('runs on stage_prod only: a run started by hand on another branch builds and deploys nothing', () => {
-    expect(step.match(/^ {6}if: .*$/gm)).toEqual(["      if: github.ref == 'refs/heads/stage_prod'"]);
+    expect(job.match(/^ {4}if: .*$/gm)).toEqual(["    if: github.ref == 'refs/heads/stage_prod'"]);
   });
 
   it('names the exact version of the deploy tool', () => {
-    expect(step.match(/npx .*$/gm)).toEqual(['npx angular-cli-ghpages@3.1.2 \\']);
+    expect(job).toContain('.github/deploy-tool/node_modules/.bin/angular-cli-ghpages ');
+    const { dependencies } = JSON.parse(readFileSync(join(__dirname, '../../.github/deploy-tool/package.json'), 'utf8')) as { dependencies: object };
+    expect(dependencies).toEqual({ 'angular-cli-ghpages': '3.1.2' });
   });
 });
