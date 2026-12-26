@@ -60,7 +60,7 @@ Why: the API is public; third parties depend on it. The frontend's OpenAPI clien
 ## RULE: Every backend route sets its own Cache-Control
 
 Cloudflare respects origin headers (edge: use header if present else bypass; browser: respect origin TTL). Per response:
-- Immutable (single cat, images): `public, max-age=86400, s-maxage=31536000, immutable` (browser 1 day, edge 1 year purgeable, no revalidation).
+- Immutable (a cat's images from 24 hours after its mint; its detail too, once its category is full and rarity and mint value are computed): `public, max-age=86400, s-maxage=31536000, immutable` (browser 1 day, edge 1 year purgeable, no revalidation). Before that `public, max-age=60, s-maxage=300`: the block can still be replaced.
 - Dynamic (status, lists, health): no header, so Cloudflare bypasses.
 - Errors (404, 500): `no-store`.
 Why: a missing header on a 404 is a cache-poisoning hole (a not-yet-synced cat's 404 cached at the edge). Never expose a route without setting this.
