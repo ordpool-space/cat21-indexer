@@ -12,7 +12,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { createConnection } from 'mysql2/promise';
 import { execFileSync } from 'node:child_process';
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
-import { chainStack, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
+import { esploraUrl, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 import { Network } from 'ordpool-sdk/network';
 import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 
@@ -53,7 +53,7 @@ export const dropDatabase = (database: string) => onServer(`DROP DATABASE IF EXI
 export async function startOrderbookApp(database: string, controller: Type, service: Type): Promise<NestFastifyApplication> {
   process.env.BACKEND_NETWORK = 'regtest';
   await onServer(`DROP DATABASE IF EXISTS ${database}`, `CREATE DATABASE ${database}`);
-  const config: Record<string, string> = { DATABASE_URL: `${SERVER_URL}/${database}`, ORD_API_URL: stackUrl('ord'), ELECTRS_API_URL: chainStack().urls.esplora };
+  const config: Record<string, string> = { DATABASE_URL: `${SERVER_URL}/${database}`, ORD_API_URL: stackUrl('ord'), ELECTRS_API_URL: esploraUrl() };
   const module = await Test.createTestingModule({
     imports: [ThrottlerModule.forRoot(THROTTLER_OPTIONS)],
     controllers: [controller],

@@ -1,4 +1,4 @@
-import { chainStack } from 'ordpool-sdk/e2e/stack';
+import { esploraUrl } from 'ordpool-sdk/e2e/stack';
 
 import { ElectrsClientService } from './electrs-client.service';
 
@@ -22,7 +22,7 @@ import { ElectrsClientService } from './electrs-client.service';
  * always set, so both branches are always exercised; a bare local run
  * without it skips them and still proves the 404 → 'spent' collapse.
  */
-const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? chainStack().urls.esplora;
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? esploraUrl();
 
 function realService(): ElectrsClientService {
   // Minimal ConfigService stub: the ONLY thing mocked is config lookup; the

@@ -31,7 +31,7 @@ describe('app-open-sends', () => {
     status = 'missing';
     spender = { by: null };
     const unasked = async (): Promise<never> => { throw new Error('not in this spec'); };
-    const node: OpenSendsNode = { txStatus: async () => status, spenderOf: async () => spender, sendTransaction: unasked, blockHeightOf: unasked, tipHeight: unasked };
+    const node: OpenSendsNode = { txStatus: async () => status, spenderOf: async () => spender, txHex: unasked, sendTransaction: unasked, blockHeightOf: unasked, tipHeight: unasked };
     sends = new OpenSends(() => node);
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]), { provide: openSends, useValue: sends }] });
   });

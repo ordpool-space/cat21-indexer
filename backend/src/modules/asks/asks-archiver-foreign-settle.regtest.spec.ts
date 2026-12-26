@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 import type { ConfigService } from '@nestjs/config';
 import { and, eq } from 'drizzle-orm';
-import { chainStack, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
+import { esploraUrl, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { asks } from '../shared/drizzle/schema/asks';
@@ -115,7 +115,7 @@ async function poll<T>(fn: () => Promise<T | null>, label: string, tries = 90, d
 }
 
 const ORD_API_URL = process.env.ORD_API_URL ?? stackUrl('ord');
-const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? chainStack().urls.esplora;
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? esploraUrl();
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${stackPort('mariadb')}/cat21`;
 
 function configStub(value: string): ConfigService {

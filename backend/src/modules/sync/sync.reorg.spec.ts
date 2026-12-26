@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 
 import type { ConfigService } from '@nestjs/config';
 import { asc, gte } from 'drizzle-orm';
-import { chainStack, stackUrl } from 'ordpool-sdk/e2e/stack';
+import { esploraUrl, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { bcli, broadcastMint, dropDatabase, onServer, SERVER_URL, wallet } from '../shared/__fixtures__/regtest-orderbook';
 import { CacheService } from '../shared/cache/cache.service';
@@ -51,7 +51,7 @@ async function until(done: () => boolean | Promise<boolean>): Promise<void> {
 describe('SyncService when the node replaces blocks, against real servers', () => {
   const drizzle = new DrizzleService(config(`${SERVER_URL}/${DATABASE}`));
   const ord = new OrdClientService(config(stackUrl('ord')));
-  const electrs = new ElectrsClientService(config(chainStack().urls.esplora));
+  const electrs = new ElectrsClientService(config(esploraUrl()));
   const cache = new CacheService();
   const sync = new SyncService(drizzle, ord, electrs, cache);
 
