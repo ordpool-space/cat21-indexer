@@ -3,11 +3,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { KnownOrdinalWalletType, Network, WalletRequestError, WalletService } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, Network, WalletRequestError, WalletService, WatchOnlyDeriveError } from 'ordpool-sdk';
 import { throwError } from 'rxjs';
 
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import { cat21Config } from '../sdk-tokens';
+import { WatchOnlyConnectService } from '../watch-only-connect.service';
 import { WalletConnect } from './wallet-connect';
 
 /**
@@ -211,6 +212,26 @@ describe('WalletConnect: dialog groups and the form button', () => {
     const logged = log.mock.calls;
     log.mockRestore();
     expect(logged).toEqual(what === 'a decline' ? [] : [['The wallet did not connect:', error]]);
+  });
+
+  it.each([
+    ['a server that does not answer', new Error('catsAtAddress: https://ord.cat21.space/address/bc1p returned 502'), 'Connection failed.', true],
+    ['a key that is none', new WatchOnlyDeriveError('invalid-key', 'Watch-only: not a valid base58check extended key'), 'Watch-only: not a valid base58check extended key', false],
+  ])('watch-only: %s is told in plain words, only a fault goes to the log', (_, error, sentence, isLogged) => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(TestBed.inject(WatchOnlyConnectService), 'connect').mockReturnValue(throwError(() => error));
+    const page = fixture.componentInstance;
+    fixture.detectChanges();
+    page.open();
+    page.toggleXpubMode();
+    page.onXpubKeyInput('xpub');
+    page.submitXpub();
+    fixture.detectChanges();
+    expect(document.querySelector('[data-testid="xpub-error"]')?.textContent?.trim()).toBe(sentence);
+    expect(page.xpubConnecting()).toBe(false);
+    const logged = log.mock.calls;
+    log.mockRestore();
+    expect(logged).toEqual(isLogged ? [['The watch-only wallet did not connect:', error]] : []);
   });
 
   it('a wallet that hands over no address is named as the reason', async () => {

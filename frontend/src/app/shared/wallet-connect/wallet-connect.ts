@@ -12,6 +12,7 @@ import {
   WalletPickerView,
   WalletRequestError,
   WalletService,
+  WatchOnlyDeriveError,
   WatchOnlyScriptType,
   connectFailureText,
   walletPickerView,
@@ -205,8 +206,9 @@ export class WalletConnect {
   /**
    * Paste -> connect. On a plain xpub/tpub the SDK rejects for missing
    * script type; we catch that once, reveal the script-type select, and
-   * the next submit passes the chosen type. Every other error surfaces
-   * verbatim.
+   * the next submit passes the chosen type. What is wrong with the key is
+   * told in the SDK's words; every other error names a server or a data
+   * shape and is for the log.
    */
   submitXpub(): void {
     const key = this.xpubKey().trim();
@@ -230,8 +232,11 @@ export class WalletConnect {
           // First encounter: ask for the account type, keep the key.
           this.xpubNeedsScriptType.set(true);
           this.xpubError.set('This key type is ambiguous. Pick the account type (Taproot is the usual choice for cats).');
+        } else if (err instanceof WatchOnlyDeriveError) {
+          this.xpubError.set(err.message);
         } else {
-          this.xpubError.set(err instanceof Error ? err.message : String(err));
+          console.error('The watch-only wallet did not connect:', err);
+          this.xpubError.set(connectFailureText(err));
         }
         this.cdr.markForCheck();
       },

@@ -109,7 +109,7 @@
         }
 
         @if (xpubError(); as err) {
-          <p class="xpub-error" role="alert">{{ err }}</p>
+          <p class="xpub-error" role="alert" data-testid="xpub-error">{{ err }}</p>
         }
 
         <button
