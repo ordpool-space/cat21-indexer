@@ -29,11 +29,11 @@ import { cat21Config } from '../../../shared/sdk-tokens';
 import { txStatus } from '../../../shared/tx-status';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
-import { ASKED_TEXT, AskedPage, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
+import { ASKED_TEXT, AskedPage, expectDeclinedThenSigned, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
 import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
-import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, installFakeCat21Provider, testWallet, txidOfHex } from '../../../testing/test-wallet.fixtures';
+import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, CAT21_WALLET_USER_REJECTION, installFakeCat21Provider, testWallet, txidOfHex } from '../../../testing/test-wallet.fixtures';
 
 // Each test has coins of its own, the seller's and the buyer's: the SDK remembers for the whole file which ones were sent.
 let coins = 0;
@@ -480,6 +480,15 @@ describe('AcceptBid: the wallet leaves while it is asked to sign', () => {
   it.each([['the same wallet', testWallet()], ['another account', OTHER_ACCOUNT]])('%s connected again while the request is open: no second request', async (_who, now) => {
     const { page } = await askedPage();
     await expectNoSecondRequest(page, now);
+  });
+
+  it('declined in the wallet: the price and the button stay, and the next click sells the cat', async () => {
+    const { m, page } = await askedPage();
+    provider!.refuseHeld(CAT21_WALLET_USER_REJECTION);
+    await m.settle();
+    expect(m.q('accept-bid-summary-section')?.textContent).toContain(formatSatAmount(21_000));
+    expect(m.cta().textContent?.trim()).toMatch(/^Accept for /);
+    await expectDeclinedThenSigned(page, () => undefined, () => m.broadcast.mock.calls.length);
   });
 
   it('the old signature arrives while a new request is open: only the new one counts', async () => {

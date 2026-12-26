@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, firstValueFrom } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  awaitsClick,
   Cat21Holding,
   buildProceedsLedger,
   AcceptBidSnapshot,
@@ -180,9 +181,12 @@ export class AcceptBid implements OnInit {
     || this.snap().failureCode === 'cat-utxo-refused' || this.snap().failureCode === 'outpoint-spent',
   );
 
+  /** The bid on the page is checked and nothing about it has gone out: before the click, and after a declined signature. */
+  readonly bidStands = computed(() => awaitsClick(this.snap()));
+
   /** A valid, parsed bid whose coin is read and passes the accept rule, with every item named. */
   readonly canAccept = computed(() =>
-    this.unsure.open() === null && this.snap().state === 'parsed' && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null
+    this.unsure.open() === null && this.bidStands() && this.snap().expectedInscriptionIds !== null && this.snap().acceptRefusal === null
     && this.catUtxoContent() !== null && this.snap().assetConsentGiven && this.floorHeld() && this.catNotOnCoin() === null,
   );
 

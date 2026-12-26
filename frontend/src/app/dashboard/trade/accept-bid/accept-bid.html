@@ -164,12 +164,12 @@
       }
       <app-wallet-connect variant="form" [capability]="bidAcceptCapability" data-testid="accept-bid-cta" />
     } @else {
-      @if (state() === 'parsed' && acceptProceeds(); as proceeds) {
+      @if (bidStands() && acceptProceeds(); as proceeds) {
         <section class="c21-group" data-testid="accept-bid-summary-section" aria-label="What you receive">
           <app-cost-line direction="receive" [totalSats]="proceeds.totalSats" [rows]="proceeds.rows" />
           <p class="c21-hint">The buyer pays the network fee.</p>
         </section>
-      } @else if (state() === 'parsed' && catUtxoContent() === null) {
+      } @else if (bidStands() && catUtxoContent() === null) {
         <p class="c21-reason" data-testid="accept-bid-reading-coin" aria-live="polite">Checking this coin for assets…</p>
       } @else if (state() === 'invalid' && humanRejection(); as rej) {
         <p class="c21-error" role="alert" data-testid="accept-bid-invalid">{{ rej }}</p>
