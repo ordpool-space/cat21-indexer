@@ -26,7 +26,6 @@ import {
   UtxoSimulationRow,
   WalletService,
   bucketOf,
-  calculateRecommendedFundingSats,
   outpointKey,
   runeNamesFromContent,
   usesSingleAddress,
@@ -46,7 +45,6 @@ import { FeesPicker } from '../../shared/fees-picker/fees-picker';
 import { UtxoPicker } from '../../shared/utxo-picker/utxo-picker';
 import { PsbtExportBridgeService } from '../../shared/psbt-export-bridge/psbt-export-bridge.service';
 import { inscriptionReviewLink, runeEtchingReviewLink } from '../../shared/funding-asset-links';
-import { runeRowLabel } from '../../shared/rune-row-label';
 import { RuneEtchingService } from '../../shared/rune-etching.service';
 import { SingleAddressNote } from '../../shared/single-address-note/single-address-note';
 import { WalletConnect } from '../../shared/wallet-connect/wallet-connect';
@@ -135,10 +133,6 @@ export class Mint {
 
   /** In-family review link for an inscription found on a funding UTXO (shared). */
   readonly inscriptionReviewLink = inscriptionReviewLink;
-
-  /** Shared rune-row balance formatter (formatRunePile + name); same on the picker. */
-  readonly runeRowLabel = runeRowLabel;
-
 
   /** [name, balance-value] pairs on a scanned UTXO, for the rune rows. */
   runeEntries(content: UtxoContent): [string, unknown][] {
@@ -513,9 +507,6 @@ export class Mint {
       ],
     };
   });
-
-
-  readonly recommendedFundingSats = computed<number>(() => calculateRecommendedFundingSats(this.feeRate() ?? 1));
 
   /**
    * Whether the connected wallet exposes one address for both payments

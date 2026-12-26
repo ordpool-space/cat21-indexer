@@ -112,7 +112,6 @@ const TEST_TEMPLATE = `
     <div data-testid="ready">
       <span data-testid="bucket">{{ selectedRow()?.bucket }}</span>
       <span data-testid="canmint">{{ canMint() }}</span>
-      <span data-testid="funding">{{ recommendedFundingSats() }}</span>
       @if (showSmallUtxoWarning()) {<span data-testid="small-utxo">on</span>}
       @if (mintError(); as e) {<span data-testid="mint-error">{{ e }}</span>}
     </div>
@@ -363,42 +362,6 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
         'The fee rate is below what Bitcoin nodes accept right now. Nothing was sent. Raise the fee rate and try again.',
       );
       expect(component.utxoError()).toBeNull();
-    });
-  });
-
-  // -------------------------------------------------------------------
-  // D. recommendedFundingSats: the component's `?? 1` fee-rate fallback
-  //    over the SDK's calculateRecommendedFundingSats (contract, not the
-  //    SDK's formula).
-  // -------------------------------------------------------------------
-
-  describe('D. recommendedFundingSats: component contract (value from the SDK)', () => {
-    beforeEach(async () => {
-      wallets.connectedWalletSubject.next(testWallet());
-      await settle();
-    });
-
-    it('D1: null feeRate falls back to the feeRate=1 funding (the component `?? 1` guard)', async () => {
-      expect(component.feeRate()).toBeNull();
-      const atNull = component.recommendedFundingSats();
-      component.onFeeRateChange(1);
-      await settle();
-      expect(component.recommendedFundingSats()).toBe(atNull);
-    });
-
-    it('D2: funding is a positive sat amount covering at least the cat postage', async () => {
-      component.onFeeRateChange(1);
-      await settle();
-      expect(component.recommendedFundingSats()).toBeGreaterThanOrEqual(CAT21_POSTAGE_SATS);
-    });
-
-    it('D3: funding rises with the fee rate (a higher rate needs more funding)', async () => {
-      component.onFeeRateChange(1);
-      await settle();
-      const low = component.recommendedFundingSats();
-      component.onFeeRateChange(100);
-      await settle();
-      expect(component.recommendedFundingSats()).toBeGreaterThan(low);
     });
   });
 
@@ -886,34 +849,6 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       const el: HTMLElement = fixture.nativeElement;
       expect(el.querySelector('[data-testid="mint-cta"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="ready"]')).toBeNull();
-    });
-  });
-
-  describe('MATRIX-B. fee-rate-driven viability', () => {
-    it('MATRIX-B14(B): recommendedFundingSats increases strictly across 1/5/50/100 sat/vB', async () => {
-      wallets.connectedWalletSubject.next(testWallet());
-      await settle();
-      const values: number[] = [];
-      for (const rate of [1, 5, 50, 100]) {
-        component.onFeeRateChange(rate);
-        await settle();
-        values.push(component.recommendedFundingSats());
-      }
-      for (let i = 1; i < values.length; i++) {
-        expect(values[i]).toBeGreaterThan(values[i - 1]);
-      }
-    });
-
-    it('MATRIX-B15(B): feeRate=null yields the same funding as feeRate=1 (the `?? 1` fallback)', async () => {
-      wallets.connectedWalletSubject.next(testWallet());
-      await settle();
-      component.onFeeRateChange(1);
-      await settle();
-      const atOne = component.recommendedFundingSats();
-      component.mintAnother(); // orchestrator reset → fee rate null
-      await settle();
-      expect(component.feeRate()).toBeNull();
-      expect(component.recommendedFundingSats()).toBe(atOne);
     });
   });
 
