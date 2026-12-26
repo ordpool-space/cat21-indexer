@@ -2,7 +2,7 @@
  * @test-kind unit
  * Real:   addressBucket, throttleTracker
  * Faked:  nothing; the input is the three request fields the tracker reads
- * Proves: IPv4 counts per address (also IPv4-mapped), IPv6 per /64 in every spelling (compressed, full, upper case,
+ * Proves: IPv4 counts per address (also IPv4-mapped, dotted or hex, short or long), IPv6 per /64 in every spelling (compressed, full, upper case,
  *         leading zeros); CF-Connecting-IP counts only from a loopback peer and only when it is an IP; otherwise req.ip
  */
 import { addressBucket, throttleTracker } from './throttle-tracker';
@@ -11,6 +11,12 @@ describe('addressBucket', () => {
   it.each([
     ['198.51.100.7', '198.51.100.7'],
     ['::ffff:198.51.100.7', '198.51.100.7'],
+    ['::ffff:c633:6407', '198.51.100.7'],
+    ['::FFFF:C633:6407', '198.51.100.7'],
+    ['0:0:0:0:0:ffff:c633:6407', '198.51.100.7'],
+    ['0000:0000:0000:0000:0000:ffff:198.51.100.7', '198.51.100.7'],
+    ['::ffff:0:1', '0.0.0.1'],
+    ['64:ff9b::198.51.100.7', '64:ff9b:0:0::/64'],
     ['2001:db8:1:2::1', '2001:db8:1:2::/64'],
     ['2001:0DB8:0001:0002:ffff:0000:0000:0009', '2001:db8:1:2::/64'],
     ['2001:db8::1', '2001:db8:0:0::/64'],
