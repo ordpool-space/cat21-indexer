@@ -13,25 +13,13 @@ import {
   WalletRequestError,
   WalletService,
   WatchOnlyScriptType,
+  connectFailureText,
   walletPickerView,
   shortenIdentifier,
 } from 'ordpool-sdk';
 
 import { PendingCats } from '../pending-cats/pending-cats';
 import { WatchOnlyConnectService } from '../watch-only-connect.service';
-
-/** The visitor said no in the wallet: nothing failed, and the row's button asks again. */
-export const CONNECT_DECLINED_SENTENCE = 'You declined the connection in your wallet.';
-
-/**
- * A `WalletRequestError` is quoted by `walletMessage`, the wallet's own words;
- * its `message` is for the log. Any other `Error` has only its `message`.
- */
-function connectFailure(err: unknown): string {
-  if (err instanceof WalletRequestError && err.declined) return CONNECT_DECLINED_SENTENCE;
-  const words = err instanceof WalletRequestError ? err.walletMessage : err instanceof Error ? err.message : null;
-  return words ? `Connection failed: ${words}` : 'Connection failed.';
-}
 
 /**
  * Wallet connection control for the header.
@@ -180,7 +168,9 @@ export class WalletConnect {
         this.cdr.markForCheck();
       },
       error: (err) => {
-        this.connectError.set(connectFailure(err));
+        // The dialog has the sentence for a person; what a provider or a data shape said is for the log.
+        if (!(err instanceof WalletRequestError && err.declined)) console.error('The wallet did not connect:', err);
+        this.connectError.set(connectFailureText(err));
         this.connectButtonDisabled.set(false);
         this.cdr.markForCheck();
       },

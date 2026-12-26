@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
+  awaitsClick,
   LEDGER_LABELS,
   expertRequiredListDetails,
   CoinSentenceParts,
@@ -28,7 +29,6 @@ import {
   estimateMakeBidBeforeConnect,
 } from 'ordpool-sdk';
 
-import { awaitsClick } from '../../../shared/awaits-click';
 import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
 import { namesForWholeCoin } from '../../../shared/coin-names';
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';

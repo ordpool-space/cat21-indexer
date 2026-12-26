@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import {
+  awaitsClick,
   LEDGER_LABELS,
   expertRequiredListDetails,
   CoinSentenceParts,
@@ -31,7 +32,6 @@ import {
   usesSingleAddress,
 } from 'ordpool-sdk';
 
-import { awaitsClick } from '../../shared/awaits-click';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { catAssetLinks } from '../../shared/cat-asset-links';
 import { rescanFundingCoin } from '../../shared/rescan-funding-coin';

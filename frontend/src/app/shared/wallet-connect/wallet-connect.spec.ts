@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { KnownOrdinalWalletType, WalletRequestError, WalletService } from 'ordpool-sdk';
+import { KnownOrdinalWalletType, Network, WalletRequestError, WalletService } from 'ordpool-sdk';
 import { throwError } from 'rxjs';
 
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
@@ -196,8 +196,9 @@ describe('WalletConnect: dialog groups and the form button', () => {
     ['a decline', new WalletRequestError('User rejected the request, without a message from the wallet', { code: 4001, walletMessage: null }), 'You declined the connection in your wallet.'],
     ['a wallet fault', new WalletRequestError('getAccounts: Wallet is locked (code -32002)', { code: -32002, walletMessage: 'Wallet is locked' }), 'Connection failed: Wallet is locked'],
     ['a refusal without words', new WalletRequestError('{"code":-32603}', { code: -32603, walletMessage: null }), 'Connection failed.'],
-    ['an error of its own', new Error('Alby returned no Bitcoin address'), 'Connection failed: Alby returned no Bitcoin address'],
-  ])('%s on connect is told in the dialog, and the button works again', (_what, error, sentence) => {
+    ['an error that describes code', new Error('x is not a function'), 'Connection failed.'],
+  ])('%s on connect is told in the dialog, and the button works again', (what, error, sentence) => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const wallets = TestBed.inject(WalletService);
     jest.spyOn(wallets, 'connectWallet').mockReturnValue(throwError(() => error));
     fixture.detectChanges();
@@ -206,6 +207,35 @@ describe('WalletConnect: dialog groups and the form button', () => {
     fixture.detectChanges();
     expect(document.querySelector('[data-testid="wallet-connect-error"]')?.textContent?.trim()).toBe(sentence);
     expect(fixture.componentInstance.connectButtonDisabled()).toBe(false);
+    // A decline is no failure; every other error reaches the log whole.
+    const logged = log.mock.calls;
+    log.mockRestore();
+    expect(logged).toEqual(what === 'a decline' ? [] : [['The wallet did not connect:', error]]);
+  });
+
+  it('a wallet that hands over no address is named as the reason', async () => {
+    const w = window as unknown as { alby?: unknown };
+    w.alby = { enable: async () => undefined, webbtc: { getAddress: async () => ({}) } };
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      // The error is the SDK's own, from its connector.
+      const service = new WalletService({
+        storage: { getValue: () => null, setValue: () => undefined, removeItem: () => undefined },
+        network: Network.Mainnet,
+      });
+      jest.spyOn(TestBed.inject(WalletService), 'connectWallet').mockReturnValue(service.connectWallet(KnownOrdinalWalletType.alby));
+      fixture.detectChanges();
+      fixture.componentInstance.open();
+      fixture.componentInstance.connectWallet(KnownOrdinalWalletType.alby);
+      await new Promise((r) => setTimeout(r, 0));
+      fixture.detectChanges();
+      expect(document.querySelector('[data-testid="wallet-connect-error"]')?.textContent?.trim()).toBe('Connection failed: Alby returned no Bitcoin address');
+      expect(fixture.componentInstance.connectButtonDisabled()).toBe(false);
+      expect(log.mock.calls.map(([what]) => what)).toEqual(['The wallet did not connect:']);
+    } finally {
+      log.mockRestore();
+      delete w.alby;
+    }
   });
 
   it('lists the mobile-only wallets under "Also supported on mobile", in rows without a button', () => {

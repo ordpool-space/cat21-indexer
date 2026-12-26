@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { EMPTY, Observable, catchError, defer, firstValueFrom, map, of, switchMap } from 'rxjs';
 import * as btc from '@scure/btc-signer';
 import {
+  awaitsClick,
   LEDGER_LABELS,
   OUTPOINT_SPENT_SENTENCES,
   expertRequiredListDetails,
@@ -28,7 +29,6 @@ import {
   toScureNetwork,
 } from 'ordpool-sdk';
 
-import { awaitsClick } from '../../shared/awaits-click';
 import { catImageLoader } from '../../shared/cat-image-loader';
 import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 
