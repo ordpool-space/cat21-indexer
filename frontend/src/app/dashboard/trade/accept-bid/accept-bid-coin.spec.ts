@@ -21,7 +21,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
 import { Cat21Holding, BROADCAST_OUTCOME_UNKNOWN_LEAD, KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
-  Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, WALLET_LEFT, WalletService } from 'ordpool-sdk';
+  Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, TxChainStatus, WALLET_LEFT, WalletService } from 'ordpool-sdk';
 import { buildSignedTestBid, type TestBidOptions } from 'ordpool-sdk/testing';
 
 import { PriceService } from '../../../shared/price.service';
@@ -57,7 +57,7 @@ const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
   runeNames: [],
 });
 
-async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
+async function seller(read: (outpoint: string) => Promise<CatUtxoContent>, known: TxChainStatus = 'missing') {
   const broadcast = jest.fn(async (signedTxHex: string): Promise<BroadcastOutcome> => ({ txid: txidOfHex(signedTxHex), channel: 'mempool' }));
   const orchestrator = new Cat21AcceptBidOrchestrator({
     broadcast,
@@ -77,7 +77,7 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>) {
       { provide: PriceService, useValue: { getBtcUsd: () => of(100_000) } },
       { provide: CatUtxoLookupService, useValue: { getMyHoldings: () => of([{ ...HOLDING }]), getTargetByNumber: () => of(null) } },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { catTxid: CAT.txid, catVout: String(CAT.vout) } } } },
-      { provide: txStatus, useValue: async () => 'missing' },
+      { provide: txStatus, useValue: async () => known },
       { provide: cat21Config, useValue: { ordApiUrl: 'http://test-ord/', cat21OrdApiUrl: 'http://test-cat21-ord/' } },
     ],
   }).compileComponents();
@@ -514,7 +514,7 @@ describe('AcceptBid: a send without a clear answer', () => {
       await settle();
       component.onPasteChange(bid);
       await settle();
-      expect(component.state()).toBe('parsed');
+      expect(component.state()).toBe('error');
       expect(cta()).toBeNull();
       expect(component.canAccept()).toBe(false);
     } finally {
@@ -554,6 +554,56 @@ describe('AcceptBid: a send without a clear answer', () => {
       expect(q('unsure-send')).not.toBeNull();
       expect(component.assetConsentRequest()).not.toBeNull();
       expect(q('accept-bid-consent')).toBeNull();
+    } finally {
+      provider.restore();
+    }
+  });
+});
+
+describe('AcceptBid: a send the node refused', () => {
+  it('the button is off until the seller changes something, then the second click sends', async () => {
+    const provider = installFakeCat21Provider();
+    try {
+      const { cta, q, broadcast, settle, component } = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
+      broadcast.mockRejectedValueOnce(new Error('broadcast HTTP 400: sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met, 100 < 141"}'));
+      cta().click();
+      await settle();
+      expect(q('accept-bid-error')?.textContent).toContain('Nothing was sent.');
+      expect(q('unsure-send')).toBeNull();
+      expect(cta().disabled).toBe(true);
+
+      component.onFloorPriceChange('20000');
+      await settle();
+      expect(q('accept-bid-error')).toBeNull();
+      expect(cta().disabled).toBe(false);
+      cta().click();
+      await settle();
+      expect(component.state()).toBe('success');
+      expect(broadcast).toHaveBeenCalledTimes(2);
+    } finally {
+      provider.restore();
+    }
+  });
+
+  it('without a clear answer another lowest price brings no button back, only starting over does, once the node knows the sale', async () => {
+    const provider = installFakeCat21Provider();
+    try {
+      const { cta, q, broadcast, settle, component } = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber), 'mempool');
+      broadcast.mockRejectedValueOnce(new BroadcastOutcomeUnknownError('broadcast HTTP 502', { signedTx: { txid: '6f'.repeat(32), hex: '00' } }));
+      cta().click();
+      await settle();
+      component.onFloorPriceChange('20000');
+      await settle();
+      expect(q('unsure-send')).not.toBeNull();
+      expect(component.state()).toBe('error');
+      expect(cta()).toBeNull();
+
+      (q('unsure-send-start-over') as HTMLButtonElement).click();
+      await settle();
+      expect(q('unsure-send')).toBeNull();
+      expect(component.state()).toBe('idle');
+      expect(cta()).not.toBeNull();
+      expect(broadcast).toHaveBeenCalledTimes(1);
     } finally {
       provider.restore();
     }

@@ -85,6 +85,8 @@ export interface FundingFetch {
    * `broadcasts`).
    */
   refuseBroadcast(body: string, status?: number): void;
+  /** Answer every later `POST <mempool>/api/tx` with the txid again. */
+  acceptBroadcasts(): void;
   restore(): void;
 }
 
@@ -198,6 +200,9 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     broadcasts,
     refuseBroadcast: (body, status = 400) => {
       refusal = { status, body };
+    },
+    acceptBroadcasts: () => {
+      refusal = null;
     },
     restore: () => {
       g.fetch = original;

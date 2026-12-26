@@ -1431,7 +1431,8 @@ describe('Transfer: a send without a clear answer', () => {
     expect(text(t.q('unsure-send-txid'))).toBe(txid);
     expect(t.q('transfer-error')).toBeNull();
     await t.orch.refreshUtxos();
-    await t.until(() => t.orch.getSnapshot().state === 'ready' && t.orch.getSnapshot().previewUpToDate, 'a new price');
+    await t.until(() => t.orch.getSnapshot().previewUpToDate, 'a new price');
+    expect(t.orch.getSnapshot()).toMatchObject({ state: 'error', failureCode: 'broadcast-outcome-unknown' });
     expect(t.cta()).toBeNull();
     expect(t.component.canTransfer()).toBe(false);
   });
@@ -1464,5 +1465,40 @@ describe('Transfer: a send without a clear answer', () => {
     await t.until(() => t.q('unsure-send') !== null, 'the notice');
     expect(t.component.spentNotice()).not.toBeNull();
     expect(t.q('transfer-asset-notice')).toBeNull();
+  });
+});
+
+/** The node refuses the first try for its fee, which is an answer: nothing was sent. */
+describe('Transfer: refused for its fee, then sent with a higher one', () => {
+  it('the button is off until the fee is raised, then the second click sends', async () => {
+    const coin = fundingCoin(200_000, 0x6e);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    const change = (hexTx: string) => {
+      const tx = btc.Transaction.fromRaw(hex.decode(hexTx), { allowUnknownOutputs: true });
+      return Number(tx.getOutput(tx.outputsLength - 1).amount);
+    };
+
+    io!.refuseBroadcast('sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met, 100 < 141"}');
+    m.cta().click();
+    await m.until(() => m.q('transfer-error') !== null, 'the refusal');
+    expect(text(m.q('transfer-error'))).toContain('Nothing was sent. Raise the fee rate and try again.');
+    expect(m.cta().disabled).toBe(true);
+
+    io!.acceptBroadcasts();
+    const rate = m.q('fees-picker-manual-input') as HTMLInputElement;
+    rate.value = '40';
+    rate.dispatchEvent(new Event('input'));
+    await m.until(() => !m.cta().disabled, 'an enabled button after the fee was raised');
+    expect(m.q('transfer-error')).toBeNull();
+
+    m.cta().click();
+    await m.until(() => m.q('transfer-success') !== null, 'the success view');
+    expect(io!.broadcasts).toHaveLength(2);
+    expect(provider.requests).toHaveLength(2);
+    expect(change(io!.broadcasts[1]!)).toBeLessThan(change(io!.broadcasts[0]!));
   });
 });

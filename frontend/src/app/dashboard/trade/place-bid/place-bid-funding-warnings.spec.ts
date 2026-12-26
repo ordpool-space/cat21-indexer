@@ -1062,3 +1062,30 @@ describe('PlaceBid: the wallet leaves while the post of the finished bid asks it
     expect(m.q('place-bid-post-orderbook-cta')?.textContent?.trim()).toBe('Or post it to the orderbook');
   });
 });
+
+/** A bid is only signed, so a wallet that fails has let nothing out. */
+describe('PlaceBid: the wallet failed, then the fee is changed', () => {
+  it('the button is off until the fee is changed, then the second click makes the bid', async () => {
+    const coin = fundingCoin(200_000, 0x6e);
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+
+    provider.rejectWith(new Error('sign refused'));
+    t.cta().click();
+    await t.until(() => t.q('place-bid-error') !== null, 'the failure');
+    expect(t.cta().disabled).toBe(true);
+
+    const rate = t.q('fees-picker-manual-input') as HTMLInputElement;
+    rate.value = '40';
+    rate.dispatchEvent(new Event('input'));
+    await t.until(() => !t.cta().disabled, 'an enabled button after the fee was changed');
+    expect(t.q('place-bid-error')).toBeNull();
+
+    t.cta().click();
+    await t.until(() => t.q('place-bid-success') !== null, 'the finished bid');
+    expect(provider.requests).toHaveLength(2);
+  });
+});
