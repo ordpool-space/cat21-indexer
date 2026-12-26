@@ -54,6 +54,7 @@ import { inscriptionIds, openCounts } from '../../testing/counted-assets';
 import { OUTSPEND_ANSWERS, cleanOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
 import { memoryHistory, quietOpenSends } from '../../testing/orchestrator-ports.fixtures';
 import { openSends } from '../../shared/open-sends/open-sends.service';
+import { TOO_LONG_CHAIN, WAIT_FOR_ONE } from '../../testing/refusals';
 import { expectNoteOutlivesForm } from '../../testing/open-sends-note';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
@@ -1509,5 +1510,29 @@ describe('Mint: a mint without a clear answer stays on the page after its form i
     m.cta().click();
     await m.until(() => m.q('unsure-send') !== null, 'the notice of the form');
     await expectNoteOutlivesForm(m.fixture, m.wallets, io!.broadcasts[0]!);
+  });
+});
+
+/** The wait is outside the form: nothing in it could be changed to make the next try work. */
+describe('Mint: refused because too many transactions wait for a block', () => {
+  it('the sentence stands there, the button stays on, and the next click sends', async () => {
+    const coin = fundingCoin(200_000, 0x6f);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+
+    io!.refuseBroadcast(TOO_LONG_CHAIN);
+    m.cta().click();
+    await m.until(() => m.q('mint-error') !== null, 'the refusal');
+    expect(text(m.q('mint-error'))).toContain(WAIT_FOR_ONE);
+    expect(m.q('unsure-send')).toBeNull();
+    expect(m.cta().disabled).toBe(false);
+
+    io!.acceptBroadcasts();
+    m.cta().click();
+    await m.until(() => m.q('mint-success') !== null, 'the success view');
+    expect(io!.broadcasts).toHaveLength(2);
   });
 });

@@ -54,7 +54,7 @@ export function memoryHistory(): WalletHistoryStores {
 /** The page's open sends for a spec that is not about them: the node they ask gives no answer. */
 export function quietOpenSends(): OpenSends {
   const noAnswer = async (): Promise<never> => { throw new Error('no node in this spec'); };
-  return new OpenSends(() => ({ txStatus: noAnswer, spenderOf: noAnswer, sendTransaction: noAnswer }));
+  return new OpenSends(() => ({ txStatus: noAnswer, spenderOf: noAnswer, sendTransaction: noAnswer, blockHeightOf: noAnswer, tipHeight: noAnswer }));
 }
 
 /** An asset-bearing verdict naming one inscription, as ord + cat21-ord report it. */

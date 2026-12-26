@@ -59,6 +59,7 @@ import {
 } from '../../testing/test-wallet.fixtures';
 import { expectShortId, expectInscriptionLine } from '../../testing/short-id';
 import { openSends } from '../../shared/open-sends/open-sends.service';
+import { TOO_LONG_CHAIN, WAIT_FOR_ONE } from '../../testing/refusals';
 import { expectNoteOutlivesForm } from '../../testing/open-sends-note';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
@@ -1539,5 +1540,29 @@ describe('Transfer: a send without a clear answer stays on the page after its fo
     expect(text(t.q('transfer-already-sent'))).toBe('This page already sent this cat, or may have. Read the note at the top of the page first.');
     t.orch.setCatUtxo({ ...t.cat, txid: txidOfThisTest(0xcb) });
     await t.until(() => t.q('transfer-already-sent') === null, 'no sentence for another cat');
+  });
+});
+
+/** The wait is outside the form: nothing in it could be changed to make the next try work. */
+describe('Transfer: refused because too many transactions wait for a block', () => {
+  it('the sentence stands there, the button stays on, and the next click sends', async () => {
+    const coin = fundingCoin(200_000, 0x6f);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+
+    io!.refuseBroadcast(TOO_LONG_CHAIN);
+    m.cta().click();
+    await m.until(() => m.q('transfer-error') !== null, 'the refusal');
+    expect(text(m.q('transfer-error'))).toContain(WAIT_FOR_ONE);
+    expect(m.q('unsure-send')).toBeNull();
+    expect(m.cta().disabled).toBe(false);
+
+    io!.acceptBroadcasts();
+    m.cta().click();
+    await m.until(() => m.q('transfer-success') !== null, 'the success view');
+    expect(io!.broadcasts).toHaveLength(2);
   });
 });

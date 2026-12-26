@@ -35,6 +35,7 @@ import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counte
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, CAT21_WALLET_USER_REJECTION, installFakeCat21Provider, testWallet, txidOfHex } from '../../../testing/test-wallet.fixtures';
 import { openSends } from '../../../shared/open-sends/open-sends.service';
+import { TOO_LONG_CHAIN, WAIT_FOR_ONE } from '../../../testing/refusals';
 import { expectNoteOutlivesForm } from '../../../testing/open-sends-note';
 
 // Each test has coins of its own, the seller's and the buyer's: the SDK remembers for the whole file which ones were sent.
@@ -644,6 +645,29 @@ describe('AcceptBid: a sale without a clear answer stays on the page after its f
       s.component.unsure.clear();
       await s.settle();
       expect(s.q('accept-bid-already-sent')?.textContent).toBe('This page already sent this cat, or may have. Read the note at the top of the page first.');
+    } finally {
+      provider.restore();
+    }
+  });
+});
+
+/** The wait is outside the form: nothing in it could be changed to make the next try work. */
+describe('AcceptBid: refused because too many transactions wait for a block', () => {
+  it('the sentence stands there, the button stays on, and the next click sends', async () => {
+    const provider = installFakeCat21Provider();
+    try {
+      const { cta, q, broadcast, settle, component } = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
+      broadcast.mockRejectedValueOnce(new Error(`broadcast HTTP 400: ${TOO_LONG_CHAIN}`));
+      cta().click();
+      await settle();
+      expect(q('accept-bid-error')?.textContent).toContain(WAIT_FOR_ONE);
+      expect(q('unsure-send')).toBeNull();
+      expect(cta().disabled).toBe(false);
+
+      cta().click();
+      await settle();
+      expect(component.state()).toBe('success');
+      expect(broadcast).toHaveBeenCalledTimes(2);
     } finally {
       provider.restore();
     }
