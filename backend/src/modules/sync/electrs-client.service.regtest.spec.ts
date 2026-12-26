@@ -101,10 +101,10 @@ describe('ElectrsClientService against a REAL regtest rbitcoin (no mock)', () =>
     expect(await svc.getPrevout(txid, io.vout.length)).toBe('not-found');
   });
 
-  // rbitcoin answers 404 for both; electrs 400 for a text that is no txid, which reads as 'unknown'. No coin with either.
+  // 400 for a text that is no txid reads as 'unknown', 404 for a txid nobody sent as 'not-found'. No coin with either.
   it.each([
     ['a txid nobody sent', 'ff'.repeat(32), { io: 'not-found', prevout: 'not-found', status: 'spent' }],
-    ['a text that is no txid', 'not-a-txid', { io: 'not-found', prevout: 'not-found', status: 'spent' }],
+    ['a text that is no txid', 'not-a-txid', { io: 'unknown', prevout: 'unknown', status: 'unknown' }],
   ])('%s is never a coin', async (_what, txid, answer) => {
     const svc = realService();
     expect({ io: await svc.getTxIo(txid), prevout: await svc.getPrevout(txid, 0), status: await svc.getOutpointStatus(txid, 0) }).toEqual(answer);

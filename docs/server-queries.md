@@ -4,18 +4,18 @@ Every query the frontend and the backend send to a server, what the server answe
 
 The answers were read from our own production servers on 2026-12-22 (GET only, plus one refused `POST /api/tx`). "not read" means the answer was not asked for.
 
-## Two Esplora servers
+## Esplora
 
-Production reads rbitcoin's Esplora, regtest runs electrs. They differ for an unknown transaction:
+Production and regtest read rbitcoin's Esplora; electrs is the fallback. They differ for an unknown transaction:
 
-| Query | rbitcoin (production) | electrs (regtest) |
+| Query | rbitcoin | electrs |
 |---|---|---|
 | `GET /tx/<unknown>/outspend/<n>` | 404 `Transaction not found` | 200 `{"spent":false}` |
 | `GET /tx/<known>/outspend/<vout out of range>` | 200 `{"spent":false}` | not read |
 | `GET /tx/<unknown>/status` | 200 `{"confirmed":false}` | not read |
-| `GET /tx/<no txid>`, `GET /tx/<no txid>/outspend/<n>` | 404, empty body | 400 |
+| `GET /tx/<no txid>`, `GET /tx/<no txid>/outspend/<n>` | 400 | 400 |
 
-A regtest test against electrs alone does not prove how our code reads rbitcoin.
+The backend asks rbitcoin directly. The frontend asks through the ordpool backend, which passes on well-formed queries only and answers 404 with an empty body for a text that is no txid.
 
 ## Frontend
 
@@ -28,7 +28,7 @@ A regtest test against electrs alone does not prove how our code reads rbitcoin.
 | ord `GET /sat/<n>` | `OrdApiService.getSatInscriptions` | 200 | 200, empty `inscriptions` | 400 text | all: gallery lane |
 | cat21-ord `GET /inscription/<key>` | `OrdApiService.getCat` | 200 | 404 `null` | 404 `null` | known: transfer, bid lanes; unknown, invalid: never asked, the cat id comes from cat21-ord or our backend |
 | cat21-ord `GET /output/<outpoint>` | `OrdApiService.getOutput`, `getCatsAtOutput` | 200 | 404 text | 400 text | known: bid lanes; unknown, invalid: open |
-| Esplora `GET /tx/<txid>` | `CatUtxoLookupService.fetchEsploraTx` | 200 | 404 text | 404, empty body | known: transfer, bid lanes; unknown: watch-only spec of the gallery lane (electrs only); invalid: never asked, the link reader takes 64 hex digits only |
+| Esplora `GET /tx/<txid>` | `CatUtxoLookupService.fetchEsploraTx` | 200 | 404 text | 404, empty body | known: transfer, bid lanes; unknown: watch-only spec of the gallery lane; invalid: never asked, the link reader takes 64 hex digits only |
 | ordpool backend `GET /api/v1/prices` | `PriceService` | 200 | does not apply | does not apply | stub only: regtest has no price source |
 | own backend `GET /api/status` | start, details, SDK | 200, empty database: `lastSyncedCatNumber: -1` | does not apply | does not apply | with cats, empty database: `cats.http.regtest.spec.ts` |
 | own backend `GET /api/cats/numbers/<per>/<page>` | SDK | 200, empty database: empty `catNumbers` | does not apply | size out of range: 200 with 1 to 100; no number: 400 JSON | all: `cats.http.regtest.spec.ts` |
@@ -55,9 +55,9 @@ The SDK sends the rest on the frontend's behalf, and its own list covers them: `
 | cat21-ord `GET /output/<outpoint>` | `OrdClientService.getCatsAtOutput` | 200 | 404 text | 400 text | known, unknown: `ord-client.service.regtest.spec.ts`; invalid: never asked, the SDK refuses the txid (`ord-client.service.regtest.spec.ts`) |
 | cat21-ord `GET /r/blockheight` | `OrdClientService.getBlockHeight` | 200 | does not apply | does not apply | known: `ord-client.service.regtest.spec.ts` |
 | cat21-ord `GET /r/blockhash/<height>` | `OrdClientService.getBlockHash` | 200 | 404 text, read as `'unknown'` | never asked, the height comes from the table | known, unknown: `ord-client.service.regtest.spec.ts` |
-| Esplora `GET /tx/<txid>/outspend/<n>` | `ElectrsClientService.getOutpointStatus`, `getSpendingTx` | 200 | see above | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only); rbitcoin's recorded answers: `electrs-client.socket.spec.ts` |
-| Esplora `GET /tx/<txid>` | `ElectrsClientService.getTxIo`, `getPrevout`, `txExists` | 200 | 404 text | 404, empty body | all: `electrs-client.service.regtest.spec.ts` (electrs only); rbitcoin's recorded answers: `electrs-client.socket.spec.ts` |
-| Esplora `GET /blocks/tip/height` | `ElectrsClientService.getTipHeight` | 200, the height as text | does not apply | does not apply | known: archiver specs (electrs only); rbitcoin's recorded answer: `electrs-client.socket.spec.ts` |
+| Esplora `GET /tx/<txid>/outspend/<n>` | `ElectrsClientService.getOutpointStatus`, `getSpendingTx` | 200 | see above | 400 | all: `electrs-client.service.regtest.spec.ts`; rbitcoin's recorded answers: `electrs-client.socket.spec.ts` |
+| Esplora `GET /tx/<txid>` | `ElectrsClientService.getTxIo`, `getPrevout`, `txExists` | 200 | 404 text | 400 | all: `electrs-client.service.regtest.spec.ts`; rbitcoin's recorded answers: `electrs-client.socket.spec.ts` |
+| Esplora `GET /blocks/tip/height` | `ElectrsClientService.getTipHeight` | 200, the height as text | does not apply | does not apply | known: archiver specs; rbitcoin's recorded answer: `electrs-client.socket.spec.ts` |
 
 ## `funding-fetch.fixtures.ts` against the real answers
 
