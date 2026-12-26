@@ -19,6 +19,7 @@ import { signTestBip322Message, testTaprootAddress } from 'ordpool-sdk/testing';
 import { ElectrsClientService } from '../../sync/electrs-client.service';
 import { OrdClientService } from '../../sync/ord-client.service';
 import { DrizzleService } from '../drizzle/drizzle.service';
+import { limitBodyEntries } from '../body-entry-limit';
 import { NoStoreOnErrorFilter } from '../no-store-on-error.filter';
 import { THROTTLER_OPTIONS } from '../throttle-tracker';
 
@@ -65,6 +66,7 @@ export async function startOrderbookApp(database: string, controller: Type, serv
     ],
   }).compile();
   const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter({ logger: false }));
+  limitBodyEntries(app);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.useGlobalFilters(new NoStoreOnErrorFilter(app.get(HttpAdapterHost)));
   await app.init();

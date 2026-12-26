@@ -20,6 +20,7 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiPayloadTooLargeResponse,
   ApiParam,
   ApiQuery,
   ApiTags,
@@ -68,6 +69,7 @@ export class BidsController {
       'Different buyers coexist on the same UTXO: that\'s the FOMO channel where competing bids drive the price up.\n\n' +
       'Rate-limited to 5/min/IP.',
   })
+  @ApiPayloadTooLargeResponse({ description: 'The body is over 1 MiB, or has too many keys and list items.' })
   @ApiTooManyRequestsResponse({ description: 'Exceeded 5 bid posts per minute per IP.' })
   @ApiCreatedResponse({ type: BidDto })
   @ApiBadRequestResponse({

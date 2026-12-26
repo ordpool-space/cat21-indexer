@@ -18,6 +18,7 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiPayloadTooLargeResponse,
   ApiParam,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -70,6 +71,7 @@ export class AsksController {
       "(re-POSTing for a cat OVERWRITES the previous ask, the price change flow). " +
       "Rate-limited to 5/min/IP.",
   })
+  @ApiPayloadTooLargeResponse({ description: 'The body is over 1 MiB, or has too many keys and list items.' })
   @ApiTooManyRequestsResponse({ description: 'Exceeded 5 ask publishes per minute per IP.' })
   @ApiCreatedResponse({ type: AskDto })
   @ApiBadRequestResponse({

@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import * as sharp from 'sharp';
 import { AppModule } from './app.module';
 import { corsAllowedOrigins } from './cors-origins';
+import { limitBodyEntries } from './modules/shared/body-entry-limit';
 import { NoStoreOnErrorFilter } from './modules/shared/no-store-on-error.filter';
 import { setupSwagger } from './swagger';
 
@@ -57,6 +58,7 @@ async function bootstrap() {
     credentials: false,
   });
 
+  limitBodyEntries(app);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
