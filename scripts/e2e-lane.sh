@@ -30,7 +30,7 @@
 # Environment:
 #   E2E_SLOT                     required: the stack slot (from `e2e-slots.mjs run` or acquire)
 #   E2E_LANE_DIR                 logs, build output, net log, Xverse profile; default .e2e-lane/
-#   ELECTRS_SRC, CAT21_ORD_SRC   checkouts the compose builds electrs and the ords from
+#   CAT21_ORD_SRC                checkout the compose builds the ords from
 #   E2E_BUILDX_CACHE=1           CI: build the images through buildx with the gha cache
 #   E2E_SDK_DIR                  ordpool-sdk checkout at the pinned sha, built, with its
 #                                extensions staged (the Xverse onboarding runs there)
@@ -135,7 +135,7 @@ wait_http() {
   return 1
 }
 
-# ── 1. The stack: bitcoind, electrs, mariadb, and the ords this lane reads ──
+# ── 1. The stack: bitcoind, rbitcoin, mariadb, and the ords this lane reads ──
 BOOTSTRAP_ARGS=()
 [ "${E2E_BUILDX_CACHE:-0}" = 1 ] && BOOTSTRAP_ARGS+=( --buildx-cache )
 [ "$WITH_CAT21_ORD" = 1 ] && BOOTSTRAP_ARGS+=( --with-cat21-ord )
@@ -149,8 +149,8 @@ if [ "$WITH_ORD_STOCK" = 1 ]; then
   wait_http ord-stock "$ORD_STOCK_URL/status" application/json 240
 fi
 
-# ── 2. The SDK's fees stub: fee tiers, ord /output for --scan stub, electrs proxy ──
-node "$SDK_PKG/e2e/regtest/fees-electrs-stub.mjs" > "$LANE/fees-stub.log" 2>&1 &
+# ── 2. The SDK's fees stub: fee tiers, ord /output for --scan stub, Esplora proxy ──
+node "$SDK_PKG/e2e/regtest/fees-esplora-stub.mjs" > "$LANE/fees-stub.log" 2>&1 &
 PIDS+=( $! )
 wait_http "fees stub" "$FEES_STUB_URL/healthz" '*/*' 30 "$LANE/fees-stub.log"
 

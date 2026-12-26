@@ -1,7 +1,7 @@
 /**
  * @test-kind integration
  * Real:   BidsController over HTTP (Nest + Fastify, the ValidationPipe and NoStoreOnErrorFilter of main.ts), Cat21SessionGuard,
- *         the throttler, BidsService, OrdClientService, ElectrsClientService, DrizzleService; bitcoind, electrs, cat21-ord and
+ *         the throttler, BidsService, OrdClientService, ElectrsClientService, DrizzleService; bitcoind, rbitcoin, cat21-ord and
  *         MariaDB of the regtest stack, with a cat and a buyer's coin this spec creates; bids signed with the buyer's key
  * Faked:  ConfigService -> a stub answering the stack's URLs
  * Proves: a buyer can bid on a cat with a coin that exists, raise the bid and withdraw it; a bid funded by a coin that does not

@@ -1,11 +1,11 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT),
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT),
  *         ord-stock (E2E_ORD_STOCK_HOST_PORT), cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from
  *         cat21-ord), cat21-wallet (.crx)
- * Faked:  /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ * Faked:  /api/v1/fees/precise -> fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
  *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real
- *         electrs. No /output mock: the cat UTXO read hits both real ords.
+ *         rbitcoin. No /output mock: the cat UTXO read hits both real ords.
  * Proves: a sat that carries more than one asset (a cat and its bonus cat; a cat and an ord inscription)
  *         moves as one through transfer, place-bid and accept on cat21.space. Before the click, the page
  *         names every asset on the sat, each linked, at 1280 and 390 px; after it, the receiver holds all
@@ -46,7 +46,7 @@ import {
   regtestServiceUrls,
   regtestWallet,
   rpc,
-  waitForElectrsSync,
+  waitForEsploraSync,
   waitForOrdStockSync,
   waitForOrdSync,
   waitForTxConfirmed,
@@ -83,7 +83,7 @@ const bitcoindAddress = (type: 'bech32' | 'bech32m'): string =>
 
 async function confirmed(txid: string): Promise<void> {
   const tip = mineBlocks(1);
-  await waitForElectrsSync(tip);
+  await waitForEsploraSync(tip);
   await waitForTxConfirmed(txid);
   await waitForOrdSync(tip);
   await waitForOrdStockSync(tip);

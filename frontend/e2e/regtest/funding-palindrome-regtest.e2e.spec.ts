@@ -1,9 +1,9 @@
 /**
  * @test-kind e2e
  * Real:   built frontend with rare palindromes on (scripts/e2e-lane.sh --palindromes on), bitcoind regtest,
- *         ordpool-electrs, cat21-ord, ord-stock, cat21-indexer backend, Xverse 2.3.2 (.crx, seeded user-data-dir)
- * Faked:  /api/v1/fees/precise -> fees-electrs-stub (static DEFAULT_FEES); every other /api/* path is proxied to the
- *         real electrs. Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
+ *         rbitcoin, cat21-ord, ord-stock, cat21-indexer backend, Xverse 2.3.2 (.crx, seeded user-data-dir)
+ * Faked:  /api/v1/fees/precise -> fees-esplora-stub (static DEFAULT_FEES); every other /api/* path is proxied to the
+ *         real rbitcoin. Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
  * Proves: a regtest coin that holds a few-digit palindrome sat on its first sat (the SDK's seedPalindromeCoin, its
  *         own coin, not the clean fixture) is named by the real scan: the picker card carries the SDK's rare-sat line
  *         for that sat, linked to /sat/<n>; the SDK's info line names it (it stays the wallet's own under the new

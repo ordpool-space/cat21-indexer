@@ -1,9 +1,9 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
  *         cat21-indexer backend (E2E_APP_BACKEND_PORT), Xverse 2.3.2 (.crx, seeded user-data-dir)
- * Faked:  /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
- *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
+ * Faked:  /api/v1/fees/precise -> fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real rbitcoin.
  *         Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
  * Proves: an inscribed funding coin is scanned against the real stock ord and lands in the assets bucket;
  *         on a separate-address wallet whose only coin it is, the inscription sits on the sat the new cat goes

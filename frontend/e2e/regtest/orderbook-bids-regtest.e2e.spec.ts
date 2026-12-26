@@ -1,10 +1,10 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
  *         cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from cat21-ord), cat21-wallet (.crx)
  * Faked:
- *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
- *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
+ *         /api/v1/fees/precise -> fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real rbitcoin.
  * Proves: the orderbook, reached by its nav link, shows the empty book and then the ask a seller
  *         published from the Sell modal, and its Buy button opens place-bid with the ask's
  *         outpoint and payment address; a cat's detail page shows no bids panel without bids and one
@@ -21,7 +21,7 @@ import {
   SeededListedCat,
   rpc,
   mineBlocks,
-  waitForElectrsSync,
+  waitForEsploraSync,
   installContextErrorGuard,
   approveCat21WalletConnectPopup,
   approveCat21WalletSignPopup,
@@ -72,7 +72,7 @@ function sessionHeadersFor(address: string, key: Uint8Array, build: typeof build
  * Everything on these pages is real: the seller's ask is signed by the
  * cat21-wallet extension and posted by the page; the bids are bid PSBTs the
  * SDK builds and bitcoind's wallet signs, posted to the backend, which checks
- * them against cat21-ord and electrs before it stores them.
+ * them against cat21-ord and rbitcoin before it stores them.
  *
  * A request the frontend builds wrong (`/api/v1/asks/NaN/NaN`) answers 4xx
  * from the real backend, which the browser error guard turns into a failure.
@@ -161,7 +161,7 @@ async function postRealBid(
   const buyerOrdinalsKey = nextBuyerOrdinalsKey();
   const buyerReceiveAddress = testTaprootAddress(buyerOrdinalsKey, Network.Regtest);
   const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', buyerPaymentAddress, '0.001').trim();
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
 
   type RawTx = { vout: Array<{ value: number; n: number; scriptPubKey: { hex: string; address?: string } }> };
   const fundTx = JSON.parse(rpc('getrawtransaction', fundTxid, '1')) as RawTx;

@@ -1,10 +1,10 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
  *         cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from cat21-ord); the person's own wallet is a bitcoind descriptor wallet
  * Faked:
- *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
- *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
+ *         /api/v1/fees/precise -> fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real rbitcoin.
  * Proves: a watch-only wallet mints, sends, bids and accepts a bid with the file it downloaded, signed elsewhere and uploaded
  *         again; the unsigned file and a signed file of another transaction are named, and nothing is sent with them;
  *         an unconfirmed mint stands in "My cats" until the cat does, and one the node never got is sent again unchanged
@@ -323,7 +323,7 @@ test('transfer: a link to a transaction nobody sent, the page says the wallet do
   const own = ownWallet();
   const cat = await seedListedCat({ ordinalsAddress: own.addresses[1], valueSats: 9_000 });
   await waitForBackendCat(cat.catNumber);
-  browserErrorGuard.expectBrowserError(/Failed to load resource: the server responded with a status of 404/, 'the page asks electrs for a transaction nobody sent');
+  browserErrorGuard.expectBrowserError(/Failed to load resource: the server responded with a status of 404/, 'the page asks rbitcoin for a transaction nobody sent');
   await page.goto(`${FRONTEND_URL}/dashboard/transfer?catNumber=${cat.catNumber}&catTxid=${'ff'.repeat(32)}&catVout=0`, { waitUntil: 'domcontentloaded' });
   await connect(page, own);
   await expect(page.getByTestId('transfer-cat-url-notfound')).toContainText('Your wallet does not hold the cat at');

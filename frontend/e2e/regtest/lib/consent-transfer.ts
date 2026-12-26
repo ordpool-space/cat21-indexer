@@ -3,7 +3,7 @@ import {
   getTx,
   mineBlocks,
   regtestServiceUrls,
-  waitForElectrsSync,
+  waitForEsploraSync,
   waitForOrdStockSync,
   waitForOrdSync,
   waitForTxConfirmed,
@@ -29,10 +29,10 @@ export async function waitForBackendCat(catNumber: number): Promise<void> {
   ).toBe(200);
 }
 
-/** Mine one block and wait until electrs and both ords have it and `txid` is confirmed. */
+/** Mine one block and wait until rbitcoin and both ords have it and `txid` is confirmed. */
 export async function confirmed(txid: string): Promise<void> {
   const tip = mineBlocks(1);
-  await waitForElectrsSync(tip);
+  await waitForEsploraSync(tip);
   await waitForTxConfirmed(txid);
   await waitForOrdSync(tip);
   await waitForOrdStockSync(tip);

@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 
 import type { ConfigService } from '@nestjs/config';
 import { asc, gte } from 'drizzle-orm';
-import { stackUrl } from 'ordpool-sdk/e2e/stack';
+import { chainStack, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { bcli, broadcastMint, dropDatabase, onServer, SERVER_URL, wallet } from '../shared/__fixtures__/regtest-orderbook';
 import { CacheService } from '../shared/cache/cache.service';
@@ -29,7 +29,7 @@ const config = (value: string) => ({ getOrThrow: () => value, get: () => undefin
 /**
  * A second node beside the stack's own, in the same container. Cut off, it mines a longer chain; connected again, the
  * stack's node moves to that chain in one step, as it does on mainnet. (`invalidateblock` would leave a shorter chain in
- * between, a state electrs does not survive.)
+ * between, a state mainnet does not show.)
  */
 const otherNode = (...args: string[]) => bcli('-rpcport=18643', ...args);
 function startOtherNode(): void {
@@ -51,7 +51,7 @@ async function until(done: () => boolean | Promise<boolean>): Promise<void> {
 describe('SyncService when the node replaces blocks, against real servers', () => {
   const drizzle = new DrizzleService(config(`${SERVER_URL}/${DATABASE}`));
   const ord = new OrdClientService(config(stackUrl('ord')));
-  const electrs = new ElectrsClientService(config(stackUrl('electrs')));
+  const electrs = new ElectrsClientService(config(chainStack().urls.esplora));
   const cache = new CacheService();
   const sync = new SyncService(drizzle, ord, electrs, cache);
 

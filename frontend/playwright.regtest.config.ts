@@ -5,7 +5,7 @@ import { E2E_TIMEOUT_ENV } from 'ordpool-sdk/e2e';
 /**
  * The per-wait bound (TESTING.md): every assertion, `expect.poll`, action,
  * navigation and page event, and, through ORDPOOL_E2E_TIMEOUT_MS, every SDK
- * polling helper (electrs, ord, bitcoind, a wallet popup search). A state that
+ * polling helper (rbitcoin, ord, bitcoind, a wallet popup search). A state that
  * needs longer to arrive is a defect in the app or the harness, fixed there,
  * never by raising this bound.
  */
@@ -24,8 +24,8 @@ const TEST_TIMEOUT_MS = 365_000;
  * Playwright config for the cat21.space regtest suite.
  *
  * scripts/e2e-lane.sh brings up the consumer-environment stack in a stack
- * slot (bitcoind, electrs, mariadb, and per lane cat21-ord / ord-stock), the
- * cat21-indexer backend, the SDK's fees-electrs-stub, serves the built
+ * slot (bitcoind, rbitcoin, mariadb, and per lane cat21-ord / ord-stock), the
+ * cat21-indexer backend, the SDK's fees-esplora-stub, serves the built
  * frontend, then invokes this config; the specs read every port from the slot
  * (`regtestServiceUrls`).
  *

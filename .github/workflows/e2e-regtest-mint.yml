@@ -2,9 +2,9 @@ name: E2E (regtest mint)
 
 # Full-stack mint round-trip on Bitcoin regtest for cat21.space's
 # /dashboard/mint page:
-#   bitcoind + electrs + mariadb (from ordpool-sdk's consumer-environment)
+#   bitcoind + rbitcoin + mariadb (from ordpool-sdk's consumer-environment)
 #   + a tiny Node shim that mocks /api/v1/fees/recommended + proxies the
-#     rest of /api/* to electrs (so we don't have to build the full
+#     rest of /api/* to rbitcoin (so we don't have to build the full
 #     ordpool-backend image just for one fee endpoint)
 #   + cat21-indexer/frontend served with a patched cat21Config pointing
 #     at localhost
@@ -97,36 +97,19 @@ jobs:
       - name: Acquire the regtest stack slot
         run: node frontend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs acquire --kind consumer --owner-pid "$PPID" --label "regtest-mint" --format github | tee -a "$GITHUB_ENV"
 
-      # ordpool-electrs, cat21-ord and cat21-wallet build from the shas this SDK
-      # commit pins (e2e/build-pins.env), read from the installed package so they
-      # match package-lock.json. The SDK bootstrap fails under CI on a checkout
-      # at another revision.
+      # rbitcoin and cat21-wallet come at the revisions this SDK commit pins
+      # (e2e/build-pins.env), read from the installed package so they match
+      # package-lock.json.
       - name: Read the SDK's build pins
         run: grep -E '^[A-Z0-9_]+=' frontend/node_modules/ordpool-sdk/e2e/build-pins.env >> "$GITHUB_ENV"
 
-      # OUR electrs: the consumer-environment compose builds it from the
-      # ordpool-electrs fork; ELECTRS_SRC points its build context here.
-      - name: Checkout ordpool-electrs (for the electrs container)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          repository: ordpool-space/ordpool-electrs
-          ref: ${{ env.ORDPOOL_ELECTRS_SHA }}
-          path: ordpool-electrs
-
-      # buildx gha cache: reuse the compiled Rust images across runs. A
-      # docker-container builder + the Actions runtime env make type=gha work;
-      # the .dockerignore keeps each checkout's volatile .git/ out of the COPY
-      # layer so it cache-hits.
+      # The SDK bootstrap caches the images it builds in the Actions cache
+      # (type=gha), which needs a docker-container builder and the runtime env.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Export GitHub Actions runtime for the gha cache backend
         uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
-
-      - name: Stabilise the Rust build contexts for layer caching
-        run: |
-          printf '.git\ntarget\n' > ordpool-electrs/.dockerignore
 
       # The SDK harness (extension staging, Xverse onboarding) comes from the
       # same ordpool-sdk sha the frontend's package-lock.json pins.
@@ -185,7 +168,6 @@ jobs:
       # through `e2e-slots.mjs run --kind consumer`.
       - name: Run the Xverse mint lane
         env:
-          ELECTRS_SRC: ${{ github.workspace }}/ordpool-electrs
           E2E_BUILDX_CACHE: '1'
           E2E_SDK_DIR: ${{ github.workspace }}/sdk
           E2E_LANE_DIR: ${{ github.workspace }}/lane
@@ -197,7 +179,7 @@ jobs:
       - name: Dump container and process logs on failure
         if: failure() && env.E2E_SLOT != ''
         run: |
-          for service in bitcoind electrs mariadb; do
+          for service in bitcoind rbitcoin mariadb; do
             echo "===== $E2E_PREFIX-consumer-$service ====="
             docker logs "$E2E_PREFIX-consumer-$service" --tail 100 2>&1 || echo "(no container $E2E_PREFIX-consumer-$service)"
           done

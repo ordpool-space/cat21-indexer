@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 import type { ConfigService } from '@nestjs/config';
 import { and, eq } from 'drizzle-orm';
-import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
+import { chainStack, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { AsksArchiver } from '../asks/asks.archiver';
 import { AsksService } from '../asks/asks.service';
@@ -18,15 +18,15 @@ import { BidsService } from './bids.service';
 /**
  * REAL integration test — NO MOCK. A cat is SOLD on regtest through a real
  * buyer-signed PSBT, and both archivers archive the sale. Runs against a live
- * regtest bitcoind, electrs, cat21-ord and MariaDB (the consumer-environment
+ * regtest bitcoind, rbitcoin, cat21-ord and MariaDB (the consumer-environment
  * stack this lane boots), never the pure-unit `npm test`.
  *
  * ## LOAD-BEARING: the orderbook archive's only proof of a sale. Do not delete it.
  *
  * The unit specs feed the settlement matchers (`spendSettlesBid`,
  * `askSaleSats`) hand-built `TxIo` values. Only here does a real broadcast,
- * read back through electrs, meet them: bitcoind's PSBT serialisation, the
- * seller's finalisation and electrs' `/tx` answer all have to agree with what
+ * read back through rbitcoin, meet them: bitcoind's PSBT serialisation, the
+ * seller's finalisation and rbitcoin's `/tx` answer all have to agree with what
  * the matchers compare, or a real sale archives as `spent` without a price.
  *
  * ## What it proves
@@ -84,11 +84,11 @@ function mine(blocks = 1): void {
   bcli('generatetoaddress', String(blocks), addr);
 }
 
-/** Mine one more block and wait until electrs reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
+/** Mine one more block and wait until rbitcoin reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
 async function mineSecondConfirmation(electrs: { getTipHeight(): Promise<number | 'unknown'> }): Promise<void> {
   mine(1);
   const height = Number(bcli('getblockcount'));
-  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `electrs to reach tip ${height}`);
+  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `rbitcoin to reach tip ${height}`);
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -105,7 +105,7 @@ async function poll<T>(fn: () => Promise<T | null>, label: string, tries = 90, d
 }
 
 const ORD_API_URL = process.env.ORD_API_URL ?? stackUrl('ord');
-const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? chainStack().urls.esplora;
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${stackPort('mariadb')}/cat21`;
 
 function configStub(value: string): ConfigService {
@@ -247,7 +247,7 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
       'getblock', bcliJson<{ blockhash: string }>('getrawtransaction', settleTxid, 'true').blockhash,
     );
 
-    // cat21-ord tracks the cat to the buyer, electrs has the block.
+    // cat21-ord tracks the cat to the buyer, rbitcoin has the block.
     await poll(async () => {
       const loc = await ordClient.getCatCurrentLocation(catNumber);
       return loc && loc.txid === settleTxid ? loc : null;
@@ -255,7 +255,7 @@ describe('Orderbook archive records a real PSBT sale (regtest, no mock)', () => 
     await poll(async () => {
       const io = await electrsClient.getTxIo(settleTxid);
       return typeof io === 'object' && io.confirmation ? io : null;
-    }, `electrs to report ${settleTxid} confirmed`);
+    }, `rbitcoin to report ${settleTxid} confirmed`);
 
     // One confirmation is not enough to close: a one-block reorg could undo it.
     await asksArchiver.runArchive();

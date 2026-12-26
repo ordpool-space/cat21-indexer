@@ -2,7 +2,7 @@ import type { Config } from 'jest';
 
 /**
  * Regtest integration lane: runs ONLY `*.regtest.spec.ts`, which hit a live
- * regtest cat21-ord and electrs (no mock). Runs inside a stack slot
+ * regtest cat21-ord and rbitcoin (no mock). Runs inside a stack slot
  * (`scripts/backend-regtest-lane.sh`), whose environment names the ports.
  * Kept separate from the pure-unit `jest.config.ts` so CI's unit lane never
  * needs ord and this lane never runs without it.

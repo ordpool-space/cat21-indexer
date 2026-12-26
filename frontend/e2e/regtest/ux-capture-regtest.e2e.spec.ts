@@ -1,9 +1,9 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
  *         cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from cat21-ord), cat21-wallet (.crx), Unisat 1.7.15 (.crx)
- * Faked:  /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
- *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
+ * Faked:  /api/v1/fees/precise -> fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real rbitcoin.
  *         cat21-wallet's vendor backends -> installLeatherOfflineRoutes, its cat21-ord reads -> installCat21WalletOrdRoutes;
  *         Unisat's wallet API -> installUnisatOfflineRoutes (ordpool-sdk/e2e, captured).
  *         page route on POST /api/tx -> 400 for the three refused-broadcast states.
@@ -35,7 +35,7 @@ import {
   rpc,
   SeededListedCat,
   waitForApprovalPopup,
-  waitForElectrsSync,
+  waitForEsploraSync,
   waitForOrdStockSync,
   waitForOrdSync,
   getStockOrdOutput,
@@ -99,7 +99,7 @@ const DIRTY_BID_SATS = 6_000;
  * The fee bar's tiers for the whole lane: the widest real rates, decimals
  * included (FORM-CONCEPT 3a73317), so the bar is measured at the width real
  * mempool rates give it, not at regtest's whole numbers. Set on the fee stub
- * (fees-electrs-stub `POST /admin/fees`); every form still prices at FEE_RATE.
+ * (fees-esplora-stub `POST /admin/fees`); every form still prices at FEE_RATE.
  */
 const WIDEST_REAL_FEES = { economyFee: 0.12, hourFee: 8.76, halfHourFee: 10.12, fastestFee: 12.34 };
 
@@ -356,10 +356,10 @@ async function mintButtonLook(page: Page): Promise<{ contrast: number; backgroun
 }
 let disabledMintButton: { contrast: number; background: string } | null = null;
 
-/** Mine one block and wait until electrs and both ords have it, so every coin scans. */
+/** Mine one block and wait until rbitcoin and both ords have it, so every coin scans. */
 async function settleChain(): Promise<void> {
   const tip = mineBlocks(1);
-  await waitForElectrsSync(tip);
+  await waitForEsploraSync(tip);
   await waitForOrdSync(tip);
   await waitForOrdStockSync(tip);
 }
@@ -384,7 +384,7 @@ async function refuseBroadcast(page: Page): Promise<() => void> {
         status: 400,
         contentType: 'text/plain',
         headers: { 'access-control-allow-origin': '*' },
-        // What electrs answers when Core v30.2 refuses on fee; the page turns
+        // What rbitcoin answers when Core v30.2 refuses on fee; the page turns
         // it into the SDK's plain sentence (FEE_REFUSAL_SENTENCE).
         body: 'sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met, 100 < 141"}',
       });
@@ -895,7 +895,7 @@ async function buyerSignedBid(cat: SeededListedCat): Promise<string> {
 
   const buyerPayment = rpc(walletArg, 'getnewaddress', '', 'bech32').trim();
   const fundTxid = rpc(walletArg, 'sendtoaddress', buyerPayment, '0.001').trim();
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
   const fundTx = JSON.parse(rpc(walletArg, 'getrawtransaction', fundTxid, '2')) as {
     vout: { n: number; value: number; scriptPubKey: { hex: string; address?: string } }[];
   };

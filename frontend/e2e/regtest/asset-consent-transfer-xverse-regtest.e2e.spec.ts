@@ -1,9 +1,9 @@
 /**
  * @test-kind e2e
- * Real:   built frontend, bitcoind regtest, ordpool-electrs, cat21-ord, ord-stock, cat21-indexer backend,
+ * Real:   built frontend, bitcoind regtest, rbitcoin, cat21-ord, ord-stock, cat21-indexer backend,
  *         Xverse 2.3.2 (.crx, seeded user-data-dir)
- * Faked:  /api/v1/fees/precise -> fees-electrs-stub (static DEFAULT_FEES); every other /api/* path is proxied to the
- *         real electrs. Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
+ * Faked:  /api/v1/fees/precise -> fees-esplora-stub (static DEFAULT_FEES); every other /api/* path is proxied to the
+ *         real rbitcoin. Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
  * Proves: asset-safety matrix rows 1 and 2 on Xverse, from the cat's page by clicks to the broadcast. A cat
  *         coin that also carries an inscription on another sat goes to a foreign address only after the box
  *         with the SDK's statement is ticked, and the recipient then holds the cat and the inscription at
@@ -176,10 +176,10 @@ test('row 3: a cat coin sent from another tab is refused as spent at the click, 
 
   const txid = await signAndBroadcast(page, 'row3');
   // Spent in the mempool only: no block is mined, so both ords still list the
-  // coin and electrs alone knows.
+  // coin and rbitcoin alone knows.
   await expect.poll(
-    async () => (await fetch(`${regtestServiceUrls().electrs}/tx/${unit.txid}/outspend/${unit.vout}`)).json(),
-    { message: 'electrs sees the spend in its mempool' },
+    async () => (await fetch(`${regtestServiceUrls().esplora}/tx/${unit.txid}/outspend/${unit.vout}`)).json(),
+    { message: 'rbitcoin sees the spend in its mempool' },
   ).toMatchObject({ spent: true, txid, status: { confirmed: false } });
 
   const openPages = context.pages().length;

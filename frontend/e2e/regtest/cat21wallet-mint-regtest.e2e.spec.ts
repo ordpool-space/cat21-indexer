@@ -1,12 +1,12 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT: the transfer
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT: the transfer
  *         holdings picker, the cat detail page, the bid check), cat21-indexer backend (E2E_APP_BACKEND_PORT, synced
  *         from cat21-ord), cat21-wallet (.crx)
- * Faked:  fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), all of it written in the stub, not captured:
+ * Faked:  fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), all of it written in the stub, not captured:
  *         /api/v1/fees/precise (static DEFAULT_FEES; HIGH_FEES_PRESET posted to /admin/fees is
  *         preciseFeesFixture with an invented spread); ord /output for the frontend's ord URLs;
- *         every other /api/* path is proxied to the real electrs
+ *         every other /api/* path is proxied to the real rbitcoin
  *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: the SDK's
  *         cleanOutputFixture, real ord and cat21-ord answers for one clean regtest coin)
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
@@ -22,7 +22,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 
 import {
-  waitForElectrsSync,
+  waitForEsploraSync,
   waitForUtxoAt,
   rpc,
   mineBlocks,
@@ -134,7 +134,7 @@ const FRONTEND_URL = regtestServiceUrls().app;
 /** The cat21-indexer backend: cats, asks, bids. */
 const INDEXER_URL = regtestServiceUrls().appBackend;
 const MINT_PATH = '/dashboard/mint';
-/** The SDK's fees-electrs-stub, whose fee presets (/admin/fees) the manual-override tests set. */
+/** The SDK's fees-esplora-stub, whose fee presets (/admin/fees) the manual-override tests set. */
 const FEES_STUB_URL = regtestServiceUrls().feesStub;
 /** The real cat21-ord the transfer holdings picker reads. */
 const CAT21_ORD_URL = regtestServiceUrls().ord;
@@ -364,10 +364,10 @@ test('cat21-wallet mint round-trip end-to-end (RBF-signaling sequence pinned)', 
   const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', paymentAddr, String(FUND_AMOUNT_BTC)).trim();
   console.log(`[cat21wallet] funded ${paymentAddr} +${FUND_AMOUNT_BTC} BTC tx=${fundTxid}`);
   const fundedTip = mineBlocks(1);
-  await waitForElectrsSync(fundedTip);
+  await waitForEsploraSync(fundedTip);
   // Poll the address for the specific 100 000-sat UTXO instead of a
-  // single getUtxos + expect(length > 0). waitForElectrsSync
-  // guarantees electrs serves the block and its transactions; the
+  // single getUtxos + expect(length > 0). waitForEsploraSync
+  // guarantees rbitcoin serves the block and its transactions; the
   // per-address UTXO index lags a beat, and the length check flakes on cold
   // runners. See SDK's 77c7cab for the same pattern in the SDK's own
   // regtest specs, plus the feedback_one_green_run_not_green memory.
@@ -450,7 +450,7 @@ async function cat21walletMintAtRate(opts: {
   try {
     const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, '0.001').trim();
     console.log(`[${opts.scenarioLabel}] funded tx=${fundTxid}`);
-    await waitForElectrsSync(mineBlocks(1));
+    await waitForEsploraSync(mineBlocks(1));
 
     const page = await context.newPage();
     await navigateViaHeaderToMint(page);
@@ -503,7 +503,7 @@ test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on C
 
   const SMALL_FUND_SATS = 15_000;
   const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, '0.00015').trim();
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
   const small = await waitForUtxoMatching(
     sharedPaymentAddress,
     (u) => u.value === SMALL_FUND_SATS && u.txid === fundTxid,
@@ -603,7 +603,7 @@ test('manual override: typing 1 while the picker suggests 100 — low rate wins 
 test('sign-popup cancel keeps state coherent on CAT-21 wallet', async () => {
   if (!sharedPaymentAddress) throw new Error(SHARED_ADDR_UNSET);
   rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, '0.0003');
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
 
   const page = await context.newPage();
   await navigateViaHeaderToMint(page);
@@ -638,7 +638,7 @@ test('sign-popup cancel keeps state coherent on CAT-21 wallet', async () => {
 test('broadcast failure surfaces as an error on CAT-21 wallet (not a fake success)', async () => {
   if (!sharedPaymentAddress) throw new Error(SHARED_ADDR_UNSET);
   rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, '0.0003');
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
 
   const page = await context.newPage();
   browserErrorGuard.expectBrowserError(
@@ -844,7 +844,7 @@ test('/dashboard/trade/make?catNumber=X&askPrice=Y&fromAsk=1: "responding to ask
 
   // The banner is driven purely off the URL query param and is what
   // this test pins; the prefill's cat-number lookup runs against the
-  // real backend, cat21-ord and electrs.
+  // real backend, cat21-ord and rbitcoin.
   const banner = page.getByTestId('responding-to-ask-banner');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText(/responding to a seller's ask/i);
@@ -886,8 +886,8 @@ test('/dashboard/transfer?catNumber=X: page loads and the connected-wallet headi
 // buyer inputs via `walletprocesspsbt`, then hands the seller the
 // finished shareable link. The cat21-wallet approves and signs
 // input 0 (the cat's UTXO) at its ordinals address; the SDK's
-// broadcast dispatcher submits the finalized tx to electrs via
-// the fees-electrs-stub reverse-proxy on E2E_FEES_STUB_PORT.
+// broadcast dispatcher submits the finalized tx to rbitcoin via
+// the fees-esplora-stub reverse-proxy on E2E_FEES_STUB_PORT.
 // ============================================================
 
 // Import SDK helpers from the Angular-free /core entry so the
@@ -953,7 +953,7 @@ test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on
   // Fund the buyer's payment address with 0.001 BTC (100 000 sats)
   // — plenty for the price + fee + change dust.
   const buyerFundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', buyerPaymentAddress, '0.001').trim();
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
 
   // Look up the buyer's UTXO via bitcoin-cli (raw JSON to get the
   // scriptPubKey hex, which we need for the bid PSBT builder).
@@ -1086,7 +1086,7 @@ test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on
   // Output 2 (may or may not exist depending on change) = buyer change.
   expect(settleTx.vout.length).toBeGreaterThanOrEqual(2);
 
-  // Query via bitcoin-cli to inspect address strings (electrs's
+  // Query via bitcoin-cli to inspect address strings (rbitcoin's
   // vout shape is untyped in EsploraTx so a raw-tx dive is cleaner).
   const settleRaw = JSON.parse(
     rpc(`-rpcwallet=${regtestWallet()}`, 'getrawtransaction', settleTxid, '2')
@@ -1186,10 +1186,10 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   // The Cat21TransferOrchestrator is providedIn: 'root' and its
   // fundingUtxos$ pipeline uses shareReplay({ refCount: true }). It
   // ref-count-resubscribes on component creation, which fires a fresh
-  // getUtxos, BUT electrs's per-address UTXO index lags the block-tip
+  // getUtxos, BUT rbitcoin's per-address UTXO index lags the block-tip
   // ingest — the just-minted change output may not be indexed at the
   // exact moment the orchestrator fetches. Reload so the fetch runs
-  // once more, this time with a real chance electrs has caught up.
+  // once more, this time with a real chance rbitcoin has caught up.
   // Same pattern as the mint round-trip test.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await shot(page, 'transfer-01-loaded');
@@ -1245,7 +1245,7 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   console.log(`[transfer-flow] transfer tx = ${transferTxid}`);
 
   // The same link again: the cat has left, first in the mempool, then in a
-  // block. electrs still shows the old output, so only its outspend can tell;
+  // block. rbitcoin still shows the old output, so only its outspend can tell;
   // the page keeps the index answer of before the transfer, as an index that
   // lags behind gives it.
   const again = await context.newPage();
@@ -1264,7 +1264,7 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   // ─── On-chain verification ───
   const transferTip = mineBlocks(1);
   const transferTx = await waitForTxConfirmed(transferTxid);
-  await waitForElectrsSync(transferTip);
+  await waitForEsploraSync(transferTip);
   await expectLinkSaysSpent('a block');
   await again.close();
   // Regression guard for cat21-wallet's HARD RULE #1 + the SDK's
@@ -1318,7 +1318,7 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   const freshCatKey = cat21OrdKeyOfMint(freshTxid);
   console.log(`[picker-transfer] minted fresh cat, txid = ${freshTxid}`);
   const tip = mineBlocks(1);
-  await waitForElectrsSync(tip);
+  await waitForEsploraSync(tip);
   await waitForOrdSync(tip);
 
   const recipientAddress = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
@@ -1446,7 +1446,7 @@ function decodeBid(psbtBase64: string): DecodedPsbt {
 //     paid the exact bid amount.
 //
 // This proves the orderbook ISN'T a mock — the backend accepts a real
-// buyer-signed PSBT, indexes it against real ord + electrs, hands back all
+// buyer-signed PSBT, indexes it against real ord + rbitcoin, hands back all
 // the seller needs, and the seller-side signing+broadcast path settles on-chain.
 // If any component (validator, PSBT round-trip, ord check, accept-page
 // pre-fill) drops or mutates a byte, the seller's signed tx would be
@@ -1500,7 +1500,7 @@ test('bid orderbook round-trip: buyer POSTs → GET returns the signed bid witho
 
   // Fund the buyer with enough for price + fee + change dust.
   const buyerFundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', buyerPaymentAddress, '0.001').trim();
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
 
   const buyerFundRaw = JSON.parse(
     rpc(`-rpcwallet=${regtestWallet()}`, 'getrawtransaction', buyerFundTxid, '2')

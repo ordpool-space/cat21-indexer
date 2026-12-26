@@ -3,7 +3,7 @@ name: Backend regtest (real infra)
 # Dedicated regtest lane for the cat21-indexer BACKEND's sync clients
 # (OrdClientService, ElectrsClientService). Runs `npm run test:regtest`
 # — every `*.regtest.spec.ts` — against a REAL stack: bitcoind + our
-# ordpool-electrs + cat21-ord, no mocks. Isolated in its own workflow so
+# rbitcoin + cat21-ord, no mocks. Isolated in its own workflow so
 # it can never turn the cat21-wallet money-path lane red, and vice versa.
 
 on:
@@ -38,7 +38,7 @@ env:
 
 jobs:
   backend-regtest:
-    name: Backend sync clients vs real bitcoind + electrs + cat21-ord
+    name: Backend sync clients vs real bitcoind + rbitcoin + cat21-ord
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -65,22 +65,11 @@ jobs:
       - name: Acquire the regtest stack slot
         run: node backend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs acquire --kind consumer --owner-pid "$PPID" --label "backend-regtest" --format github | tee -a "$GITHUB_ENV"
 
-      # ordpool-electrs and cat21-ord build from the shas this SDK commit pins
-      # (e2e/build-pins.env), read from the installed package so they match
-      # package-lock.json. The SDK bootstrap fails under CI on a checkout at
-      # another revision.
+      # cat21-ord builds from the sha this SDK commit pins (e2e/build-pins.env),
+      # read from the installed package so both match package-lock.json. The SDK
+      # bootstrap fails under CI on a checkout at another revision.
       - name: Read the SDK's build pins
         run: grep -E '^[A-Z0-9_]+=' backend/node_modules/ordpool-sdk/e2e/build-pins.env >> "$GITHUB_ENV"
-
-      # OUR electrs: the consumer-environment compose builds it from the
-      # ordpool-electrs fork; ELECTRS_SRC points its build context here.
-      - name: Checkout ordpool-electrs (for the electrs container)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          repository: ordpool-space/ordpool-electrs
-          ref: ${{ env.ORDPOOL_ELECTRS_SHA }}
-          path: ordpool-electrs
 
       # cat21-ord: the REAL cat index the backend's OrdClientService reads.
       - name: Checkout cat21-ord (for the cat21-ord container)
@@ -103,7 +92,6 @@ jobs:
 
       - name: Stabilise the Rust build contexts for layer caching
         run: |
-          printf '.git\ntarget\n' > ordpool-electrs/.dockerignore
           printf '.git\ntarget\n' > cat21-ord/.dockerignore
 
       # scripts/backend-regtest-lane.sh: the stack in this slot, one seeded
@@ -112,7 +100,6 @@ jobs:
       # `e2e-slots.mjs run --kind consumer`.
       - name: Run the backend regtest lane
         env:
-          ELECTRS_SRC: ${{ github.workspace }}/ordpool-electrs
           CAT21_ORD_SRC: ${{ github.workspace }}/cat21-ord
           E2E_BUILDX_CACHE: '1'
           E2E_LANE_DIR: ${{ github.workspace }}/lane
@@ -121,7 +108,7 @@ jobs:
       - name: Dump container logs on failure
         if: failure() && env.E2E_SLOT != ''
         run: |
-          for service in bitcoind electrs cat21-ord; do
+          for service in bitcoind rbitcoin cat21-ord; do
             echo "===== $E2E_PREFIX-consumer-$service ====="
             docker logs "$E2E_PREFIX-consumer-$service" --tail 100 2>&1 || echo "(no container $E2E_PREFIX-consumer-$service)"
           done

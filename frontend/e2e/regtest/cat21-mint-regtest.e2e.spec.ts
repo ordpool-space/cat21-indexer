@@ -1,10 +1,10 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-indexer backend (E2E_APP_BACKEND_PORT, syncing
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-indexer backend (E2E_APP_BACKEND_PORT, syncing
  *         from the fees stub), Xverse 2.3.2 (.crx, seeded user-data-dir)
- * Faked:  fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), written in the stub, not captured:
+ * Faked:  fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), written in the stub, not captured:
  *         /api/v1/fees/precise (static DEFAULT_FEES) and ord /output for both ord URLs; every other
- *         /api/* path is proxied to the real electrs
+ *         /api/* path is proxied to the real rbitcoin
  *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: the SDK's
  *         cleanOutputFixture, real ord and cat21-ord answers for one clean regtest coin)
  *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
@@ -23,7 +23,7 @@ import * as fs from 'node:fs';
 import {
   waitForUtxoAt,
   waitForUtxoMatching,
-  waitForElectrsSync,
+  waitForEsploraSync,
   rpc,
   mineBlocks,
   waitForTxConfirmed,
@@ -74,10 +74,10 @@ const CAT_OUTPUT_BODY = { ...MOCKED_CAT.ord, ...MOCKED_CAT.cat21Ord, inscription
  *
  * Pre-conditions the workflow guarantees:
  *   - bitcoind regtest is up with ≥101 mined blocks (coinbase maturity)
- *   - ordpool-electrs is up on E2E_ELECTRS_HOST_PORT
- *   - the SDK's fees-electrs-stub is up on E2E_FEES_STUB_PORT: a static
+ *   - rbitcoin is up on E2E_ESPLORA_HOST_PORT
+ *   - the SDK's fees-esplora-stub is up on E2E_FEES_STUB_PORT: a static
  *     /api/v1/fees/precise, a static ord /output body, and a
- *     path-for-path /api/* proxy to electrs
+ *     path-for-path /api/* proxy to rbitcoin
  *   - cat21-indexer/frontend is served at FRONTEND_URL with the regtest
  *     cat21Config: mempoolApiUrl and both ord URLs -> the fees stub,
  *     cat21ApiUrl -> E2E_APP_BACKEND_PORT, the cat21-indexer backend the lane boots
@@ -253,14 +253,14 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
   const wallet = { paymentAddress };
   sharedPaymentAddress = paymentAddress;
 
-  // ─── 4. Fund the payment address, mine, wait for electrs ──────
+  // ─── 4. Fund the payment address, mine, wait for rbitcoin ──────
   const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', wallet.paymentAddress, String(FUND_AMOUNT_BTC)).trim();
   console.log(`[cat21-mint-page] funded ${wallet.paymentAddress} with ${FUND_AMOUNT_BTC} BTC tx=${fundTxid}`);
   const fundedTip = mineBlocks(1);
-  await waitForElectrsSync(fundedTip);
+  await waitForEsploraSync(fundedTip);
 
   // Poll the address→utxo index until the funding UTXO is visible.
-  // waitForElectrsSync confirms the block and its transactions; electrs
+  // waitForEsploraSync confirms the block and its transactions; rbitcoin
   // indexes the address→utxo mapping after that, so an immediate getUtxos
   // can miss the fresh output.
   await waitForUtxoAt(wallet.paymentAddress, FUND_AMOUNT_SATS);
@@ -274,7 +274,7 @@ test('cat21 mint round-trip on regtest via cat21.space /dashboard/mint + Xverse'
   await shot(page, '04b-reloaded');
 
   // ─── 5. Wait for the "found funds" banner + Mint button ────────
-  // After the orchestrator picks up the new UTXO from electrs, the
+  // After the orchestrator picks up the new UTXO from rbitcoin, the
   // empty-state vanishes and the summary panel + happy-path banner
   // (data-testid="mint-found-funds") render. The mint button gates
   // on `canMint()`; once funded + auto-picked, it enables.
@@ -418,9 +418,9 @@ test('asset scanner: cat-bearing funding UTXO surfaces the "asset found" warning
   const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', paymentAddress, String(SMALL_FUND_BTC)).trim();
   console.log(`[asset-scanner] cat-mock target txid=${fundTxid} (small UTXO ${SMALL_FUND_SATS} sat)`);
   const tip = mineBlocks(1);
-  await waitForElectrsSync(tip);
-  // electrs's address index can lag behind the chain tip by ~hundreds
-  // of ms after a block is mined: `waitForElectrsSync` waits for the
+  await waitForEsploraSync(tip);
+  // rbitcoin's address index can lag behind the chain tip by ~hundreds
+  // of ms after a block is mined: `waitForEsploraSync` waits for the
   // block and its transactions, not until per-address UTXO queries see
   // the new outputs. waitForUtxoMatching polls with a deadline
   // so the test tolerates the lag.
@@ -711,7 +711,7 @@ async function mintAtRateAndVerify(opts: {
   const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, String(FUND_BTC)).trim();
   console.log(`[${opts.scenarioLabel}] funded ${sharedPaymentAddress} +${FUND_BTC} BTC tx=${fundTxid}`);
   const tip = mineBlocks(1);
-  await waitForElectrsSync(tip);
+  await waitForEsploraSync(tip);
 
   // ─── Open page, auto-reconnect ───────────────────────────────
   await navigateViaHeaderToMint(page);
@@ -770,7 +770,7 @@ async function mintAtRateAndVerify(opts: {
   }
   expect(tx.vout.length).toBeGreaterThanOrEqual(1);
   expect(tx.vout[0].value).toBe(546);
-  // electrs's GET /tx/<txid> returns {fee, size, weight, ...}.
+  // rbitcoin's GET /tx/<txid> returns {fee, size, weight, ...}.
   // Vsize is ceil(weight/4) per BIP141; rate = fee / vsize sat/vB.
   const vsize = Math.ceil(tx.weight / 4);
   const rate = tx.fee / vsize;
@@ -804,7 +804,7 @@ test('sign-popup cancel keeps state coherent', async () => {
 
   const FUND_BTC = 0.0003;
   rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, String(FUND_BTC));
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
 
   const page = await context.newPage();
   await navigateViaHeaderToMint(page);
@@ -854,7 +854,7 @@ test('broadcast failure surfaces as an error, not a fake success', async () => {
 
   const FUND_BTC = 0.0003;
   rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, String(FUND_BTC));
-  await waitForElectrsSync(mineBlocks(1));
+  await waitForEsploraSync(mineBlocks(1));
 
   const page = await context.newPage();
   browserErrorGuard.expectBrowserError(

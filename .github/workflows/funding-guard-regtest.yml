@@ -13,8 +13,8 @@ name: E2E (regtest funding-safety guard)
 # whereas the mint spec points both at the fees stub and mocks /output. Keeping
 # them apart leaves the green mint suite untouched.
 #
-#   bitcoind + electrs + mariadb + cat21-ord + ord-stock
-#   + the SDK's fees/electrs stub
+#   bitcoind + rbitcoin + mariadb + cat21-ord + ord-stock
+#   + the SDK's fees/Esplora stub
 #   + cat21-indexer/frontend served with ordApiUrl -> stock ord, cat21OrdApiUrl -> cat21-ord
 #   + the matrix wallet's extension headed in xvfb
 #   + Playwright drives /dashboard/mint with a real inscribed coin.
@@ -141,22 +141,12 @@ jobs:
       - name: Acquire the regtest stack slot
         run: node frontend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs acquire --kind consumer --owner-pid "$PPID" --label "funding-guard-${{ matrix.lane }}" --format github | tee -a "$GITHUB_ENV"
 
-      # ordpool-electrs, cat21-ord and cat21-wallet build from the shas this SDK
-      # commit pins (e2e/build-pins.env), read from the installed package so they
-      # match package-lock.json. The SDK bootstrap fails under CI on a checkout
-      # at another revision.
+      # cat21-ord and cat21-wallet build from the shas this SDK commit pins
+      # (e2e/build-pins.env), read from the installed package so they match
+      # package-lock.json. The SDK bootstrap fails under CI on a checkout at
+      # another revision.
       - name: Read the SDK's build pins
         run: grep -E '^[A-Z0-9_]+=' frontend/node_modules/ordpool-sdk/e2e/build-pins.env >> "$GITHUB_ENV"
-
-      # OUR electrs: the consumer-environment compose builds it from the
-      # ordpool-electrs fork; ELECTRS_SRC points its build context here.
-      - name: Checkout ordpool-electrs (for the electrs container)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          repository: ordpool-space/ordpool-electrs
-          ref: ${{ env.ORDPOOL_ELECTRS_SHA }}
-          path: ordpool-electrs
 
       # cat21-ord and the stock ord both build from this checkout (ORD_SRC
       # falls back to CAT21_ORD_SRC in the compose).
@@ -180,7 +170,6 @@ jobs:
 
       - name: Stabilise the Rust build contexts for layer caching
         run: |
-          printf '.git\ntarget\n' > ordpool-electrs/.dockerignore
           printf '.git\ntarget\n' > cat21-ord/.dockerignore
 
       # The SDK harness (extension staging, Xverse onboarding) comes from the
@@ -261,7 +250,6 @@ jobs:
       # through `e2e-slots.mjs run --kind consumer`.
       - name: Run the funding-guard lane
         env:
-          ELECTRS_SRC: ${{ github.workspace }}/ordpool-electrs
           CAT21_ORD_SRC: ${{ github.workspace }}/cat21-ord
           E2E_BUILDX_CACHE: '1'
           E2E_SDK_DIR: ${{ github.workspace }}/sdk
@@ -275,7 +263,7 @@ jobs:
       - name: Dump container and process logs on failure
         if: failure() && env.E2E_SLOT != ''
         run: |
-          for service in bitcoind electrs mariadb cat21-ord ord-stock; do
+          for service in bitcoind rbitcoin mariadb cat21-ord ord-stock; do
             echo "===== $E2E_PREFIX-consumer-$service ====="
             docker logs "$E2E_PREFIX-consumer-$service" --tail 100 2>&1 || echo "(no container $E2E_PREFIX-consumer-$service)"
           done

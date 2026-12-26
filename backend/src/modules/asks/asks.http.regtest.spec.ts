@@ -1,7 +1,7 @@
 /**
  * @test-kind integration
  * Real:   AsksController over HTTP (Nest + Fastify, the ValidationPipe and NoStoreOnErrorFilter of main.ts), Cat21SessionGuard,
- *         the throttler, AsksService, OrdClientService, ElectrsClientService, DrizzleService; bitcoind, electrs, cat21-ord and
+ *         the throttler, AsksService, OrdClientService, ElectrsClientService, DrizzleService; bitcoind, rbitcoin, cat21-ord and
  *         MariaDB of the regtest stack, with a cat this spec mints to a key it holds
  * Faked:  ConfigService -> a stub answering the stack's URLs
  * Proves: the holder of a cat can list it, list it again at another price and withdraw it; nobody else can list or withdraw it,

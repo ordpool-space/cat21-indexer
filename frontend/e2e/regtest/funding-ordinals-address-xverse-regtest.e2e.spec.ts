@@ -1,9 +1,9 @@
 /**
  * @test-kind e2e
- * Real:   built frontend, bitcoind regtest, ordpool-electrs, cat21-ord, ord-stock, cat21-indexer backend,
+ * Real:   built frontend, bitcoind regtest, rbitcoin, cat21-ord, ord-stock, cat21-indexer backend,
  *         Xverse 2.3.2 (.crx, seeded user-data-dir)
- * Faked:  /api/v1/fees/precise -> fees-electrs-stub (static DEFAULT_FEES); every other /api/* path is proxied to the
- *         real electrs. Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
+ * Faked:  /api/v1/fees/precise -> fees-esplora-stub (static DEFAULT_FEES); every other /api/* path is proxied to the
+ *         real rbitcoin. Xverse's vendor backends -> installXverseOfflineRoutes (ordpool-sdk/e2e, captured)
  * Proves: on a wallet with a separate payment address, the coins of the ordinals address (a cat and an
  *         inscription, each large enough to fund) are never offered as funding: the coin lists of mint,
  *         transfer and place-bid, each opened by clicks from its entry page, hold the payment address's clean
@@ -150,7 +150,7 @@ test('separate payment address: the cat and inscription coins of the ordinals ad
   const inscribed = await seedInscribedCoin({ address: ordinalsAddress, valueSats: FUNDABLE_SATS });
   // A cat of someone else, for the bid.
   const foreign = await seedListedCat({ ordinalsAddress: bitcoindAddress('bech32m'), valueSats: 546 });
-  // The payment address: one clean coin. fundCommonSats waits for electrs and both ords at the new tip.
+  // The payment address: one clean coin. fundCommonSats waits for rbitcoin and both ords at the new tip.
   await fundCommonSats(paymentAddress, 0.01);
   const cleanUtxos = JSON.parse(rpc('scantxoutset', 'start', JSON.stringify([`addr(${paymentAddress})`]))) as { unspents: Array<{ txid: string; vout: number }> };
   expect(cleanUtxos.unspents, 'premise: the payment address holds exactly one coin').toHaveLength(1);

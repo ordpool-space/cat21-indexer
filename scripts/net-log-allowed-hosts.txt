@@ -24,7 +24,7 @@ chromewebstore.googleapis.com
 # own production services. ord.cat21.space is answered from the regtest
 # cat21-ord by installCat21WalletOrdRoutes; api.ordpool.space/api/ (coins and
 # history address by address, transactions, the broadcast, fees and prices)
-# from the regtest electrs and the fees stub by installCat21WalletApiRoutes,
+# from the regtest rbitcoin and the fees stub by installCat21WalletApiRoutes,
 # which aborts every other path; its WebSocket and ord.ordpool.space are
 # blocked in the browser.
 api.ordpool.space

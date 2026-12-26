@@ -4,7 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import { base64, hex } from '@scure/base';
 import * as btc from '@scure/btc-signer';
 import { and, eq } from 'drizzle-orm';
-import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
+import { chainStack, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
@@ -18,7 +18,7 @@ import { BidsService } from './bids.service';
  * REAL integration test, no mock: a bid whose buyer funding tx was unconfirmed
  * when the bid was posted, and that funding tx is then replaced by RBF.
  *
- * The replaced tx is gone from electrs, so the bid's funding outpoint never
+ * The replaced tx is gone from rbitcoin, so the bid's funding outpoint never
  * appears. The archiver reads the parent outpoint recorded in
  * `unconfirmedFunding` and finds it spent by the replacement. It keeps the bid
  * while the replacement is one block deep and archives it as
@@ -75,11 +75,11 @@ function mine(blocks = 1): void {
   bcli('generatetoaddress', String(blocks), addr);
 }
 
-/** Mine one more block and wait until electrs reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
+/** Mine one more block and wait until rbitcoin reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
 async function mineSecondConfirmation(electrs: { getTipHeight(): Promise<number | 'unknown'> }): Promise<void> {
   mine(1);
   const height = Number(bcli('getblockcount'));
-  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `electrs to reach tip ${height}`);
+  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `rbitcoin to reach tip ${height}`);
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -96,7 +96,7 @@ async function poll<T>(fn: () => Promise<T | null>, label: string, tries = 90, d
 }
 
 const ORD_API_URL = process.env.ORD_API_URL ?? stackUrl('ord');
-const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? chainStack().urls.esplora;
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${stackPort('mariadb')}/cat21`;
 
 function configStub(value: string): ConfigService {
@@ -160,7 +160,7 @@ describe('BidsArchiver archives a bid whose unconfirmed funding tx was replaced 
     const fundingIo = await poll(async () => {
       const io = await electrsClient.getTxIo(fundingTxid);
       return typeof io === 'object' ? io : null;
-    }, `electrs to see funding tx ${fundingTxid}`);
+    }, `rbitcoin to see funding tx ${fundingTxid}`);
     expect(fundingIo.confirmation).toBeNull();
     const unconfirmedFunding = [{ txid: fundingTxid, parents: fundingIo.vin.map((v) => ({ txid: v.txid, vout: v.vout })) }];
     expect(unconfirmedFunding[0].parents).toEqual([{ txid: parent.txid, vout: parent.vout }]);
@@ -192,7 +192,7 @@ describe('BidsArchiver archives a bid whose unconfirmed funding tx was replaced 
     await poll(async () => {
       const io = await electrsClient.getTxIo(replacementTxid);
       return typeof io === 'object' && io.confirmation ? io : null;
-    }, `electrs to report replacement ${replacementTxid} confirmed`);
+    }, `rbitcoin to report replacement ${replacementTxid} confirmed`);
 
     const openBid = () => drizzle.db.select().from(bids).where(and(eq(bids.catTxid, mintTxid), eq(bids.catVout, 0)));
 

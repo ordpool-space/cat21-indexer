@@ -1,32 +1,32 @@
-import { stackUrl } from 'ordpool-sdk/e2e/stack';
+import { chainStack } from 'ordpool-sdk/e2e/stack';
 
 import { ElectrsClientService } from './electrs-client.service';
 
 /**
  * REAL integration test — NO MOCK. Runs the electrs client against a live
- * regtest electrs (ordpool-electrs fork, Esplora API, on the stack slot's
- * `E2E_ELECTRS_HOST_PORT`). Runs only in the regtest lane
+ * regtest rbitcoin (Esplora API, on the stack slot's
+ * `E2E_ESPLORA_HOST_PORT`). Runs only in the regtest lane
  * (`npm run test:regtest`), never the pure-unit `npm test`.
  *
  * Why this exists: `getOutpointStatus` decides whether a bid's buyer input
  * is spendable, and both the archiver and POST-time validation act on its
  * answer. A mock can encode whatever `/outspend` shape the author guessed;
- * only a call to real electrs proves the three branches map to the real
+ * only a call to real rbitcoin proves the three branches map to the real
  * wire format:
  *   - a fresh, unspent UTXO  → { spent: false } → 'unspent'
  *   - a consumed UTXO        → { spent: true }  → 'spent'
- *   - a txid electrs never saw → HTTP 404       → 'spent' (phantom input)
+ *   - a txid rbitcoin never saw → HTTP 404       → 'spent' (phantom input)
  *
  * The seeded branches (`unspent` + `spent`) run against a CAT-21 mint the
  * CI workflow seeds into the chain (SEED_MINT_TXID). In CI that env var is
  * always set, so both branches are always exercised; a bare local run
  * without it skips them and still proves the 404 → 'spent' collapse.
  */
-const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? chainStack().urls.esplora;
 
 function realService(): ElectrsClientService {
   // Minimal ConfigService stub: the ONLY thing mocked is config lookup; the
-  // electrs HTTP calls are 100% real against the live regtest index.
+  // rbitcoin HTTP calls are 100% real against the live regtest index.
   return new ElectrsClientService({ getOrThrow: () => ELECTRS_API_URL, get: () => undefined } as never);
 }
 
@@ -44,12 +44,12 @@ async function fetchTxFromElectrs(txid: string): Promise<EsploraTx> {
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) {
-    throw new Error(`electrs /tx/${txid} returned ${res.status} ${res.statusText}`);
+    throw new Error(`rbitcoin /tx/${txid} returned ${res.status} ${res.statusText}`);
   }
   return res.json() as Promise<EsploraTx>;
 }
 
-describe('ElectrsClientService against a REAL regtest electrs (no mock)', () => {
+describe('ElectrsClientService against a REAL regtest rbitcoin (no mock)', () => {
   const seedMintTxid = process.env.SEED_MINT_TXID;
   const seededIt = seedMintTxid ? it : it.skip;
 
@@ -61,7 +61,7 @@ describe('ElectrsClientService against a REAL regtest electrs (no mock)', () => 
       const svc = realService();
 
       // Output 0 is the freshly-minted cat UTXO: confirmed, nobody has
-      // spent it → real electrs answers { spent: false }.
+      // spent it → real rbitcoin answers { spent: false }.
       const catOutputStatus = await svc.getOutpointStatus(txid, 0);
       expect(catOutputStatus).toBe('unspent');
 
@@ -75,9 +75,9 @@ describe('ElectrsClientService against a REAL regtest electrs (no mock)', () => 
     },
   );
 
-  it('collapses a txid electrs never saw to spent (404 → spent)', async () => {
+  it('collapses a txid rbitcoin never saw to spent (404 → spent)', async () => {
     const svc = realService();
-    // A phantom txid electrs has no record of: real electrs 404s, and the
+    // A phantom txid rbitcoin has no record of: real rbitcoin 404s, and the
     // client treats an unbroadcastable outpoint as 'spent'.
     const phantomTxid = 'ff'.repeat(32);
     const status = await svc.getOutpointStatus(phantomTxid, 0);
@@ -89,7 +89,7 @@ describe('ElectrsClientService against a REAL regtest electrs (no mock)', () => 
     if (!txid) throw new Error('SEED_MINT_TXID must be set for this test');
     const svc = realService();
     const io = await svc.getTxIo(txid);
-    if (io === 'not-found' || io === 'unknown') throw new Error(`electrs does not know the seeded mint: ${io}`);
+    if (io === 'not-found' || io === 'unknown') throw new Error(`rbitcoin does not know the seeded mint: ${io}`);
 
     expect(await svc.getSpendingTx(io.vin[0].txid, io.vin[0].vout)).toEqual({ spent: true, txid });
     expect(await svc.getSpendingTx(txid, 0)).toEqual({ spent: false });
@@ -101,10 +101,10 @@ describe('ElectrsClientService against a REAL regtest electrs (no mock)', () => 
     expect(await svc.getPrevout(txid, io.vout.length)).toBe('not-found');
   });
 
-  // electrs answers 400 for a text that is no txid, rbitcoin 404: 'unknown' here, 'not-found' there, and no coin with either.
+  // rbitcoin answers 404 for both; electrs 400 for a text that is no txid, which reads as 'unknown'. No coin with either.
   it.each([
     ['a txid nobody sent', 'ff'.repeat(32), { io: 'not-found', prevout: 'not-found', status: 'spent' }],
-    ['a text that is no txid', 'not-a-txid', { io: 'unknown', prevout: 'unknown', status: 'unknown' }],
+    ['a text that is no txid', 'not-a-txid', { io: 'not-found', prevout: 'not-found', status: 'spent' }],
   ])('%s is never a coin', async (_what, txid, answer) => {
     const svc = realService();
     expect({ io: await svc.getTxIo(txid), prevout: await svc.getPrevout(txid, 0), status: await svc.getOutpointStatus(txid, 0) }).toEqual(answer);

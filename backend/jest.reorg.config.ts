@@ -9,7 +9,7 @@ import regtest from './jest.regtest.config';
 const config: Config = {
   ...regtest,
   testRegex: '.*\\.reorg\\.spec\\.ts$',
-  // Several mined blocks, each waited for until cat21-ord and electrs have it.
+  // Several mined blocks, each waited for until cat21-ord and rbitcoin have it.
   testTimeout: 180_000,
 };
 

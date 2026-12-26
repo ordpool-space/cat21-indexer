@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 import type { ConfigService } from '@nestjs/config';
 import { and, eq } from 'drizzle-orm';
-import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
+import { chainStack, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { bids } from '../shared/drizzle/schema/bids';
@@ -14,7 +14,7 @@ import { BidsService } from './bids.service';
 
 /**
  * REAL integration test — NO MOCK. Runs the BIDS archiver against a live regtest
- * cat21-ord + electrs + a live MariaDB (the consumer-environment stack this lane
+ * cat21-ord + rbitcoin + a live MariaDB (the consumer-environment stack this lane
  * boots), never the pure-unit `npm test`.
  *
  * ## LOAD-BEARING: the bids archiver's only real-ord seam test. Do not delete it.
@@ -90,11 +90,11 @@ function mine(blocks = 1): void {
   bcli('generatetoaddress', String(blocks), addr);
 }
 
-/** Mine one more block and wait until electrs reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
+/** Mine one more block and wait until rbitcoin reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
 async function mineSecondConfirmation(electrs: { getTipHeight(): Promise<number | 'unknown'> }): Promise<void> {
   mine(1);
   const height = Number(bcli('getblockcount'));
-  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `electrs to reach tip ${height}`);
+  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `rbitcoin to reach tip ${height}`);
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -111,7 +111,7 @@ async function poll<T>(fn: () => Promise<T | null>, label: string, tries = 90, d
 }
 
 const ORD_API_URL = process.env.ORD_API_URL ?? stackUrl('ord');
-const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? chainStack().urls.esplora;
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${stackPort('mariadb')}/cat21`;
 
 function configStub(value: string): ConfigService {
@@ -119,7 +119,7 @@ function configStub(value: string): ConfigService {
   return { getOrThrow: () => value, get: () => undefined } as unknown as ConfigService;
 }
 
-describe('BidsArchiver against a REAL regtest cat21-ord + electrs + MariaDB (no mock)', () => {
+describe('BidsArchiver against a REAL regtest cat21-ord + rbitcoin + MariaDB (no mock)', () => {
   let drizzle: DrizzleService;
   let ordClient: OrdClientService;
   let archiver: BidsArchiver;
@@ -237,12 +237,12 @@ describe('BidsArchiver against a REAL regtest cat21-ord + electrs + MariaDB (no 
     // --- Effect 2: the bids archiver closes the stale bid ---
     // getCatsAtOutput on the spent outpoint now returns null (cat21-ord answers
     // spent:true, the SDK maps it), so the archiver reads seller-side stale and
-    // closes the bid. electrs must have indexed the block too, so the archive
+    // closes the bid. rbitcoin must have indexed the block too, so the archive
     // gets its height.
     await poll(async () => {
       const io = await electrsClient.getTxIo(moveTxid);
       return typeof io === 'object' && io.confirmation ? io : null;
-    }, `electrs to report ${moveTxid} confirmed`);
+    }, `rbitcoin to report ${moveTxid} confirmed`);
 
     // One confirmation is not enough to close: a one-block reorg could undo it.
     await archiver.runArchive();

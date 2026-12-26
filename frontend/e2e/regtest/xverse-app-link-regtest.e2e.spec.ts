@@ -1,16 +1,16 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT), ord-stock
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT), ord-stock
  *         (E2E_ORD_STOCK_HOST_PORT), cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from cat21-ord)
  * Faked:  the Xverse app -> createXverseAppWallet (ordpool-sdk/e2e): the provider the app puts into its browser, signing for
  *         real with regtest keys of the test. The app itself is not here, so whether it takes the link is not shown.
- *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static)
+ *         /api/v1/fees/precise -> fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static)
  * Proves: on a phone, "Open in Xverse" carries the page's own address, character for character; that address, opened where
  *         the Xverse provider is, connects, and a transfer, a mint and a bid made there are in a block with the cat where
  *         it belongs; a declined connect or signature reads as declined, nothing is sent until the second try, and that
  *         one goes through
  */
-import { test, expect, Browser, BrowserContext, Page } from '@playwright/test';
+import { test, expect, Browser, Page } from '@playwright/test';
 import {
   createXverseAppWallet,
   fundCommonSats,
@@ -31,25 +31,20 @@ const { app: FRONTEND_URL, ord: CAT21_ORD_URL } = regtestServiceUrls();
 type Device = 'android' | 'iphone';
 const DECLINED = 'The signature was declined in the wallet. Nothing was sent.';
 type AppWallet = ReturnType<typeof createXverseAppWallet>;
+type ErrorGuard = ReturnType<typeof installContextErrorGuard>;
 
 let browser: Browser;
-/** Every context of the running test with its guard, also the ones the SDK's helper opens. */
-const opened: BrowserContext[] = [];
-const guards: ReturnType<typeof installContextErrorGuard>[] = [];
+/** One guard per context of the running test: the phone's own browser and the app's. */
+const guards: ErrorGuard[] = [];
 /** The transactions the page handed to the node, by their raw hex. */
 const sent: string[] = [];
 
 test.beforeAll(async () => {
   browser = await launchOfflineBrowser({ name: 'xverse-app-link' });
-  // Before a context has its first page: the guard only sees pages opened after it.
-  browser.on('context', (context) => {
-    opened.push(context);
-    guards.push(installContextErrorGuard(context));
-  });
 });
 test.beforeEach(() => { sent.length = 0; });
 test.afterEach(async () => {
-  for (const context of opened.splice(0)) await context.close();
+  for (const context of browser.contexts()) await context.close();
   const found = guards.splice(0).flatMap((guard) => {
     try { guard.assertClean(); return []; } catch (error) { return [(error as Error).message]; }
   });
@@ -66,28 +61,29 @@ function linkTo(path: string, params: Record<string, string> = {}): string {
 }
 
 /** Opens `url` in a phone's own browser, follows "Open in Xverse" and connects there. */
-async function connectedInXverse(url: string, wallet: AppWallet, device: Device, declineFirst = false): Promise<Page> {
+async function connectedInXverse(url: string, wallet: AppWallet, device: Device, declineFirst = false): Promise<{ page: Page; errors: ErrorGuard }> {
   const ownBrowser = await browser.newContext(phoneContextOptions(device));
+  guards.push(installContextErrorGuard(ownBrowser));
   const start = await ownBrowser.newPage();
   await start.goto(url, { waitUntil: 'domcontentloaded' });
   await start.getByTestId('wallet-connect-form-btn').click();
 
-  const { page, context } = await openInXverseApp(start.getByTestId('wallet-open-xverse'), { browser, wallet, expectedUrl: url, device });
-  const guard = guards.at(-1)!;
+  const { page, context, errors } = await openInXverseApp(start.getByTestId('wallet-open-xverse'), { browser, wallet, expectedUrl: url, device });
+  guards.push(errors);
   context.on('request', (request) => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tx') sent.push(request.postData() ?? '');
   });
   expect(page.url()).toBe(url);
   await page.getByTestId('wallet-connect-form-btn').click();
   if (declineFirst) {
-    guard.expectBrowserError(/^\[console\.error\] \[Connect\] Error during address request cancel$/, 'the test declines the connect; sats-connect logs it');
+    errors.expectBrowserError(/^\[console\.error\] \[Connect\] Error during address request cancel$/, 'the test declines the connect; sats-connect logs it');
     wallet.decline('connect');
     await page.getByTestId('wallet-pick-xverse').click();
     await expect(page.getByTestId('wallet-connect-error')).toHaveText('You declined the connection in your wallet.');
   }
   await page.getByTestId('wallet-pick-xverse').click();
   await expect(page.getByTestId('wallet-connected-btn')).toBeVisible();
-  return page;
+  return { page, errors };
 }
 
 /** Declines the signature once: the page says so and has sent nothing. The next press is approved. */
@@ -131,7 +127,7 @@ for (const device of ['android', 'iphone'] as const) {
     await waitForBackendCat(cat.catNumber);
     const recipient = newAddress('bech32m');
 
-    const page = await connectedInXverse(
+    const { page } = await connectedInXverse(
       linkTo('/dashboard/transfer', { catNumber: String(cat.catNumber), catTxid: cat.txid, catVout: String(cat.vout) }), wallet, device,
     );
     await expect(page.getByTestId('transfer-cat-from-url')).toContainText(new RegExp(`Cat\\s#${cat.catNumber}, at`));
@@ -153,9 +149,9 @@ test('mint (android): the new cat is at the wallet\'s ordinals address', async (
   const wallet = createXverseAppWallet();
   await fundCommonSats(wallet.paymentAddress, 0.0004);
 
-  const page = await connectedInXverse(linkTo('/dashboard/mint'), wallet, 'android', true);
+  const { page, errors } = await connectedInXverse(linkTo('/dashboard/mint'), wallet, 'android', true);
   // One coin is signed through sats-connect's signTransaction, which logs a decline.
-  guards.at(-1)!.expectBrowserError(/^\[console\.error\] \[Connect\] Error during sign transaction request cancel$/, 'the test declines the mint signature; sats-connect logs it');
+  errors.expectBrowserError(/^\[console\.error\] \[Connect\] Error during sign transaction request cancel$/, 'the test declines the mint signature; sats-connect logs it');
   await setFeeRate(page);
   await pressDeclinedThenApproved(page, wallet, 'mint-btn', 'mint-error');
 
@@ -174,7 +170,7 @@ test('bid (iphone): the seller of the link is paid and the cat comes to the wall
   await fundCommonSats(wallet.paymentAddress, 0.00045);
   await waitForBackendCat(cat.catNumber);
 
-  const page = await connectedInXverse(linkTo('/dashboard/trade/make', {
+  const { page } = await connectedInXverse(linkTo('/dashboard/trade/make', {
     catNumber: String(cat.catNumber), askPrice: '12000', fromAsk: '1', payTo, catTxid: cat.txid, catVout: String(cat.vout),
   }), wallet, 'iphone');
   await expect(page.getByTestId('place-bid-resolved')).toBeVisible();

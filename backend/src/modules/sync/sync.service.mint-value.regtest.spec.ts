@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 import type { ConfigService } from '@nestjs/config';
 import { eq, sql } from 'drizzle-orm';
-import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
+import { chainStack, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import type { CacheService } from '../shared/cache/cache.service';
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
@@ -13,7 +13,7 @@ import { SyncService } from './sync.service';
 
 /**
  * REAL integration test, NO MOCK: the sync against a live regtest cat21-ord,
- * electrs and MariaDB (the consumer-environment stack this lane boots).
+ * rbitcoin and MariaDB (the consumer-environment stack this lane boots).
  *
  * ## What it proves (cat21 mapping IDX-03 and MISS-02)
  *
@@ -87,7 +87,7 @@ async function poll<T>(fn: () => Promise<T | null>, label: string, tries = 90, d
 }
 
 const ORD_API_URL = process.env.ORD_API_URL ?? stackUrl('ord');
-const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? chainStack().urls.esplora;
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${stackPort('mariadb')}/cat21`;
 
 function configStub(value: string): ConfigService {
@@ -98,7 +98,7 @@ function configStub(value: string): ConfigService {
 /** The two CacheService hooks the sync calls; the cache itself is not under test. */
 const cacheStub = { onNewCatsSynced: () => undefined, setProofOfCatWork: () => undefined } as unknown as CacheService;
 
-describe('SyncService mint value against a REAL regtest cat21-ord + electrs + MariaDB (no mock)', () => {
+describe('SyncService mint value against a REAL regtest cat21-ord + rbitcoin + MariaDB (no mock)', () => {
   let drizzle: DrizzleService;
   let ordClient: OrdClientService;
   let electrsClient: ElectrsClientService;

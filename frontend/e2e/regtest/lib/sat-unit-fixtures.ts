@@ -42,7 +42,7 @@ import {
   postTx,
   regtestServiceUrls,
   rpc,
-  waitForElectrsSync,
+  waitForEsploraSync,
   waitForOrdStockSync,
   waitForOrdSync,
   waitForTxConfirmed,
@@ -91,7 +91,7 @@ function party(): Party {
 }
 
 // The ords index regtest; this lane's fixtures do not count palindromes as rare sats.
-const ORD_URLS = { ordApiUrl: URLS.ordStock, cat21OrdApiUrl: URLS.ord, esploraApiUrl: URLS.electrs, contentScan: { network: Network.Regtest as const, rarePalindromes: 'off' as const } };
+const ORD_URLS = { ordApiUrl: URLS.ordStock, cat21OrdApiUrl: URLS.ord, esploraApiUrl: URLS.esplora, contentScan: { network: Network.Regtest as const, rarePalindromes: 'off' as const } };
 
 /**
  * The SDK's content scan for the fixture's own funding coins, from the
@@ -122,7 +122,7 @@ async function indexesAtTip(): Promise<void> {
 
 async function confirm(txid: string): Promise<void> {
   const tip = mineBlocks(1);
-  await waitForElectrsSync(tip);
+  await waitForEsploraSync(tip);
   await waitForTxConfirmed(txid);
   await waitForOrdSync(tip);
   await waitForOrdStockSync(tip);

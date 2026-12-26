@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 import type { ConfigService } from '@nestjs/config';
 import { and, eq } from 'drizzle-orm';
-import { stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
+import { chainStack, stackPort, stackUrl } from 'ordpool-sdk/e2e/stack';
 
 import { DrizzleService } from '../shared/drizzle/drizzle.service';
 import { asks } from '../shared/drizzle/schema/asks';
@@ -94,11 +94,11 @@ function mine(blocks = 1): void {
   bcli('generatetoaddress', String(blocks), addr);
 }
 
-/** Mine one more block and wait until electrs reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
+/** Mine one more block and wait until rbitcoin reports it as its tip, so a spend one block deep reaches `ORDERBOOK_CLOSE_CONFIRMATIONS`. */
 async function mineSecondConfirmation(electrs: { getTipHeight(): Promise<number | 'unknown'> }): Promise<void> {
   mine(1);
   const height = Number(bcli('getblockcount'));
-  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `electrs to reach tip ${height}`);
+  await poll(async () => ((await electrs.getTipHeight()) === height ? height : null), `rbitcoin to reach tip ${height}`);
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -115,7 +115,7 @@ async function poll<T>(fn: () => Promise<T | null>, label: string, tries = 90, d
 }
 
 const ORD_API_URL = process.env.ORD_API_URL ?? stackUrl('ord');
-const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? stackUrl('electrs');
+const ELECTRS_API_URL = process.env.ELECTRS_API_URL ?? chainStack().urls.esplora;
 const DATABASE_URL = process.env.DATABASE_URL ?? `mysql://cat21:cat21@127.0.0.1:${stackPort('mariadb')}/cat21`;
 
 function configStub(value: string): ConfigService {
@@ -235,11 +235,11 @@ describe('AsksArchiver against a REAL regtest cat21-ord + MariaDB (no mock)', ()
     expect(moved.vout).toBe(0);
     expect(moved.ordinalsAddress).toBe(buyerAddr);
 
-    // electrs must have indexed the block too, so the archive gets its height.
+    // rbitcoin must have indexed the block too, so the archive gets its height.
     await poll(async () => {
       const io = await electrsClient.getTxIo(moveTxid);
       return typeof io === 'object' && io.confirmation ? io : null;
-    }, `electrs to report ${moveTxid} confirmed`);
+    }, `rbitcoin to report ${moveTxid} confirmed`);
 
     // --- Effect 2: the asks archiver closes the seller's order once the move has two confirmations ---
     // One confirmation is not enough: a one-block reorg could undo it.

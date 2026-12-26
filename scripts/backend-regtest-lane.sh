@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # The backend regtest lane: the cat21-indexer backend's sync clients
-# (OrdClientService, ElectrsClientService) against a real bitcoind, our electrs
+# (OrdClientService, ElectrsClientService) against a real bitcoind, rbitcoin
 # and cat21-ord in a machine-wide stack slot, every host port from the slot.
 # Seeds one CAT-21 mint, then runs `npm run test:regtest` and `npm run test:reorg`.
 #
 #   # local: takes a slot (waiting in line), runs, tears the stack down, releases
 #   node backend/node_modules/ordpool-sdk/scripts/e2e-slots.mjs run --kind consumer -- scripts/backend-regtest-lane.sh
 #
-# Environment: E2E_SLOT (required), ELECTRS_SRC, CAT21_ORD_SRC, E2E_BUILDX_CACHE=1 (CI),
+# Environment: E2E_SLOT (required), CAT21_ORD_SRC, E2E_BUILDX_CACHE=1 (CI),
 # E2E_LANE_DIR (default .e2e-lane/).
 
 set -euo pipefail
@@ -28,7 +28,7 @@ LANE="${E2E_LANE_DIR:-$ROOT/.e2e-lane}"
 rm -rf "$LANE"
 mkdir -p "$LANE"
 ORD_URL="http://localhost:$E2E_ORD_HOST_PORT"
-ELECTRS_URL="http://localhost:$E2E_ELECTRS_HOST_PORT"
+ESPLORA_URL="http://localhost:$E2E_ESPLORA_HOST_PORT"
 
 BOOTSTRAP_ARGS=( --with-cat21-ord )
 [ "${E2E_BUILDX_CACHE:-0}" = 1 ] && BOOTSTRAP_ARGS+=( --buildx-cache )
@@ -43,7 +43,7 @@ for i in $(seq 1 240); do
 done
 
 # The specs need a real CAT-21 cat on-chain: the ord-client spec discovers the
-# latest cat and its outpoint; the electrs spec reads the mint's fresh
+# latest cat and its outpoint; the electrs client's spec reads the mint's fresh
 # (unspent) cat output AND the (spent) funding input it consumed. Seed exactly
 # one mint so both prove against real infra.
 bcli() { docker exec "$REGTEST_BITCOIND_CONTAINER" bitcoin-cli -regtest -rpcuser=ordpool -rpcpassword=ordpool "$@"; }
@@ -105,9 +105,9 @@ for i in $(seq 1 120); do
 done
 
 for i in $(seq 1 60); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' "$ELECTRS_URL/tx/$TXID" 2>/dev/null || true)
-  if [ "$code" = 200 ]; then echo "electrs indexed the seed mint tx"; break; fi
-  if [ "$i" = 60 ]; then echo "electrs never indexed the seed mint tx (last HTTP $code)" >&2; exit 1; fi
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$ESPLORA_URL/tx/$TXID" 2>/dev/null || true)
+  if [ "$code" = 200 ]; then echo "rbitcoin indexed the seed mint tx"; break; fi
+  if [ "$i" = 60 ]; then echo "rbitcoin never indexed the seed mint tx (last HTTP $code)" >&2; exit 1; fi
   sleep 2
 done
 

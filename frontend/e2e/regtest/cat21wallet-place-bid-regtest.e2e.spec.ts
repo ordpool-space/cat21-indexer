@@ -1,10 +1,10 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, ordpool-electrs, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT), ord-stock (E2E_ORD_STOCK_HOST_PORT),
  *         cat21-indexer backend (E2E_APP_BACKEND_PORT, synced from cat21-ord), cat21-wallet (.crx)
  * Faked:
- *         /api/v1/fees/precise -> fees-electrs-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
- *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real electrs.
+ *         /api/v1/fees/precise -> fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest; static
+ *         DEFAULT_FEES written in the stub, not captured). Every other /api/* path is proxied to the real rbitcoin.
  * Proves: the page-built bid for a 546-sat and a 9000-sat cat pays the typed seller address,
  *         keeps the cat size, never asks the buyer to sign input 0 and settles on-chain; a sign-in declined in the
  *         wallet is told, and the next click posts the bid; the buyer
@@ -62,7 +62,7 @@ import { LONG_AGO, serveRate } from './lib/serve-rate';
  * E2E_BEST_PRACTICES 0.0 — never a value the app computed.
  *
  * ZERO MOCK: the place-bid cat lookup chains the cat21-indexer backend
- * (/api/cat/:N -> txHash), cat21-ord (satpoint + owner), and electrs
+ * (/api/cat/:N -> txHash), cat21-ord (satpoint + owner), and rbitcoin
  * (scriptPubKey cross-check). All three run for real in the workflow — a
  * hand-typed /api/cat/:N stub is the exact shape of the getCatsAtOutput
  * production bug (number[] vs inscription-id strings), so it is banned here.
@@ -269,7 +269,7 @@ async function runPlaceBidCell(valueSats: number, priceSats: number, rate: 'curr
   await expect(catInput).toBeVisible();
   await catInput.fill(String(listed.catNumber));
   await page.getByTestId('place-bid-lookup-cta').click();
-  // Lookup resolves the target via backend -> ord -> electrs (all real).
+  // Lookup resolves the target via backend -> ord -> rbitcoin (all real).
   await expect(page.getByTestId('place-bid-resolved')).toBeVisible();
 
   await page.getByTestId('place-bid-seller-payment-input').fill(P);
