@@ -14,7 +14,7 @@ import { Test } from '@nestjs/testing';
 
 import { CreateAskDto } from '../asks/dto/create-ask.dto';
 import { CreateBidDto } from '../bids/dto/create-bid.dto';
-import { hasTooManyEntries, limitBodyEntries, MAX_ENTRIES_PER_BODY, MAX_ENTRIES_PER_CONTAINER } from './body-entry-limit';
+import { hasTooManyEntries, limitBodyEntries, MAX_CATS_PER_COIN, MAX_ENTRIES_PER_BODY, MAX_ENTRIES_PER_CONTAINER } from './body-entry-limit';
 import { NoStoreOnErrorFilter } from './no-store-on-error.filter';
 
 @Controller()
@@ -72,6 +72,12 @@ describe('limitBodyEntries', () => {
 
   it('a bid on a coin with as many cats as allowed reaches the route', async () => {
     expect(await post('/bid', bid(numbers(MAX_ENTRIES_PER_CONTAINER)))).toMatchObject({ statusCode: 201, body: { cats: MAX_ENTRIES_PER_CONTAINER } });
+  });
+
+  it('a coin can have 1,000 cats, not 1,001', async () => {
+    expect(MAX_CATS_PER_COIN).toBe(1_000);
+    for (const url of ['/bid', '/ask']) expect(await post(url, bid(numbers(1_001)))).toEqual(refused);
+    expect(await post('/bid', bid(numbers(1_000)))).toMatchObject({ statusCode: 201, body: { cats: 1_000 } });
   });
 
   it('counts exactly: the limit of the whole body is allowed, one more is not', () => {

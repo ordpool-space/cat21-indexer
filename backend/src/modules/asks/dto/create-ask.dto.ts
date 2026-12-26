@@ -1,7 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   ArrayMinSize,
-  ArrayUnique,
   IsArray,
   IsIn,
   IsInt,
@@ -12,6 +11,8 @@ import {
   Min,
 } from 'class-validator';
 import { MAX_ASK_SATS } from 'ordpool-sdk/cat21-validation';
+import { MAX_CATS_PER_COIN } from '../../shared/body-entry-limit';
+import { UniqueItems } from '../../shared/unique-items';
 
 /**
  * POST body for `/api/v1/asks`.
@@ -49,10 +50,11 @@ export class CreateAskDto {
     example: [42],
     type: [Number],
     minItems: 1,
+    maxItems: MAX_CATS_PER_COIN,
   })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayUnique()
+  @UniqueItems()
   @IsInt({ each: true })
   @Min(0, { each: true })
   cats!: number[];
