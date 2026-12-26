@@ -31,7 +31,7 @@ import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import { TEST_PAYMENT_ADDRESS, fundingCoin, oneAddressTestWallet, testWallet } from '../../testing/test-wallet.fixtures';
 import { shortId } from '../../testing/short-id';
 import { cleanOutputFixture, inscribedOutputFixture } from 'ordpool-sdk/testing';
-import { memoryHistory } from '../../testing/orchestrator-ports.fixtures';
+import { memoryHistory, quietOpenSends } from '../../testing/orchestrator-ports.fixtures';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** Covers the mint at the seeded 2 sat/vB, not at 50. */
@@ -74,6 +74,7 @@ async function mount(coins: TxnOutput[]) {
   const orch = new Cat21MintOrchestrator({
     ...cat21OrchestratorPorts(cat21, FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'),
     history: memoryHistory(),
+    openSends: quietOpenSends(),
     scan: { classify: async (outpoint: string) => { await gate.held; return scanner.classify(outpoint); } },
   });
   const wallets = new WalletServiceStub();

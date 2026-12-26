@@ -60,6 +60,8 @@ import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-w
 import { CoinSentence } from '../../shared/coin-sentence';
 import { UnsureSend, UnsureSendNotice } from '../../shared/unsure-send/unsure-send';
 import { OutpointLink } from '../../shared/outpoint-link';
+import { openSends, OpenSendsService } from '../../shared/open-sends/open-sends.service';
+import { walletHistory } from '../../shared/wallet-history';
 
 const TXID_RE = /^[0-9a-f]{64}$/i;
 
@@ -103,7 +105,11 @@ export class Transfer {
       // The orchestrator resolves the topology from the wallet context it holds.
       // Share the injected scanner (the DI singleton the picker reads) so the
       // recommendation's any-size force-scan lands in the states$ the picker renders.
-      inject(WalletAsk).markSending(cat21OrchestratorPorts(this.cat21, this.config, this.network, 'derive', this.scanner)),
+      inject(WalletAsk).markSending({
+        ...cat21OrchestratorPorts(this.cat21, this.config, this.network, 'derive', this.scanner),
+        history: inject(walletHistory),
+        openSends: inject(openSends),
+      }),
     );
   /** Scan / retry one funding coin and re-read through the orchestrator (`rescanFundingCoin`). */
   readonly rescanCoin = (outpoint: string): void => {
@@ -112,6 +118,13 @@ export class Transfer {
 
   /** The transfer that may have gone out without a clear answer; while it is open no second one can be signed. */
   readonly unsure = new UnsureSend();
+
+  private readonly openSends = inject(OpenSendsService);
+  /** This page already sent the chosen cat, or may have. Both transactions spend the cat's coin, so only one can go through. */
+  readonly catAlreadySent = computed(() => {
+    const coin = this.catUtxo();
+    return coin !== null && this.openSends.spends(coin);
+  });
 
   private snap = signal<TransferSnapshot>(this.orch.getSnapshot());
 

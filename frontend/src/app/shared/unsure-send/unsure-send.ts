@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { BROADCAST_OUTCOME_UNKNOWN_LEAD, BroadcastOutcomeUnknownError, HISTORY_ACTION_LABELS, HistoryFinding, historySentence, TxChainStatus } from 'ordpool-sdk';
 import { catchError, defer, exhaustMap, finalize, map, Observable, of, startWith, switchMap, takeWhile, tap, timer } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { SendNamedByForm } from '../open-sends/open-sends.service';
 import { txStatus } from '../tx-status';
 
 /** How often the node is asked again. */
@@ -117,6 +118,12 @@ export class UnsureSendNotice {
   protected readonly sending = signal(false);
   protected readonly refused = signal<string | null>(null);
   protected readonly href = computed(() => `${environment.ordpoolExplorer}/tx/${this.txid()}`);
+
+  constructor() {
+    const { current } = inject(SendNamedByForm);
+    effect(() => current.set({ txid: this.txid() }));
+    inject(DestroyRef).onDestroy(() => current.set(null));
+  }
 
   protected send(txid: string): void {
     const kept = this.kept();

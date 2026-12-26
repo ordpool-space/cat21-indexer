@@ -45,6 +45,7 @@ import { OutpointLink } from '../../../shared/outpoint-link';
 import { txStatus } from '../../../shared/tx-status';
 import { TypedSatsUsd } from '../../../shared/money/typed-sats-usd';
 import { UnsureSend, UnsureSendNotice } from '../../../shared/unsure-send/unsure-send';
+import { openSends, OpenSendsService } from '../../../shared/open-sends/open-sends.service';
 
 @Component({
   selector: 'app-accept-bid',
@@ -81,11 +82,19 @@ export class AcceptBid implements OnInit {
         txStatus: inject(txStatus),
         network,
         catUtxoContent: inject(UtxoContentScanner),
+        openSends: inject(openSends),
       }));
     })();
 
   /** The sale that may have gone out without a clear answer; while it is open no second one can be signed. */
   readonly unsure = new UnsureSend();
+
+  private readonly openSends = inject(OpenSendsService);
+  /** This page already sent the chosen cat, or may have. Both transactions spend the cat's coin, so only one can go through. */
+  readonly catAlreadySent = computed(() => {
+    const coin = this.expectedCatUtxo();
+    return coin !== null && this.openSends.spends(coin);
+  });
 
   private snap = signal<AcceptBidSnapshot>(this.orch.getSnapshot());
 

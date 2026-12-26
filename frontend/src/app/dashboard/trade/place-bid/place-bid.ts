@@ -63,6 +63,7 @@ import { AddressLink } from '../../../shared/address-link';
 import { Money } from '../../../shared/money/money';
 import { TypedSatsUsd } from '../../../shared/money/typed-sats-usd';
 import { typedPrice, typedPriceError, typedWholeNumber } from '../../../shared/typed-sats';
+import { walletHistory } from '../../../shared/wallet-history';
 
 interface PlaceBidDraft {
   catNumberInput: string;
@@ -105,7 +106,10 @@ export class PlaceBid {
         // assets are unnamed or whose content is unknown blocks on every wallet.
         // Share the injected scanner (the DI singleton the picker reads) so the
         // recommendation's any-size force-scan lands in the states$ the picker renders.
-        cat21OrchestratorPorts(inject(Cat21Service), cfg, inject(bitcoinNetwork), 'derive', scanner),
+        {
+          ...cat21OrchestratorPorts(inject(Cat21Service), cfg, inject(bitcoinNetwork), 'derive', scanner),
+          history: inject(walletHistory),
+        },
       );
     })();
   private scanner = inject(UtxoContentScanner);

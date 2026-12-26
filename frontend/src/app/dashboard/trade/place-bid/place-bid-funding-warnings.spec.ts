@@ -44,7 +44,7 @@ import { OrdApiService } from '../../../shared/ord-api.service';
 import { OpenPublish } from '../../../shared/wallet-waiting-notice/open-publish';
 import { ASKED_TEXT, AskedPage, expectDeclinedThenSigned, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../../testing/funding-fetch.fixtures';
-import { memoryHistory, oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { memoryHistory, oneCatUtxo, quietOpenSends } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import {
@@ -114,6 +114,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
   };
   const orch = new Cat21CreateBidOrchestrator({
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
+    history: memoryHistory(),
     scan: ports[opts.scan ?? 'scanner'],
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
     catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (opts.catCoin ?? ((o) => oneCatUtxo(o, TARGET.catNumber)))(outpoint) },
@@ -781,7 +782,7 @@ describe('PlaceBid: two in a row without loading the page again', () => {
     const t = await mount({ coins: [small] });
     for (const coin of [small, large]) io!.setOutput(outpointKey(coin), cleanOutputFixture());
     provider = installFakeCat21Provider();
-    const mint = new Cat21MintOrchestrator({ ...cat21OrchestratorPorts(TestBed.inject(Cat21Service), FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'), history: memoryHistory() });
+    const mint = new Cat21MintOrchestrator({ ...cat21OrchestratorPorts(TestBed.inject(Cat21Service), FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'), history: memoryHistory(), openSends: quietOpenSends() });
     const stop = mint.subscribe(() => undefined);
     mint.setWallet(testWallet());
     mint.setFeeRate(5);

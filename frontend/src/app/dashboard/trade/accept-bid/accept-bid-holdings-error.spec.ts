@@ -17,7 +17,7 @@ import { Cat21AcceptBidOrchestrator, Network, WalletService } from 'ordpool-sdk'
 
 import { environment } from '../../../../environments/environment';
 import { cat21Config } from '../../../shared/sdk-tokens';
-import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { oneCatUtxo, quietOpenSends } from '../../../testing/orchestrator-ports.fixtures';
 import { testWallet } from '../../../testing/test-wallet.fixtures';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { AcceptBid } from './accept-bid';
@@ -33,6 +33,7 @@ describe('AcceptBid: a failed holdings lookup is not an empty wallet', () => {
     const orchestrator = new Cat21AcceptBidOrchestrator({
       broadcast: async () => ({ txid: 'x', channel: 'mempool' }),
       txStatus: async () => 'missing',
+      openSends: quietOpenSends(),
       network: Network.Mainnet,
       catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint) },
     });

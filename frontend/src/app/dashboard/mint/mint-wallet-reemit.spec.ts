@@ -68,11 +68,11 @@ describe('Mint: wallet re-emission does not re-fetch UTXOs (setWallet no-op on u
   let fixture: ComponentFixture<Mint>;
   let component: Mint;
 
-  // Flush the zoneless effect + the async setWallet (firstValueFrom(getUtxos)).
+  // Flush the zoneless effect + the async setWallet (the wallet history, then firstValueFrom(getUtxos)).
   async function settle(): Promise<void> {
     fixture.detectChanges();
     await fixture.whenStable();
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
   }
 

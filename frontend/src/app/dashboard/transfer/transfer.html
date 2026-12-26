@@ -241,6 +241,9 @@
           <app-insufficient-funds data-testid="transfer-insufficient" [shortfall]="shortfall" />
         }
 
+        @if (catAlreadySent()) {
+          <p class="c21-reason" role="status" data-testid="transfer-already-sent">This page already sent this cat, or may have. Read the note at the top of the page first.</p>
+        }
         @if (catNotOnCoin(); as missing) {
           <p class="c21-error" role="alert" data-testid="transfer-cat-not-on-coin">@if (missing.catNumber !== null) { Cat&nbsp;#{{ missing.catNumber }} is not on this coin. } @else { The cats on this coin are not the ones shown here. } Reload the page and choose your cat again.</p>
         }

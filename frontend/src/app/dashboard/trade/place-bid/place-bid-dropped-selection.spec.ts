@@ -33,7 +33,7 @@ import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../../shared/cat21-orchestrator-ports';
 import { PlaceBid } from './place-bid';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch } from '../../../testing/funding-fetch.fixtures';
-import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { memoryHistory, oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { TEST_PAYMENT_ADDRESS, fundingCoin, oneAddressTestWallet, testWallet } from '../../../testing/test-wallet.fixtures';
 import { shortId } from '../../../testing/short-id';
@@ -90,6 +90,7 @@ async function mount(coins: TxnOutput[]) {
   };
   const orch = new Cat21CreateBidOrchestrator({
     ...cat21OrchestratorPorts(cat21, FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'),
+    history: memoryHistory(),
     scan: { classify: async (outpoint: string) => { await gate.held; return scanner.classify(outpoint); } },
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
     catUtxoContent: { inspectCatUtxo: async (outpoint: string) => oneCatUtxo(outpoint, TARGET.catNumber) },

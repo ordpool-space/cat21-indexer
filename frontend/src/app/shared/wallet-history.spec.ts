@@ -34,7 +34,7 @@ describe('txStatus', () => {
     const urls: string[] = [];
     g.fetch = (async (url: RequestInfo | URL) => {
       urls.push(String(url));
-      return { ok: true, status: 200, text: async () => '{"status":{"confirmed":false}}' } as Response;
+      return { ok: true, status: 200, text: async () => JSON.stringify({ txid: 'ab'.repeat(32), status: { confirmed: false } }) } as Response;
     }) as typeof fetch;
     TestBed.configureTestingModule({ providers: [{ provide: cat21Config, useValue: { mempoolApiUrl: 'https://node.test' } }] });
     expect(await TestBed.inject(txStatus)('ab'.repeat(32))).toBe('mempool');

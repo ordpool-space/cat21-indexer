@@ -260,10 +260,19 @@ test('a mint that never reached the node is sent again from "My cats": the same 
   await page.getByTestId('mint-btn').click();
   await signInOwnWallet(page, own, 'mint', 'Send transaction');
   await expect(page.getByTestId('unsure-send')).toBeVisible();
+  await expect(page.getByTestId('open-send'), 'the form says it, so the page does not say it again').toHaveCount(0);
   expect(sent).toHaveLength(1);
   await page.unroute('**/api/tx');
 
   const rows = await openMyCats();
+  const note = page.getByTestId('open-send');
+  await expect(note).toHaveCount(1);
+  await expect(note.getByTestId('open-send-link')).toHaveAttribute('title', (await rows.getAttribute('data-txid'))!);
+  await expect(note.getByTestId('open-send-address').getByRole('link')).toHaveAttribute('title', own.addresses[0]);
+  await page.screenshot({ path: path.join(RESULTS_DIR, 'open-send-other-view.png') });
+  await note.getByTestId('open-send-close').click();
+  await expect(note).toHaveCount(0);
+
   await expect(rows.getByTestId('pending-cats-state')).toHaveText('Not found');
   await page.screenshot({ path: path.join(RESULTS_DIR, 'on-their-way-not-found.png') });
   expect(sent).toHaveLength(1);

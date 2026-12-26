@@ -22,6 +22,7 @@ import { coinAnswers, FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingF
 import { testWallet } from '../../testing/test-wallet.fixtures';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import { Transfer } from './transfer';
+import { memoryHistory, quietOpenSends } from '../../testing/orchestrator-ports.fixtures';
 
 const GENESIS = { txid: '10'.repeat(32), vout: 0, value: 546, catNumber: 0, catId: parseCatId('1a'.repeat(32)) };
 const FIRST = { txid: '50'.repeat(32), vout: 0, value: 546, catNumber: 50, catId: parseCatId('5a'.repeat(32)) };
@@ -80,7 +81,7 @@ describe('Transfer: the cat a link names', () => {
     }
     const cat21 = new Cat21Service(FUNDING_TEST_SERVICE_CONFIG, Network.Mainnet);
     const scanner = new UtxoContentScanner(FUNDING_TEST_CONFIG);
-    orch = new Cat21TransferOrchestrator({ ...cat21OrchestratorPorts(cat21, FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'), scan: scanner });
+    orch = new Cat21TransferOrchestrator({ ...cat21OrchestratorPorts(cat21, FUNDING_TEST_CONFIG, Network.Mainnet, 'derive'), history: memoryHistory(), openSends: quietOpenSends(), scan: scanner });
     const wallets = new WalletServiceStub();
     await TestBed.configureTestingModule({
       imports: [Transfer],

@@ -11,7 +11,7 @@
  *         own sentence, the URL prefills bid and cat outpoint, the wallet drives the expected cat and payout
  *         address, and accept signs input 0 and broadcasts
  */
-import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { oneCatUtxo, quietOpenSends } from '../../../testing/orchestrator-ports.fixtures';
 import { jest, describe, it, expect, afterEach, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
@@ -97,6 +97,7 @@ async function setup(queryParams: Record<string, string> = {}, catUtxo?: (outpoi
   const orchestrator = new Cat21AcceptBidOrchestrator({
     broadcast,
     txStatus: async () => 'missing',
+    openSends: quietOpenSends(),
     network: Network.Mainnet,
     catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (catUtxo ?? ((o) => oneCatUtxo(o, CAT_HOLDING.catNumber)))(outpoint) },
   });

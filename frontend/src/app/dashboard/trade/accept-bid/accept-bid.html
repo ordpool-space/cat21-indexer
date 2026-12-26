@@ -179,6 +179,9 @@
         <!-- A signed transaction may be out: nothing is left to decide about its coin. -->
         <app-unsure-send [txid]="open.txid" (startOver)="onResetClick()" />
       } @else {
+        @if (catAlreadySent()) {
+          <p class="c21-reason" role="status" data-testid="accept-bid-already-sent">This page already sent this cat, or may have. Read the note at the top of the page first.</p>
+        }
         @if (catNotOnCoin(); as missing) {
           <p class="c21-error" role="alert" data-testid="accept-bid-cat-not-on-coin">Cat&nbsp;#{{ missing.catNumber }} is not on this coin. Reload the page and choose your cat again.</p>
         }

@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import * as btc from '@scure/btc-signer';
 import { hex } from '@scure/base';
-import { CAT21_POSTAGE_SATS, CatUtxoContent, InscriptionId, Network, pageQueue, parseCatId, TxChainStatus, TxnOutput, UtxoAssetDetail, UtxoClassification, WalletHistoryStores } from 'ordpool-sdk';
+import { CAT21_POSTAGE_SATS, CatUtxoContent, InscriptionId, Network, OpenSends, pageQueue, parseCatId, TxChainStatus, TxnOutput, UtxoAssetDetail, UtxoClassification, WalletHistoryStores } from 'ordpool-sdk';
 
 /**
  * The IO ports the SDK orchestrators are constructed with (`getUtxos`, `scan`,
@@ -19,6 +19,8 @@ export interface FakePorts {
   txStatus: jest.Mock<(txid: string) => Promise<TxChainStatus>>;
   /** The browser's list of signed mints, in memory. */
   history: WalletHistoryStores;
+  /** What the page sent and still looks after. */
+  openSends: OpenSends;
   network: Network;
   fundingTopology: 'derive';
   /** Replace the coins the next `getUtxos` answers with. */
@@ -47,6 +49,12 @@ export function memoryHistory(): WalletHistoryStores {
     storage: { load: () => JSON.parse(text) as unknown, save: (list) => { text = JSON.stringify(list); }, exclusive: pageQueue() },
     earlier: null,
   };
+}
+
+/** The page's open sends for a spec that is not about them: the node they ask gives no answer. */
+export function quietOpenSends(): OpenSends {
+  const noAnswer = async (): Promise<never> => { throw new Error('no node in this spec'); };
+  return new OpenSends(() => ({ txStatus: noAnswer, spenderOf: noAnswer, sendTransaction: noAnswer }));
 }
 
 /** An asset-bearing verdict naming one inscription, as ord + cat21-ord report it. */
@@ -131,6 +139,7 @@ export function fakePorts(coins: TxnOutput[] = [], catNumber = 1): FakePorts {
     broadcast: jest.fn(async (signedTxHex: string) => btc.Transaction.fromRaw(hex.decode(signedTxHex), { allowUnknownOutputs: true }).id),
     txStatus: jest.fn(async (_txid: string): Promise<TxChainStatus> => 'missing'),
     history: memoryHistory(),
+    openSends: quietOpenSends(),
     network: Network.Mainnet,
     fundingTopology: 'derive',
     setCoins(next) {

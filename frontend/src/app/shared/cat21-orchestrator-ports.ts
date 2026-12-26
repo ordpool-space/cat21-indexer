@@ -47,7 +47,7 @@ import { TxStatusPort, txStatusVia } from './tx-status';
  *                    default, correct for a flow whose template does not yet
  *                    render the notice.
  *
- * The mint orchestrator also needs `history` (`walletHistory`), added on its page.
+ * Each page adds `history` (`walletHistory`), and mint and transfer `openSends`.
  * The bid-create orchestrator needs only `{ getUtxos, scan, network }` (it
  * builds a partial PSBT, never broadcasts); passing the full object is fine.
  * The accept-bid orchestrator needs a `broadcast` returning a full

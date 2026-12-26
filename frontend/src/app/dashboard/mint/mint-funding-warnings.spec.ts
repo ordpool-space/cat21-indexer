@@ -52,7 +52,9 @@ import { shortId, expectShortId, expectInscriptionLine } from '../../testing/sho
 import { textOf } from '../../testing/rendered-line';
 import { inscriptionIds, openCounts } from '../../testing/counted-assets';
 import { OUTSPEND_ANSWERS, cleanOutputFixture, notIndexedOutputFixture } from 'ordpool-sdk/testing';
-import { memoryHistory } from '../../testing/orchestrator-ports.fixtures';
+import { memoryHistory, quietOpenSends } from '../../testing/orchestrator-ports.fixtures';
+import { openSends } from '../../shared/open-sends/open-sends.service';
+import { expectNoteOutlivesForm } from '../../testing/open-sends-note';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 
@@ -95,7 +97,9 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
   const scanner = new UtxoContentScanner(config);
   const bareHasAssets: ContentScanPort = { classify: async () => 'has-assets' };
   const history = memoryHistory();
+  const sends = quietOpenSends();
   const orch = new Cat21MintOrchestrator({
+    openSends: sends,
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
     history,
     scan: opts.scan === 'bare-has-assets' ? bareHasAssets : scanner,
@@ -114,6 +118,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
       { provide: UtxoContentScanner, useValue: scanner },
       { provide: WalletService, useValue: wallets },
       { provide: Cat21MintOrchestrator, useValue: orch },
+      { provide: openSends, useValue: sends },
       { provide: walletHistory, useValue: history },
     ],
   }).compileComponents();
@@ -1489,5 +1494,20 @@ describe('Mint: refused for its fee, then sent with a higher one', () => {
     expect(io!.broadcasts).toHaveLength(2);
     expect(provider.requests).toHaveLength(2);
     expect(change(io!.broadcasts[1]!)).toBeLessThan(change(io!.broadcasts[0]!));
+  });
+});
+
+describe('Mint: a mint without a clear answer stays on the page after its form is gone', () => {
+  it('another wallet state and another view leave the note, closing it takes it away', async () => {
+    const coin = fundingCoin(30_000, 0x7e);
+    const m = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await m.connect(testWallet(), 'auto');
+    await m.until(() => !m.cta().disabled, 'an enabled button');
+    io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
+    m.cta().click();
+    await m.until(() => m.q('unsure-send') !== null, 'the notice of the form');
+    await expectNoteOutlivesForm(m.fixture, m.wallets, io!.broadcasts[0]!);
   });
 });

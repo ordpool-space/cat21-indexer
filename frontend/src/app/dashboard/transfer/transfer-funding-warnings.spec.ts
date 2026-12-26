@@ -43,7 +43,7 @@ import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
 import { ASKED_TEXT, AskedPage, expectDeclinedThenSigned, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../testing/silent-wallet';
 import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../testing/funding-fetch.fixtures';
-import { oneCatUtxo } from '../../testing/orchestrator-ports.fixtures';
+import { memoryHistory, oneCatUtxo, quietOpenSends } from '../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
 import {
@@ -58,6 +58,8 @@ import {
   testWallet,
 } from '../../testing/test-wallet.fixtures';
 import { expectShortId, expectInscriptionLine } from '../../testing/short-id';
+import { openSends } from '../../shared/open-sends/open-sends.service';
+import { expectNoteOutlivesForm } from '../../testing/open-sends-note';
 
 const INSCRIPTION_ID = `${'e'.repeat(64)}i0`;
 /** The cat being sent: an outpoint the funding list does not contain. */
@@ -107,7 +109,10 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
       classify: async () => ({ verdict: 'has-assets', assets: { inscriptionIds: [], runeNames: [], catIds: [], cats: [], catSat: null, rareSat: null, rareSats: [], moreRareSats: false, incomplete: false } }),
     },
   };
+  const sends = quietOpenSends();
   const orch = new Cat21TransferOrchestrator({
+    history: memoryHistory(),
+    openSends: sends,
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
     scan: ports[opts.scan ?? 'scanner'],
     // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
@@ -127,6 +132,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
       { provide: UtxoContentScanner, useValue: scanner },
       { provide: WalletService, useValue: wallets },
       { provide: Cat21TransferOrchestrator, useValue: orch },
+      { provide: openSends, useValue: sends },
     ],
   }).compileComponents();
 
@@ -1500,5 +1506,38 @@ describe('Transfer: refused for its fee, then sent with a higher one', () => {
     expect(io!.broadcasts).toHaveLength(2);
     expect(provider.requests).toHaveLength(2);
     expect(change(io!.broadcasts[1]!)).toBeLessThan(change(io!.broadcasts[0]!));
+  });
+});
+
+describe('Transfer: a send without a clear answer stays on the page after its form is gone', () => {
+  async function unclear() {
+    const coin = fundingCoin(30_000, 0x7e);
+    const cat = { ...CAT, txid: txidOfThisTest(0xca) };
+    const t = await mount({ coins: [coin] });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'auto');
+    t.orch.setCatUtxo(cat);
+    await t.until(() => !t.cta().disabled, 'an enabled button');
+    io!.refuseBroadcast('<html>502 Bad Gateway</html>', 502);
+    t.cta().click();
+    await t.until(() => t.q('unsure-send') !== null, 'the notice of the form');
+    return { ...t, cat };
+  }
+
+  it('another wallet state and another view leave the note, closing it takes it away', async () => {
+    const t = await unclear();
+    await expectNoteOutlivesForm(t.fixture, t.wallets, io!.broadcasts[0]!);
+  });
+
+  it('choosing the same cat again says that it may be on its way, another cat does not', async () => {
+    const t = await unclear();
+    t.component.onResetClick();
+    t.orch.setCatUtxo(t.cat);
+    t.component.onRecipientChange(TEST_ORDINALS_ADDRESS);
+    await t.until(() => t.q('transfer-already-sent') !== null, 'the sentence');
+    expect(text(t.q('transfer-already-sent'))).toBe('This page already sent this cat, or may have. Read the note at the top of the page first.');
+    t.orch.setCatUtxo({ ...t.cat, txid: txidOfThisTest(0xcb) });
+    await t.until(() => t.q('transfer-already-sent') === null, 'no sentence for another cat');
   });
 });

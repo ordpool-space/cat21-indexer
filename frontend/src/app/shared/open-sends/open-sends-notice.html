@@ -1,0 +1,12 @@
+@for (send of sends.shown(); track send.id) {
+  <div class="c21-notice" role="status" data-testid="open-send" [attr.data-state]="send.state">
+    <p data-testid="open-send-sentence">{{ send.sentence }}</p>
+    @if (send.sendingAddress; as address) {
+      <p data-testid="open-send-address">Sent from: <app-address-link [address]="address" /></p>
+    }
+    @if (send.txid; as txid) {
+      <p>Transaction: <a [href]="explorer + txid" target="_blank" rel="noopener" [title]="txid" data-testid="open-send-link"><code class="short-id" [title]="txid">{{ txid | shortenString }}</code></a></p>
+    }
+    <button type="button" class="c21-link" (click)="sends.close(send.id)" data-testid="open-send-close">Close</button>
+  </div>
+}

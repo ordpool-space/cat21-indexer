@@ -30,10 +30,12 @@ import { txStatus } from '../../../shared/tx-status';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
 import { ASKED_TEXT, AskedPage, expectDeclinedThenSigned, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
-import { oneCatUtxo } from '../../../testing/orchestrator-ports.fixtures';
+import { oneCatUtxo, quietOpenSends } from '../../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, CAT21_WALLET_USER_REJECTION, installFakeCat21Provider, testWallet, txidOfHex } from '../../../testing/test-wallet.fixtures';
+import { openSends } from '../../../shared/open-sends/open-sends.service';
+import { expectNoteOutlivesForm } from '../../../testing/open-sends-note';
 
 // Each test has coins of its own, the seller's and the buyer's: the SDK remembers for the whole file which ones were sent.
 let coins = 0;
@@ -59,7 +61,9 @@ const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
 
 async function seller(read: (outpoint: string) => Promise<CatUtxoContent>, known: TxChainStatus = 'missing') {
   const broadcast = jest.fn(async (signedTxHex: string): Promise<BroadcastOutcome> => ({ txid: txidOfHex(signedTxHex), channel: 'mempool' }));
+  const sends = quietOpenSends();
   const orchestrator = new Cat21AcceptBidOrchestrator({
+    openSends: sends,
     broadcast,
     txStatus: async () => 'missing',
     network: Network.Mainnet,
@@ -73,6 +77,7 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>, known
       provideHttpClientTesting(),
       provideRouter([]),
       { provide: Cat21AcceptBidOrchestrator, useValue: orchestrator },
+      { provide: openSends, useValue: sends },
       { provide: WalletService, useValue: wallets },
       { provide: PriceService, useValue: { getBtcUsd: () => of(100_000) } },
       { provide: CatUtxoLookupService, useValue: { getMyHoldings: () => of([{ ...HOLDING }]), getTargetByNumber: () => of(null) } },
@@ -604,6 +609,41 @@ describe('AcceptBid: a send the node refused', () => {
       expect(component.state()).toBe('idle');
       expect(cta()).not.toBeNull();
       expect(broadcast).toHaveBeenCalledTimes(1);
+    } finally {
+      provider.restore();
+    }
+  });
+});
+
+describe('AcceptBid: a sale without a clear answer stays on the page after its form is gone', () => {
+  async function unclear() {
+    const s = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
+    let signed = '';
+    s.broadcast.mockImplementationOnce(async (hex) => { signed = hex; throw new BroadcastOutcomeUnknownError('broadcast HTTP 502', { signedTx: { txid: txidOfHex(hex), hex } }); });
+    s.cta().click();
+    await s.settle();
+    expect(s.q('unsure-send')).not.toBeNull();
+    return { ...s, signed };
+  }
+
+  it('another wallet state and another view leave the note, closing it takes it away', async () => {
+    const provider = installFakeCat21Provider();
+    try {
+      const s = await unclear();
+      await expectNoteOutlivesForm(s.fixture, s.wallets, s.signed);
+    } finally {
+      provider.restore();
+    }
+  });
+
+  it('the same cat again says that it may be on its way', async () => {
+    const provider = installFakeCat21Provider();
+    try {
+      const s = await unclear();
+      expect(s.q('accept-bid-already-sent')).toBeNull();
+      s.component.unsure.clear();
+      await s.settle();
+      expect(s.q('accept-bid-already-sent')?.textContent).toBe('This page already sent this cat, or may have. Read the note at the top of the page first.');
     } finally {
       provider.restore();
     }

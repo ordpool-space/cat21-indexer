@@ -62,6 +62,7 @@ import { KeptTransaction, UnsureSend, UnsureSendNotice } from '../../shared/unsu
 import { WaitingMintsService } from '../../shared/waiting-mints.service';
 import { walletHistory } from '../../shared/wallet-history';
 import { WalletWaitingNotice } from '../../shared/wallet-waiting-notice/wallet-waiting-notice';
+import { openSends } from '../../shared/open-sends/open-sends.service';
 
 interface ViableUtxoRow {
   utxo: TxnOutput;
@@ -109,6 +110,7 @@ export class Mint {
       inject(WalletAsk).markSending({
         ...cat21OrchestratorPorts(inject(Cat21Service), this.config, inject(bitcoinNetwork), 'derive', this.scanner),
         history: inject(walletHistory),
+        openSends: inject(openSends),
       }),
     );
 
