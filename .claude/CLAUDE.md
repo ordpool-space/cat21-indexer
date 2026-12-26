@@ -143,7 +143,7 @@ Why: the fee genuinely differs per coin (sub-dust change folds into the fee), so
 
 - Render a rune as its ord-style balance (`formatRunePile`) + name, linked to the ETCHING tx: `ordpool.space/tx/<etchingTxid>?artifact=<runeName>`.
 - `lookupRuneEtching` caches `etched` and `not-etched` FOREVER (so UNCOMMON•GOODS never re-asks); NEVER cache `unknown` / `unavailable`. Balance uses `BigInt(n)`, not `String(n)`, with a throw-safe fallback to the bare name.
-Files: `shared/rune-row-label.ts`, `shared/rune-etching.service.ts`, `shared/funding-asset-links.ts` (`inscriptionReviewLink` + `runeEtchingReviewLink`). Ref: workspace HQ / FAMILY_UX `formatRunePile` rule.
+Files: `shared/rune-etching.service.ts`, `shared/funding-asset-links.ts` (`inscriptionReviewLink` + `runeEtchingReviewLink`). Ref: workspace HQ / FAMILY_UX `formatRunePile` rule.
 
 ## RULE: Fee-column presentation is one family shape (cat21 + ordpool + cubes)
 
