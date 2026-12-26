@@ -18,14 +18,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { defer, map, of } from 'rxjs';
 
-import { Cat21Holding, BROADCAST_OUTCOME_UNKNOWN_LEAD, KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
+import { Cat21Holding, Cat21Service, UtxoContentScanner, BROADCAST_OUTCOME_UNKNOWN_LEAD, KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
   Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, TxChainStatus, WALLET_LEFT, WalletService } from 'ordpool-sdk';
 import { buildSignedTestBid, type TestBidOptions } from 'ordpool-sdk/testing';
 
 import { PriceService } from '../../../shared/price.service';
-import { cat21Config } from '../../../shared/sdk-tokens';
+import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
 import { txStatus } from '../../../shared/tx-status';
 import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
@@ -60,7 +60,7 @@ const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
   runeNames: [],
 });
 
-async function seller(read: (outpoint: string) => Promise<CatUtxoContent>, known: TxChainStatus = 'missing') {
+async function seller(read: (outpoint: string) => Promise<CatUtxoContent>, known: TxChainStatus = 'missing', builtBy: 'spec' | 'page' = 'spec') {
   const broadcast = jest.fn(async (signedTxHex: string): Promise<BroadcastOutcome> => ({ txid: txidOfHex(signedTxHex), channel: 'mempool' }));
   const sends = quietOpenSends();
   const orchestrator = new Cat21AcceptBidOrchestrator({
@@ -77,7 +77,11 @@ async function seller(read: (outpoint: string) => Promise<CatUtxoContent>, known
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
-      { provide: Cat21AcceptBidOrchestrator, useValue: orchestrator },
+      ...(builtBy === 'spec' ? [{ provide: Cat21AcceptBidOrchestrator, useValue: orchestrator }] : [
+        { provide: Cat21Service, useValue: { postTransaction: (hex: string) => defer(() => broadcast(hex)).pipe(map(({ txid }) => txid)) } },
+        { provide: UtxoContentScanner, useValue: { inspectCatUtxo: read } },
+        { provide: bitcoinNetwork, useValue: Network.Mainnet },
+      ]),
       { provide: openSends, useValue: sends },
       { provide: WalletService, useValue: wallets },
       { provide: PriceService, useValue: { getBtcUsd: () => of(100_000) } },
@@ -617,8 +621,8 @@ describe('AcceptBid: a send the node refused', () => {
 });
 
 describe('AcceptBid: a sale without a clear answer stays on the page after its form is gone', () => {
-  async function unclear() {
-    const s = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber));
+  async function unclear(builtBy: 'spec' | 'page') {
+    const s = await seller(async (o) => oneCatUtxo(o, HOLDING.catNumber), 'missing', builtBy);
     let signed = '';
     s.broadcast.mockImplementationOnce(async (hex) => { signed = hex; throw new BroadcastOutcomeUnknownError('broadcast HTTP 502', { signedTx: { txid: txidOfHex(hex), hex } }); });
     s.cta().click();
@@ -627,10 +631,10 @@ describe('AcceptBid: a sale without a clear answer stays on the page after its f
     return { ...s, signed };
   }
 
-  it('another wallet state and another view leave the note, closing it takes it away', async () => {
+  it.each(['spec', 'page'] as const)('another wallet state and another view leave the note, closing it takes it away (flow built by the %s)', async (builtBy) => {
     const provider = installFakeCat21Provider();
     try {
-      const s = await unclear();
+      const s = await unclear(builtBy);
       await expectNoteOutlivesForm(s.fixture, s.wallets, s.signed);
     } finally {
       provider.restore();
@@ -640,7 +644,7 @@ describe('AcceptBid: a sale without a clear answer stays on the page after its f
   it('the same cat again says that it may be on its way', async () => {
     const provider = installFakeCat21Provider();
     try {
-      const s = await unclear();
+      const s = await unclear('spec');
       expect(s.q('accept-bid-already-sent')).toBeNull();
       s.component.unsure.clear();
       await s.settle();

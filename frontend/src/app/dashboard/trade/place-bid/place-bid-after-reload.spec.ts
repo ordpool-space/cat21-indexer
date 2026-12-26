@@ -52,6 +52,6 @@ it('the coin of the kept mint is gone from the list', async () => {
   orch.setTargetCat(target);
   form.componentInstance.onSellerPaymentAddressChange(TEST_PAYMENT_ADDRESS);
   form.componentInstance.onPriceSatsChange('21000');
-  expect(await offeredCoins(form)).toEqual([outpointKey(free)]);
+  expect(await offeredCoins(form, form.componentInstance.fundingUtxos)).toEqual([outpointKey(free)]);
   form.destroy();
 });

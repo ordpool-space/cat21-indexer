@@ -58,7 +58,7 @@ it('the coin of the kept mint is gone from the list, and the mint is named', asy
   io.setCoinAnswers(coinAnswers(cat, { offset: 0, cats: [{ catId: cat.catId, number: cat.catNumber }] }));
   orch.setCatUtxo(cat);
   form.componentInstance.onRecipientChange(TEST_ORDINALS_ADDRESS);
-  expect(await offeredCoins(form)).toEqual([outpointKey(free)]);
+  expect(await offeredCoins(form, form.componentInstance.fundingUtxos)).toEqual([outpointKey(free)]);
   await page.whenStable();
   expect((page.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-testid="open-send-link"]')?.title).toBe(mint.tx.txid);
   form.destroy();

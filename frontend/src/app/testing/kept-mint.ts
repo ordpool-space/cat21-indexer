@@ -21,10 +21,10 @@ export async function historyWith(mint: ReturnType<typeof keptMint>) {
   return history;
 }
 
-type FundingPage = { detectChanges(): void; componentInstance: { state(): string; fundingUtxos(): readonly TxnOutput[] } };
+type Page = { detectChanges(): void; componentInstance: { state(): string } };
 
 /** Let the page work until `done()` holds; the caller's assertion says what is missing when it never does. */
-async function settle(page: FundingPage, done: () => boolean): Promise<void> {
+async function settle(page: Page, done: () => boolean): Promise<void> {
   const deadline = Date.now() + 4_000;
   while (!done() && Date.now() < deadline) {
     page.detectChanges();
@@ -33,14 +33,14 @@ async function settle(page: FundingPage, done: () => boolean): Promise<void> {
 }
 
 /** The page has read the connected wallet's coins; what a person fills in before that is reset with the wallet. */
-export async function walletRead(page: FundingPage): Promise<void> {
+export async function walletRead(page: Page): Promise<void> {
   await settle(page, () => page.componentInstance.state() === 'ready');
   expect(page.componentInstance.state()).toBe('ready');
 }
 
-/** The coins the page offers in its list, once there are any. */
-export async function offeredCoins(page: FundingPage): Promise<string[]> {
-  const offered = () => page.componentInstance.fundingUtxos().map(outpointKey);
+/** The coins the page offers in its `list`, once there are any. */
+export async function offeredCoins(page: Page, list: () => readonly TxnOutput[]): Promise<string[]> {
+  const offered = () => list().map(outpointKey);
   await settle(page, () => offered().length > 0);
   return offered();
 }
