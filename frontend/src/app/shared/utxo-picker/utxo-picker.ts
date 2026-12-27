@@ -21,6 +21,7 @@ import {
 import { AmountText } from '../amount-text/amount-text';
 import { AssetLine } from '../asset-line/asset-line';
 import { cat21CoinLink } from '../coin-links';
+import { sameCoinsToScan } from '../coins-to-scan';
 import { PriceService } from '../price.service';
 import { RuneEtchingService } from '../rune-etching.service';
 import { OutpointLink } from '../outpoint-link';
@@ -152,14 +153,17 @@ export class UtxoPicker {
       });
   });
 
+  /** The coins of the list for the scanner; a new value only when the coins are others. */
+  private readonly coinsToScan = computed(
+    () => this.utxos().map((u) => ({ txid: u.txid, vout: u.vout, value: u.value })),
+    { equal: sameCoinsToScan },
+  );
+
   constructor() {
-    // Start the scan of every incoming coin. The scanner dedupes.
+    // Start the scan of the coins when they or the floor (the fee) change. The scanner dedupes.
     effect(() => {
       const floor = this.minScanValueSat();
-      this.scanner.autoScan(
-        this.utxos().map((u) => ({ txid: u.txid, vout: u.vout, value: u.value })),
-        floor ?? undefined,
-      );
+      this.scanner.autoScan(this.coinsToScan(), floor ?? undefined);
     });
 
     // Resolve the etching of every rune on a scanned coin, so its line links

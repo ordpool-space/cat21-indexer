@@ -54,6 +54,7 @@ import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { InsufficientFundsMessage } from '../../shared/insufficient-funds/insufficient-funds';
 import { refusedCoin } from '../../shared/refused-coin';
 import { CoinListRequest } from '../../shared/coin-list-request';
+import { sameCoinsToScan } from '../../shared/coins-to-scan';
 import { SentenceCounts } from '../../shared/sentence-counts/sentence-counts';
 import { WalletAsk } from '../../shared/wallet-waiting-notice/wallet-ask';
 import { RequestLeftOpen } from '../../shared/wallet-waiting-notice/request-left-open';
@@ -394,6 +395,12 @@ export class Mint {
     () => this.fundingRecommendation()?.candidates ?? [],
   );
 
+  /** The largest coins that can pay for the mint, for the scanner; a new value only when the coins are others. */
+  private readonly coinsToScan = computed(
+    () => this.viableSimulations().slice(0, 10).map((r) => ({ txid: r.utxo.txid, vout: r.utxo.vout, value: r.utxo.value })),
+    { equal: sameCoinsToScan },
+  );
+
   /**
    * Per-coin fee for the picker's fee column, keyed by `outpointKey`, straight
    * from the orchestrator snapshot's `candidateFees` (the SDK owns the three
@@ -623,13 +630,13 @@ export class Mint {
 
     // Eager-scan small UTXOs the moment they arrive from electrs. The
     // scanner dedupes by outpoint + throttles fan-out internally. Bound to
-    // the coins and not to their scan states: the scanner leaves the coins it
-    // did not ask a silent index about at `not-scanned`, and a trigger on
-    // every state change would ask again without end, in the places a picked
-    // coin's own check waits for.
+    // the coins and the fee rate and not to the scan states: the scanner
+    // leaves the coins it did not ask a silent index about at `not-scanned`,
+    // and a trigger on every state change would ask again without end, in the
+    // places a picked coin's own check waits for.
     effect(() => {
-      const rows = this.viableSimulations().slice(0, 10);
-      this.scanner.autoScan(rows.map((r) => ({ txid: r.utxo.txid, vout: r.utxo.vout, value: r.utxo.value })));
+      this.feeRate();
+      this.scanner.autoScan(this.coinsToScan());
     });
   }
 

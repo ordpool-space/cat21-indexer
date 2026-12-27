@@ -125,7 +125,8 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
   let wallets: WalletServiceStub;
   let fixture: ComponentFixture<Mint>;
   let component: Mint;
-  let snapshotListener: (s: MintSnapshot) => void;
+  /** Hands a snapshot to every subscriber of the orchestrator (the page and its consent list), as the orchestrator does. */
+  let publishSnapshot: (s: MintSnapshot) => void;
   let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
 
   async function configure(): Promise<void> {
@@ -165,7 +166,7 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
 
     fixture = TestBed.createComponent(Mint);
     component = fixture.componentInstance;
-    snapshotListener = subscribeSpy.mock.calls[0]![0];
+    publishSnapshot = (s) => subscribeSpy.mock.calls.forEach(([listener]) => listener(s));
     fixture.detectChanges();
   }
 
@@ -431,13 +432,14 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
     it('E5: status auto but the recommended coin is absent from the viable rows → NO auto-pick (guard)', async () => {
       // The real orchestrator never recommends a coin it did not price, so this
       // guard is reached with a SYNTHETIC snapshot: the real one with only the
-      // recommendation replaced, pushed through the component's own
-      // subscription. Everything else stays the real orchestrator's.
+      // recommendation replaced, published to the orchestrator's
+      // subscribers. Everything else stays the real orchestrator's.
       await ready([{ u: coin(80_000), scan: assetsScan(coin(80_000)) }], oneAddressTestWallet());
       expect(selected()).toBeNull();
       const absent = coin(999);
       const setSelected = jest.spyOn(orch, 'setSelectedUtxo');
-      snapshotListener({ ...orch.getSnapshot(), fundingRecommendation: { status: 'auto', recommended: { ...absent, bucket: 'clean' }, candidates: [] } });
+      publishSnapshot({ ...orch.getSnapshot(), fundingRecommendation: { status: 'auto', recommended: { ...absent, bucket: 'clean' }, candidates: [] } });
+      expect(component.debugFunding().status).toBe('auto'); // the page has the synthetic snapshot
       await settle();
       // The component never hands the orchestrator a coin it has no row for.
       expect(setSelected.mock.calls.map(([u]) => u?.txid ?? null)).not.toContain(absent.txid);
@@ -510,6 +512,24 @@ describe('Mint component (cat21.space /dashboard/mint)', () => {
       expect(scanner.autoScan).toHaveBeenCalled();
       const lastCall = (scanner.autoScan as jest.Mock).mock.calls.at(-1)![0] as { value: number }[];
       expect(lastCall.map((u) => u.value).sort()).toEqual([5_000, 90_000]);
+    });
+
+    it('F1b: the same coins in a new snapshot, as every scan answer brings one: no further autoScan; another fee rate: one', async () => {
+      await ready([
+        { u: { ...fundingCoin(5_000, 0xa1), vout: 0 }, scan: { kind: 'not-scanned' } },
+        { u: { ...fundingCoin(90_000, 0xb1), vout: 1 }, scan: { kind: 'not-scanned' } },
+      ]);
+      const snapshot = orch.getSnapshot();
+      expect(snapshot.simulations).toHaveLength(2);
+      scanner.autoScan.mockClear();
+
+      publishSnapshot({ ...snapshot, simulations: snapshot.simulations.map((row) => ({ ...row, utxo: { ...row.utxo } })) });
+      fixture.detectChanges();
+      expect(scanner.autoScan.mock.calls).toEqual([]);
+
+      publishSnapshot({ ...snapshot, feeRate: 6 });
+      fixture.detectChanges();
+      expect(scanner.autoScan.mock.calls).toHaveLength(1);
     });
 
     it('F2: scanRow(row) calls scanner.scan with the outpoint string', async () => {

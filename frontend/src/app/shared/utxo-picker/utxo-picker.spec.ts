@@ -321,6 +321,41 @@ describe('UtxoPicker (shared funding-coin picker)', () => {
     expect(order).toEqual([`utxo-row-${big.txid}-0`, `utxo-row-${small.txid}-0`]);
   });
 
+  describe('the scan starts when the coins or the fee change, not with every scan answer', () => {
+    const a = utxo('aa'.repeat(32), 0, 9000);
+    const b = utxo('bb'.repeat(32), 1, 5000);
+    const outpoints = (call: unknown[]) => (call[0] as TxnOutput[]).map((c) => outpointKey(c));
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('utxos', [a, b]);
+      fixture.componentRef.setInput('minScanValueSat', 700);
+      fixture.detectChanges();
+      scanner.autoScan.mockClear();
+    });
+
+    it('new lists with the same coins, as every scan answer brings them: no call', () => {
+      fixture.componentRef.setInput('utxos', [{ ...a }, { ...b }]);
+      fixture.detectChanges();
+      fixture.componentRef.setInput('utxos', [{ ...b }, { ...a }]);
+      scanner.setStates([[outpointKey(a), { kind: 'scanned-clean' }]]);
+      fixture.detectChanges();
+      expect(scanner.autoScan.mock.calls).toEqual([]);
+    });
+
+    it('another coin: one call with all the coins', () => {
+      const c = utxo('cc'.repeat(32), 0, 7000);
+      fixture.componentRef.setInput('utxos', [a, b, c]);
+      fixture.detectChanges();
+      expect(scanner.autoScan.mock.calls.map(outpoints)).toEqual([[a, b, c].map((u) => outpointKey(u))]);
+    });
+
+    it('another fee, so another floor: one call with the new floor', () => {
+      fixture.componentRef.setInput('minScanValueSat', 1_400);
+      fixture.detectChanges();
+      expect((scanner.autoScan.mock.calls as unknown[][]).map((call) => call[1])).toEqual([1_400]);
+    });
+  });
+
   it('an unconfirmed coin says so; a confirmed one carries no note', () => {
     const conf = utxo('aa'.repeat(32), 0, 5000, true);
     const unconf = utxo('bb'.repeat(32), 0, 4000, false);
