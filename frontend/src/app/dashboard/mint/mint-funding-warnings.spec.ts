@@ -1108,6 +1108,41 @@ describe('Mint: an asset the build sends to the miner needs a box', () => {
     await m.until(() => !m.cta().disabled, 'the button enabled after the box is ticked');
   });
 
+  /** Seam with the SDK: the click reads the coin again, finds other contents than the confirmed ones, and the page goes on from there. */
+  it('the coin changes between tick and click: the new list once, unticked, no error line, and a new tick mints', async () => {
+    const m = await tailAsset({ inscriptions: [INSCRIPTION_ID] }, 0xb3);
+    const boxes = () => [...m.el.querySelectorAll<HTMLInputElement>('[data-testid="mint-consent-box"]')];
+    const statements = () => [...m.el.querySelectorAll('[data-testid="mint-consent-statement"]')].map(textOf);
+    const coin = fundingCoin(30_000, 0xb3);
+    provider = installFakeCat21Provider();
+    const first = statements();
+    boxes()[0].click();
+    await m.until(() => !m.cta().disabled, 'the button enabled after the box is ticked');
+    const token = m.orch.getSnapshot().assetConsentRequests[0].token;
+
+    const added = `${'d'.repeat(64)}i0`;
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID, added], offset: coin.value - 1 }));
+    m.cta().click();
+    await m.until(() => m.orch.getSnapshot().assetConsentRequests.some((r) => r.token !== token), 'the list the click found');
+    expect(provider.requests).toEqual([]);
+    const told = m.orch.getSnapshot().actionInputRefusal!.userMessage;
+    expect(m.el.textContent!.split(told)).toHaveLength(2);
+    expect(m.q('mint-error')).toBeNull();
+    expect(statements()).not.toEqual(first);
+    expect(statements().join(' ')).toContain(added);
+    expect(boxes().map((b) => b.checked)).not.toContain(true);
+    expect(m.cta().disabled).toBe(true);
+
+    for (const [i] of boxes().entries()) {
+      boxes()[i].click();
+      await m.until(() => m.orch.getSnapshot().previewUpToDate, 'the preview after the tick');
+    }
+    await m.until(() => !m.cta().disabled, 'the button enabled after the new tick');
+    m.cta().click();
+    await m.until(() => provider!.requests.length > 0, 'the wallet asked to sign');
+    expect(provider.requests).toHaveLength(1);
+  });
+
   it('a cat: named "Cat #2" in the sentence and the statement', async () => {
     const CAT_ID = parseCatId('c'.repeat(64));
     const m = await tailAsset({ cats: [{ catId: CAT_ID, number: 2 }] }, 0xb2);

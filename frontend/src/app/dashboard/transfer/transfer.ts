@@ -210,6 +210,9 @@ export class Transfer {
   /** The cat coin's confirmation (`CatCoinConsent`): request, out-of-date sentence, the box. */
   readonly consent = new CatCoinConsent(this.snap, this.orch);
   readonly assetConsentRequest = this.consent.request;
+
+  /** The error line above the button; empty while the confirmation already shows that sentence (`consent.tells`). */
+  readonly errorLine = computed(() => (this.consent.tells(this.userMessage()) ? null : this.userMessage()));
   readonly successTxId = computed(() => this.snap().successTxId);
   readonly feeRate = computed(() => this.snap().feeRate);
 

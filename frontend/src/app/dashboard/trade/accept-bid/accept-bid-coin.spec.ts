@@ -268,6 +268,9 @@ describe('AcceptBid: a second sale without loading the page again', () => {
   });
 });
 
+/** The SDK's sentence once what leaves is no longer what was confirmed. */
+const CHANGED_AFTER_CONFIRMING = 'What goes along with this transaction changed after you confirmed it.';
+
 /** A cat coin that also holds runes: selling it needs the seller's tick. */
 const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
   indexed: true,
@@ -342,6 +345,72 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
       'What goes along with this transaction changed after you confirmed it. Read the list below again and confirm what goes along.',
     );
     expect(before(q('accept-bid-consent-stale'), q('accept-bid-consent'))).toBe(true);
+  });
+
+  /**
+   * Seam with the SDK: the click reads the coin again, and what it carries is not what was confirmed. The refusal says so
+   * in two fields of the snapshot (`userMessage`, `consentStale`); the page shows the sentence once, and a new tick goes on.
+   */
+  it.each<[string, (outpoint: string) => CatUtxoContent]>([
+    ['another rune amount', withRunes('2')],
+    ['an inscription beside the runes', (o) => ({
+      ...withRunes('1')(o),
+      assets: [...withRunes('1')(o).assets, { kind: 'inscription', inscriptionId: normalizeInscriptionId(INSCRIPTION), number: 7, satpoint: `${o}:0`, sat: 1_000_000 }],
+    })],
+  ])('the coin changes between tick and click (%s): the sentence once, the new list unticked, and a new tick accepts', async (_what, changed) => {
+    provider = installFakeCat21Provider();
+    let now: (outpoint: string) => CatUtxoContent = withRunes('1');
+    const { el, cta, q, settle, component, orchestrator } = await seller(async (o) => now(o));
+    const first = statements(el);
+    box(q)?.click();
+    await settle();
+    expect(cta().disabled).toBe(false);
+
+    now = changed;
+    cta().click();
+    await settle();
+    expect(provider.requests).toEqual([]);
+    expect(el.textContent!.split(CHANGED_AFTER_CONFIRMING)).toHaveLength(2);
+    expect(before(q('accept-bid-consent-stale'), q('accept-bid-consent'))).toBe(true);
+    expect(statements(el)).toEqual(orchestrator.getSnapshot().assetConsentRequest?.statements);
+    expect(statements(el)).not.toEqual(first);
+    expect(box(q)?.checked).toBe(false);
+    expect(cta().disabled).toBe(true);
+    expect(cta().textContent?.trim()).toBe('Accept bid');
+
+    box(q)?.click();
+    await settle();
+    expect(el.textContent).not.toContain(CHANGED_AFTER_CONFIRMING);
+    expect(component.consent.checked()).toBe(true);
+    expect(cta().disabled).toBe(false);
+    cta().click();
+    await settle();
+    expect(provider.requests.map((r) => r.signAtIndex)).toEqual([[0]]);
+  });
+
+  it('the coin first carries something at the click: the SDK\'s sentence once, a box to go on, and no "Can\'t accept"', async () => {
+    provider = installFakeCat21Provider();
+    let now: (outpoint: string) => CatUtxoContent = (o) => ({ ...withRunes('1')(o), runeNames: [], runeBalances: {} });
+    const { el, cta, q, settle, orchestrator } = await seller(async (o) => now(o));
+    expect(box(q)).toBeNull();
+    expect(cta().disabled).toBe(false);
+    now = withRunes('1');
+    cta().click();
+    await settle();
+    expect(provider.requests).toEqual([]);
+    const said = orchestrator.getSnapshot().userMessage!;
+    expect(q('accept-bid-error')?.textContent?.trim()).toBe(said);
+    expect(el.textContent!.split(said)).toHaveLength(2);
+    expect(q('accept-bid-consent-stale')).toBeNull();
+    expect(box(q)?.checked).toBe(false);
+    expect(cta().disabled).toBe(true);
+    expect(cta().textContent?.trim()).toBe('Accept bid');
+    box(q)?.click();
+    await settle();
+    expect(cta().disabled).toBe(false);
+    cta().click();
+    await settle();
+    expect(provider.requests.map((r) => r.signAtIndex)).toEqual([[0]]);
   });
 
   it('while the coin is read again the tick stays and the button waits for the answer', async () => {

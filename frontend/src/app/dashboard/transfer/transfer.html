@@ -247,12 +247,12 @@
         @if (catNotOnCoin(); as missing) {
           <p class="c21-error" role="alert" data-testid="transfer-cat-not-on-coin">@if (missing.catNumber !== null) { Cat&nbsp;#{{ missing.catNumber }} is not on this coin. } @else { The cats on this coin are not the ones shown here. } Reload the page and choose your cat again.</p>
         }
-        @if (userMessage(); as err) {
+        @if (errorLine(); as err) {
           <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
           <app-sentence-counts [counts]="userMessageCounts()" data-testid="transfer-error-counts" />
         }
         @if (consent.stale(); as stale) {
-          <p class="c21-reason" data-testid="transfer-consent-stale">{{ stale }}</p>
+          <p class="c21-reason" role="status" data-testid="transfer-consent-stale">{{ stale }}</p>
         }
         @if (assetConsentRequest(); as request) {
           <app-asset-consent class="c21-notice" [request]="request" [checked]="consent.checked()" testidPrefix="transfer"

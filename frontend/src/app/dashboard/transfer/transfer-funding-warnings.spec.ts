@@ -798,6 +798,44 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
     expect(before(t.q('transfer-consent-stale'), t.q('transfer-consent'))).toBe(true);
   });
 
+  /**
+   * Seam with the SDK: the click reads the coin again, and what it carries is not what was confirmed. The refusal says so
+   * in two fields of the snapshot (`userMessage`, `consentStale`); the page shows the sentence once, and a new tick goes on.
+   */
+  it.each<[string, (outpoint: string) => CatUtxoContent]>([
+    ['another rune amount', withRunes('2')],
+    ['twelve inscriptions', withInscriptions((o) => `${o}:100`)],
+  ])('the coin changes between tick and click (%s): the sentence once, the new list unticked, and a new tick sends', async (_what, changed) => {
+    const told = 'What goes along with this transaction changed after you confirmed it.';
+    let now: (outpoint: string) => CatUtxoContent = withRunes('1');
+    const coin = fundingCoin(200_000, 0xc9);
+    const t = await mount({ coins: [coin], catCoin: (o) => now(o) });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    provider = installFakeCat21Provider();
+    await toStranger(t);
+    const first = statements(t);
+    box(t)?.click();
+    await t.until(() => !t.cta().disabled, 'button free after the tick');
+
+    now = changed;
+    t.cta().click();
+    await t.until(() => t.orch.getSnapshot().failureCode === 'cat-utxo-refused', 'the refused click');
+    expect(provider.requests).toEqual([]);
+    expect(t.el.textContent!.split(told)).toHaveLength(2);
+    expect(before(t.q('transfer-consent-stale'), t.q('transfer-consent'))).toBe(true);
+    expect(statements(t)).toEqual(t.orch.getSnapshot().assetConsentRequest?.statements);
+    expect(statements(t)).not.toEqual(first);
+    expect(box(t)?.checked).toBe(false);
+    expect(t.cta().disabled).toBe(true);
+
+    box(t)?.click();
+    await t.until(() => !t.cta().disabled, 'button free after the new tick');
+    expect(t.el.textContent).not.toContain(told);
+    t.cta().click();
+    await t.until(() => provider!.requests.length > 0, 'the wallet asked to sign');
+    expect(provider.requests).toHaveLength(1);
+  });
+
   it('a first request, never confirmed, shows no out-of-date sentence', async () => {
     const coin = fundingCoin(200_000, 0xc4);
     const t = await mount({ coins: [coin], catCoin: withRunes('1') });

@@ -164,7 +164,7 @@
       @if (consentReason() !== null || assetConsentRequests().length > 0) {
         <div class="c21-notice" data-testid="mint-consents">
           @if (consentReason(); as reason) {
-            <p class="c21-reason" data-testid="mint-consent-reason">{{ reason }}</p>
+            <p class="c21-reason" role="status" data-testid="mint-consent-reason">{{ reason }}</p>
             <app-sentence-counts [counts]="consentReasonCounts()" data-testid="mint-consent-reason-counts" />
           }
           @for (request of assetConsentRequests(); track request.token) {

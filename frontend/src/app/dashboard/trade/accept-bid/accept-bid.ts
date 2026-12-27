@@ -187,7 +187,8 @@ export class AcceptBid implements OnInit {
    */
   readonly coinRefused = computed(() =>
     (this.snap().acceptRefusal !== null && this.snap().assetConsentRequest === null)
-    || this.snap().failureCode === 'cat-utxo-refused' || this.snap().failureCode === 'outpoint-spent',
+    || (this.snap().failureCode === 'cat-utxo-refused' && this.snap().assetConsentRequest === null)
+    || this.snap().failureCode === 'outpoint-spent',
   );
 
   /** The bid on the page is checked and nothing about it has gone out: before the click, and after a declined signature. */
@@ -353,11 +354,13 @@ export class AcceptBid implements OnInit {
   /**
    * The error line under the form. An invalid bid is already explained by
    * the rejection box (`humanRejection`, which carries the SDK's detail), so
-   * the line stays empty then and the person reads the reason once.
+   * the line stays empty then and the person reads the reason once. The same
+   * holds for the sentence already above the confirmation (`consent.tells`).
    */
   readonly errorLine = computed<ToldSentence | null>(() => {
     if (this.state() === 'invalid' && this.humanRejection() !== null) return null;
     const { userMessage, userMessageCounts } = this.snap();
+    if (this.consent.tells(userMessage)) return null;
     return userMessage !== null ? { text: userMessage, counts: userMessageCounts } : this.acceptRefusalMessage();
   });
 
@@ -415,8 +418,10 @@ export class AcceptBid implements OnInit {
     // inscriptions the read lists (`namesForWholeCoin`). No read yet, no names: `acceptBid()`
     // refuses to start without them. While the same coin is only read again its
     // question stands, and so do the names it was asked for: `canAccept` waits.
+    // They stand under a confirmed question too: other names would ask another
+    // one, for contents the seller has just confirmed.
     effect(() => {
-      if (this.catUtxoContent() === null && this.assetConsentRequest() !== null) return;
+      if (this.assetConsentRequest() !== null && (this.catUtxoContent() === null || this.consent.checked())) return;
       this.orch.setExpectedNames(namesForWholeCoin(this.catUtxoContent(), this.expectedCatUtxo()));
     });
 

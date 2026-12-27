@@ -140,6 +140,14 @@ export class CatCoinConsent<S extends CatCoinConsentFields> {
     });
   }
 
+  /**
+   * A click refused for changed contents carries the `stale` sentence as its
+   * failure too; the page then shows it once, above the box.
+   */
+  tells(sentence: string | null): boolean {
+    return sentence !== null && sentence === this.stale();
+  }
+
   /** A tick confirms exactly the shown request; untick withdraws it. */
   change(checked: boolean): void {
     const request = this.request();
