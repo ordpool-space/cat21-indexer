@@ -49,6 +49,7 @@ import { AlignmentReport, measureDialogAlignment, measureFormAlignment, measureP
 import { openCoinList } from './lib/open-coin-list';
 import { measureCodeSizes } from './lib/code-size';
 import { seedDirtyCoin, seedListedCat, seedRuneCoin } from './lib/seed-coins';
+import { givesAwayStatement, walletAssetNames } from './lib/wallet-statement';
 
 /**
  * E2E (regtest): the UX capture lane.
@@ -407,8 +408,12 @@ async function expectHeldWhileSending(page: Page, cta: Locator): Promise<void> {
   expect(page.url()).toBe(at);
 }
 
-/** Click `cta` and sign in cat21-wallet; the wallet's own popup is photographed as `<name>-wallet.png`. */
-async function signWithCat21Wallet(page: Page, cta: Locator, name?: string): Promise<void> {
+/**
+ * Click `cta` and sign in cat21-wallet; the wallet's own popup is photographed as `<name>-wallet.png`.
+ * `assetStatement` is the sentence beside the box the wallet wants ticked when a cat leaves.
+ */
+async function signWithCat21Wallet(page: Page, cta: Locator, opts: { name?: string; assetStatement?: string } = {}): Promise<void> {
+  const { name, assetStatement } = opts;
   const knownBeforeSign = new Set(context.pages());
   await cta.click();
   await approveCat21WalletSignPopup({
@@ -420,6 +425,7 @@ async function signWithCat21Wallet(page: Page, cta: Locator, name?: string): Pro
           await p.screenshot({ path: path.join(CAPTURE_DIR, `${name}-wallet.png`) });
         }
       : undefined,
+    assetStatement,
   });
 }
 
@@ -820,11 +826,20 @@ test('mint: sign denied, broadcast refused, success', async () => {
   const mint = await openMint();
   const cta = mint.getByTestId('mint-btn');
   await expect(cta).toBeEnabled();
-  await signWithCat21Wallet(mint, cta, 'mint-sign-popup');
+  await signWithCat21Wallet(mint, cta, { name: 'mint-sign-popup' });
   await expect(mint.getByTestId('mint-success')).toBeVisible();
   await capture(mint, 'mint-success');
   await mint.close();
   await settleChain();
+});
+
+/** What cat21-wallet wants ticked before `cat` leaves for `to`, sold for `priceSats` when given. */
+const catLeaves = (cat: SeededListedCat, to: string, priceSats?: number): string => givesAwayStatement({
+  names: walletAssetNames({ catNumbers: [cat.catNumber] }),
+  valueSats: cat.value,
+  to,
+  paidSats: priceSats === undefined ? undefined : priceSats + cat.value,
+  usdPerBtc: WIDE_USD_RATE,
 });
 
 test('transfer: broadcast refused, success', async () => {
@@ -837,11 +852,12 @@ test('transfer: broadcast refused, success', async () => {
   url.searchParams.set('catTxid', ownCat.txid);
   url.searchParams.set('catVout', String(ownCat.vout));
   await refused.goto(url.toString(), { waitUntil: 'domcontentloaded' });
-  await refused.getByTestId('transfer-recipient-input').fill(rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim());
+  const recipient = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
+  await refused.getByTestId('transfer-recipient-input').fill(recipient);
   await setFeeRate(refused);
   const refusedCta = refused.getByTestId('transfer-cta');
   await expect(refusedCta).toBeEnabled();
-  await signWithCat21Wallet(refused, refusedCta);
+  await signWithCat21Wallet(refused, refusedCta, { assetStatement: catLeaves(ownCat, recipient) });
   await expectHeldWhileSending(refused, refusedCta);
   nodeAnswers();
   await expect(refused.getByTestId('transfer-error')).toHaveText(FEE_REFUSAL_SENTENCE);
@@ -851,7 +867,10 @@ test('transfer: broadcast refused, success', async () => {
   const transfer = await openTransfer(ownCat);
   const cta = transfer.getByTestId('transfer-cta');
   await expect(cta).toBeEnabled();
-  await signWithCat21Wallet(transfer, cta, 'transfer-sign-popup');
+  await signWithCat21Wallet(transfer, cta, {
+    name: 'transfer-sign-popup',
+    assetStatement: catLeaves(ownCat, await transfer.getByTestId('transfer-recipient-input').inputValue()),
+  });
   await expect(transfer.getByTestId('transfer-success')).toBeVisible();
   await capture(transfer, 'transfer-success');
   await transfer.close();
@@ -872,7 +891,7 @@ test('place-bid: sign denied, bid built', async () => {
   const bid = await openPlaceBid();
   const cta = bid.getByTestId('place-bid-cta');
   await expect(cta).toBeEnabled();
-  await signWithCat21Wallet(bid, cta, 'place-bid-sign-popup');
+  await signWithCat21Wallet(bid, cta, { name: 'place-bid-sign-popup' });
   await expect(bid.getByTestId('place-bid-success')).toBeVisible();
   await capture(bid, 'place-bid-success', { full: true });
   await bid.close();
@@ -884,8 +903,11 @@ const sdkCore: {
   Network: { Regtest: 'regtest' };
 } = require('ordpool-sdk/core');
 
+/** What the buyer in the accept test bids. */
+const ACCEPTED_BID_SATS = 21_000;
+
 /** A bid for `cat` from bitcoind's wallet, signed on the buyer side: what a buyer's link carries. */
-async function buyerSignedBid(cat: SeededListedCat): Promise<string> {
+async function buyerSignedBid(cat: SeededListedCat): Promise<{ bid: string; buyerReceive: string }> {
   const walletArg = `-rpcwallet=${regtestWallet()}`;
   const catTx = JSON.parse(rpc(walletArg, 'getrawtransaction', cat.txid, '2')) as {
     vout: { n: number; scriptPubKey: { hex: string } }[];
@@ -902,6 +924,7 @@ async function buyerSignedBid(cat: SeededListedCat): Promise<string> {
   const buyerOut = fundTx.vout.find((v) => v.scriptPubKey.address === buyerPayment);
   if (!buyerOut) throw new Error(`funding tx ${fundTxid} pays nothing to ${buyerPayment}`);
 
+  const buyerReceive = rpc(walletArg, 'getnewaddress', '', 'bech32m').trim();
   const built = sdkCore.buildCat21BidPsbt({
     network: sdkCore.Network.Regtest,
     sellerInput: { txid: cat.txid, vout: cat.vout, value: cat.value, scriptPubKey: Buffer.from(catOut.scriptPubKey.hex, 'hex') },
@@ -912,17 +935,17 @@ async function buyerSignedBid(cat: SeededListedCat): Promise<string> {
       scriptPubKey: Buffer.from(buyerOut.scriptPubKey.hex, 'hex'),
     }],
     destinations: {
-      buyerReceiveAddress: rpc(walletArg, 'getnewaddress', '', 'bech32m').trim(),
+      buyerReceiveAddress: buyerReceive,
       sellerPaymentAddress: paymentAddress,
       buyerChangeAddress: rpc(walletArg, 'getnewaddress', '', 'bech32').trim(),
     },
-    priceSats: 21_000,
+    priceSats: ACCEPTED_BID_SATS,
     feeSats: 2_000,
   });
   const signed = JSON.parse(
     rpc(walletArg, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false'),
   ) as { psbt: string };
-  return signed.psbt;
+  return { bid: signed.psbt, buyerReceive };
 }
 
 test('accept: invalid bid, loaded, summary, broadcast refused, success', async () => {
@@ -948,7 +971,8 @@ test('accept: invalid bid, loaded, summary, broadcast refused, success', async (
   await capture(invalid, 'accept-error-invalid-bid', { focus: invalid.getByTestId('accept-bid-invalid') });
   await invalid.close();
 
-  const bid = await buyerSignedBid(acceptCat);
+  const { bid, buyerReceive } = await buyerSignedBid(acceptCat);
+  const assetStatement = catLeaves(acceptCat, buyerReceive, ACCEPTED_BID_SATS);
   const url = new URL(`${FRONTEND_URL}${ACCEPT_PATH}`);
   url.searchParams.set('bid', bid);
   url.searchParams.set('catTxid', acceptCat.txid);
@@ -964,7 +988,7 @@ test('accept: invalid bid, loaded, summary, broadcast refused, success', async (
   await capture(refused, 'accept-summary', { focus: refused.getByTestId('accept-bid-summary-section'), full: true });
   await openCostDetails(refused, refused.getByTestId('accept-bid-summary-section'));
   await capture(refused, 'accept-details-open', { focus: refused.getByTestId('accept-bid-summary-section'), align: 'form' });
-  await signWithCat21Wallet(refused, refusedCta);
+  await signWithCat21Wallet(refused, refusedCta, { assetStatement });
   await expectHeldWhileSending(refused, refusedCta);
   nodeAnswers();
   await expect(refused.getByTestId('accept-bid-error')).toHaveText(FEE_REFUSAL_SENTENCE);
@@ -975,7 +999,7 @@ test('accept: invalid bid, loaded, summary, broadcast refused, success', async (
   await accept.goto(url.toString(), { waitUntil: 'domcontentloaded' });
   const cta = accept.getByTestId('accept-bid-sign-cta');
   await expect(cta).toBeEnabled();
-  await signWithCat21Wallet(accept, cta, 'accept-sign-popup');
+  await signWithCat21Wallet(accept, cta, { name: 'accept-sign-popup', assetStatement });
   await expect(accept.getByTestId('accept-bid-success')).toBeVisible();
   await capture(accept, 'accept-success');
   await accept.close();

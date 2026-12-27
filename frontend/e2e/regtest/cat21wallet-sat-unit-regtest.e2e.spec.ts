@@ -57,6 +57,7 @@ import { readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-f
 import { shortId } from './lib/short-id';
 import { expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
 import { seedListedCat } from './lib/seed-coins';
+import { givesAwayStatement, walletAssetNames } from './lib/wallet-statement';
 
 const FRONTEND_URL = regtestServiceUrls().app;
 const BACKEND_URL = regtestServiceUrls().appBackend;
@@ -67,6 +68,8 @@ const RESULTS_DIR = path.resolve(__dirname, '../../test-results');
 
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
+/** What bitcoind's wallet bids for a coin (`bitcoindBid`). */
+const BID_PRICE_SATS = 21_000;
 
 let context: BrowserContext;
 let browserErrorGuard: ReturnType<typeof installContextErrorGuard>;
@@ -193,7 +196,7 @@ async function bitcoindBid(unit: { txid: string; vout: number; value: number }):
     sellerInput: { txid: unit.txid, vout: unit.vout, value: unit.value, scriptPubKey: hex.decode(unitTx.vout[unit.vout].scriptpubkey) },
     buyerInputs: [{ txid: fundTxid, vout: fundVout, value: fundTx.vout[fundVout].value, scriptPubKey: hex.decode(fundTx.vout[fundVout].scriptpubkey) }],
     destinations: { buyerReceiveAddress: buyerReceive, sellerPaymentAddress: wallet.paymentAddress, buyerChangeAddress: buyerChange },
-    priceSats: 21_000,
+    priceSats: BID_PRICE_SATS,
     feeSats: 2_000,
   });
   const bid = (JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false')) as { psbt: string }).psbt;
@@ -291,7 +294,11 @@ for (const [kind, what] of KINDS) {
     await expect(cta).toBeEnabled();
     const knownBefore = new Set(context.pages());
     await cta.click();
-    await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
+    await approveCat21WalletSignPopup({
+      context,
+      knownPages: knownBefore,
+      assetStatement: givesAwayStatement({ names: walletAssetNames(unit), valueSats: unit.value, to: recipient }),
+    });
     const txid = await successTxid(page, 'transfer');
 
     const after = await expectUnitAt(txid, unit, recipient);
@@ -353,7 +360,11 @@ for (const [kind, what] of KINDS) {
     await expect(cta).toBeEnabled();
     const knownBefore = new Set(context.pages());
     await cta.click();
-    await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
+    await approveCat21WalletSignPopup({
+      context,
+      knownPages: knownBefore,
+      assetStatement: givesAwayStatement({ names: walletAssetNames(unit), valueSats: unit.value, to: buyerReceive, paidSats: BID_PRICE_SATS + unit.value }),
+    });
     const txid = await successTxid(page, 'accept-bid');
 
     const after = await expectUnitAt(txid, unit, buyerReceive);
@@ -448,7 +459,11 @@ test('row 1: from the cat page, a cat coin with an inscription on another sat go
 
   const knownBefore = new Set(context.pages());
   await page.getByTestId('transfer-cta').click();
-  await approveCat21WalletSignPopup({ context, knownPages: knownBefore });
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownBefore,
+    assetStatement: givesAwayStatement({ names: walletAssetNames(unit), valueSats: unit.value, to: recipient }),
+  });
   const txid = await transferTxid(page);
   const after = await expectWholeCoinAt(txid, unit, recipient);
   console.log(`[row1] at the recipient: ${JSON.stringify(after)}`);

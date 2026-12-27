@@ -12,18 +12,15 @@ async function cat21Ord<T>(path: string): Promise<T> {
 }
 
 /**
- * Let the page read ONE cat UTXO from the real regtest cat21-ord.
+ * Freeze what cat21-ord says about ONE cat UTXO right now, for one page.
  *
- * Before a transfer, a bid or an accept, the SDK reads the cat UTXO
- * (`catUtxoContent` -> `inspectCatUtxoViaOrd`): `/output/<outpoint>` on both
- * ords, then `/inscription/<id>` for each cat's satpoint. On a `--scan stub`
- * lane both ord URLs are the fees stub, and the mint specs answer every
- * `/output` with a clean body, so the cat would read as absent and the SDK
- * would refuse it. This page route answers that outpoint with cat21-ord's own
- * `/output` (merged over the clean stock-ord body: no inscriptions, no runes)
- * and each of its cats' `/inscription` with cat21-ord's own answer. Every
- * other outpoint keeps the lane's mock; nothing here is invented. Answers the
- * numbers of the cats on it.
+ * A spec that moves the cat afterwards then shows the page an index that lags
+ * behind the chain: `/output/<outpoint>` is answered with cat21-ord's own
+ * answer of this moment (merged over the clean stock-ord body: no
+ * inscriptions, no runes) and each of its cats' `/inscription` with
+ * cat21-ord's own answer. Every other outpoint goes to the lane's ords;
+ * nothing here is invented. Not for a page that signs: the wallet reads the
+ * coin itself. Answers the numbers of the cats on it.
  */
 export async function routeRealCatUtxo(page: Page, outpoint: string): Promise<number[]> {
   // A fresh mint may not be indexed yet: wait for cat21-ord to list the cat,

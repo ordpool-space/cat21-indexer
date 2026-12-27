@@ -33,6 +33,7 @@ import {
 } from 'ordpool-sdk/e2e';
 import { waitForBackendCat } from './lib/consent-transfer';
 import { seedDirtyCoin, seedListedCat } from './lib/seed-coins';
+import { givesAwayStatement, walletAssetNames } from './lib/wallet-statement';
 
 
 /**
@@ -230,7 +231,11 @@ async function runTransferDirtyCell(asset: DirtyCoinAsset, dirtySats: number): P
   // ─── 5. Transfer → cat21-wallet signs → broadcast ───────────────
   const knownBeforeSign = new Set(context.pages());
   await transferBtn.click();
-  await approveCat21WalletSignPopup({ context, knownPages: knownBeforeSign });
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownBeforeSign,
+    assetStatement: givesAwayStatement({ names: walletAssetNames({ catNumbers: [listed.catNumber] }), valueSats: listed.value, to: recipient }),
+  });
 
   const successCard = page.getByTestId('transfer-success');
   await expect(successCard).toBeVisible();

@@ -178,7 +178,7 @@ jobs:
           E2E_LANE_DIR: ${{ github.workspace }}/lane
           CAT21WALLET_EXT_PATH: ${{ github.workspace }}/sdk/e2e/extensions/cat21wallet
         run: |
-          scripts/e2e-lane.sh --wallet cat21wallet --with-cat21-ord --with-ord-stock --scan stub -- \
+          scripts/e2e-lane.sh --wallet cat21wallet --with-cat21-ord --with-ord-stock --scan real -- \
             e2e/regtest/cat21wallet-mint-regtest.e2e.spec.ts
 
       - name: Dump container and process logs on failure

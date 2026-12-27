@@ -71,6 +71,8 @@ export interface SatUnit {
   inscriptionIds: string[];
   /** The distinct satpoints the cats and inscriptions sit on. */
   satpoints: string[];
+  /** The blocks whose first sat, an uncommon one, is on the output (stock ord). */
+  uncommonSatBlocks: number[];
 }
 
 interface Party {
@@ -128,11 +130,28 @@ async function confirm(txid: string): Promise<void> {
   await waitForOrdStockSync(tip);
 }
 
+/**
+ * The blocks whose first sat lies in `ranges`. Every block before the first
+ * halving brings 50 BTC, so its first sat is a multiple of 5e9; ord counts sats
+ * with the mainnet halving on regtest too, and is asked about each one.
+ */
+async function uncommonSatBlocks(ranges: Array<[number, number]>): Promise<number[]> {
+  const blocks: number[] = [];
+  for (const [start, end] of ranges) {
+    for (let sat = Math.ceil(start / 5e9) * 5e9; sat < end; sat += 5e9) {
+      const told = await ordJson<{ rarity: string; block: number }>(URLS.ordStock, `/sat/${sat}`);
+      if (told.rarity !== 'uncommon') throw new Error(`stock ord calls sat ${sat} ${told.rarity}, expected the uncommon first sat of a block`);
+      blocks.push(told.block);
+    }
+  }
+  return blocks;
+}
+
 /** What cat21-ord and stock ord say sits on `outpoint`. */
 export async function readSatUnit(txid: string, vout: number, value: number): Promise<SatUnit> {
   const outpoint = `${txid}:${vout}`;
   const catOut = await ordJson<{ cats: string[] }>(URLS.ord, `/output/${outpoint}`);
-  const ordOut = await ordJson<{ inscriptions: string[] }>(URLS.ordStock, `/output/${outpoint}`);
+  const ordOut = await ordJson<{ inscriptions: string[]; sat_ranges: Array<[number, number]> }>(URLS.ordStock, `/output/${outpoint}`);
   const cats = await Promise.all(catOut.cats.map((id) => ordJson<{ number: number; satpoint: string }>(URLS.ord, `/inscription/${id}`)));
   const inscriptions = await Promise.all(ordOut.inscriptions.map((id) => ordJson<{ satpoint: string }>(URLS.ordStock, `/inscription/${id}`)));
   return {
@@ -142,6 +161,7 @@ export async function readSatUnit(txid: string, vout: number, value: number): Pr
     catNumbers: cats.map((c) => c.number).sort((a, b) => a - b),
     inscriptionIds: [...ordOut.inscriptions],
     satpoints: [...new Set([...cats.map((c) => c.satpoint), ...inscriptions.map((i) => i.satpoint)])],
+    uncommonSatBlocks: await uncommonSatBlocks(ordOut.sat_ranges),
   };
 }
 

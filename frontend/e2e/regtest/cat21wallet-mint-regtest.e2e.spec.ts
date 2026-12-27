@@ -1,20 +1,22 @@
 /**
  * @test-kind e2e
- * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT: the transfer
- *         holdings picker, the cat detail page, the bid check), cat21-indexer backend (E2E_APP_BACKEND_PORT, synced
- *         from cat21-ord), cat21-wallet (.crx)
+ * Real:   built frontend (E2E_APP_PORT), bitcoind regtest, rbitcoin, cat21-ord (E2E_ORD_HOST_PORT) and stock ord
+ *         (E2E_ORD_STOCK_HOST_PORT), which the page AND the wallet both read for every coin, cat21-indexer backend
+ *         (E2E_APP_BACKEND_PORT, synced from cat21-ord), cat21-wallet (.crx)
  * Faked:  fees-esplora-stub on E2E_FEES_STUB_PORT (ordpool-sdk/e2e/regtest), all of it written in the stub, not captured:
  *         /api/v1/fees/precise (static DEFAULT_FEES; HIGH_FEES_PRESET posted to /admin/fees is
- *         preciseFeesFixture with an invented spread); ord /output for the frontend's ord URLs;
- *         every other /api/* path is proxied to the real rbitcoin
- *         context route on every /output/<outpoint> -> CAPTURED_CLEAN_OUTPUT_BODY (lib/captured-clean-output: the SDK's
- *         cleanOutputFixture, real ord and cat21-ord answers for one clean regtest coin)
- *         page route on /output/<outpoint> for one outpoint -> catOutputFixture (ordpool-sdk/core, via lib/mocked-cat-inscription), plus its /inscription
+ *         preciseFeesFixture with an invented spread); every other /api/* path is proxied to the real rbitcoin
+ *         page route on one spent cat coin -> cat21-ord's own answer from before the transfer (lib/real-cat-utxo),
+ *         on a page that signs nothing
  *         page route on POST /api/tx -> 400 (broadcast-failure test)
- * Proves: mint round-trip with nLockTime=21 and sequence 0xfffffffd; "Use anyway" spends a cat-flagged
- *         coin once the box for the cat the fee takes is ticked; manual fee overrides land on-chain; sign cancel and broadcast failure surface as errors;
+ * Proves: mint round-trip with nLockTime=21 and sequence 0xfffffffd; "Use anyway" spends a coin with a
+ *         real cat once the box for the cat the fee takes is ticked on the page and in the wallet; manual fee overrides land on-chain; sign cancel and broadcast failure surface as errors;
  *         /cat/N, trade and transfer deep links; bid, transfer, picker-transfer and bid-orderbook
- *         round-trips move the cat on-chain
+ *         round-trips move the cat on-chain, and the wallet names the cat, its value, the receiver and the
+ *         price before it signs
+ *
+ * No `/output` answer is faked for a page or a wallet that signs: a faked clean coin reaches the wallet too,
+ * which then sees no cat and asks for nothing, so its box would go unproven.
  */
 /* eslint-disable no-console */
 import { test, expect, BrowserContext, Page } from '@playwright/test';
@@ -22,17 +24,17 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 
 import {
-  waitForEsploraSync,
   waitForUtxoAt,
   rpc,
-  mineBlocks,
+  mineIndexed,
+  fundCommonSats,
+  seedCatCoin,
   waitForTxConfirmed,
   waitForApprovalPopup,
   waitForOrdSync,
   onboardCat21Wallet,
   installContextErrorGuard,
   approveCat21WalletConnectPopup,
-  waitForUtxoMatching,
   approveCat21WalletSignPopup,
   approvalGate,
   clickApprovalAndRequireClose,
@@ -49,7 +51,6 @@ import {
 } from 'ordpool-sdk/e2e';
 
 import { Network } from 'ordpool-sdk/core';
-import { MOCKED_CAT, routeMockedCatInscription } from './lib/mocked-cat-inscription';
 import { routeRealCatUtxo } from './lib/real-cat-utxo';
 import { buildCat21SessionMessage } from 'ordpool-sdk/cat21-session';
 import { hex } from '@scure/base';
@@ -57,7 +58,7 @@ import { signTestBip322Message, testTaprootAddress, preciseFeesFixture } from 'o
 import { shortId } from './lib/short-id';
 import { openCoinList } from './lib/open-coin-list';
 import { confirmAssetToMiner } from './lib/confirm-fee-box';
-import { CAPTURED_CLEAN_OUTPUT_BODY } from './lib/captured-clean-output';
+import { givesAwayStatement, walletAssetNames } from './lib/wallet-statement';
 
 // Fixed buyer-ordinals key for the bid's session token: this taproot address
 // only receives the cat and anchors the session, signing no PSBT input, so a
@@ -76,25 +77,8 @@ function bidSessionHeaders(address: string): Record<string, string> {
   };
 }
 
-// Clean `/output` body (indexed, carries nothing): the SDK's captured ord and
-// cat21-ord answers for one clean regtest coin (lib/captured-clean-output; the
-// scan refuses an answer from another network). The fail-closed classifier reads an absent
-// `sat_ranges` as NOT-INDEXED, so a hand-written body without it would class
-// the funding coin unknown and disable the mint button.
-const CLEAN_OUTPUT_BODY = CAPTURED_CLEAN_OUTPUT_BODY;
-
-/**
- * That body says `indexed: true`, and the page then reads the cat of a mint that
- * just got its block from the real cat21-ord. So it goes out only once
- * cat21-ord has read the chain's last block.
- */
-const cat21OrdHasReadTheTip = (): Promise<void> => waitForOrdSync(Number(rpc('getblockcount').trim()));
-
-// The same merge for a coin carrying a CAT-21 cat (cat21-ord reports the cat,
-// the full ord reports nothing), so the scanner classifies it as an asset coin.
-// One body serves both reads; the full ord's inscriptions and runes win over
-// cat21-ord's `runes: null`, which a full ord's answer would read as not indexed.
-const CAT_OUTPUT_BODY = { ...MOCKED_CAT.ord, ...MOCKED_CAT.cat21Ord, inscriptions: MOCKED_CAT.ord.inscriptions, runes: MOCKED_CAT.ord.runes };
+/** The number cat21-ord gives the cat that `mintTxid` minted. */
+const catNumberOf = async (mintTxid: string): Promise<number> => (await getOrdInscription(cat21OrdKeyOfMint(mintTxid))).number;
 
 /**
  * E2E (regtest mint) — cat21.space /dashboard/mint via CAT-21 wallet.
@@ -291,25 +275,6 @@ test.beforeAll(async () => {
   await installCat21WalletOrdRoutes(context);
   await installCat21WalletApiRoutes(context, { backendUrl: regtestServiceUrls().feesStub });
 
-  // Default every BROWSER-side ord `/output/<outpoint>` scan to a clean body.
-  // The SDK's safe-auto funding recommendation force-scans the funding UTXO
-  // regardless of size, and the fees stub answers /output with a static
-  // `cats:[0]` (correct only for the bid flow's real cat outpoint), which would
-  // falsely flag a plain funding coin as carrying cat #0 and hide
-  // `mint-found-funds`. Asset-tests override this per page with their own
-  // page.route for a specific cat outpoint (page routes win over context
-  // routes). The node-side cat-verification fetch is not a page request, so it
-  // still reaches the stub's `cats:[0]` directly.
-  await context.route('**/output/*', async (route) => {
-    await cat21OrdHasReadTheTip();
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify(CLEAN_OUTPUT_BODY),
-    });
-  });
-
   // Fails a test on any uncaught exception, console.error or failed request on
   // a page of ours. A test that provokes one declares it with
   // expectBrowserError.
@@ -361,16 +326,9 @@ test('cat21-wallet mint round-trip end-to-end (RBF-signaling sequence pinned)', 
   // 0xfffffffd) lives at the bottom.
   const FUND_AMOUNT_BTC = 0.001;
   const FUND_AMOUNT_SATS = Math.round(FUND_AMOUNT_BTC * 1e8);
-  const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', paymentAddr, String(FUND_AMOUNT_BTC)).trim();
-  console.log(`[cat21wallet] funded ${paymentAddr} +${FUND_AMOUNT_BTC} BTC tx=${fundTxid}`);
-  const fundedTip = mineBlocks(1);
-  await waitForEsploraSync(fundedTip);
-  // Poll the address for the specific 100 000-sat UTXO instead of a
-  // single getUtxos + expect(length > 0). waitForEsploraSync
-  // guarantees rbitcoin serves the block and its transactions; the
-  // per-address UTXO index lags a beat, and the length check flakes on cold
-  // runners. See SDK's 77c7cab for the same pattern in the SDK's own
-  // regtest specs, plus the feedback_one_green_run_not_green memory.
+  // Common sats: a rare one would leave the mint without a clean coin.
+  await fundCommonSats(paymentAddr, FUND_AMOUNT_BTC);
+  console.log(`[cat21wallet] funded ${paymentAddr} +${FUND_AMOUNT_BTC} BTC`);
   await waitForUtxoAt(paymentAddr, FUND_AMOUNT_SATS);
 
   // Reload so the orchestrator picks up the new UTXO.
@@ -407,7 +365,7 @@ test('cat21-wallet mint round-trip end-to-end (RBF-signaling sequence pinned)', 
   sharedMintTxid = broadcastTxid;
   saveShared({ mintTxid: broadcastTxid });
 
-  mineBlocks(1);
+  await mineIndexed();
   const esploraTx = await waitForTxConfirmed(broadcastTxid);
   expect(esploraTx.locktime).toBe(21);
   expect(esploraTx.vout.length).toBeGreaterThanOrEqual(1);
@@ -448,9 +406,7 @@ async function cat21walletMintAtRate(opts: {
   }
 
   try {
-    const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, '0.001').trim();
-    console.log(`[${opts.scenarioLabel}] funded tx=${fundTxid}`);
-    await waitForEsploraSync(mineBlocks(1));
+    await fundCommonSats(sharedPaymentAddress, 0.001);
 
     const page = await context.newPage();
     await navigateViaHeaderToMint(page);
@@ -478,7 +434,7 @@ async function cat21walletMintAtRate(opts: {
     const successHref = await successCard.locator('a').first().getAttribute('href');
     const broadcastTxid = successHref!.match(/\/tx\/([0-9a-f]{64})/)![1];
 
-    mineBlocks(1);
+    await mineIndexed();
     const tx = await waitForTxConfirmed(broadcastTxid);
     expect(tx.locktime).toBe(21);
     expect(tx.vout[0].value).toBe(546);
@@ -501,47 +457,27 @@ async function cat21walletMintAtRate(opts: {
 test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on CAT-21 wallet', async () => {
   if (!sharedPaymentAddress) throw new Error(SHARED_ADDR_UNSET);
 
-  const SMALL_FUND_SATS = 15_000;
-  const fundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, '0.00015').trim();
-  await waitForEsploraSync(mineBlocks(1));
-  const small = await waitForUtxoMatching(
-    sharedPaymentAddress,
-    (u) => u.value === SMALL_FUND_SATS && u.txid === fundTxid,
-    `the ${SMALL_FUND_SATS}-sat funding coin from ${fundTxid}`,
-  );
+  // A real cat 546 sats before the coin's end. A mint at the rate typed below
+  // pays more than 546 sats, and the fee takes the last sats of the coin: the
+  // cat goes to the miner.
+  const COIN_SATS = 15_000;
+  const RATE = 10;
+  const small = await seedCatCoin({ ordinalsAddress: sharedPaymentAddress, valueSats: COIN_SATS, extras: { catOffset: COIN_SATS - 546 } });
   const catOutpoint = `${small.txid}:${small.vout}`;
 
   const page = await context.newPage();
-  // Anti-cheating pattern (2026-07-21 orderbook post-mortem): the loose
-  // `url.includes(catOutpoint)` fallback would silently return "no cat"
-  // if the frontend built a malformed ord `/output/` URL (missing colon,
-  // NaN vout, wrong txid length). Regex-parse strictly; push any URL
-  // that doesn't match the shape into `badOutputCalls` and assert
-  // it's empty at the end of the test.
-  // The cat's number lookup for the mocked cat (see routeMockedCatInscription).
-  await routeMockedCatInscription(page, small);
+  // Every coin the page asks an ord about is a well-formed outpoint: a
+  // malformed `/output/` URL (missing colon, NaN vout, wrong txid length)
+  // would read as "no answer" and not as the bug it is.
   const badOutputCalls: string[] = [];
-  await page.route('**/output/*', async (route) => {
-    const url = route.request().url();
-    const m = url.match(/\/output\/([0-9a-f]{64}):(\d+)(?:\?|#|$)/i);
-    if (!m) {
-      badOutputCalls.push(url);
-    }
-    const requestedOutpoint = m ? `${m[1].toLowerCase()}:${m[2]}` : '';
-    const isCatTarget = requestedOutpoint === catOutpoint.toLowerCase();
-    await cat21OrdHasReadTheTip();
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify(
-        isCatTarget
-          ? CAT_OUTPUT_BODY
-          : CLEAN_OUTPUT_BODY,
-      ),
-    });
+  page.on('request', (request) => {
+    const url = request.url();
+    if (url.includes('/output/') && !/\/output\/[0-9a-f]{64}:\d+(?:\?|#|$)/i.test(url)) badOutputCalls.push(url);
   });
   await navigateViaHeaderToMint(page);
+  const manualInput = page.getByTestId('fees-picker-manual-input');
+  await manualInput.fill(String(RATE));
+  await manualInput.press('Tab');
 
   // Open the coin list if it is not open on its own.
   await openCoinList(page, 'mint-expert');
@@ -556,24 +492,30 @@ test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on C
   const overrideBtn = assetRow.locator('.utxo-pick-override');
   await expect(overrideBtn).toBeVisible();
   await overrideBtn.click();
-  // The mocked cat sits on the coin's last sat, which the fee takes: the
-  // SDK asks for a box naming the cat, the button off until it is ticked.
-  await confirmAssetToMiner(page, `Cat #${MOCKED_CAT.catInscription.number}`);
+  // The SDK asks for a box naming the cat, the button off until it is ticked.
+  await confirmAssetToMiner(page, `Cat #${small.cat.catNumber}`);
 
   const mintBtn = page.getByTestId('mint-btn');
   await expect(mintBtn).toBeEnabled();
   const knownSign = new Set(context.pages());
   await mintBtn.click();
-  await approveCat21WalletSignPopup({ context, knownPages: knownSign });
+  // The wallet asks again, from its own reading of the coin. It does not place a
+  // cat on a sat, so it says "may".
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownSign,
+    assetStatement: `I know that Cat #${small.cat.catNumber} may go to the miner as fee and be lost.`,
+  });
 
   const successCard = page.getByTestId('mint-success');
   await expect(successCard).toBeVisible();
   const successHref = await successCard.locator('a').first().getAttribute('href');
   const broadcastTxid = successHref!.match(/\/tx\/([0-9a-f]{64})/)![1];
-  mineBlocks(1);
+  await mineIndexed();
   const tx = await waitForTxConfirmed(broadcastTxid);
   expect(tx.locktime).toBe(21);
   expect(tx.vout[0].value).toBe(546);
+  expect(tx.fee, 'the fee reaches the cat, 546 sats before the end of the coin').toBeGreaterThanOrEqual(546);
   for (const vin of tx.vin) {
     expect(vin.sequence).toBe(0xfffffffd);
   }
@@ -582,8 +524,6 @@ test('asset scanner: warned cat-bearing UTXO can be burned via "Use anyway" on C
   );
   expect(spentCat).toBe(true);
 
-  // No malformed /output/ URLs made it to the mock. See the
-  // anti-cheating comment on the route setup.
   expect(
     badOutputCalls,
     `frontend built malformed /output/ URLs: ${JSON.stringify(badOutputCalls)}`,
@@ -602,8 +542,7 @@ test('manual override: typing 1 while the picker suggests 100 — low rate wins 
 
 test('sign-popup cancel keeps state coherent on CAT-21 wallet', async () => {
   if (!sharedPaymentAddress) throw new Error(SHARED_ADDR_UNSET);
-  rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, '0.0003');
-  await waitForEsploraSync(mineBlocks(1));
+  await fundCommonSats(sharedPaymentAddress, 0.0003);
 
   const page = await context.newPage();
   await navigateViaHeaderToMint(page);
@@ -637,8 +576,7 @@ test('sign-popup cancel keeps state coherent on CAT-21 wallet', async () => {
 
 test('broadcast failure surfaces as an error on CAT-21 wallet (not a fake success)', async () => {
   if (!sharedPaymentAddress) throw new Error(SHARED_ADDR_UNSET);
-  rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', sharedPaymentAddress, '0.0003');
-  await waitForEsploraSync(mineBlocks(1));
+  await fundCommonSats(sharedPaymentAddress, 0.0003);
 
   const page = await context.newPage();
   browserErrorGuard.expectBrowserError(
@@ -696,7 +634,7 @@ test('broadcast failure surfaces as an error on CAT-21 wallet (not a fake succes
   expect(context.pages()).toHaveLength(knownBeforeResend);
   await shot(myCats, 'pending-02-sent-again');
   await myCats.close();
-  mineBlocks(1);
+  await mineIndexed();
   const mined = await waitForTxConfirmed(txid);
   expect(mined.locktime).toBe(21);
 });
@@ -744,7 +682,6 @@ async function ensureSellerOrdinalsAddress(): Promise<string> {
 }
 
 let ownedCatNumber: number | undefined;
-let ownedCatOutpoint: string | undefined;
 
 /**
  * A real cat owned by the connected wallet, seeded once for the detail-flow
@@ -761,17 +698,12 @@ async function ensureOwnedCat(): Promise<number> {
   ).toBe(200);
   console.log(`[detail-flow] owned cat #${seeded.catNumber} at ${seeded.txid}:${seeded.vout}`);
   ownedCatNumber = seeded.catNumber;
-  ownedCatOutpoint = `${seeded.txid}:${seeded.vout}`;
   return ownedCatNumber;
 }
 
 test('/cat/N: three action buttons + Sell modal generates the shareable permalink', async () => {
   const N = await ensureOwnedCat();
   const page = await context.newPage();
-  // This lane's ord URLs answer the stub; listing reads the cat's coin from
-  // the real cat21-ord (see routeRealCatUtxo).
-  if (!ownedCatOutpoint) throw new Error('ensureOwnedCat sets the outpoint');
-  await routeRealCatUtxo(page, ownedCatOutpoint);
 
   await page.goto(`${FRONTEND_URL}/cat/${N}`, { waitUntil: 'domcontentloaded' });
   await shot(page, 'detail-01-loaded');
@@ -953,7 +885,7 @@ test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on
   // Fund the buyer's payment address with 0.001 BTC (100 000 sats)
   // — plenty for the price + fee + change dust.
   const buyerFundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', buyerPaymentAddress, '0.001').trim();
-  await waitForEsploraSync(mineBlocks(1));
+  await mineIndexed();
 
   // Look up the buyer's UTXO via bitcoin-cli (raw JSON to get the
   // scriptPubKey hex, which we need for the bid PSBT builder).
@@ -1023,8 +955,6 @@ test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on
   acceptUrl.searchParams.set('catVout', '0');
 
   const page = await context.newPage();
-  // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
-  await routeRealCatUtxo(page, `${sharedMintTxid}:0`);
   await page.goto(acceptUrl.toString(), { waitUntil: 'domcontentloaded' });
   await shot(page, 'bid-01-accept-loaded');
 
@@ -1055,6 +985,12 @@ test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on
     context,
     knownPages: knownBeforeSign,
     screenshot: async (p) => { await shot(p, 'bid-03-sign-approval'); },
+    assetStatement: givesAwayStatement({
+      names: walletAssetNames({ catNumbers: [await catNumberOf(sharedMintTxid)] }),
+      valueSats: sellerCatValue,
+      to: buyerReceiveAddress,
+      paidSats: BUY_PRICE_SATS + sellerCatValue,
+    }),
   });
 
   // ─── Success surfaces + broadcast txid available ───
@@ -1069,7 +1005,7 @@ test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on
   console.log(`[bid-flow] settlement txid = ${settleTxid}`);
 
   // ─── On-chain verification ───
-  mineBlocks(1);
+  await mineIndexed();
   const settleTx = await waitForTxConfirmed(settleTxid);
   // Regression guard for the SDK's builder invariant, NOT a protocol
   // requirement. `cat21-bid.helper.ts` throws if `lockTime !== 21`
@@ -1110,11 +1046,8 @@ test('full bid round-trip: buyer builds+signs, seller countersigns, cat moves on
 // cat21walletMintAtRate helper) so it doesn't depend on
 // sharedMintTxid — which the bid round-trip already spent.
 //
-// Uses the ?catTxid + catVout URL override on the transfer page
-// to bypass the ord-driven holdings picker (ord isn't reachable
-// in this e2e stack). The picker fallback lives in transfer.ts's
-// `urlCatUtxo` computed; production users still get the picker
-// working through ord.
+// Uses the ?catTxid + catVout link of the transfer page (transfer.ts
+// `urlCatUtxo`); the next test takes the holdings picker.
 // ============================================================
 
 /**
@@ -1163,8 +1096,7 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   transferUrl.searchParams.set('catVout', '0');
 
   const page = await context.newPage();
-  // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
-  const [freshNumber] = await routeRealCatUtxo(page, `${freshTxid}:0`);
+  const freshNumber = await catNumberOf(freshTxid);
   // The link names the cat by its number, and the page asks the backend which cat has it.
   await expect.poll(
     async () => (await fetch(`${INDEXER_URL}/api/cat/${freshNumber}`)).status,
@@ -1226,7 +1158,11 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   // approval popup (signAtIndex-array RPC shape, ordpool-sdk 65b1b00).
   const knownBeforeSign = new Set(context.pages());
   await transferBtn.click();
-  await approveCat21WalletSignPopup({ context, knownPages: knownBeforeSign });
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownBeforeSign,
+    assetStatement: givesAwayStatement({ names: walletAssetNames({ catNumbers: [freshNumber] }), valueSats: 546, to: recipientAddress }),
+  });
 
   // ─── Success card + broadcast txid ───
   const successCard = page.getByTestId('transfer-success');
@@ -1262,9 +1198,8 @@ test('full transfer round-trip: fresh mint → transfer via URL → cat moves on
   await expectLinkSaysSpent('the mempool');
 
   // ─── On-chain verification ───
-  const transferTip = mineBlocks(1);
+  await mineIndexed();
   const transferTx = await waitForTxConfirmed(transferTxid);
-  await waitForEsploraSync(transferTip);
   await expectLinkSaysSpent('a block');
   await again.close();
   // Regression guard for cat21-wallet's HARD RULE #1 + the SDK's
@@ -1317,17 +1252,13 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   // A cat's id is its mint txid; cat21-ord keys it as `<txid>i0` (SDK cat21OrdKeyOfMint).
   const freshCatKey = cat21OrdKeyOfMint(freshTxid);
   console.log(`[picker-transfer] minted fresh cat, txid = ${freshTxid}`);
-  const tip = mineBlocks(1);
-  await waitForEsploraSync(tip);
-  await waitForOrdSync(tip);
+  await mineIndexed();
 
   const recipientAddress = rpc(`-rpcwallet=${regtestWallet()}`, 'getnewaddress', '', 'bech32m').trim();
   expect(recipientAddress).toMatch(/^bcrt1p/);
 
   // ─── Navigate WITHOUT any URL override — the picker must do the work ───
   const page = await context.newPage();
-  // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
-  await routeRealCatUtxo(page, `${freshTxid}:0`);
   page.on('console', (msg) => {
     const text = msg.text();
     if (text.includes('cat21-transfer-sim') || msg.type() === 'error') {
@@ -1370,7 +1301,11 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   // ─── Sign in the wallet popup(s) ───
   const knownBeforeSign = new Set(context.pages());
   await transferBtn.click();
-  await approveCat21WalletSignPopup({ context, knownPages: knownBeforeSign });
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownBeforeSign,
+    assetStatement: givesAwayStatement({ names: walletAssetNames({ catNumbers: [await catNumberOf(freshTxid)] }), valueSats: 546, to: recipientAddress }),
+  });
 
   // ─── Success + on-chain verification ───
   const successCard = page.getByTestId('transfer-success');
@@ -1379,7 +1314,7 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   const transferTxid = successHref!.match(/\/tx\/([0-9a-f]{64})/)![1];
   console.log(`[picker-transfer] transfer tx = ${transferTxid}`);
 
-  mineBlocks(1);
+  await mineIndexed();
   const transferTx = await waitForTxConfirmed(transferTxid);
   // Regression guard: SDK builder invariant (cat21-transfer.helper.ts
   // throws if lockTime !== 21). Not a protocol requirement on a
@@ -1394,8 +1329,7 @@ test('picker transfer round-trip: fresh mint → cat21-ord indexes it → holdin
   expect(transferRaw.vout[0].scriptPubKey.address).toBe(recipientAddress);
 
   // The index agrees: cat21-ord now reports the cat at the recipient.
-  const newTip = mineBlocks(1);
-  await waitForOrdSync(newTip);
+  await mineIndexed();
   const ordView = await fetch(`${CAT21_ORD_URL}/inscription/${freshCatKey}`, {
     headers: { Accept: 'application/json' },
   }).then(r => r.json()) as { address?: string; satpoint?: string };
@@ -1500,7 +1434,7 @@ test('bid orderbook round-trip: buyer POSTs → GET returns the signed bid witho
 
   // Fund the buyer with enough for price + fee + change dust.
   const buyerFundTxid = rpc(`-rpcwallet=${regtestWallet()}`, 'sendtoaddress', buyerPaymentAddress, '0.001').trim();
-  await waitForEsploraSync(mineBlocks(1));
+  await mineIndexed();
 
   const buyerFundRaw = JSON.parse(
     rpc(`-rpcwallet=${regtestWallet()}`, 'getrawtransaction', buyerFundTxid, '2')
@@ -1645,8 +1579,6 @@ test('bid orderbook round-trip: buyer POSTs → GET returns the signed bid witho
   acceptUrl.searchParams.set('catVout', '0');
 
   const page = await context.newPage();
-  // The SDK reads the cat UTXO before it moves it; serve this one from the real cat21-ord.
-  await routeRealCatUtxo(page, `${freshMintTxid}:0`);
   await page.goto(acceptUrl.toString(), { waitUntil: 'domcontentloaded' });
   await shot(page, 'bid-mkt-01-accept-loaded');
 
@@ -1669,6 +1601,12 @@ test('bid orderbook round-trip: buyer POSTs → GET returns the signed bid witho
     context,
     knownPages: knownBeforeSign,
     screenshot: async (p) => { await shot(p, 'bid-mkt-03-sign-approval'); },
+    assetStatement: givesAwayStatement({
+      names: walletAssetNames({ catNumbers: cats }),
+      valueSats: sellerCatValue,
+      to: buyerReceiveAddress,
+      paidSats: BID_PRICE_SATS + sellerCatValue,
+    }),
   });
 
   // ─── Step 11: Success surfaces. Extract the broadcast txid. ───
@@ -1683,7 +1621,7 @@ test('bid orderbook round-trip: buyer POSTs → GET returns the signed bid witho
   console.log(`[bid-mkt] settlement txid = ${settleTxid}`);
 
   // ─── Step 12: On-chain verification. Mine + read + assert. ───
-  mineBlocks(1);
+  await mineIndexed();
   const settleTx = await waitForTxConfirmed(settleTxid);
   // Regression guard for the SDK's builder invariant (same as the
   // bid round-trip above): `cat21-bid.helper.ts` throws if
