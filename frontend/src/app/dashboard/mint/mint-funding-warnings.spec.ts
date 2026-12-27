@@ -17,7 +17,9 @@
  *         recommended star; a separate-address wallet whose only cover is unnamed or unchecked gets that warning
  *         and a disabled CTA, never a notice; the asset notice names the coin and keeps the CTA enabled with the star;
  *         a mint that reaches the orchestrator on expert-required is refused with a FundingBlockedError whose cause
- *         and coin are the ones the warning shows, and signs nothing; on the notice the CTA mints with that coin
+ *         and coin are the ones the warning shows, and signs nothing; on the notice the CTA mints with that coin;
+ *         with ords that never answer the warning stands within one wait, a coin nobody asked about is told as unchecked
+ *         and needs its box, and the page does not start the check again by itself
  */
 import { jest, describe, it, expect, afterEach, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
@@ -339,6 +341,82 @@ describe('Mint: the expert-required warning names its cause', () => {
     expect(ordAsks()).toBeGreaterThan(before);
     expect(m.q('mint-funding-expert-required')).toBeNull();
     expect(m.star()).not.toBeNull();
+  });
+});
+
+// Seam test: the SDK stops asking a silent index after a few coins, and the
+// page has to say "not checked" about the coins it never asked about too.
+describe('Mint: the ords take every request and never answer', () => {
+  /** The longest a person waits for the warning, whatever the number of coins: one read limit (30 s) and two last tries (10 s each), and the 1 s step below. */
+  const VERDICT_WITHIN_MS = 51_000;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(async () => {
+    // The SDK's places for coin checks are shared by the whole file: every open
+    // read runs into its limit here, or it would hold its place in the next test.
+    await jest.advanceTimersByTimeAsync(600_000);
+    jest.useRealTimers();
+  });
+
+  async function silentPage() {
+    // Enough coins that several checks run side by side and some are still never asked about.
+    const coins = Array.from({ length: 30 }, (_, i) => fundingCoin(30_000 + i, 0x90 + i));
+    const m = await mount({ coins });
+    io!.silenceOrds();
+    /** Let the clock run in steps of a second until `done()`; how long that took. */
+    const waitFor = async (done: () => boolean, what: string): Promise<number> => {
+      for (let ms = 0; ms <= 600_000; ms += 1_000) {
+        m.fixture.detectChanges();
+        if (done()) return ms;
+        await jest.advanceTimersByTimeAsync(1_000);
+      }
+      throw new Error(`not within ten minutes: ${what}`);
+    };
+    m.wallets.connectedWalletSubject.next(testWallet());
+    const waited = await waitFor(() => m.fixture.componentInstance.debugFunding().status === 'expert-required', 'the verdict');
+    return { ...m, coins, waited, waitFor };
+  }
+
+  it('the warning stands within one wait, not one per coin, the button is off, and it can be tried again', async () => {
+    const m = await silentPage();
+    expect(m.waited).toBeLessThanOrEqual(VERDICT_WITHIN_MS);
+    expect(m.q('mint-funding-expert-required')?.getAttribute('data-cause')).toBe('unknown-content');
+    expect(text(m.q('mint-funding-expert-required-incomplete'))).toBe('What it carries could not be checked.');
+    expect(text(m.q('mint-funding-retry-scan'))).toBe('Try again');
+    expect(m.cta().disabled).toBe(true);
+    expect(m.star()).toBeNull();
+  });
+
+  it('a coin nobody asked about has its "Check", and once picked it is told as unchecked, never as likely plain', async () => {
+    const m = await silentPage();
+    m.openList();
+    const unasked = m.coins.filter((c) => m.q(`utxo-row-${c.txid}-${c.vout}`)?.getAttribute('data-bucket') === 'unscanned');
+    expect(unasked.length).toBeGreaterThan(0);
+    const coin = unasked[0];
+    expect(text(m.q(`utxo-scan-${coin.txid}`))).toBe('Check');
+
+    (m.q(`utxo-pick-${coin.txid}`) as HTMLInputElement).click();
+    await m.waitFor(() => m.q('mint-consent-box') !== null, 'the checkbox for the picked coin');
+    expect(m.cta().disabled).toBe(true);
+    expect(text(m.q('mint-consent-statement'))).toBe(UNCHECKED_COIN_STATEMENT);
+    expect(m.q('unscanned-info')).toBeNull();
+
+    (m.q('mint-consent-box') as HTMLInputElement).click();
+    await m.waitFor(() => m.fixture.componentInstance.selectedRow()?.utxo.txid === coin.txid, 'the confirmed coin is the one the mint spends');
+    expect(text(m.q('asset-found-warning-heading'))).toBe('This payment uses a coin whose contents could not be checked');
+    expect(m.q('unscanned-info')).toBeNull();
+  });
+
+  it('nobody touches the page: it does not start the check again by itself, and the coins it never asked about keep their "Check"', async () => {
+    const m = await silentPage();
+    m.openList();
+    const autoScan = jest.spyOn(TestBed.inject(UtxoContentScanner), 'autoScan');
+    for (let second = 0; second < 600; second++) {
+      await jest.advanceTimersByTimeAsync(1_000);
+      m.fixture.detectChanges();
+    }
+    expect(autoScan.mock.calls).toEqual([]);
+    expect(m.coins.filter((c) => text(m.q(`utxo-scan-${c.txid}`)) === 'Check').length).toBeGreaterThan(0);
   });
 });
 

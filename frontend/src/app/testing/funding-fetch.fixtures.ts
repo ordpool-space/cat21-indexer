@@ -87,6 +87,12 @@ export interface FundingFetch {
   refuseBroadcast(body: string, status?: number): void;
   /** Answer every later `POST <mempool>/api/tx` with the txid again. */
   acceptBroadcasts(): void;
+  /**
+   * From now on ord and cat21-ord take every request and never answer: it ends
+   * only when the caller aborts it, with the caller's reason, as a browser's
+   * `fetch` does.
+   */
+  silenceOrds(): void;
   restore(): void;
 }
 
@@ -120,6 +126,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   const unexpected: string[] = [];
   const broadcasts: string[] = [];
   let refusal: { status: number; body: string } | null = null;
+  let areOrdsSilent = false;
 
   /** Whether a spec set up a coin of this transaction. rbitcoin, the production Esplora, answers the outspend of any other one with 404. */
   const knowsTx = (txid: string): boolean =>
@@ -167,6 +174,13 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
       if (refusal !== null) return reply(refusal.status, refusal.body);
       return reply(200, btc.Transaction.fromRaw(hex.decode(txHex), { allowUnknownOutputs: true }).id);
     }
+    if (areOrdsSilent && (url.startsWith(config.ordApiUrl) || url.startsWith(config.cat21OrdApiUrl))) {
+      return new Promise((_, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) reject(signal.reason);
+        signal?.addEventListener('abort', () => reject(signal.reason));
+      });
+    }
     const body = answer(url);
     if (body === 'not-found') {
       return reply(404, `not found: ${url}`);
@@ -203,6 +217,9 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     },
     acceptBroadcasts: () => {
       refusal = null;
+    },
+    silenceOrds: () => {
+      areOrdsSilent = true;
     },
     restore: () => {
       g.fetch = original;

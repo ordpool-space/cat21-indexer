@@ -355,6 +355,15 @@ export class Mint {
     this.assetNotice() ? (this.spentNoticeCoin()?.assets ?? null) : null,
   );
 
+  /** Every coin that covers the mint, with its simulation, largest first. Changes with the coins and the fee rate, never with a scan. */
+  private readonly viableSimulations = computed(() =>
+    this.simulations()
+      .filter((r): r is { utxo: TxnOutput; simulation: SimulateTransactionResult; insufficient: false } =>
+        !r.insufficient && r.simulation !== null,
+      )
+      .sort((a, b) => b.utxo.value - a.utxo.value),
+  );
+
   /**
    * Every viable (sufficient) UTXO annotated with scan state + bucket, sorted
    * desc by value. Uncapped: the SDK's best-fit recommendation is the SMALLEST
@@ -363,13 +372,8 @@ export class Mint {
    * not the capped display list.
    */
   readonly allViableRows = computed<ViableUtxoRow[]>(() => {
-    const rows = this.simulations();
     const scanMap = this.scanStates();
-    return rows
-      .filter((r): r is { utxo: TxnOutput; simulation: SimulateTransactionResult; insufficient: false } =>
-        !r.insufficient && r.simulation !== null,
-      )
-      .sort((a, b) => b.utxo.value - a.utxo.value)
+    return this.viableSimulations()
       .map((r): ViableUtxoRow => {
         const outpoint = `${r.utxo.txid}:${r.utxo.vout}`;
         const scan = scanMap.get(outpoint) ?? { kind: 'not-scanned' };
@@ -618,10 +622,13 @@ export class Mint {
     });
 
     // Eager-scan small UTXOs the moment they arrive from electrs. The
-    // scanner dedupes by outpoint + throttles fan-out internally, so
-    // repeat triggers are free.
+    // scanner dedupes by outpoint + throttles fan-out internally. Bound to
+    // the coins and not to their scan states: the scanner leaves the coins it
+    // did not ask a silent index about at `not-scanned`, and a trigger on
+    // every state change would ask again without end, in the places a picked
+    // coin's own check waits for.
     effect(() => {
-      const rows = this.viableRows();
+      const rows = this.viableSimulations().slice(0, 10);
       this.scanner.autoScan(rows.map((r) => ({ txid: r.utxo.txid, vout: r.utxo.vout, value: r.utxo.value })));
     });
   }
