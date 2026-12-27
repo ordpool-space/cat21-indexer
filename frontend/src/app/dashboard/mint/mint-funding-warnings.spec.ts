@@ -350,7 +350,9 @@ describe('Mint: the ords take every request and never answer', () => {
   /** The longest a person waits for the warning, whatever the number of coins: one read limit (30 s) and two last tries (10 s each), and the 1 s step below. */
   const VERDICT_WITHIN_MS = 51_000;
 
-  beforeEach(() => jest.useFakeTimers());
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
   afterEach(async () => {
     // The SDK's places for coin checks are shared by the whole file: every open
     // read runs into its limit here, or it would hold its place in the next test.
