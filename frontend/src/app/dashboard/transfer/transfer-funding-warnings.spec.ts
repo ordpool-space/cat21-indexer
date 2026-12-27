@@ -796,6 +796,7 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
       'What goes along with this transaction changed after you confirmed it. Read the list below again and confirm what goes along.',
     );
     expect(before(t.q('transfer-consent-stale'), t.q('transfer-consent'))).toBe(true);
+    expect(t.q('transfer-consent-stale')?.getAttribute('role')).toBe('status');
   });
 
   /**

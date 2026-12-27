@@ -345,6 +345,7 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
       'What goes along with this transaction changed after you confirmed it. Read the list below again and confirm what goes along.',
     );
     expect(before(q('accept-bid-consent-stale'), q('accept-bid-consent'))).toBe(true);
+    expect(q('accept-bid-consent-stale')?.getAttribute('role')).toBe('status');
   });
 
   /**

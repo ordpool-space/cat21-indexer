@@ -175,6 +175,7 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
   async function confirmPickedCoin(): Promise<string | null> {
     await until(() => q('mint-consent-box') !== null, 'the checkbox for the picked coin');
     expect(text(q('mint-consent-reason'))).toMatch(/Confirm it below to use this coin\.$/);
+    expect(q('mint-consent-reason')?.getAttribute('role')).toBe('status');
     const box = q('mint-consent-box') as HTMLInputElement;
     expect(box.checked).toBe(false);
     expect(cta().disabled).toBe(true);
