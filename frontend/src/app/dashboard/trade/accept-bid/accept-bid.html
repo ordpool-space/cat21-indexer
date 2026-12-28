@@ -189,6 +189,8 @@
           <p class="c21-error" role="alert" data-testid="accept-bid-error">{{ err.text }}</p>
           <app-sentence-counts [counts]="err.counts" data-testid="accept-bid-error-counts" />
         }
+        <!-- What of the cat's coin comes back: information, no checkbox. -->
+        <app-landing-info [lines]="landingInfoDetails()" testidPrefix="accept-bid" />
         @if (consent.stale(); as stale) {
           <p class="c21-reason" role="status" data-testid="accept-bid-consent-stale">{{ stale }}</p>
         }

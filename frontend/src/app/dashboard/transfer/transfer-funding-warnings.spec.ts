@@ -848,6 +848,63 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
 });
 
 /**
+ * Seam to the SDK's read of the cat's coin: a rare sat that leaves is named
+ * beside a box before the click, one that stays is told as information,
+ * without a box.
+ */
+describe('Transfer: a rare sat on the cat coin', () => {
+  const rareSats = (count: number) => (o: string): CatUtxoContent => ({
+    ...oneCatUtxo(o, CAT.catNumber),
+    rareSats: Array.from({ length: count }, (_, i) => ({ sat: String((51 + i) * 5_000_000_000), offset: i, block: 51 + i, kind: 'uncommon' as const })),
+  });
+  const texts = (el: HTMLElement, id: string) => [...el.querySelectorAll(`[data-testid="${id}"]`)].map((n) => text(n));
+  const before = (a: Element | null, b: Element | null): boolean => !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  async function ready(count: number) {
+    const coin = fundingCoin(200_000, 0xe1);
+    const t = await mount({ coins: [coin], catCoin: rareSats(count) });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    await t.connect(testWallet(), 'auto');
+    await t.until(() => !t.cta().disabled, 'button free');
+    return t;
+  }
+
+  it('to the own address: one information line above an enabled button, no box', async () => {
+    const t = await ready(1);
+    expect(texts(t.el, 'transfer-landing-info-line')).toEqual(['The uncommon sat from block 51 is not lost: it stays yours.']);
+    const info = t.q('transfer-landing-info');
+    expect(info?.classList.contains('c21-hint')).toBe(true);
+    expect(info?.closest('.c21-notice, .c21-error')).toBeNull();
+    expect(before(info, t.cta())).toBe(true);
+    expect(t.q('transfer-consent-box')).toBeNull();
+  });
+
+  it('twelve to the own address: the line counts them, and its list links each to its sat page', async () => {
+    const t = await ready(12);
+    expect(texts(t.el, 'transfer-landing-info-line')).toEqual(['12 rare sats are not lost: they stay yours.']);
+    const lists = openCounts(t.q('transfer-landing-info-counts'), () => t.fixture.detectChanges());
+    expect(lists).toEqual(shownCounts(t.orch.getSnapshot().landingInfoDetails[0].counts));
+    expect([...t.el.querySelectorAll('[data-testid="transfer-landing-info-counts"] a')].map((a) => a.getAttribute('href')))
+      .toEqual(Array.from({ length: 12 }, (_, i) => `/sat/${(51 + i) * 5_000_000_000}`));
+  });
+
+  it('to a stranger: named beside an unticked box, no information line, and the wallet is asked only after the tick', async () => {
+    const t = await ready(1);
+    t.component.onRecipientChange(TEST_BID_STRANGER_ADDRESS);
+    await t.until(() => t.q('transfer-consent-box') !== null, 'the box');
+    const box = t.q('transfer-consent-box') as HTMLInputElement;
+    expect(texts(t.el, 'transfer-consent-statement')).toEqual([`I know that the uncommon sat from block 51 goes to the recipient (${TEST_BID_STRANGER_ADDRESS}).`]);
+    expect(t.q('transfer-landing-info')).toBeNull();
+    expect([box.checked, t.cta().disabled]).toEqual([false, true]);
+    expect(before(box, t.cta())).toBe(true);
+    provider = installFakeCat21Provider();
+    box.click();
+    await t.until(() => !t.cta().disabled, 'button free after the tick');
+    t.cta().click();
+    await t.until(() => provider!.requests.length > 0, 'the wallet asked to sign');
+  });
+});
+
+/**
  * A transfer moves the whole coin, also what sits on another sat of it, so
  * the line above the list speaks of the coin. (An accepted bid takes only
  * what sits on the first sat; its page says "sat".)

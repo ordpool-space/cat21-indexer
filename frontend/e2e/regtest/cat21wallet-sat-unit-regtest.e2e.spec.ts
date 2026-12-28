@@ -13,7 +13,8 @@
  *         refused, and the refusal names the cat and the inscription before anything is signed. A cat coin
  *         with a second cat on another sat cannot be listed (that cat is away from offset 0): the Sell
  *         modal names both cats before the click, the orderbook opt-in is off, and the backend holds no
- *         ask.
+ *         ask. A rare sat on the cat's coin is named before the click: beside a box when it goes to the
+ *         recipient or the buyer, as an information line without a box when it stays the wallet's own.
  *
  * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-14 and SEND-02; bid and accept
  * name every item on the coin as ord #4590 does): the only spec that drives this shape through our own
@@ -28,7 +29,8 @@
 import { test, expect, BrowserContext, Page } from '@playwright/test';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
-import { hex } from '@scure/base';
+import { base64, hex } from '@scure/base';
+import * as btc from '@scure/btc-signer';
 
 import {
   approveCat21WalletConnectPopup,
@@ -40,12 +42,14 @@ import {
   installCat21WalletApiRoutes,
   installContextErrorGuard,
   installLeatherOfflineRoutes,
+  getStockOrdSatPlace,
   launchWalletContext,
   mineBlocks,
   onboardCat21Wallet,
   regtestServiceUrls,
   regtestWallet,
   rpc,
+  seedCatCoin,
   waitForEsploraSync,
   waitForOrdStockSync,
   waitForOrdSync,
@@ -54,8 +58,9 @@ import {
 import { buildCat21BidPsbt, keepNumbersOnOneLine, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
 
 import { readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-fixtures';
+import { expectFitsPhone } from './lib/fits-phone';
 import { shortId } from './lib/short-id';
-import { expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
+import { expectNoConsent, expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
 import { seedListedCat } from './lib/seed-coins';
 import { givesAwayStatement, walletAssetNames } from './lib/wallet-statement';
 
@@ -178,8 +183,10 @@ async function expectUnitAt(txid: string, unit: SatUnit, address: string): Promi
  * A bid for `unit` that bitcoind's wallet funds and signs on the buyer
  * side, the way a third party hands the seller a bid: the seller's input
  * stays unsigned, the seller is paid at the wallet's payment address.
+ * `catOutputSats` gives the buyer less than the whole coin in output 0: the
+ * coin's other sats then fall into the seller's payment.
  */
-async function bitcoindBid(unit: { txid: string; vout: number; value: number }): Promise<{ bid: string; buyerReceive: string }> {
+async function bitcoindBid(unit: { txid: string; vout: number; value: number }, catOutputSats = unit.value): Promise<{ bid: string; buyerReceive: string }> {
   const buyerPayment = bitcoindAddress('bech32');
   const buyerReceive = bitcoindAddress('bech32m');
   const buyerChange = bitcoindAddress('bech32');
@@ -199,8 +206,22 @@ async function bitcoindBid(unit: { txid: string; vout: number; value: number }):
     priceSats: BID_PRICE_SATS,
     feeSats: 2_000,
   });
-  const bid = (JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${Buffer.from(built.psbt).toString('base64')}`, 'sign=true', 'finalize=false')) as { psbt: string }).psbt;
+  const psbt = catOutputSats === unit.value ? built.psbt : withCatOutput(built.psbt, catOutputSats);
+  const bid = (JSON.parse(rpc(`-rpcwallet=${regtestWallet()}`, '-named', 'walletprocesspsbt', `psbt=${base64.encode(psbt)}`, 'sign=true', 'finalize=false')) as { psbt: string }).psbt;
   return { bid, buyerReceive };
+}
+
+/** The same unsigned bid with `sats` in output 0; what that leaves is added to the buyer's change, output 2. */
+function withCatOutput(psbt: Uint8Array, sats: number): Uint8Array {
+  const from = btc.Transaction.fromPSBT(psbt);
+  const left = from.getOutput(0).amount! - BigInt(sats);
+  const bid = new btc.Transaction({ version: 2, lockTime: from.lockTime });
+  for (let i = 0; i < from.inputsLength; i++) bid.addInput(from.getInput(i));
+  for (let i = 0; i < from.outputsLength; i++) {
+    const output = from.getOutput(i);
+    bid.addOutput({ ...output, amount: output.amount! + (i === 0 ? -left : i === 2 ? left : 0n) });
+  }
+  return bid.toPSBT();
 }
 
 /** The accept page for `bid` on the wallet's coin, from the buyer's one-click link. */
@@ -515,5 +536,91 @@ test('a cat coin with a second cat on another sat cannot be listed: the Sell mod
   const ask = await fetch(`${BACKEND_URL}/api/v1/asks/cat/${catA}`);
   expect(ask.status).toBe(200);
   expect(await ask.json()).toBeNull();
+  await page.close();
+});
+
+/** Where the rare sat sits on the cat coins of the tests below. */
+const RARE_AT = 5_000;
+
+/** A 10 000-sat coin of the wallet: its cat on the first sat, a sat stock ord calls uncommon at `RARE_AT`, nothing else. */
+async function seedCatWithRareSat(): Promise<{ unit: SatUnit; sat: number; block: number }> {
+  const coin = await seedCatCoin({ ordinalsAddress: wallet.ordinalsAddress, valueSats: 10_000, extras: { rareSatAt: RARE_AT } });
+  if (!coin.rareSat) throw new Error('seedCatCoin returned no rare sat');
+  expect(coin.rareSat.rarity).toBe('uncommon');
+  const unit = await readSatUnit(coin.txid, coin.vout, coin.value);
+  const { block } = await getStockOrdSatPlace(coin.rareSat.sat);
+  expect(unit).toMatchObject({ catNumbers: [coin.cat.catNumber], inscriptionIds: [], uncommonSatBlocks: [block] });
+  console.log(`[rare-sat] sat ${coin.rareSat.sat} on ${JSON.stringify(unit)}`);
+  return { unit, sat: coin.rareSat.sat, block };
+}
+
+/** The information line for the rare sat that stays: whole on a phone, photographed at 1280 and 390 px, above `cta`. */
+async function expectStays(page: Page, prefix: 'transfer' | 'accept-bid', block: number, cta: ReturnType<Page['getByTestId']>): Promise<void> {
+  const line = page.getByTestId(`${prefix}-landing-info-line`);
+  await expect(line).toHaveText([keepNumbersOnOneLine(`The uncommon sat from block ${block} is not lost: it stays yours.`)]);
+  await expectFitsPhone(page, line, 'the information line');
+  await shotAroundCta(page, cta, `rare-sat-stays-${prefix}`, line);
+}
+
+test('transfer: a rare sat on the cat coin is named and ticked before it goes to a foreign address; to the own address it stays, told without a box', async () => {
+  const { unit, sat, block } = await seedCatWithRareSat();
+  const page = await context.newPage();
+  await page.setViewportSize(DESKTOP);
+  await openTransferFromCatPage(page, unit, wallet.ordinalsAddress);
+  await expectNoConsent(page);
+  await expectStays(page, 'transfer', block, page.getByTestId('transfer-cta'));
+
+  const recipient = bitcoindAddress('bech32m');
+  await page.getByTestId('transfer-recipient-input').fill(recipient);
+  await tickConsent(page, [keepNumbersOnOneLine(`I know that the uncommon sat from block ${block} goes to the recipient (${recipient}).`)]);
+  await expect(page.getByTestId('transfer-landing-info')).toHaveCount(0);
+  await shotAroundCta(page, page.getByTestId('transfer-cta'), 'rare-sat-leaves-transfer', page.getByTestId('transfer-consent'));
+
+  const knownBefore = new Set(context.pages());
+  await page.getByTestId('transfer-cta').click();
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownBefore,
+    assetStatement: givesAwayStatement({ names: walletAssetNames(unit), valueSats: unit.value, to: recipient }),
+  });
+  const txid = await transferTxid(page);
+  await expectWholeCoinAt(txid, unit, recipient);
+  expect((await getStockOrdSatPlace(sat)).satpoint).toBe(`${txid}:0:${RARE_AT}`);
+  await page.close();
+});
+
+test('accept: a rare sat on the cat coin is named and ticked before it goes to the buyer; behind a smaller output 0 it stays, told without a box', async () => {
+  const { unit, sat, block } = await seedCatWithRareSat();
+
+  // The buyer takes 546 sats of the coin; the rare sat behind them falls into the seller's payment.
+  const smaller = await openAccept((await bitcoindBid(unit, 546)).bid, unit);
+  await expect(smaller.getByTestId('accept-bid-sign-cta')).toBeEnabled();
+  await expectStays(smaller, 'accept-bid', block, smaller.getByTestId('accept-bid-sign-cta'));
+  await expect(smaller.getByTestId('accept-bid-consent')).toHaveCount(0);
+  await expect(smaller.getByTestId('accept-bid-error')).toHaveCount(0);
+  await smaller.close();
+
+  const { bid, buyerReceive } = await bitcoindBid(unit);
+  const page = await openAccept(bid, unit);
+  const cta = page.getByTestId('accept-bid-sign-cta');
+  const statement = page.getByTestId('accept-bid-consent-statement');
+  await expect(statement).toHaveText([keepNumbersOnOneLine(`I know that the uncommon sat from block ${block} goes to the buyer (${buyerReceive}).`)]);
+  await expectFitsPhone(page, statement, 'the box statement');
+  await expect(page.getByTestId('accept-bid-landing-info')).toHaveCount(0);
+  await expect(cta).toBeDisabled();
+  await shotAroundCta(page, cta, 'rare-sat-leaves-accept-bid', page.getByTestId('accept-bid-consent'));
+  await page.getByTestId('accept-bid-consent-box').check();
+  await expect(cta).toBeEnabled();
+
+  const knownBefore = new Set(context.pages());
+  await cta.click();
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownBefore,
+    assetStatement: givesAwayStatement({ names: walletAssetNames(unit), valueSats: unit.value, to: buyerReceive, paidSats: BID_PRICE_SATS + unit.value }),
+  });
+  const txid = await successTxid(page, 'accept-bid');
+  await expectWholeCoinAt(txid, unit, buyerReceive);
+  expect((await getStockOrdSatPlace(sat)).satpoint).toBe(`${txid}:0:${RARE_AT}`);
   await page.close();
 });

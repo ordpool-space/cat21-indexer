@@ -327,6 +327,8 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
       { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${'c'.repeat(64)}i0`), number: 7, satpoint: onSat(outpoint, 0), sat: 1_000_000 },
     ],
     runeNames: [],
+    rareSats: [],
+    moreRareSats: false,
   });
   const otherSat = (outpoint: string): CatUtxoContent => ({
     indexed: true,
@@ -337,6 +339,8 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
       { kind: 'inscription', inscriptionId: normalizeInscriptionId(`${'c'.repeat(64)}i0`), number: 7, satpoint: onSat(outpoint, 1), sat: 1_000_001 },
     ],
     runeNames: [],
+    rareSats: [],
+    moreRareSats: false,
   });
 
   it('a sat with two cats and an inscription: the accept goes through and the page holds all three', async () => {
@@ -385,6 +389,8 @@ describe('AcceptBid: everything on the cat\'s sat is sold together', () => {
       ],
       runeNames: [],
       runeBalances: null,
+      rareSats: [],
+      moreRareSats: false,
     });
     const { component, orchestrator, settle } = await sellerReady([CAT_HOLDING], revealTwice);
     component.onPasteChange(buildBidPsbt());

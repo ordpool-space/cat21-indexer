@@ -39,6 +39,7 @@ import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { spentCoinNotice } from '../../shared/spent-coin-notice';
 import { handleFundingExecuteError } from '../../shared/funding-execute-errors';
 import { AssetConsent, AssetConsentTickList } from '../../shared/asset-consent/asset-consent';
+import { LandingInfo } from '../../shared/landing-info/landing-info';
 import { DroppedSelectionNotice } from '../../shared/dropped-selection-notice/dropped-selection-notice';
 import { FundingAssetList } from '../../shared/funding-asset-list/funding-asset-list';
 import { FeesPicker } from '../../shared/fees-picker/fees-picker';
@@ -75,7 +76,7 @@ interface ViableUtxoRow {
 @Component({
   selector: 'app-mint',
   templateUrl: './mint.html',
-  imports: [CoinSentence, UnsureSendNotice, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent],
+  imports: [CoinSentence, UnsureSendNotice, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, RouterLink, FeesPicker, WalletConnect, SingleAddressNote, UtxoPicker, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, AssetConsent, LandingInfo],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Mint {

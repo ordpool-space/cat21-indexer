@@ -79,6 +79,8 @@ export function oneCatUtxo(outpoint: string, catNumber = 1, valueSats = 546): Ca
     assets: [{ kind: 'cat', catId: parseCatId('a'.repeat(64)), number: catNumber, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
     runeNames: [],
     runeBalances: null,
+    rareSats: [],
+    moreRareSats: false,
   };
 }
 
@@ -100,6 +102,8 @@ function contentOfVerdict(outpoint: string, verdict: UtxoClassification): CatUtx
     ],
     runeNames: [...(assets?.runeNames ?? [])],
     runeBalances: null,
+    rareSats: [],
+    moreRareSats: false,
   };
 }
 

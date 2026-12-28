@@ -24,6 +24,7 @@ import {
 } from 'ordpool-sdk';
 
 import { AssetConsent, CatCoinConsent } from '../../../shared/asset-consent/asset-consent';
+import { LandingInfo } from '../../../shared/landing-info/landing-info';
 import { CatSatAssets } from '../../../shared/cat-sat-assets/cat-sat-assets';
 import { coinCarriesCat } from '../../../shared/coin-carries-cat';
 import { namesForWholeCoin } from '../../../shared/coin-names';
@@ -50,7 +51,7 @@ import { openSends, OpenSendsService } from '../../../shared/open-sends/open-sen
 @Component({
   selector: 'app-accept-bid',
   templateUrl: './accept-bid.html',
-  imports: [TypedSatsUsd, OutpointLink, UnsureSendNotice, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent],
+  imports: [TypedSatsUsd, OutpointLink, UnsureSendNotice, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, RouterLink, WalletConnect, WalletCapabilityNotice, ShortenString, CostLine, OrdAddressNotice, AssetConsent, LandingInfo],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AcceptBid implements OnInit {
@@ -176,6 +177,9 @@ export class AcceptBid implements OnInit {
   /** The cat coin's confirmation (`CatCoinConsent`): request, out-of-date sentence, the box. */
   readonly consent = new CatCoinConsent(this.snap, this.orch);
   readonly assetConsentRequest = this.consent.request;
+
+  /** The SDK's information lines on the rare sats of the cat's coin that stay the wallet's own; empty when nothing stays. */
+  readonly landingInfoDetails = computed(() => this.snap().landingInfoDetails);
 
   /**
    * The SDK refuses the seller's coin and no confirmation can lift it: ord's

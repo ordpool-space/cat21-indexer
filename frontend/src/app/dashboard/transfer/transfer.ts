@@ -48,6 +48,7 @@ import { CatSatAssets } from '../../shared/cat-sat-assets/cat-sat-assets';
 import { ShortenString } from '../../shared/shorten-string';
 import { CostLine, CostRow, transactionRows } from '../../shared/cost-line/cost-line';
 import { AssetConsent, CatCoinConsent } from '../../shared/asset-consent/asset-consent';
+import { LandingInfo } from '../../shared/landing-info/landing-info';
 import { FundingNotice } from '../../shared/funding-notice/funding-notice';
 import { InsufficientFundsMessage } from '../../shared/insufficient-funds/insufficient-funds';
 import { refusedCoin } from '../../shared/refused-coin';
@@ -75,7 +76,7 @@ interface LinkedCoin {
   selector: 'app-transfer',
   templateUrl: './transfer.html',
   providers: [catImageLoader],
-  imports: [NgOptimizedImage, NgTemplateOutlet, RouterLink, CoinSentence, UnsureSendNotice, OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent],
+  imports: [NgOptimizedImage, NgTemplateOutlet, RouterLink, CoinSentence, UnsureSendNotice, OutpointLink, SentenceCounts, WalletWaitingNotice, RequestLeftOpen, CatSatAssets, FeesPicker, UtxoPicker, WalletConnect, DroppedSelectionNotice, ShortenString, CostLine, FundingNotice, InsufficientFundsMessage, OrdAddressNotice, AssetConsent, LandingInfo],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Transfer {
@@ -210,6 +211,9 @@ export class Transfer {
   /** The cat coin's confirmation (`CatCoinConsent`): request, out-of-date sentence, the box. */
   readonly consent = new CatCoinConsent(this.snap, this.orch);
   readonly assetConsentRequest = this.consent.request;
+
+  /** The SDK's information lines on the rare sats of the cat's coin that stay the wallet's own; empty when nothing stays. */
+  readonly landingInfoDetails = computed(() => this.snap().landingInfoDetails);
 
   /** The error line above the button; empty while the confirmation already shows that sentence (`consent.tells`). */
   readonly errorLine = computed(() => (this.consent.tells(this.userMessage()) ? null : this.userMessage()));
