@@ -853,15 +853,15 @@ describe('Transfer: runes on the cat coin are confirmed with a checkbox, not ref
  * without a box.
  */
 describe('Transfer: a rare sat on the cat coin', () => {
-  const rareSats = (count: number) => (o: string): CatUtxoContent => ({
-    ...oneCatUtxo(o, CAT.catNumber),
+  const rareSats = (count: number, moreRareSats = false) => (o: string): CatUtxoContent => ({
+    ...oneCatUtxo(o, CAT.catNumber), moreRareSats,
     rareSats: Array.from({ length: count }, (_, i) => ({ sat: String((51 + i) * 5_000_000_000), offset: i, block: 51 + i, kind: 'uncommon' as const })),
   });
   const texts = (el: HTMLElement, id: string) => [...el.querySelectorAll(`[data-testid="${id}"]`)].map((n) => text(n));
   const before = (a: Element | null, b: Element | null): boolean => !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-  async function ready(count: number) {
+  async function ready(count: number, moreRareSats = false) {
     const coin = fundingCoin(200_000, 0xe1);
-    const t = await mount({ coins: [coin], catCoin: rareSats(count) });
+    const t = await mount({ coins: [coin], catCoin: rareSats(count, moreRareSats) });
     io!.setOutput(outpointKey(coin), cleanOutputFixture());
     await t.connect(testWallet(), 'auto');
     await t.until(() => !t.cta().disabled, 'button free');
@@ -901,6 +901,26 @@ describe('Transfer: a rare sat on the cat coin', () => {
     await t.until(() => !t.cta().disabled, 'button free after the tick');
     t.cta().click();
     await t.until(() => provider!.requests.length > 0, 'the wallet asked to sign');
+  });
+
+  it('more than the scan lists, to the own address: the line says "more than", its list says that it is not all', async () => {
+    const t = await ready(1_000, true);
+    expect(texts(t.el, 'transfer-landing-info-line')).toEqual(['More than 1 000 rare sats are not lost: they stay yours.']);
+    const [list] = openCounts(t.q('transfer-landing-info-counts'), () => t.fixture.detectChanges());
+    expect(list.incomplete).toBe('This coin carries more rare sats than listed here.');
+    expect(t.q('transfer-consent-box')).toBeNull();
+  });
+
+  it('more than the scan lists, to a stranger: "more than" beside an unticked box, no information line, button off until the tick', async () => {
+    const t = await ready(1_000, true);
+    t.component.onRecipientChange(TEST_BID_STRANGER_ADDRESS);
+    await t.until(() => t.q('transfer-consent-box') !== null, 'the box');
+    const box = t.q('transfer-consent-box') as HTMLInputElement;
+    expect(texts(t.el, 'transfer-consent-statement')).toEqual([`I know that this coin carries more than 1 000 rare sats, and whatever of them leaves goes to the recipient (${TEST_BID_STRANGER_ADDRESS}).`]);
+    expect(t.q('transfer-landing-info')).toBeNull();
+    expect([box.checked, t.cta().disabled]).toEqual([false, true]);
+    box.click();
+    await t.until(() => !t.cta().disabled, 'button free after the tick');
   });
 });
 

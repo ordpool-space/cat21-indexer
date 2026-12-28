@@ -558,6 +558,22 @@ describe('AcceptBid: a rare sat on the cat coin', () => {
     expect(before(m.q('accept-bid-landing-info'), m.q('accept-bid-consent'))).toBe(true);
     expect(m.cta().disabled).toBe(true);
   });
+
+  it('more than the scan lists: refusal and box say "more than", and the wallet is asked only after the tick', async () => {
+    const listed = Array.from({ length: 1_000 }, (_, i) => i % CAT.value);
+    const m = await seller(async (o) => ({ ...rareSatAt(...listed)(o), moreRareSats: true }));
+    expect(m.orchestrator.getSnapshot().acceptRefusal?.reason).toBe('rare-sats');
+    expect(texts(m.el, 'accept-bid-error')).toEqual(['This coin also carries more than 1 000 rare sats. Moving it would move them too.']);
+    expect(texts(m.el, 'accept-bid-consent-statement')).toEqual([`I know that this coin carries more than 1 000 rare sats, and whatever of them leaves goes to the buyer (${TEST_BID_BUYER_ORDINALS_ADDRESS}).`]);
+    expect(m.q('accept-bid-landing-info')).toBeNull();
+    const box = m.q('accept-bid-consent-box') as HTMLInputElement;
+    expect([box.checked, m.cta().disabled]).toEqual([false, true]);
+    box.click();
+    await m.settle();
+    m.cta().click();
+    await m.settle();
+    expect(provider!.requests.map((r) => r.signAtIndex)).toEqual([[0]]);
+  });
 });
 
 describe('AcceptBid: a wallet that does not answer', () => {
