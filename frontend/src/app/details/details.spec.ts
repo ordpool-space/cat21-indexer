@@ -739,6 +739,8 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     ],
     runeNames: [],
     runeBalances: null,
+    rareSats: [],
+    moreRareSats: false,
   });
   // ord's accept takes the coin once both cats are named; the item away from
   // offset 0 is what we refuse (SDK `offset-not-zero`).
@@ -790,6 +792,8 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
       ],
       runeNames: [],
       runeBalances: null,
+      rareSats: [],
+      moreRareSats: false,
     });
     const { component } = await owner(async (o) => firstSat(o));
     expect(component.catCoinState()).toBe('ok');
@@ -804,6 +808,8 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
       assets: [{ kind: 'cat', catId: parseCatId('a'.repeat(64)), number: 42, satpoint: `${outpoint}:1`, sat: 1_000_001 }],
       runeNames: [],
       runeBalances: null,
+      rareSats: [],
+      moreRareSats: false,
     });
     const { component } = await owner(async (o) => offCoinStart(o));
     expect(component.catCoinState()).toBe('refused');

@@ -148,13 +148,7 @@
 
       <!-- Where the new cat lands when what is there stays yours: the SDK's
            information lines, no checkbox, never in the warning style. -->
-      @if (landingInfoDetails().length > 0) {
-        <ul class="c21-hint mint-landing-info" data-testid="mint-landing-info">
-          @for (line of landingInfoDetails(); track $index) {
-            <li><span data-testid="mint-landing-info-line">{{ line.text }}</span><app-sentence-counts [counts]="line.counts" data-testid="mint-landing-info-counts" /></li>
-          }
-        </ul>
-      }
+      <app-landing-info [lines]="landingInfoDetails()" testidPrefix="mint" />
 
       <!-- What leaves the wallet with this mint (to the miner as fee, or with
            the sat the new cat goes onto): the SDK's sentence, neutral, then one

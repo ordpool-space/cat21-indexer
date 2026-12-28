@@ -22,7 +22,7 @@ import { defer, map, of } from 'rxjs';
 
 import { Cat21Holding, Cat21Service, UtxoContentScanner, BROADCAST_OUTCOME_UNKNOWN_LEAD, KnownOrdinalWalletType, BroadcastOutcome, BroadcastOutcomeUnknownError,
   Cat21AcceptBidOrchestrator, CatUtxoContent, formatSatAmount, keepNumbersOnOneLine, Network, normalizeInscriptionId, parseCatId, REQUEST_LEFT_OPEN, TxChainStatus, WALLET_LEFT, WalletService } from 'ordpool-sdk';
-import { buildSignedTestBid, type TestBidOptions } from 'ordpool-sdk/testing';
+import { buildSignedTestBid, TEST_BID_BUYER_ORDINALS_ADDRESS, TEST_BID_BUYER_PAYMENT_ADDRESS, type TestBidOptions } from 'ordpool-sdk/testing';
 
 import { PriceService } from '../../../shared/price.service';
 import { bitcoinNetwork, cat21Config } from '../../../shared/sdk-tokens';
@@ -58,6 +58,8 @@ const inscriptionOnAnotherSat = (outpoint: string): CatUtxoContent => ({
     { kind: 'inscription', inscriptionId: normalizeInscriptionId(INSCRIPTION), number: 7, satpoint: `${outpoint}:1`, sat: 1_000_001 },
   ],
   runeNames: [],
+  rareSats: [],
+  moreRareSats: false,
 });
 
 async function seller(read: (outpoint: string) => Promise<CatUtxoContent>, known: TxChainStatus = 'missing', builtBy: 'spec' | 'page' = 'spec') {
@@ -279,6 +281,8 @@ const withRunes = (amount: string) => (outpoint: string): CatUtxoContent => ({
   assets: [{ kind: 'cat', catId: parseCatId('c0'.repeat(32)), number: 42, satpoint: `${outpoint}:0`, sat: 1_000_000 }],
   runeNames: ['UNCOMMON•GOODS'],
   runeBalances: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } },
+  rareSats: [],
+  moreRareSats: false,
 });
 
 /**
@@ -486,6 +490,73 @@ describe('AcceptBid: runes on the cat coin are confirmed with a checkbox, not re
     const { q } = await seller(async (o) => withRunes('1')(o));
     expect(q('accept-bid-consent')).not.toBeNull();
     expect(q('accept-bid-consent-stale')).toBeNull();
+  });
+});
+
+/**
+ * Seam to the SDK's read of the seller's coin: a rare sat that goes to the
+ * buyer is named beside a box before the click; one that comes back with the
+ * price (a bid whose output 0 is smaller than the coin) is told as
+ * information, without a box.
+ */
+describe('AcceptBid: a rare sat on the cat coin', () => {
+  let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
+  beforeEach(() => { provider = installFakeCat21Provider(); });
+  afterEach(() => { provider?.restore(); provider = null; });
+
+  const rareSatAt = (...offsets: number[]) => (o: string): CatUtxoContent => ({
+    ...oneCatUtxo(o, HOLDING.catNumber, CAT.value),
+    rareSats: offsets.map((offset, i) => ({ sat: String((51 + i) * 5_000_000_000), offset, block: 51 + i, kind: 'uncommon' as const })),
+  });
+  const texts = (el: HTMLElement, id: string) => [...el.querySelectorAll(`[data-testid="${id}"]`)].map((n) => n.textContent?.replace(/\u00a0/g, ' ').trim());
+  /** A bid whose output 0 takes 546 sats of the coin; the rest comes back with the price. */
+  const smallerCatOutput = () => bidFor({ outputs: [
+    { address: TEST_BID_BUYER_ORDINALS_ADDRESS, amount: 546 },
+    { address: TEST_PAYMENT_ADDRESS, amount: 21_000 + CAT.value },
+    { address: TEST_BID_BUYER_PAYMENT_ADDRESS, amount: 40_000 },
+  ] });
+
+  it('goes to the buyer: named beside an unticked box, no information line, and the wallet is asked only after the tick', async () => {
+    const m = await seller(async (o) => rareSatAt(100)(o));
+    expect(m.orchestrator.getSnapshot().acceptRefusal?.reason).toBe('rare-sats');
+    expect(texts(m.el, 'accept-bid-error')).toEqual(['This coin also carries the uncommon sat from block 51. Moving it would move it too.']);
+    expect(texts(m.el, 'accept-bid-consent-statement')).toEqual([`I know that the uncommon sat from block 51 goes to the buyer (${TEST_BID_BUYER_ORDINALS_ADDRESS}).`]);
+    expect(m.q('accept-bid-landing-info')).toBeNull();
+    const box = m.q('accept-bid-consent-box') as HTMLInputElement;
+    expect([box.checked, m.cta().disabled]).toEqual([false, true]);
+    expect(before(box, m.cta())).toBe(true);
+    box.click();
+    await m.settle();
+    expect(m.cta().disabled).toBe(false);
+    m.cta().click();
+    await m.settle();
+    expect(provider!.requests.map((r) => r.signAtIndex)).toEqual([[0]]);
+  });
+
+  it('comes back with the price: one information line above an enabled button, no box', async () => {
+    CAT.value = HOLDING.value = 10_000;
+    const m = await seller(async (o) => rareSatAt(5_000)(o));
+    m.component.onPasteChange(smallerCatOutput());
+    await m.settle();
+    expect(texts(m.el, 'accept-bid-landing-info-line')).toEqual(['The uncommon sat from block 51 is not lost: it stays yours.']);
+    const info = m.q('accept-bid-landing-info');
+    expect(info?.classList.contains('c21-hint')).toBe(true);
+    expect(info?.closest('.c21-notice, .c21-error')).toBeNull();
+    expect(before(info, m.cta())).toBe(true);
+    expect(m.q('accept-bid-consent-box')).toBeNull();
+    expect(m.q('accept-bid-error')).toBeNull();
+    expect(m.cta().disabled).toBe(false);
+  });
+
+  it('one leaves and one comes back: the box names the first, the line the second', async () => {
+    CAT.value = HOLDING.value = 10_000;
+    const m = await seller(async (o) => rareSatAt(100, 5_000)(o));
+    m.component.onPasteChange(smallerCatOutput());
+    await m.settle();
+    expect(texts(m.el, 'accept-bid-consent-statement')).toEqual([`I know that the uncommon sat from block 51 goes to the buyer (${TEST_BID_BUYER_ORDINALS_ADDRESS}).`]);
+    expect(texts(m.el, 'accept-bid-landing-info-line')).toEqual(['The uncommon sat from block 52 is not lost: it stays yours.']);
+    expect(before(m.q('accept-bid-landing-info'), m.q('accept-bid-consent'))).toBe(true);
+    expect(m.cta().disabled).toBe(true);
   });
 });
 

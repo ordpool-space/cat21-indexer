@@ -284,7 +284,8 @@ async function seedCrowdedUnit(recipient: string): Promise<SatUnit> {
   await fundCommonSats(p.payment, 0.01);
   const cat = await seedListedCat({ ordinalsAddress: p.ordinals, valueSats: 546 });
   const wallet = `crowded-${hex.encode(p.xonly).slice(0, 12)}`;
-  await fundOrdStockWallet(wallet);
+  // Common sats only: a rare one would leave with the coin and be named too.
+  await fundOrdStockWallet(wallet, '2.0', (address, btc) => fundCommonSats(address, Number(btc)));
   const entries = Array.from({ length: CROWDED_INSCRIPTIONS }, (_, i) => {
     const file = `/tmp/${wallet}-${i}.txt`;
     writeOrdStockFile(file, new TextEncoder().encode(`one of ${CROWDED_INSCRIPTIONS} on a cat coin: ${i}`));

@@ -251,6 +251,8 @@
           <p class="c21-error" role="alert" data-testid="transfer-error">{{ err }}</p>
           <app-sentence-counts [counts]="userMessageCounts()" data-testid="transfer-error-counts" />
         }
+        <!-- What of the cat's coin comes back: information, no checkbox. -->
+        <app-landing-info [lines]="landingInfoDetails()" testidPrefix="transfer" />
         @if (consent.stale(); as stale) {
           <p class="c21-reason" role="status" data-testid="transfer-consent-stale">{{ stale }}</p>
         }

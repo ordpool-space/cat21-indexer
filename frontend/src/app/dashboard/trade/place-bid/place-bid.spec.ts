@@ -771,6 +771,8 @@ describe('PlaceBid: the bid names the seller coin', () => {
       ],
       runeNames: [],
       runeBalances: null,
+      rareSats: [],
+      moreRareSats: false,
     });
     const { component, orchestrator, connect, until } = await mount({ ports });
     await connect();
