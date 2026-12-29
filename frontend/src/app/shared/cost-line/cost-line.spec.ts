@@ -117,6 +117,18 @@ describe('CostLine: the ledger table', () => {
     expect(read('receive')).toEqual({ lead: 'You receive', shown: 'Details', spoken: 'Proceeds details' });
   });
 
+  it('from 0.01 BTC on a row and the total read in bitcoin, a small row beside them in sats', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: PriceService, useValue: { getBtcUsd: () => of(100_000) } }] });
+    const fixture = TestBed.createComponent(CostLine);
+    fixture.componentRef.setInput('totalSats', 1_000_545);
+    fixture.componentRef.setInput('rows', [{ label: LEDGER_LABELS.price, sats: 999_999 }, { label: LEDGER_LABELS.networkFee, sats: 546, vsize: 153 }, { label: LEDGER_LABELS.change, sats: 1_000_000, back: true }]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(cells(el, 'cost-ledger-sat')).toEqual(['999\u00a0999\u00a0sats', '546\u00a0sats', '0.01000000\u00a0BTC']);
+    expect(cells(el, 'cost-ledger-fiat')).toEqual(['$1,000.00', '$0.55', '$1,000.00']);
+    expect(el.querySelector('[data-testid="cost-total"]')?.textContent?.trim()).toBe('0.01000545\u00a0BTC ($1,000.55)');
+  });
+
   it('the total line reads "You pay N sats ($x)" with the size beside it', () => {
     const el = render(65_000);
     expect(el.querySelector('[data-testid="cost-total"]')?.textContent?.trim()).toBe('1\u00a0311\u00a0sats ($0.85)');
@@ -183,7 +195,7 @@ describe('CostLine: an estimate says it is one, in the SDK\'s words', () => {
   });
 
   // Lead and total can be wider than the 288 px column of a 320 px phone
-  // ("You receive 21 000 sats", "You pay 10 000 000 sats"), so the line may
+  // ("You receive 21 000 sats", "You pay 0.10000000 BTC"), so the line may
   // break between them, and the browser does so only where they do not fit.
   // The lead and the amount themselves never break.
   it.each([[true, 'pay'], [true, 'receive'], [false, 'pay'], [false, 'receive']] as const)('the line may break between its lead and the total, never inside either (estimate %s, %s)', (estimate, direction) => {

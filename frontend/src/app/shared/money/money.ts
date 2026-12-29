@@ -5,9 +5,10 @@ import { formatFiatAmount, formatSatAmount, formatSatsWithUsd } from 'ordpool-sd
 import { PriceService } from '../price.service';
 
 /**
- * A price as the family shows money: `<n> sats (<usd>)`. `stacked` puts the
- * dollars on a second, quiet line without the parentheses, for a table cell.
- * Without a rate the sats stand alone.
+ * A price as the family shows money: sats, from 0.01 BTC on bitcoin, and the
+ * dollars in parentheses. `stacked` puts the dollars on a second, quiet line
+ * without the parentheses, for a table cell. Without a rate the amount stands
+ * alone.
  */
 @Component({
   selector: 'app-money',

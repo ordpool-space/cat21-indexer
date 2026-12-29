@@ -1,6 +1,6 @@
 /**
  * @test-kind unit
- * Real:   PriceService with its clock and its reading of the tab's visibility
+ * Real:   PriceService with its clock and its reading of the tab's visibility, the SDK's currentRate
  * Faked:  the backend's answer (HttpTestingController), the time, `visibilityState`
  * Proves: the rate stays current on an open page, a hidden tab asks nothing,
  *         an old rate is none, and all listeners share one request
@@ -9,10 +9,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { RATE_TOO_OLD_MS } from 'ordpool-sdk';
 import { Subscription } from 'rxjs';
 
 import { environment } from '../../environments/environment';
-import { ASK_RATE_AGAIN_MS, ASK_RATE_MS, PriceService, RATE_TOO_OLD_MS } from './price.service';
+import { ASK_RATE_AGAIN_MS, ASK_RATE_MS, PriceService } from './price.service';
 
 const URL = `${environment.mempoolApiUrl}/api/v1/prices`;
 
@@ -158,7 +159,7 @@ describe('PriceService', () => {
     pass(0);
     const age = RATE_TOO_OLD_MS - 5 * ASK_RATE_AGAIN_MS;
     answer(50_000, age);
-    pass(5 * ASK_RATE_AGAIN_MS - 1);
+    pass(5 * ASK_RATE_AGAIN_MS);
     expect(seen).toEqual([null, 50_000]);
     pass(1);
     expect(seen).toEqual([null, 50_000, null]);
@@ -167,8 +168,37 @@ describe('PriceService', () => {
   it('a rate that is too old when it arrives is none', () => {
     listen();
     pass(0);
-    answer(50_000, RATE_TOO_OLD_MS);
+    answer(50_000, RATE_TOO_OLD_MS + 1);
     expect(seen).toEqual([null]);
+  });
+
+  it('an answer that is too old takes no newer rate away, and is asked for again after a minute', () => {
+    listen();
+    pass(0);
+    answer(50_000);
+    pass(ASK_RATE_MS);
+    answer(40_000, RATE_TOO_OLD_MS + 1);
+    expect(seen).toEqual([null, 50_000]);
+    pass(ASK_RATE_AGAIN_MS - 1);
+    http.expectNone(URL);
+    pass(1);
+    answer(51_000);
+    expect(seen).toEqual([null, 50_000, 51_000]);
+  });
+
+  it('a clock that runs an hour behind the backend leaves the rate standing until it is too old by that clock', () => {
+    listen();
+    pass(0);
+    const HOUR = 60 * ASK_RATE_AGAIN_MS;
+    answer(50_000, -HOUR);
+    show('hidden');
+    pass(RATE_TOO_OLD_MS + HOUR);
+    expect(seen).toEqual([null, 50_000]);
+    show('visible');
+    fail();
+    expect(seen).toEqual([null, 50_000]);
+    pass(1);
+    expect(seen).toEqual([null, 50_000, null]);
   });
 
   it('a tab that comes back after hours shows no old rate while it asks', () => {
@@ -176,7 +206,7 @@ describe('PriceService', () => {
     pass(0);
     answer(50_000);
     show('hidden');
-    jest.setSystemTime(Date.now() + RATE_TOO_OLD_MS);
+    jest.setSystemTime(Date.now() + RATE_TOO_OLD_MS + 1);
     show('visible');
     expect(seen).toEqual([null, 50_000, null]);
     answer(52_000);

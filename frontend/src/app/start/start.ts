@@ -10,7 +10,6 @@ import {
   NgbPaginationPrevious,
 } from '@ng-bootstrap/ng-bootstrap';
 
-import { formatBitcoinAmount } from 'ordpool-sdk';
 
 import { environment } from '../../environments/environment';
 import { CatGallery } from '../cat-gallery/cat-gallery';
@@ -119,9 +118,7 @@ export class Start {
   catNumbers = computed(() => this.catsResource.value()?.catNumbers ?? []);
   placeholders = computed(() => new Array(this.itemsPerPage() || 48));
 
-  readonly formatBitcoinAmount = formatBitcoinAmount;
   readonly proofOfCatWorkSats = computed(() => this.statusResource.value()?.proofOfCatWork ?? 0);
-  readonly proofOfCatWorkBtc = computed(() => this.proofOfCatWorkSats() / 100_000_000);
 
   readonly isBackendUnavailable = computed(() => {
     const err = this.catsResource.error();

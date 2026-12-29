@@ -15,7 +15,7 @@ import { PriceService } from '../shared/price.service';
 import { Start } from './start';
 
 describe('Start', () => {
-  it.each([[100_000, '468 402 609 sats ($468,402.61)'], [null, '468 402 609 sats']])('prints the Proof of Cat Work with one BTC at %s dollars', async (btcUsd, amount) => {
+  it.each([[100_000, '4.68402609 BTC ($468,402.61)'], [null, '4.68402609 BTC']])('prints the Proof of Cat Work once, in bitcoin, with one BTC at %s dollars', async (btcUsd, amount) => {
     TestBed.configureTestingModule({
       imports: [Start],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: PriceService, useValue: { getBtcUsd: () => of(btcUsd) } }],
@@ -28,6 +28,6 @@ describe('Start', () => {
     fixture.detectChanges();
 
     const line = [...(fixture.nativeElement as HTMLElement).querySelectorAll('p')].find((p) => p.textContent?.includes('Proof of Cat Work'));
-    expect(line?.textContent?.replace(/[\s\u00a0]+/g, ' ')).toContain(`Proof of Cat Work: ${amount}, 4.68402609 BTC. What is this?`);
+    expect(line?.textContent?.replace(/[\s\u00a0]+/g, ' ')).toContain(`Proof of Cat Work: ${amount}. What is this?`);
   });
 });

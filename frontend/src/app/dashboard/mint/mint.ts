@@ -7,6 +7,7 @@ import {
   LEDGER_LABELS,
   expertRequiredListDetails,
   CoinSentenceParts,
+  formatInSats,
   formatSatAmount,
   AUTO_SCAN_MAX_VALUE_SAT,
   CandidateFeeRow,
@@ -133,6 +134,7 @@ export class Mint {
   readonly txLinkBase = 'https://ordpool.space/tx/';
 
   /** Sats in the family's money shape, the same grouping as the cost line. */
+  readonly formatInSats = formatInSats;
   readonly formatSatAmount = formatSatAmount;
 
   /** In-family review link for an inscription found on a funding UTXO (shared). */

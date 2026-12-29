@@ -134,7 +134,7 @@
           }
         } @else if (sel.bucket === 'unscanned') {
           <p class="c21-reason" data-testid="unscanned-info">
-            This coin is above {{ formatSatAmount(autoScanThreshold) }} and very likely plain bitcoin. It is not checked yet.
+            This coin is above {{ formatInSats(autoScanThreshold) }} and very likely plain bitcoin. It is not checked yet.
             <button type="button" class="c21-link" (click)="scanRow(sel)">Check it</button>
           </p>
         } @else if (sel.bucket === 'scanning') {

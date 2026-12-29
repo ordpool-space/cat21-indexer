@@ -909,6 +909,18 @@ describe('Details: the cat coin is read with the accept rule before an ask', () 
     await settle();
   });
 
+  it.each([['999999', '999\u00a0999\u00a0sats'], ['1000000', '0.01000000\u00a0BTC']])('the List button names a price of %s typed sats as %s', async (typed, shown) => {
+    const { fixture, component } = await owner(async (o) => oneCatUtxo(o, 42), true);
+    component.openSellModal();
+    fixture.detectChanges();
+    await settle();
+    component.onAskInputChange(typed);
+    fixture.detectChanges();
+    expect(document.body.querySelector('[data-testid="sell-modal-list"]')?.textContent?.replace(/[ \t\n]+/g, ' ').trim()).toBe(`List for ${shown}`);
+    component.closeSellModal();
+    await settle();
+  });
+
   it('the Sell modal on a listable coin has one List button that names the price, and no link before listing', async () => {
     const { fixture, component } = await owner(async (o) => oneCatUtxo(o, 42), true);
     component.openSellModal();

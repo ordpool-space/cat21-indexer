@@ -46,6 +46,21 @@ describe('app-money', () => {
   });
 });
 
+describe('app-money at the switch from sats to bitcoin', () => {
+  it.each([
+    [999_999, '999 999 sats', '$1,000.00'],
+    [1_000_000, '0.01000000 BTC', '$1,000.00'],
+    [2_100_000_000, '21.00000000 BTC', '$2,100,000.00'],
+  ])('%s sats', (sats, amount, usd) => {
+    const inline = render(Money, { sats }, 100_000);
+    expect(inline.text()).toBe(`${amount} (${usd})`);
+    inline.set({ stacked: true });
+    expect(inline.text()).toBe(`${amount}${usd}`);
+    inline.rate.next(null);
+    expect(inline.text()).toBe(amount);
+  });
+});
+
 describe('app-typed-sats-usd', () => {
   it('follows the typing, so one zero too many shows', () => {
     const m = render(TypedSatsUsd, { text: '21000' }, 100_000);

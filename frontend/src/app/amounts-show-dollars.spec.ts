@@ -33,10 +33,10 @@ const SATS_ALONE: [string, string, string][] = [
   [join('shared', 'money', 'money.ts'), 'this.sats()', 'the first line of a stacked amount; the dollars are its second'],
 ];
 
-/** Calls that write sats without dollars. */
+/** Calls that write an amount without dollars. */
 function satsAlone(source: string): string[] {
   return [
-    ...[...source.matchAll(/\bformat(?:SatAmount|Sats)\(((?:[^()]|\(\))*)\)/g)].map((m) => m[1]!.trim()),
+    ...[...source.matchAll(/\b(?:format(?:SatAmount|Sats|InSats|BitcoinAmount)|satAmountParts)\(((?:[^()]|\(\))*)\)/g)].map((m) => m[1]!.trim()),
     ...[...source.matchAll(/\bformatSatsWith(?:Usd|Fiat)\(((?:[^()]|\(\))*,\s*null)\s*[,)]/g)].map((m) => m[1]!.trim()),
   ];
 }
@@ -62,6 +62,9 @@ describe('an amount shows its dollar value', () => {
   it.each([
     ['{{ formatSatAmount(highest) }}', ['highest']],
     ['`${formatSats(this.price())} sats`', ['this.price()']],
+    ['{{ formatInSats(floor) }}', ['floor']],
+    ['{{ formatBitcoinAmount(btc()) }}', ['btc()']],
+    ['satAmountParts(total)', ['total']],
     ['formatSatsWithUsd(ask, null)', ['ask, null']],
     ['formatSatsWithUsd(ask, this.btcUsd())', []],
     ['<app-money [sats]="highest" />', []],

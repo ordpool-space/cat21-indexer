@@ -84,15 +84,15 @@ export class Orderbook {
         .pipe(catchError(() => of(null))),
   });
 
-  /** Current BTC/USD, or null (regtest, cold start, fetch error): the price then shows sats alone. */
+  /** Current BTC/USD, or null (regtest, cold start, fetch error): the price then stands without dollars. */
   private readonly btcUsdResource = rxResourceFixed({
     stream: () => this.priceService.getBtcUsd(),
   });
   private readonly btcUsd = computed(() => this.btcUsdResource.value() ?? null);
 
   /**
-   * A row's price split for the two lines of the price cell: the sats as the
-   * SDK formats them, and the USD value alone (empty without a rate). The pair
+   * A row's price split for the two lines of the price cell: the amount as the
+   * SDK formats it, and the USD value alone (empty without a rate). The pair
    * reads exactly as `formatSatsWithUsd`, the family's money shape.
    */
   price(row: PersistedCat21Ask): { sats: string; usd: string } {

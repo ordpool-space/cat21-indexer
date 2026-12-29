@@ -276,6 +276,19 @@ describe('Orderbook: the ask table', () => {
     httpMock.verify();
   });
 
+  it('a price from 0.01 BTC on reads in bitcoin, in the cell and in the name of Buy', async () => {
+    const { fixture, render, httpMock } = await setupRendered(100_000);
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/v1/asks/25/1'))
+      .flush({ total: 2, currentPage: 1, itemsPerPage: 25, items: [ask({ catNumber: 1385, askSats: 999_999 }), ask({ catNumber: 1386, askSats: 1_000_000 })] });
+    await render();
+    const all = (selector: string) => [...(fixture.nativeElement as HTMLElement).querySelectorAll(selector)];
+    expect(all('.ob-sats').map((el) => el.textContent?.trim())).toEqual([`999${NBSP}999${NBSP}sats`, `0.01000000${NBSP}BTC`]);
+    expect(all('[data-testid="orderbook-row-usd"]').map((el) => el.textContent?.trim())).toEqual(['$1,000.00', '$1,000.00']);
+    expect(all('[data-testid="orderbook-row-buy"]').map((el) => el.getAttribute('aria-label'))).toEqual([`Buy cat #1385 for 999${NBSP}999${NBSP}sats`, `Buy cat #1386 for 0.01000000${NBSP}BTC`]);
+    httpMock.verify();
+  });
+
   it('without a BTC/USD rate the USD line is left out, never shown as 0', async () => {
     const { render, byTestId, httpMock } = await setupRendered(null);
     httpMock

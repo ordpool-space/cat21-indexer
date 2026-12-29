@@ -2,7 +2,7 @@
  * @test-kind unit
  * Real:   every template and code file under src/app
  * Proves: a bitcoin amount is written by the SDK's formatters
- *         (`formatSatAmount`, `formatSatsWithUsd`, `formatBitcoinAmount`),
+ *         (`formatSatAmount`, `formatInSats`, `formatSatsWithUsd`),
  *         never by hand, and counts, fee rates, dates and shortened ids have
  *         one form each, so they read the same on every page of the family
  */
@@ -148,6 +148,7 @@ describe('bitcoin amounts come from the SDK', () => {
   it.each([
     ['{{ formatSatAmount(bid.bidSats) }}'],
     ['{{ formatBitcoinAmount(btc()) }}'],
+    ['{{ formatInSats(floor) }}'],
     ['{{ rate | number }} sat/vB'],
     ['Sat {{ sat() | number }}'],
     ['{{ totalCats | number }} cats'],

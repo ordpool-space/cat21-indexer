@@ -386,13 +386,13 @@ export class Details {
   });
   readonly btcUsd = computed(() => this.btcUsdResource.value() ?? null);
 
-  /** The `?ask=` price as `<n> sats (<usd>)`; the USD half is left out while no rate is known. */
+  /** The `?ask=` price as the family shows money; the USD half is left out while no rate is known. */
   readonly askPrice = computed(() => {
     const ask = this.askSats();
     return ask === null ? '' : formatSatsWithUsd(ask, this.btcUsd());
   });
 
-  /** The active orderbook ask's ask as `<n> sats (<usd>)`, same shape as the mint price. */
+  /** The active orderbook ask's ask, in the same shape as the mint price. */
   readonly listedPrice = computed(() => {
     const ask = this.activeAsk();
     return ask ? formatSatsWithUsd(ask.askSats, this.btcUsd()) : '';
