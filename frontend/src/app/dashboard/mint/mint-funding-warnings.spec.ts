@@ -169,20 +169,21 @@ async function mount(opts: { coins: TxnOutput[]; scan?: 'scanner' | 'bare-has-as
   /**
    * The checkbox the SDK asks for before it spends a picked coin it could not
    * fully check (`funding-sat-unconfirmed`): the SDK's sentence above it, one
-   * unticked box with the SDK's statement, the button off until it is ticked.
-   * Ticks it, the way a person does, and returns the statement.
+   * unticked box with the SDK's statements, the button off until it is ticked.
+   * Ticks it, the way a person does, and returns the statements, one per line.
    */
-  async function confirmPickedCoin(): Promise<string | null> {
+  async function confirmPickedCoin(): Promise<string> {
     await until(() => q('mint-consent-box') !== null, 'the checkbox for the picked coin');
     expect(text(q('mint-consent-reason'))).toMatch(/Confirm it below to use this coin\.$/);
     expect(q('mint-consent-reason')?.getAttribute('role')).toBe('status');
     const box = q('mint-consent-box') as HTMLInputElement;
     expect(box.checked).toBe(false);
     expect(cta().disabled).toBe(true);
-    const statement = text(q('mint-consent-statement'));
+    const statements = [...el.querySelectorAll('[data-testid="mint-consent-statement"]')].map(text);
+    expect(el.querySelectorAll('[data-testid="mint-consent-box"]')).toHaveLength(1);
     box.click();
     fixture.detectChanges();
-    return statement;
+    return statements.join('\n');
   }
 
   return { fixture, el, orch, wallets, history, until, connect, q, cta, star, openList, confirmPickedCoin };
@@ -792,11 +793,35 @@ describe('Mint: what a coin that is not plain bitcoin says, before the button', 
     // The scan names the inscription but ord cannot say on which sat it
     // sits (no runes map, so the read is incomplete): the SDK's
     // funding-sat-position-unknown statement.
-    await pick(t, coin, `I know that this coin carries Inscription ${INSCRIPTION_ID}, but not on which of its sats, so the new cat may go onto it, and it goes to the miner as fee, where it is lost.`);
+    await pick(t, coin, `I know that this coin carries Inscription ${shortId(INSCRIPTION_ID)}, but not on which of its sats, so the new cat may go onto it, and it goes to the miner as fee, where it is lost.\n${UNCHECKED_COIN_STATEMENT}`);
     expect(heading(t)).toBe('This payment uses a coin whose contents could not be checked');
     expectInscriptionLine(t.q('asset-found-warning-inscription'), INSCRIPTION_ID);
     expect(text(t.q('asset-found-warning-incomplete'))).toBe('Other content on this coin could not be checked');
     expect(before(t.q('asset-found-warning'), t.cta())).toBe(true);
+  });
+
+  it.each<[string, 'ordApiUrl' | 'cat21OrdApiUrl', string]>([
+    ['cat21-ord', 'cat21OrdApiUrl', `Inscription ${shortId(INSCRIPTION_ID)}`],
+    ['ord', 'ordApiUrl', 'Cat #2'],
+  ])('%s gives no answer for a coin with an inscription and a cat: one box says what was read and that the rest was not, and the wallet is asked only after the tick', async (_index, url, read) => {
+    const coin = fundingCoin(60_000, 0xf6);
+    const t = await mount({ coins: [coin] });
+    io!.setCoinAnswers(coinAnswers(coin, { inscriptions: [INSCRIPTION_ID], cats: [{ catId: parseCatId('c'.repeat(64)), number: 2 }] }));
+    io!.breakOff(`${FUNDING_TEST_CONFIG[url]}/output/${outpointKey(coin)}`);
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'expert-required');
+    t.openList();
+    (t.el.querySelector(`input.utxo-pick[data-testid$="-${coin.txid}"]`) as HTMLInputElement).click();
+    await t.until(() => t.q('mint-consent-box') !== null, 'the box');
+    expect(t.cta().disabled).toBe(true);
+    t.cta().click();
+    expect(provider.requests).toEqual([]);
+    expect((await t.confirmPickedCoin())?.replace(/\u00a0/g, ' ')).toBe(
+      `I know that this coin carries ${read}, but not on which of its sats, so the new cat may go onto it, and it goes to the miner as fee, where it is lost.\n${UNCHECKED_COIN_STATEMENT}`,
+    );
+    await t.until(() => !t.cta().disabled, 'the button enabled after the tick');
+    t.cta().click();
+    await t.until(() => provider!.requests.length > 0, 'the wallet asked to sign');
   });
 });
 
@@ -1100,7 +1125,7 @@ describe('Mint: an asset the build sends to the miner needs a box', () => {
       'The coin paying for this mint carries Inscription eeeeeeee…eeeeeei0, which leaves your wallet with this transaction. Confirm it below to use this coin.',
     );
     expect(m.el.querySelectorAll('[data-testid="mint-consent-box"]')).toHaveLength(1);
-    expect(textOf(m.q('mint-consent-statement'))).toBe(keepNumbersOnOneLine(`I know that Inscription ${INSCRIPTION_ID} goes to the miner as fee and is lost.`));
+    expect(textOf(m.q('mint-consent-statement'))).toBe(keepNumbersOnOneLine(`I know that Inscription ${shortId(INSCRIPTION_ID)} goes to the miner as fee and is lost.`));
     const box = m.q('mint-consent-box') as HTMLInputElement;
     expect(box.checked).toBe(false);
     expect(m.cta().disabled).toBe(true);
@@ -1130,7 +1155,8 @@ describe('Mint: an asset the build sends to the miner needs a box', () => {
     expect(m.el.textContent!.split(told)).toHaveLength(2);
     expect(m.q('mint-error')).toBeNull();
     expect(statements()).not.toEqual(first);
-    expect(statements().join(' ')).toContain(added);
+    expect(statements().join(' ')).toContain(shortId(added));
+    expect([...m.el.querySelectorAll('[data-testid="mint-consent-counts"]')].map(textOf).join(' ')).toContain(added);
     expect(boxes().map((b) => b.checked)).not.toContain(true);
     expect(m.cta().disabled).toBe(true);
 

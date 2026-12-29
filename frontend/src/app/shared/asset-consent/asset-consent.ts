@@ -38,7 +38,7 @@ let nextId = 0;
     /* The box stands left of the first statement and after the statements and their lists in the document. */
     .asset-consent input { grid-area: 1 / 1; margin-top: 0.3rem; cursor: pointer; }
     .asset-consent-statements { grid-area: 1 / 2; display: grid; gap: 0.5rem; }
-    /* A statement names a full inscription id or a full address, one unbroken
+    /* A statement names a full address, one unbroken
        word longer than a phone screen: the column may shrink below it inside
        the row, and the word breaks where it has to. */
     .asset-consent-statements { min-width: 0; }

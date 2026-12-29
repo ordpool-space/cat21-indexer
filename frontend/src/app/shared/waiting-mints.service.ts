@@ -166,7 +166,7 @@ export class WaitingMintsService {
     return {
       entries: mints,
       findings: Object.fromEntries(Object.entries(checked).map(([txid, { finding }]) => [txid, finding])),
-      unreadable: unreadable.length,
+      unreadable,
       complete: true,
     };
   }

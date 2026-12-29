@@ -49,16 +49,20 @@ export async function openTransferFromCatPage(page: Page, unit: SatUnit, recipie
 
 /**
  * The box for what leaves with the coin: shown unticked with exactly
- * `statements`, which wrap on a phone (a full inscription id and a full
- * address), the button disabled until it is ticked, enabled after.
+ * `statements`, which wrap on a phone (a full address), and beside them
+ * exactly the inscriptions `fullIds`, each with the id in full that its
+ * statement shortens; the button disabled until it is ticked, enabled after.
  */
-export async function tickConsent(page: Page, statements: string[]): Promise<void> {
+export async function tickConsent(page: Page, { statements, fullIds }: { statements: string[]; fullIds: string[] }): Promise<void> {
   const box = page.getByTestId('transfer-consent-box');
   const cta = page.getByTestId('transfer-cta');
   await expect(box).toBeVisible();
   await expect(box).not.toBeChecked();
   await expect(page.getByTestId('transfer-consent-statement')).toHaveText(statements);
   await expectFitsPhone(page, page.getByTestId('transfer-consent-statement'), 'the box statement');
+  const named = page.getByTestId('transfer-consent-counts').getByText(/^\s*Inscription [0-9a-f]{64}i\d+\s*$/);
+  await expect(named).toHaveText(fullIds.map((id) => `Inscription ${id}`));
+  for (const line of await named.all()) await expectFitsPhone(page, line, 'the full id beside the statement');
   await expect(cta).toBeDisabled();
   await box.check();
   await expect(cta).toBeEnabled();

@@ -93,6 +93,8 @@ export interface FundingFetch {
    * `fetch` does.
    */
   silenceOrds(): void;
+  /** From now on every request whose URL starts with `prefix` fails as in a browser that gets no connection (`TypeError: Failed to fetch`), until the returned function is called. */
+  breakOff(prefix: string): () => void;
   restore(): void;
 }
 
@@ -127,6 +129,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
   const broadcasts: string[] = [];
   let refusal: { status: number; body: string } | null = null;
   let areOrdsSilent = false;
+  const broken = new Set<string>();
 
   /** Whether a spec set up a coin of this transaction. rbitcoin, the production Esplora, answers the outspend of any other one with 404. */
   const knowsTx = (txid: string): boolean =>
@@ -181,6 +184,7 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
         signal?.addEventListener('abort', () => reject(signal.reason));
       });
     }
+    if ([...broken].some((prefix) => url.startsWith(prefix))) throw new TypeError('Failed to fetch');
     const body = answer(url);
     if (body === 'not-found') {
       return reply(404, `not found: ${url}`);
@@ -221,6 +225,10 @@ export function installFundingFetch(config: Cat21SdkConfig = FUNDING_TEST_CONFIG
     silenceOrds: () => {
       areOrdsSilent = true;
     },
+    breakOff: (prefix) => {
+      broken.add(prefix);
+      return () => broken.delete(prefix);
+    },
     restore: () => {
       g.fetch = original;
     },
@@ -255,3 +263,17 @@ export function coinAnswers(
     ...(assets.firstSat === undefined ? {} : { firstSat: assets.firstSat }),
   });
 }
+
+/** The same answers with `amount` of UNCOMMON•GOODS in ord's `/output`, in the shape ord gives a rune balance. */
+export function withGoods(answers: CapturedCoinAnswers, amount: number): CapturedCoinAnswers {
+  return { ...answers, ord: { ...answers.ord, runes: { 'UNCOMMON•GOODS': { amount, divisibility: 0, symbol: '⧉' } } } };
+}
+
+/** Each read of a cat's coin, by the URL prefix it goes to: one at a time gives no answer in the specs about a coin read in part. */
+export const readsOfCatCoin = (coin: { txid: string; vout: number }, catId: CatId) => ({
+  ord: `${FUNDING_TEST_CONFIG.ordApiUrl}/output/${coin.txid}:${coin.vout}`,
+  'cat21-ord': `${FUNDING_TEST_CONFIG.cat21OrdApiUrl}/output/${coin.txid}:${coin.vout}`,
+  "the cat's own record": `${FUNDING_TEST_CONFIG.cat21OrdApiUrl}/inscription/${cat21OrdKeyOfCat(catId)}`,
+  'the Esplora server': `${FUNDING_TEST_CONFIG.mempoolApiUrl}/api/tx/${coin.txid}/outspend/${coin.vout}`,
+});
+export type ReadOfCatCoin = keyof ReturnType<typeof readsOfCatCoin>;

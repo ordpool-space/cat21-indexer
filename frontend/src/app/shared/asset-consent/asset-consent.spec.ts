@@ -6,16 +6,18 @@
  * Proves: 12 inscriptions for the miner and 12 for the recipient are two statements, each with its own complete list
  *         beside it, before the checkbox in the document; opening a list never ticks the box, a click on a statement
  *         does; a list the scan cut short says so; a changed request shows its new list. A tick ends with its request:
- *         one that was gone in between comes back unticked, and only requests shown now are handed on
+ *         one that was gone in between comes back unticked, and only requests shown now are handed on. An inscription
+ *         named by its shortened id stands beside its own statement in full, linked
  */
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { AssetConsentItem, AssetConsentRequest, AssetConsentRequestInput, Network, assetConsentRequest } from 'ordpool-sdk';
+import { AssetConsentItem, AssetConsentRequest, AssetConsentRequestInput, Network, assetConsentRequest, keepNumbersOnOneLine } from 'ordpool-sdk';
 
 import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
 import { textOf } from '../../testing/rendered-line';
+import { shortId } from '../../testing/short-id';
 import { AssetConsent, AssetConsentTickList } from './asset-consent';
 
 const RECIPIENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
@@ -90,9 +92,19 @@ describe('AssetConsent: a statement that counts shows what it counts', () => {
   });
 
   it('a statement that names everything has no list', () => {
-    show(request({ items: items(inscriptionIds(2), MINER) }));
+    const rare = [1, 2].map((block): AssetConsentItem => ({ kind: 'rare-sat', text: `the uncommon sat from block ${block}`, id: String(5_000_000_000 * block), link: { kind: 'sat', ref: String(5_000_000_000 * block) }, destination: MINER }));
+    show(request({ items: rare }));
     expect(q('x-consent-statement')).toHaveLength(2);
     expect(q('sentence-count')).toHaveLength(0);
+  });
+
+  it('an inscription is named by its shortened id, and its own statement has the full one beside it, linked and readable without a tap', () => {
+    const ids = inscriptionIds(2);
+    show(request({ items: items(ids, MINER) }));
+    expect(q('x-consent-statement').map(textOf)).toEqual(ids.map((id) => keepNumbersOnOneLine(`I know that Inscription ${shortId(id)} goes to the miner as fee and is lost.`)));
+    expect(q('x-consent-counts').map((c) => [...c.querySelectorAll('a')].map((a) => [textOf(a), a.getAttribute('href')?.split('artifact=')[1]])))
+      .toEqual(ids.map((full) => [[`Inscription ${full}`, full]]));
+    expect(el.querySelectorAll('details')).toHaveLength(0);
   });
 });
 

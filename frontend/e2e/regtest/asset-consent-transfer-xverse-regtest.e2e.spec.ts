@@ -37,6 +37,7 @@ import {
 } from 'ordpool-sdk/e2e';
 import { keepNumbersOnOneLine } from 'ordpool-sdk/core';
 
+import { shortId } from './lib/short-id';
 import { expectNoConsent, expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
 import { expectFitsPhone } from './lib/fits-phone';
 import { CROWDED_INSCRIPTIONS, seedSatUnit } from './lib/sat-unit-fixtures';
@@ -136,7 +137,10 @@ test('row 1: a cat coin with an inscription on another sat goes to a foreign add
 
   const page = await context.newPage();
   await openTransferFromCatPage(page, unit, recipient);
-  await tickConsent(page, [keepNumbersOnOneLine(`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient (${recipient}).`)]);
+  await tickConsent(page, {
+    statements: [keepNumbersOnOneLine(`I know that Inscription ${shortId(unit.inscriptionIds[0])} goes to the recipient (${recipient}).`)],
+    fullIds: [unit.inscriptionIds[0]],
+  });
   await page.screenshot({ path: path.resolve(RESULTS_DIR, 'consent-transfer-row1-ticked.png'), fullPage: true });
 
   const txid = await signAndBroadcast(page, 'row1');
@@ -227,7 +231,7 @@ test('row 4: twelve inscriptions beside the cat are one counted statement, and i
   await page.screenshot({ path: path.resolve(RESULTS_DIR, 'consent-transfer-row4-list-390.png'), fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  await tickConsent(page, [keepNumbersOnOneLine(`I know that ${CROWDED_INSCRIPTIONS} inscriptions on this coin go to the recipient (${recipient}).`)]);
+  await tickConsent(page, { statements: [keepNumbersOnOneLine(`I know that ${CROWDED_INSCRIPTIONS} inscriptions on this coin go to the recipient (${recipient}).`)], fullIds: [] });
   const txid = await signAndBroadcast(page, 'row4');
   await expectWholeCoinAt(txid, unit, recipient);
   await page.close();

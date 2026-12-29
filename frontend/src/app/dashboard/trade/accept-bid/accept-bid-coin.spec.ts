@@ -31,6 +31,7 @@ import { AcceptBid } from './accept-bid';
 import { CatUtxoLookupService } from '../../../shared/cat-utxo-lookup.service';
 import { ASKED_TEXT, AskedPage, expectDeclinedThenSigned, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../../testing/silent-wallet';
 import { oneCatUtxo, quietOpenSends } from '../../../testing/orchestrator-ports.fixtures';
+import { FUNDING_TEST_CONFIG, FundingFetch, ReadOfCatCoin, coinAnswers, installFundingFetch, readsOfCatCoin, withGoods } from '../../../testing/funding-fetch.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../../testing/counted-assets';
 import { WalletServiceStub } from '../../../testing/wallet.fixtures';
 import { TEST_ORDINALS_SCRIPT, TEST_PAYMENT_ADDRESS, CAT21_WALLET_NOT_CONNECTED, CAT21_WALLET_USER_REJECTION, installFakeCat21Provider, testWallet, txidOfHex } from '../../../testing/test-wallet.fixtures';
@@ -559,6 +560,22 @@ describe('AcceptBid: a rare sat on the cat coin', () => {
     expect(m.cta().disabled).toBe(true);
   });
 
+  it('more than the scan lists, and the whole coin comes back to the own address: "more than" as information, no box, button free', async () => {
+    const listed = Array.from({ length: 1_000 }, (_, i) => i % CAT.value);
+    const m = await seller(async (o) => ({ ...rareSatAt(...listed)(o), moreRareSats: true }));
+    m.component.onPasteChange(bidFor({ outputs: [
+      { address: testWallet().ordinalsAddress, amount: CAT.value },
+      { address: TEST_PAYMENT_ADDRESS, amount: 21_000 + CAT.value },
+      { address: TEST_BID_BUYER_PAYMENT_ADDRESS, amount: 40_000 },
+    ] }));
+    await m.settle();
+    expect(texts(m.el, 'accept-bid-landing-info-line')).toEqual(['More than 1 000 rare sats are not lost: they stay yours.']);
+    expect(before(m.q('accept-bid-landing-info'), m.cta())).toBe(true);
+    expect(m.q('accept-bid-consent-box')).toBeNull();
+    expect(m.q('accept-bid-error')).toBeNull();
+    expect(m.cta().disabled).toBe(false);
+  });
+
   it('more than the scan lists: refusal and box say "more than", and the wallet is asked only after the tick', async () => {
     const listed = Array.from({ length: 1_000 }, (_, i) => i % CAT.value);
     const m = await seller(async (o) => ({ ...rareSatAt(...listed)(o), moreRareSats: true }));
@@ -573,6 +590,127 @@ describe('AcceptBid: a rare sat on the cat coin', () => {
     m.cta().click();
     await m.settle();
     expect(provider!.requests.map((r) => r.signAtIndex)).toEqual([[0]]);
+  });
+});
+
+/**
+ * Seam to the SDK's read of the seller's coin, through the real scanner: one
+ * index gives no answer, the others do. Before the click such a coin cannot be
+ * accepted. When an index falls silent only at the click, the page asks again
+ * with what was read, and the wallet is not asked.
+ */
+describe('AcceptBid: a cat coin read only in part', () => {
+  let provider: ReturnType<typeof installFakeCat21Provider> | null = null;
+  let io: FundingFetch | null = null;
+  beforeEach(() => { provider = installFakeCat21Provider(); io = installFundingFetch(); });
+  afterEach(() => { provider?.restore(); io?.restore(); provider = null; io = null; });
+
+  const GOODS = 'Rune UNCOMMON•GOODS 2500 ⧉';
+  const plain = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+  const coinWith = (goods: number) => withGoods(coinAnswers(CAT, { offset: 0, cats: [{ catId: HOLDING.catId, number: HOLDING.catNumber }] }), goods);
+  const opened = () => {
+    io!.setCoinAnswers(coinWith(2_500));
+    const scanner = new UtxoContentScanner(FUNDING_TEST_CONFIG);
+    return seller((o) => scanner.inspectCatUtxo(o));
+  };
+  const READS: ReadOfCatCoin[] = ['ord', 'cat21-ord', "the cat's own record", 'the Esplora server'];
+
+  it.each(READS)('no answer from %s: the reason stands above a disabled button, and nothing can be confirmed', async (unread) => {
+    io!.breakOff(readsOfCatCoin(CAT, HOLDING.catId)[unread]);
+    const m = await opened();
+    expect(m.orchestrator.getSnapshot().failureCode).toBe('cat-utxo-refused');
+    expect(plain(m.q('accept-bid-error'))).toBe(m.orchestrator.getSnapshot().userMessage?.replace(/\s+/g, ' '));
+    expect(m.q('accept-bid-consent-box')).toBeNull();
+    expect([plain(m.cta()), m.cta().disabled]).toEqual(["Can't accept this coin", true]);
+    expect(provider!.requests).toEqual([]);
+  });
+
+  it.each<ReadOfCatCoin>(['ord', 'cat21-ord'])('no answer from %s, and then one: the page reads the coin again by itself, and the box can be ticked', async (unread) => {
+    const waits: { run: () => void; ms: number }[] = [];
+    const real = globalThis.setTimeout;
+    const spy = jest.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms = 0) => (ms > 10_000 ? waits.push({ run, ms }) : real(run, ms))) as typeof setTimeout);
+    try {
+      const reconnect = io!.breakOff(readsOfCatCoin(CAT, HOLDING.catId)[unread]);
+      const m = await opened();
+      expect(m.cta().disabled).toBe(true);
+      reconnect();
+      waits.at(-1)!.run();
+      await m.settle();
+      expect(m.q('accept-bid-error')?.textContent ?? '').not.toContain('could not be read');
+      const box = m.q('accept-bid-consent-box') as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      box.click();
+      await m.settle();
+      expect(m.cta().disabled).toBe(false);
+      expect(provider!.requests).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  const TO = `the buyer (${TEST_BID_BUYER_ORDINALS_ADDRESS})`;
+  /** The seller has ticked the box for the whole coin; then `unread` falls silent, and the button is clicked. */
+  async function silentAtTheClick(unread: ReadOfCatCoin) {
+    const m = await opened();
+    (m.q('accept-bid-consent-box') as HTMLInputElement).click();
+    await m.settle();
+    expect(m.cta().disabled).toBe(false);
+    const reconnect = io!.breakOff(readsOfCatCoin(CAT, HOLDING.catId)[unread]);
+    m.cta().click();
+    await m.settle();
+    return { m, reconnect };
+  }
+
+  /**
+   * The coin's value counts only when both indexes name it, and the SDK compares
+   * it with the bid's before it asks anything. The next click reads the coin again.
+   */
+  it.each<ReadOfCatCoin>(['ord', 'cat21-ord'])('%s falls silent after the tick, so the value of the coin is unknown: said, the wallet is not asked, and the next click goes through', async (unread) => {
+    const { m, reconnect } = await silentAtTheClick(unread);
+    expect(plain(m.q('accept-bid-error'))).toBe('This could not be prepared right now, so nothing is spent. Try again in a moment.');
+    expect(before(m.q('accept-bid-error'), m.cta())).toBe(true);
+    expect(m.cta().disabled).toBe(false);
+    expect(provider!.requests).toEqual([]);
+
+    // Still silent: the next click ends the same way.
+    m.cta().click();
+    await m.settle();
+    expect(provider!.requests).toEqual([]);
+    expect(m.cta().disabled).toBe(false);
+
+    reconnect();
+    m.cta().click();
+    await m.settle();
+    expect(provider!.requests).toHaveLength(1);
+    expect(m.broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<ReadOfCatCoin>(['ord', 'cat21-ord'])('%s falls silent after the tick, and the coin has changed by the next click: the new list, the box empty, the wallet not asked', async (unread) => {
+    const { m, reconnect } = await silentAtTheClick(unread);
+    reconnect();
+    io!.setCoinAnswers(coinWith(2_501));
+    m.cta().click();
+    await m.settle();
+    expect(plain(m.q('accept-bid-consent-statement'))).toBe(`I know that Rune UNCOMMON•GOODS 2501 ⧉ goes to ${TO}.`);
+    expect([(m.q('accept-bid-consent-box') as HTMLInputElement).checked, m.cta().disabled]).toEqual([false, true]);
+    expect(provider!.requests).toEqual([]);
+    expect(m.broadcast).not.toHaveBeenCalled();
+  });
+
+  it.each<ReadOfCatCoin>(["the cat's own record", 'the Esplora server'])('%s falls silent after the tick: what was read is asked again, the box is empty, the wallet is not asked', async (unread) => {
+    const { m } = await silentAtTheClick(unread);
+    const statement = `I know that this coin carries ${GOODS}, that the rest of its contents could not be checked, and that all of it goes to ${TO}.`;
+    expect([...m.el.querySelectorAll('[data-testid="accept-bid-consent-statement"]')].map(plain)).toEqual([statement]);
+    expect(m.q('accept-bid-consent-stale')).not.toBeNull();
+    expect([(m.q('accept-bid-consent-box') as HTMLInputElement).checked, m.cta().disabled]).toEqual([false, true]);
+    expect(provider!.requests).toEqual([]);
+    expect(m.broadcast).not.toHaveBeenCalled();
+
+    // The tick reads the coin once more. It still cannot be read, so it still cannot be sold.
+    (m.q('accept-bid-consent-box') as HTMLInputElement).click();
+    await m.settle();
+    expect([plain(m.cta()), m.cta().disabled]).toEqual(["Can't accept this coin", true]);
+    expect(provider!.requests).toEqual([]);
   });
 });
 

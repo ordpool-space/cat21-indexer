@@ -475,7 +475,10 @@ test('row 1: from the cat page, a cat coin with an inscription on another sat go
   const page = await context.newPage();
   await page.setViewportSize(DESKTOP);
   await openTransferFromCatPage(page, unit, recipient);
-  await tickConsent(page, [keepNumbersOnOneLine(`I know that Inscription ${unit.inscriptionIds[0]} goes to the recipient (${recipient}).`)]);
+  await tickConsent(page, {
+    statements: [keepNumbersOnOneLine(`I know that Inscription ${shortId(unit.inscriptionIds[0])} goes to the recipient (${recipient}).`)],
+    fullIds: [unit.inscriptionIds[0]],
+  });
   await shot(page, 'row1-ticked');
 
   const knownBefore = new Set(context.pages());
@@ -572,7 +575,7 @@ test('transfer: a rare sat on the cat coin is named and ticked before it goes to
 
   const recipient = bitcoindAddress('bech32m');
   await page.getByTestId('transfer-recipient-input').fill(recipient);
-  await tickConsent(page, [keepNumbersOnOneLine(`I know that the uncommon sat from block ${block} goes to the recipient (${recipient}).`)]);
+  await tickConsent(page, { statements: [keepNumbersOnOneLine(`I know that the uncommon sat from block ${block} goes to the recipient (${recipient}).`)], fullIds: [] });
   await expect(page.getByTestId('transfer-landing-info')).toHaveCount(0);
   await shotAroundCta(page, page.getByTestId('transfer-cta'), 'rare-sat-leaves-transfer', page.getByTestId('transfer-consent'));
 

@@ -42,7 +42,7 @@ import { bitcoinNetwork, cat21Config } from '../../shared/sdk-tokens';
 import { cat21OrchestratorPorts } from '../../shared/cat21-orchestrator-ports';
 import { Transfer } from './transfer';
 import { ASKED_TEXT, AskedPage, expectDeclinedThenSigned, expectNoSecondRequest, expectNotConnected, expectOnlyTheNewSignatureCounts, expectWaitingBefore, expectWalletLeft, silentWallet, WALLET_GONE_ORDERS } from '../../testing/silent-wallet';
-import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers } from '../../testing/funding-fetch.fixtures';
+import { FUNDING_TEST_CONFIG, FUNDING_TEST_SERVICE_CONFIG, FundingFetch, installFundingFetch, coinAnswers, ReadOfCatCoin, readsOfCatCoin, withGoods } from '../../testing/funding-fetch.fixtures';
 import { memoryHistory, oneCatUtxo, quietOpenSends } from '../../testing/orchestrator-ports.fixtures';
 import { inscriptionIds, openCounts, shownCounts } from '../../testing/counted-assets';
 import { WalletServiceStub } from '../../testing/wallet.fixtures';
@@ -93,7 +93,7 @@ afterEach(() => {
   provider = null;
 });
 
-async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on'; catCoin?: (outpoint: string) => CatUtxoContent }) {
+async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?: 'on'; catCoin?: 'scanner' | ((outpoint: string) => CatUtxoContent) }) {
   io = installFundingFetch();
   // With palindromes 'on' the scan counts rare palindrome sats (SDK consumer note 7);
   // the captured regtest coin of cleanOutputFixture holds one, sat 664999999466.
@@ -116,8 +116,8 @@ async function mount(opts: { coins: TxnOutput[]; scan?: ScanWiring; palindromes?
     openSends: sends,
     ...cat21OrchestratorPorts(cat21, config, Network.Mainnet, 'derive'),
     scan: ports[opts.scan ?? 'scanner'],
-    // The cat UTXO holds its cat alone; this spec is about funding, not the cat UTXO check.
-    catUtxoContent: { inspectCatUtxo: async (outpoint: string) => (opts.catCoin ?? ((o) => oneCatUtxo(o, CAT.catNumber)))(outpoint) },
+    // By default the cat UTXO holds its cat alone; 'scanner' reads it from the indexes.
+    catUtxoContent: opts.catCoin === 'scanner' ? scanner : { inspectCatUtxo: async (outpoint: string) => (typeof opts.catCoin === 'function' ? opts.catCoin(outpoint) : oneCatUtxo(outpoint, CAT.catNumber)) },
   });
   const wallets = new WalletServiceStub();
 
@@ -921,6 +921,72 @@ describe('Transfer: a rare sat on the cat coin', () => {
     expect([box.checked, t.cta().disabled]).toEqual([false, true]);
     box.click();
     await t.until(() => !t.cta().disabled, 'button free after the tick');
+  });
+});
+
+/**
+ * Seam to the SDK's read of the cat's coin, through the real scanner: one
+ * index gives no answer, the others do. The page shows what was read, word for
+ * word from the SDK, beside an unticked box, and sends nothing before the tick
+ * or after a tick for other contents.
+ */
+describe('Transfer: a cat coin read only in part', () => {
+  const GOODS = 'Rune UNCOMMON•GOODS 2500 ⧉';
+  const MORE_TO_READ = 'Not everything on this coin could be read, so there may be more on it than is named below. Try again in a moment, or confirm below.';
+  const plain = (el: Element | null) => text(el)?.replace(/\u00a0/g, ' ') ?? null;
+  const box = (t: Awaited<ReturnType<typeof mount>>) => t.q('transfer-consent-box') as HTMLInputElement;
+  const SECOND_CAT = { catId: parseCatId('b8'.repeat(32)), number: 8 };
+  const coinWith = (goods: number, ...more: { catId: typeof CAT.catId; number: number }[]) =>
+    withGoods(coinAnswers(CAT, { offset: 0, cats: [{ catId: CAT.catId, number: CAT.catNumber }, ...more] }), goods);
+
+  async function asked(unread: ReadOfCatCoin) {
+    const coin = fundingCoin(200_000, 0xe7);
+    const t = await mount({ coins: [coin], catCoin: 'scanner' });
+    io!.setOutput(outpointKey(coin), cleanOutputFixture());
+    io!.setCoinAnswers(coinWith(2_500));
+    io!.breakOff(readsOfCatCoin(CAT, CAT.catId)[unread]);
+    provider = installFakeCat21Provider();
+    await t.connect(testWallet(), 'auto');
+    t.component.onRecipientChange(TEST_BID_STRANGER_ADDRESS);
+    await t.until(() => t.q('transfer-consent-box') !== null, 'the box');
+    return t;
+  }
+
+  const TO = `the recipient (${TEST_BID_STRANGER_ADDRESS})`;
+  it.each<[ReadOfCatCoin, string]>([
+    ['ord', `I know that the contents of this coin could not be checked, and whatever is on it goes to ${TO}.`],
+    ['cat21-ord', `I know that this coin carries ${GOODS}, that the rest of its contents could not be checked, so the cat may not be on it, and that all of it goes to ${TO}.`],
+    ["the cat's own record", `I know that this coin carries ${GOODS}, that the rest of its contents could not be checked, and that all of it goes to ${TO}.`],
+    ['the Esplora server', `I know that this coin carries ${GOODS}, that the rest of its contents could not be checked, and that all of it goes to ${TO}.`],
+  ])('%s gives no answer: what was read stands beside an unticked box, and the wallet is asked only after the tick', async (unread, statement) => {
+    const t = await asked(unread);
+    expect([...t.el.querySelectorAll('[data-testid="transfer-consent-statement"]')].map(plain)).toEqual([statement]);
+    expect(plain(t.q('transfer-error'))).toBe(MORE_TO_READ);
+    expect([box(t).checked, t.cta().disabled]).toEqual([false, true]);
+    t.cta().click();
+    expect(provider!.requests).toHaveLength(0);
+    box(t).click();
+    await t.until(() => !t.cta().disabled, 'button free after the tick');
+    t.cta().click();
+    await t.until(() => provider!.requests.length > 0, 'the wallet asked to sign');
+  });
+
+  it.each<[string, ReadOfCatCoin, () => ReturnType<typeof coinWith>]>([
+    ['more of a rune', 'cat21-ord', () => coinWith(2_501)],
+    ['another cat', 'ord', () => coinWith(2_500, SECOND_CAT)],
+    ['another cat beside the rune', 'the Esplora server', () => coinWith(2_500, SECOND_CAT)],
+  ])('%s comes onto the coin after the tick (no answer from %s): the box is empty again, nothing is signed or sent', async (_what, unread, now) => {
+    const t = await asked(unread);
+    const first = plain(t.q('transfer-consent-statement'));
+    box(t).click();
+    await t.until(() => !t.cta().disabled, 'button free after the tick');
+    io!.setCoinAnswers(now());
+    t.cta().click();
+    await t.until(() => t.q('transfer-consent-stale') !== null, 'asked again');
+    expect(plain(t.q('transfer-consent-statement'))).not.toBe(first);
+    expect([box(t).checked, t.cta().disabled]).toEqual([false, true]);
+    expect(provider!.requests).toHaveLength(0);
+    expect(io!.broadcasts).toHaveLength(0);
   });
 });
 
