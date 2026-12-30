@@ -206,8 +206,10 @@
 }
 
 // Small phones: one full-width card is narrower than the widest name row at the
-// base size.
+// base size. The side margin equals the page's own, so the cards line up with
+// the content above and gain the width a visible scrollbar takes at 320 px.
 @media (max-width: 380px) {
+  .family-inner { padding: 0 1rem; }
   .family-name { font-size: var(--fs-xs); }
 }
 // The tagline keeps its natural size at every width. The schema is a break
