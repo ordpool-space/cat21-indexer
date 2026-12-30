@@ -137,7 +137,7 @@
   // one equal 4-column track WITHOUT bulging the card. It still reads as the
   // card's header over the claim line: it is bold pixel at 0.72rem against the
   // regular 0.66rem line, the name-over-claim hierarchy the ordpool.space
-  // footer uses. The wider 2-col / 1-col layouts restore 0.9rem.
+  // footer uses. The 2-col / 1-col layouts below use the base size.
   font-size: var(--fs-xs);
   font-weight: bold;
   color: #282828;
@@ -189,18 +189,26 @@
   text-wrap: balance;
 }
 
-// Narrow: 4 -> 2 (tablet) -> 1 (phone). Cards get wider as columns drop, so the
-// name comfortably fits; each card is short (name + line), so the stack is a
-// page ending, not a wall (and cat21.space has no footer beyond it).
-@media (max-width: 900px) {
+// Narrow: 4 -> 2 (tablet) -> 1 (phone). A name cannot wrap and the card clips
+// what is wider than itself, so each breakpoint sits where the widest name row
+// (cubes.haushoppe.art + arrow, cat21.space + chip) still fits one card, with
+// room for a desktop scrollbar, which a media query counts as page width. Each
+// card is short (name + line), so the stack is a page ending, not a wall.
+@media (max-width: 1140px) {
   .family-grid { grid-template-columns: repeat(2, 1fr); }
   .family-name { font-size: var(--fs-base); }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 720px) {
   .family-grid { grid-template-columns: 1fr; gap: 0.6rem; }
   .family-footer { margin-top: 2.5rem; padding: 1.75rem 0 2rem; }
   .family-heading { font-size: var(--fs-lg); }
+}
+
+// Small phones: one full-width card is narrower than the widest name row at the
+// base size.
+@media (max-width: 380px) {
+  .family-name { font-size: var(--fs-xs); }
 }
 // The tagline keeps its natural size at every width. The schema is a break
 // BETWEEN the two sentences, not a promise each sentence is one visual line, so

@@ -509,3 +509,23 @@ test.describe('About page', () => {
     await page.close();
   });
 });
+
+test.describe('The Ordpool family footer', () => {
+  test('shows every member name whole, on phones, tablets and desktops', async () => {
+    const page = await context.newPage();
+    await page.goto(`${FRONTEND_URL}/cat/${galleryCat.cat.catNumber}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('family-footer')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    // Both sides of every breakpoint, plus common phone and tablet widths. The
+    // card clips what is wider than itself, so the page never scrolls sideways
+    // and only the name row can tell.
+    for (const width of [320, 360, 380, 381, 390, 600, 720, 721, 768, 1024, 1140, 1141, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      const rows = await page.getByTestId(/^family-member-/).locator('.family-name-row').evaluateAll(
+        (all) => all.map((row) => ({ name: row.textContent?.trim(), cutPx: row.scrollWidth - row.clientWidth })));
+      expect(rows, 'the footer lists the whole family').toHaveLength(4);
+      expect(rows.filter((row) => row.cutPx > 0), `names cut off at ${width} px`).toEqual([]);
+    }
+    await page.close();
+  });
+});
