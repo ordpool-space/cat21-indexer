@@ -15,6 +15,7 @@
  *         modal names both cats before the click, the orderbook opt-in is off, and the backend holds no
  *         ask. A rare sat on the cat's coin is named before the click: beside a box when it goes to the
  *         recipient or the buyer, as an information line without a box when it stays the wallet's own.
+ *         Where more is on the coin than the wallet names, its sentence names the cat first and counts the rest.
  *
  * LOAD-BEARING for the sat rule on cat21.space (SDK mapping rows OFA-14 and SEND-02; bid and accept
  * name every item on the coin as ord #4590 does): the only spec that drives this shape through our own
@@ -57,7 +58,7 @@ import {
 } from 'ordpool-sdk/e2e';
 import { buildCat21BidPsbt, keepNumbersOnOneLine, KnownOrdinalWalletType, Network } from 'ordpool-sdk/core';
 
-import { readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-fixtures';
+import { CROWDED_INSCRIPTIONS, readSatUnit, SatUnit, SatUnitKind, seedSatUnit } from './lib/sat-unit-fixtures';
 import { expectFitsPhone } from './lib/fits-phone';
 import { shortId } from './lib/short-id';
 import { expectNoConsent, expectWholeCoinAt, openTransferFromCatPage, tickConsent, transferTxid } from './lib/consent-transfer';
@@ -491,6 +492,34 @@ test('row 1: from the cat page, a cat coin with an inscription on another sat go
   const txid = await transferTxid(page);
   const after = await expectWholeCoinAt(txid, unit, recipient);
   console.log(`[row1] at the recipient: ${JSON.stringify(after)}`);
+  await page.close();
+});
+
+test('from the cat page, a cat coin with twelve inscriptions behind the cat: the wallet names the cat first, then two inscriptions, and counts the rest', async () => {
+  const unit = await seedSatUnit('crowded', wallet.ordinalsAddress);
+  console.log(`[crowded] unit ${JSON.stringify(unit)}`);
+  const recipient = bitcoindAddress('bech32m');
+
+  const page = await context.newPage();
+  await page.setViewportSize(DESKTOP);
+  await openTransferFromCatPage(page, unit, recipient);
+  await tickConsent(page, { statements: [keepNumbersOnOneLine(`I know that ${CROWDED_INSCRIPTIONS} inscriptions on this coin go to the recipient (${recipient}).`)], fullIds: [] });
+
+  // Without the cat-first rule the cat would stand behind the count: the wallet reads the inscriptions first.
+  const assetStatement = givesAwayStatement({ names: walletAssetNames(unit), valueSats: unit.value, to: recipient });
+  const [first, second] = unit.inscriptionIds.map(shortId);
+  expect(assetStatement).toContain(`I give away Cat #${unit.catNumbers[0]}, Inscription ${first}, Inscription ${second} and ${CROWDED_INSCRIPTIONS - 2} more and the `);
+
+  const knownBefore = new Set(context.pages());
+  await page.getByTestId('transfer-cta').click();
+  await approveCat21WalletSignPopup({
+    context,
+    knownPages: knownBefore,
+    screenshot: async (p) => { await shot(p, 'crowded-sign-approval'); },
+    assetStatement,
+  });
+  const txid = await transferTxid(page);
+  await expectWholeCoinAt(txid, unit, recipient);
   await page.close();
 });
 
